@@ -43,14 +43,14 @@ public sealed partial class EditorHostTests : IDisposable
         SceneEditResult created = await edits.CreateGameObjectAsync(parent, "Initialized Child", position);
         Assert.Equal(SceneEditStatus.Applied, created.status);
         EditorObjectReference child = Assert.Single(created.createdObjects);
-        var childSnapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(child));
+        SceneObjectSnapshot childSnapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(child));
         Assert.Equal(rootReference, childSnapshot.parent);
         Assert.Equal("Initialized Child", childSnapshot.name);
         Assert.Equal(2, host.interactions.GetHistory().undoCount);
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.Null(host.identities.Get<GameObject>(child.persistentID));
         Assert.True(host.interactions.history.Redo().succeeded);
-        var restored = Assert.IsType<GameObject>(host.identities.Get<GameObject>(child.persistentID));
+        GameObject restored = Assert.IsType<GameObject>(host.identities.Get<GameObject>(child.persistentID));
         Assert.Same(root.transform, restored.transform.parent);
         Assert.Equal(position, restored.transform.localPosition);
         host.Update(0);
@@ -191,6 +191,8 @@ public sealed partial class EditorHostTests : IDisposable
 
         internal IdentityAllocator identities => product.identities;
 
+        internal IEditorInteractionHost interactions => runtime.interactions;
+
         internal TElement AddElement<TElement>(
             EngineObject owner,
             string action
@@ -213,8 +215,6 @@ public sealed partial class EditorHostTests : IDisposable
             Assert.True(result.succeeded, result.message);
             return Assert.IsType<GameObject>(identities.Get<GameObject>(Assert.Single(result.objects).persistentID));
         }
-
-        internal IEditorInteractionHost interactions => runtime.interactions;
 
         internal void PrepareShutdown() => runtime.PrepareShutdown();
 

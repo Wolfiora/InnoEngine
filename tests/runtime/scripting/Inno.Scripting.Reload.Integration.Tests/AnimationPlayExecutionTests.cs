@@ -185,8 +185,10 @@ public sealed class AnimationPlayExecutionTests
             AnimationPlaybackView ReadAnimator(float expected)
             {
                 AnimationPlaybackView? view = null;
-                PumpUntil(() => (view = ReadPlayback()) is not null
-                                && view.TryGetFloat(speed.id, out float actual) && actual == expected);
+                PumpUntil(() => (
+                    (view = ReadPlayback()) is not null
+                    && view.TryGetFloat(speed.id, out float actual) && actual == expected
+                ));
                 return view!;
             }
 

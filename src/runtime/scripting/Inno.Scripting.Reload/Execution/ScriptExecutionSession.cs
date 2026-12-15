@@ -476,7 +476,17 @@ public sealed class ScriptExecutionSession : IDisposable
             return false;
         }
         CompleteSample();
-        var state = (identity, acknowledgedFrame, sceneEditVersion, viewports);
+        (
+            ScriptExecutionIdentity identity,
+            long acknowledgedFrame,
+            ulong sceneEditVersion,
+            ScriptExecutionViewports viewports
+        ) state = (
+            identity,
+            acknowledgedFrame,
+            sceneEditVersion,
+            viewports
+        );
         if (m_pausedPresentation == state && sceneNavigation == default)
         {
             return false;
@@ -638,9 +648,6 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <summary>
     /// Sends one detached scene request to a specific published generation without following a replacement.
     /// </summary>
-    /// <remarks>
-    /// Only one hierarchy or edit exchange is queued at a time. New mutations are refused during handoff.
-    /// </remarks>
     /// <param name="identity">
     /// The generation observed when the operation was prepared.
     /// </param>
@@ -653,6 +660,9 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <returns>
     /// The authoritative detached receipt, or an unknown outcome after interrupted delivery.
     /// </returns>
+    /// <remarks>
+    /// Only one hierarchy or edit exchange is queued at a time. New mutations are refused during handoff.
+    /// </remarks>
     public ValueTask<ScriptExecutionSceneEditReceipt> ExchangeSceneEditAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneEdit request,
@@ -737,12 +747,12 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <summary>
     /// Observes completed hierarchy reads and schedules an update if the owner reports a change.
     /// </summary>
-    /// <remarks>
-    /// Call on the Editor owner thread before submitting the next viewport sample. This method does not wait for IPC.
-    /// </remarks>
     /// <exception cref="ObjectDisposedException">
     /// The execution session has retired.
     /// </exception>
+    /// <remarks>
+    /// Call on the Editor owner thread before submitting the next viewport sample. This method does not wait for IPC.
+    /// </remarks>
     public void PumpHierarchy()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -1048,21 +1058,6 @@ public sealed class ScriptExecutionSession : IDisposable
         }
     }
 
-    private static void DrainSceneExchange(Task? exchange)
-    {
-        if (exchange is not null)
-        {
-            try
-            {
-                exchange.GetAwaiter().GetResult();
-            }
-            catch (Exception) when (exchange.IsCanceled || exchange.IsFaulted)
-            {
-                // The original caller observes this result; retiring the generation must still continue.
-            }
-        }
-    }
-
     private void CompleteSample()
     {
         if (m_sample is { } sample)
@@ -1147,5 +1142,20 @@ public sealed class ScriptExecutionSession : IDisposable
         m_sceneAdmissionClosed = false;
         m_pendingSnapshot = null;
         m_pendingHierarchy = null;
+    }
+
+    private static void DrainSceneExchange(Task? exchange)
+    {
+        if (exchange is not null)
+        {
+            try
+            {
+                exchange.GetAwaiter().GetResult();
+            }
+            catch (Exception) when (exchange.IsCanceled || exchange.IsFaulted)
+            {
+                // The original caller observes this result; retiring the generation must still continue.
+            }
+        }
     }
 }

@@ -10,6 +10,372 @@ using System.Text.Json.Serialization;
 namespace Inno.Scripting.Execution;
 
 /// <summary>
+/// Describes one scene mutation or result lookup. Generation admission is part of the enclosing execution message.
+/// </summary>
+/// <param name="requestID">
+/// The immutable identity also used to request the resulting receipt.
+/// </param>
+/// <param name="sequence">
+/// A positive, strictly increasing edit number in this generation, or zero for lookup by request identity.
+/// </param>
+/// <param name="operation">
+/// The operation to apply.
+/// </param>
+/// <param name="targets">
+/// The ordered targets, or an empty array for receipt lookup.
+/// </param>
+/// <param name="revisions">
+/// The scene revisions needed by the operation.
+/// </param>
+/// <param name="destination">
+/// The addressed scene for placement or structural changes, otherwise null.
+/// </param>
+/// <param name="parent">
+/// The addressed parent, or null for scene roots.
+/// </param>
+/// <param name="index">
+/// The final sibling index for a move.
+/// Null means append where supported.
+/// </param>
+/// <param name="placements">
+/// The exact roots and their expected and replacement placements.
+/// </param>
+/// <param name="properties">
+/// The exact property replacements for a serialized assignment.
+/// </param>
+/// <param name="animationParameter">
+/// The input change for an exact animation playback.
+/// </param>
+/// <param name="enabled">
+/// The activation change for an exact scene member.
+/// </param>
+/// <param name="requireExactProperties">
+/// Whether a property replay must restore the recorded results without normalization.
+/// </param>
+/// <param name="subtree">
+/// The persistent subtree data required for exact structural replay.
+/// </param>
+/// <param name="subtreePlacements">
+/// The final placement of each duplicate or restored root, or the expected placement for removal.
+/// </param>
+/// <param name="sourcePlacements">
+/// The expected placement of each source root when duplicating a selection.
+/// </param>
+/// <param name="element">
+/// An element edit; targets contain the owner first, then the removed member if applicable.
+/// </param>
+/// <param name="metadata">
+/// The bounded set of exact scene or object metadata replacements.
+/// </param>
+/// <param name="creation">
+/// The initial state of a newly created GameObject, or null for the defaults.
+/// </param>
+public sealed record ScriptExecutionSceneEdit(
+    Guid requestID,
+    long sequence,
+    ScriptExecutionSceneEditOperation operation,
+    ImmutableArray<ScriptExecutionSceneTarget> targets,
+    ImmutableArray<ScriptExecutionSceneRevision> revisions,
+    ScriptExecutionSceneTarget? destination = null,
+    ScriptExecutionSceneTarget? parent = null,
+    int? index = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<ScriptExecutionScenePlacementChange> placements = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<ScriptExecutionScenePropertyEdit> properties = default,
+    ScriptExecutionAnimationParameterChange? animationParameter = null,
+    ScriptExecutionSceneEnabledChange? enabled = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    bool requireExactProperties = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ScriptExecutionSubtree? subtree = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<ScriptExecutionScenePlacement> subtreePlacements = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<ScriptExecutionScenePlacement> sourcePlacements = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ScriptExecutionSceneElementEdit? element = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    ImmutableArray<ScriptExecutionSceneMetadataEdit> metadata = default,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ScriptExecutionSceneObjectCreation? creation = null
+) {
+    /// <summary>
+    /// Limits a single operation's target count so receipts always fit on the channel.
+    /// </summary>
+    public const int TARGET_LIMIT = 64;
+
+    /// <summary>
+    /// Limits the number of distinct property replacements in one operation.
+    /// </summary>
+    public const int PROPERTY_LIMIT = 64;
+
+    /// <summary>
+    /// Encodes this detached request for the existing execution connection.
+    /// </summary>
+    /// <returns>
+    /// The encoded request.
+    /// </returns>
+    public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionSceneEdit);
+
+    /// <summary>
+    /// Creates a request identity bound to its immutable generation-local number.
+    /// </summary>
+    /// <param name="sequence">
+    /// The caller's next positive scene edit number.
+    /// </param>
+    /// <returns>
+    /// An identity to reuse only for this request and its receipt lookup.
+    /// </returns>
+    public static Guid CreateRequestID(long sequence)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
+        Span<byte> bytes = stackalloc byte[16];
+        _ = Guid.NewGuid().TryWriteBytes(bytes);
+        BinaryPrimitives.WriteInt64LittleEndian(bytes, sequence);
+        return new Guid(bytes);
+    }
+
+    /// <summary>
+    /// Decodes a request and validates the shape and bounds of its operation.
+    /// </summary>
+    /// <param name="payload">
+    /// The bounded execution payload.
+    /// </param>
+    /// <returns>
+    /// The validated request.
+    /// </returns>
+    public static ScriptExecutionSceneEdit Decode(ReadOnlySpan<byte> payload)
+    {
+        ScriptExecutionSceneEdit? edit = JsonSerializer.Deserialize(payload, SceneEditJsonContext.Default.ScriptExecutionSceneEdit);
+        Span<byte> requestID = stackalloc byte[16];
+        if (edit is null || edit.requestID == Guid.Empty || edit.targets.IsDefault || edit.revisions.IsDefault
+            || edit.targets.Length > TARGET_LIMIT || edit.revisions.Length > TARGET_LIMIT + 1
+            || (edit.operation == ScriptExecutionSceneEditOperation.Lookup
+                ? edit.sequence != 0
+                : !edit.requestID.TryWriteBytes(requestID) || edit.sequence <= 0
+                  || BinaryPrimitives.ReadInt64LittleEndian(requestID) != edit.sequence)
+        ) {
+            throw new InvalidDataException("Invalid scene edit envelope.");
+        }
+        foreach (ScriptExecutionSceneTarget target in edit.targets)
+        {
+            ValidateTarget(target);
+        }
+        bool editsElements = edit.operation is ScriptExecutionSceneEditOperation.AddElement
+                             or ScriptExecutionSceneEditOperation.RemoveElement or ScriptExecutionSceneEditOperation.RestoreElement;
+        foreach (ScriptExecutionSceneRevision revision in edit.revisions)
+        {
+            ValidateTarget(revision.scene);
+            if (revision.elementRevision.HasValue != editsElements)
+            {
+                throw new InvalidDataException("Invalid collection revision for the scene edit operation.");
+            }
+        }
+        if (edit.destination is { } destination)
+        {
+            ValidateTarget(destination);
+        }
+        if (edit.parent is { } parent)
+        {
+            ValidateTarget(parent);
+        }
+        if (!edit.placements.IsDefaultOrEmpty)
+        {
+            if (edit.operation != ScriptExecutionSceneEditOperation.Place || edit.placements.Length > TARGET_LIMIT)
+            {
+                throw new InvalidDataException("Invalid scene edit placements.");
+            }
+            foreach (ScriptExecutionScenePlacementChange change in edit.placements)
+            {
+                ValidateTarget(change.target);
+                ValidatePlacement(change.before);
+                ValidatePlacement(change.after);
+            }
+        }
+        if ((!edit.properties.IsDefaultOrEmpty || edit.requireExactProperties)
+            && edit.operation != ScriptExecutionSceneEditOperation.SetProperties
+        ) {
+            throw new InvalidDataException("Unexpected scene property replacement.");
+        }
+        if (edit.animationParameter is not null && edit.operation != ScriptExecutionSceneEditOperation.SetAnimationParameter)
+        {
+            throw new InvalidDataException("Unexpected animation parameter replacement.");
+        }
+        if (edit.enabled.HasValue && edit.operation != ScriptExecutionSceneEditOperation.SetEnabled)
+        {
+            throw new InvalidDataException("Unexpected scene activation replacement.");
+        }
+        if (!edit.metadata.IsDefaultOrEmpty && edit.operation != ScriptExecutionSceneEditOperation.SetMetadata)
+        {
+            throw new InvalidDataException("Unexpected scene metadata replacement.");
+        }
+        if (edit.creation is { } creation && (edit.operation != ScriptExecutionSceneEditOperation.CreateObject || !creation.isValid))
+        {
+            throw new InvalidDataException("Invalid initial scene object state.");
+        }
+        if (edit.subtree is not null && edit.operation is not (ScriptExecutionSceneEditOperation.RestoreSubtree
+                                                               or ScriptExecutionSceneEditOperation.RemoveSubtree)
+        ) {
+            throw new InvalidDataException("Unexpected subtree replay.");
+        }
+        if (edit.element is not null && edit.operation is not (ScriptExecutionSceneEditOperation.AddElement
+            or ScriptExecutionSceneEditOperation.RemoveElement or ScriptExecutionSceneEditOperation.RestoreElement)
+        ) {
+            throw new InvalidDataException("Unexpected scene element edit.");
+        }
+        if (!edit.subtreePlacements.IsDefaultOrEmpty && edit.operation is not (ScriptExecutionSceneEditOperation.RestoreSubtree
+            or ScriptExecutionSceneEditOperation.RemoveSubtree or ScriptExecutionSceneEditOperation.DuplicateSubtree)
+            || !edit.sourcePlacements.IsDefaultOrEmpty && edit.operation != ScriptExecutionSceneEditOperation.DuplicateSubtree
+        ) {
+            throw new InvalidDataException("Unexpected subtree placement.");
+        }
+        bool valid = edit.operation switch
+        {
+            ScriptExecutionSceneEditOperation.Lookup => edit.targets.IsEmpty && edit.revisions.IsEmpty
+                                                        && edit.destination is null && edit.parent is null && edit.index is null,
+            ScriptExecutionSceneEditOperation.Move => !edit.targets.IsEmpty && !edit.revisions.IsEmpty
+                                                      && edit.destination.HasValue && edit.index is not < 0,
+            ScriptExecutionSceneEditOperation.Place => edit.targets.IsEmpty && edit.revisions.IsEmpty
+                                                       && edit.destination is null && edit.parent is null && edit.index is null
+                                                       && !edit.placements.IsDefaultOrEmpty,
+            ScriptExecutionSceneEditOperation.SetProperties => edit.targets.IsEmpty && edit.revisions.Length <= 1
+                                                               && edit.destination is null && edit.parent is null && edit.index is null
+                                                               && ValidProperties(edit.properties),
+            ScriptExecutionSceneEditOperation.SetAnimationParameter => edit.targets.Length == 1 && edit.revisions.IsEmpty
+            && edit.destination is null && edit.parent is null && edit.index is null
+            && edit.animationParameter is not null && edit.animationParameter.IsValid(),
+            ScriptExecutionSceneEditOperation.SetEnabled => edit.targets.Length == 1 && edit.revisions.IsEmpty
+                                                            && edit.destination is null && edit.parent is null && edit.index is null
+                                                            && edit.enabled.HasValue,
+            ScriptExecutionSceneEditOperation.CreateObject => edit.targets.IsEmpty && HasSubtreeDestination(edit)
+                                                              && edit.index is null,
+            ScriptExecutionSceneEditOperation.RestoreSubtree => edit.targets.IsEmpty && edit.subtree is { isValid: true } restore
+                                                                && HasSubtreeSelection(edit, restore.rootIDs.Length),
+            ScriptExecutionSceneEditOperation.RemoveSubtree => HasSubtreeSelection(edit, edit.targets.Length)
+            && HasDistinctTargets(edit.targets)
+            && (edit.subtree is null || edit.subtree.isValid && RootsMatch(edit.subtree, edit.targets)),
+            ScriptExecutionSceneEditOperation.DuplicateSubtree => HasSubtreeSelection(edit, edit.targets.Length)
+            && HasDistinctTargets(edit.targets)
+            && ValidSubtreePlacements(edit.sourcePlacements, edit.targets.Length, edit.destination),
+            ScriptExecutionSceneEditOperation.AddElement => HasElementEdit(edit, 1) && edit.element!.replay is null,
+            ScriptExecutionSceneEditOperation.RemoveElement => HasElementEdit(edit, 2) && HasDistinctTargets(edit.targets)
+            && (edit.element!.replay is null || edit.element.replay.persistentID == edit.targets[1].persistentID),
+            ScriptExecutionSceneEditOperation.RestoreElement => HasElementEdit(edit, 1)
+            && edit.element!.replay is { } replay && replay.persistentID != edit.targets[0].persistentID,
+            ScriptExecutionSceneEditOperation.SetMetadata => edit.targets.IsEmpty && edit.revisions.IsEmpty
+                                                             && edit.destination is null && edit.parent is null && edit.index is null
+                                                             && ValidMetadata(edit.metadata, requireChanges: false),
+            _ => false
+        };
+        return valid ? edit : throw new InvalidDataException("Invalid scene edit operation.");
+    }
+
+    internal static bool ValidSubtreePlacements(
+        ImmutableArray<ScriptExecutionScenePlacement> placements,
+        int count,
+        ScriptExecutionSceneTarget? scene
+    ) {
+        if (placements.IsDefaultOrEmpty || placements.Length != count || count > TARGET_LIMIT)
+        {
+            return false;
+        }
+        var seen = new HashSet<ScriptExecutionScenePlacement>();
+        foreach (ScriptExecutionScenePlacement placement in placements)
+        {
+            ValidatePlacement(placement);
+            if (placement.scene != scene || !seen.Add(placement))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    internal static bool RootsMatch(
+        ScriptExecutionSubtree subtree,
+        ImmutableArray<ScriptExecutionSceneTarget> targets
+    ) => !targets.IsDefault && subtree.rootIDs.SequenceEqual(targets.Select(static target => target.persistentID));
+
+    internal static void ValidatePlacement(ScriptExecutionScenePlacement placement)
+    {
+        ValidateTarget(placement.scene);
+        if (placement.parent is { } parent)
+        {
+            ValidateTarget(parent);
+        }
+        if (placement.index < 0)
+        {
+            throw new InvalidDataException("Invalid scene edit placement index.");
+        }
+    }
+
+    internal static void ValidateTarget(ScriptExecutionSceneTarget target)
+    {
+        if (target.persistentID == Guid.Empty || target.runtimeID <= 0)
+        {
+            throw new InvalidDataException("Invalid scene edit target.");
+        }
+    }
+
+    internal static bool ValidProperties(ImmutableArray<ScriptExecutionScenePropertyEdit> properties)
+    {
+        if (properties.IsDefaultOrEmpty || properties.Length > PROPERTY_LIMIT)
+        {
+            return false;
+        }
+        var keys = new HashSet<(ScriptExecutionSceneTarget, string)>();
+        foreach (ScriptExecutionScenePropertyEdit entry in properties)
+        {
+            ValidateTarget(entry.target);
+            if (entry.change is null || !entry.change.IsValid() || !keys.Add((entry.target, entry.change.name)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    internal static bool ValidMetadata(
+        ImmutableArray<ScriptExecutionSceneMetadataEdit> entries,
+        bool requireChanges
+    ) {
+        if (entries.IsDefaultOrEmpty || entries.Length > TARGET_LIMIT)
+        {
+            return false;
+        }
+        var objects = new HashSet<Guid>();
+        foreach (ScriptExecutionSceneMetadataEdit entry in entries)
+        {
+            ValidateTarget(entry.target);
+            if (!entry.change.isValid || requireChanges && !entry.change.isChange || !objects.Add(entry.target.persistentID))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool HasElementEdit(
+        ScriptExecutionSceneEdit edit,
+        int count
+    ) => edit.element is { isValid: true } && edit.targets.Length == count && edit.revisions.Length == 1
+         && edit.destination is null && edit.parent is null && edit.index is null;
+
+    private static bool HasSubtreeDestination(ScriptExecutionSceneEdit edit)
+        => edit.destination.HasValue && edit.revisions.Length == 1 && edit.revisions[0].scene == edit.destination.Value;
+
+    private static bool HasSubtreeSelection(
+        ScriptExecutionSceneEdit edit,
+        int count
+    ) => HasSubtreeDestination(edit) && edit.parent is null && edit.index is null
+         && ValidSubtreePlacements(edit.subtreePlacements, count, edit.destination);
+
+    private static bool HasDistinctTargets(ImmutableArray<ScriptExecutionSceneTarget> targets)
+        => targets.Select(static target => target.persistentID).Distinct().Count() == targets.Length;
+}
+
+/// <summary>
 /// A transient edit target interpreted only by the main world of the addressed worker generation.
 /// </summary>
 /// <param name="persistentID">
@@ -149,372 +515,6 @@ public sealed record ScriptExecutionPropertyChange(
            && contract is { Length: > 0 and <= 512 }
            && expectedJson is { Length: > 0 and <= VALUE_LIMIT }
            && json is { Length: > 0 and <= VALUE_LIMIT };
-}
-
-/// <summary>
-/// Describes one scene mutation or result lookup. Generation admission is part of the enclosing execution message.
-/// </summary>
-/// <param name="requestID">
-/// The immutable identity also used to request the resulting receipt.
-/// </param>
-/// <param name="sequence">
-/// A positive, strictly increasing edit number in this generation, or zero for lookup by request identity.
-/// </param>
-/// <param name="operation">
-/// The operation to apply.
-/// </param>
-/// <param name="targets">
-/// The ordered targets, or an empty array for receipt lookup.
-/// </param>
-/// <param name="revisions">
-/// The scene revisions needed by the operation.
-/// </param>
-/// <param name="destination">
-/// The addressed scene for placement or structural changes, otherwise null.
-/// </param>
-/// <param name="parent">
-/// The addressed parent, or null for scene roots.
-/// </param>
-/// <param name="index">
-/// The final sibling index for a move.
-/// Null means append where supported.
-/// </param>
-/// <param name="placements">
-/// The exact roots and their expected and replacement placements.
-/// </param>
-/// <param name="properties">
-/// The exact property replacements for a serialized assignment.
-/// </param>
-/// <param name="animationParameter">
-/// The input change for an exact animation playback.
-/// </param>
-/// <param name="enabled">
-/// The activation change for an exact scene member.
-/// </param>
-/// <param name="requireExactProperties">
-/// Whether a property replay must restore the recorded results without normalization.
-/// </param>
-/// <param name="subtree">
-/// The persistent subtree data required for exact structural replay.
-/// </param>
-/// <param name="subtreePlacements">
-/// The final placement of each duplicate or restored root, or the expected placement for removal.
-/// </param>
-/// <param name="sourcePlacements">
-/// The expected placement of each source root when duplicating a selection.
-/// </param>
-/// <param name="element">
-/// An element edit; targets contain the owner first, then the removed member if applicable.
-/// </param>
-/// <param name="metadata">
-/// The bounded set of exact scene or object metadata replacements.
-/// </param>
-/// <param name="creation">
-/// The initial state of a newly created GameObject, or null for the defaults.
-/// </param>
-public sealed record ScriptExecutionSceneEdit(
-    Guid requestID,
-    long sequence,
-    ScriptExecutionSceneEditOperation operation,
-    ImmutableArray<ScriptExecutionSceneTarget> targets,
-    ImmutableArray<ScriptExecutionSceneRevision> revisions,
-    ScriptExecutionSceneTarget? destination = null,
-    ScriptExecutionSceneTarget? parent = null,
-    int? index = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<ScriptExecutionScenePlacementChange> placements = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<ScriptExecutionScenePropertyEdit> properties = default,
-    ScriptExecutionAnimationParameterChange? animationParameter = null,
-    ScriptExecutionSceneEnabledChange? enabled = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool requireExactProperties = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ScriptExecutionSubtree? subtree = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<ScriptExecutionScenePlacement> subtreePlacements = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<ScriptExecutionScenePlacement> sourcePlacements = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ScriptExecutionSceneElementEdit? element = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    ImmutableArray<ScriptExecutionSceneMetadataEdit> metadata = default,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    ScriptExecutionSceneObjectCreation? creation = null
-) {
-    /// <summary>
-    /// Limits a single operation's target count so receipts always fit on the channel.
-    /// </summary>
-    public const int TARGET_LIMIT = 64;
-
-    /// <summary>
-    /// Limits the number of distinct property replacements in one operation.
-    /// </summary>
-    public const int PROPERTY_LIMIT = 64;
-
-    /// <summary>
-    /// Creates a request identity bound to its immutable generation-local number.
-    /// </summary>
-    /// <param name="sequence">
-    /// The caller's next positive scene edit number.
-    /// </param>
-    /// <returns>
-    /// An identity to reuse only for this request and its receipt lookup.
-    /// </returns>
-    public static Guid CreateRequestID(long sequence)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
-        Span<byte> bytes = stackalloc byte[16];
-        _ = Guid.NewGuid().TryWriteBytes(bytes);
-        BinaryPrimitives.WriteInt64LittleEndian(bytes, sequence);
-        return new Guid(bytes);
-    }
-
-    /// <summary>
-    /// Encodes this detached request for the existing execution connection.
-    /// </summary>
-    /// <returns>
-    /// The encoded request.
-    /// </returns>
-    public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionSceneEdit);
-
-    /// <summary>
-    /// Decodes a request and validates the shape and bounds of its operation.
-    /// </summary>
-    /// <param name="payload">
-    /// The bounded execution payload.
-    /// </param>
-    /// <returns>
-    /// The validated request.
-    /// </returns>
-    public static ScriptExecutionSceneEdit Decode(ReadOnlySpan<byte> payload)
-    {
-        ScriptExecutionSceneEdit? edit = JsonSerializer.Deserialize(payload, SceneEditJsonContext.Default.ScriptExecutionSceneEdit);
-        Span<byte> requestID = stackalloc byte[16];
-        if (edit is null || edit.requestID == Guid.Empty || edit.targets.IsDefault || edit.revisions.IsDefault
-            || edit.targets.Length > TARGET_LIMIT || edit.revisions.Length > TARGET_LIMIT + 1
-            || (edit.operation == ScriptExecutionSceneEditOperation.Lookup
-                ? edit.sequence != 0
-                : !edit.requestID.TryWriteBytes(requestID) || edit.sequence <= 0
-                  || BinaryPrimitives.ReadInt64LittleEndian(requestID) != edit.sequence)
-        ) {
-            throw new InvalidDataException("Invalid scene edit envelope.");
-        }
-        foreach (ScriptExecutionSceneTarget target in edit.targets)
-        {
-            ValidateTarget(target);
-        }
-        bool editsElements = edit.operation is ScriptExecutionSceneEditOperation.AddElement
-                             or ScriptExecutionSceneEditOperation.RemoveElement or ScriptExecutionSceneEditOperation.RestoreElement;
-        foreach (ScriptExecutionSceneRevision revision in edit.revisions)
-        {
-            ValidateTarget(revision.scene);
-            if (revision.elementRevision.HasValue != editsElements)
-            {
-                throw new InvalidDataException("Invalid collection revision for the scene edit operation.");
-            }
-        }
-        if (edit.destination is { } destination)
-        {
-            ValidateTarget(destination);
-        }
-        if (edit.parent is { } parent)
-        {
-            ValidateTarget(parent);
-        }
-        if (!edit.placements.IsDefaultOrEmpty)
-        {
-            if (edit.operation != ScriptExecutionSceneEditOperation.Place || edit.placements.Length > TARGET_LIMIT)
-            {
-                throw new InvalidDataException("Invalid scene edit placements.");
-            }
-            foreach (ScriptExecutionScenePlacementChange change in edit.placements)
-            {
-                ValidateTarget(change.target);
-                ValidatePlacement(change.before);
-                ValidatePlacement(change.after);
-            }
-        }
-        if ((!edit.properties.IsDefaultOrEmpty || edit.requireExactProperties)
-            && edit.operation != ScriptExecutionSceneEditOperation.SetProperties
-        ) {
-            throw new InvalidDataException("Unexpected scene property replacement.");
-        }
-        if (edit.animationParameter is not null && edit.operation != ScriptExecutionSceneEditOperation.SetAnimationParameter)
-        {
-            throw new InvalidDataException("Unexpected animation parameter replacement.");
-        }
-        if (edit.enabled.HasValue && edit.operation != ScriptExecutionSceneEditOperation.SetEnabled)
-        {
-            throw new InvalidDataException("Unexpected scene activation replacement.");
-        }
-        if (!edit.metadata.IsDefaultOrEmpty && edit.operation != ScriptExecutionSceneEditOperation.SetMetadata)
-        {
-            throw new InvalidDataException("Unexpected scene metadata replacement.");
-        }
-        if (edit.creation is { } creation && (edit.operation != ScriptExecutionSceneEditOperation.CreateObject || !creation.isValid))
-        {
-            throw new InvalidDataException("Invalid initial scene object state.");
-        }
-        if (edit.subtree is not null && edit.operation is not (ScriptExecutionSceneEditOperation.RestoreSubtree
-                                                               or ScriptExecutionSceneEditOperation.RemoveSubtree)
-        ) {
-            throw new InvalidDataException("Unexpected subtree replay.");
-        }
-        if (edit.element is not null && edit.operation is not (ScriptExecutionSceneEditOperation.AddElement
-            or ScriptExecutionSceneEditOperation.RemoveElement or ScriptExecutionSceneEditOperation.RestoreElement)
-        ) {
-            throw new InvalidDataException("Unexpected scene element edit.");
-        }
-        if (!edit.subtreePlacements.IsDefaultOrEmpty && edit.operation is not (ScriptExecutionSceneEditOperation.RestoreSubtree
-            or ScriptExecutionSceneEditOperation.RemoveSubtree or ScriptExecutionSceneEditOperation.DuplicateSubtree)
-            || !edit.sourcePlacements.IsDefaultOrEmpty && edit.operation != ScriptExecutionSceneEditOperation.DuplicateSubtree
-        ) {
-            throw new InvalidDataException("Unexpected subtree placement.");
-        }
-        bool valid = edit.operation switch
-        {
-            ScriptExecutionSceneEditOperation.Lookup => edit.targets.IsEmpty && edit.revisions.IsEmpty
-                                                        && edit.destination is null && edit.parent is null && edit.index is null,
-            ScriptExecutionSceneEditOperation.Move => !edit.targets.IsEmpty && !edit.revisions.IsEmpty
-                                                      && edit.destination.HasValue && edit.index is not < 0,
-            ScriptExecutionSceneEditOperation.Place => edit.targets.IsEmpty && edit.revisions.IsEmpty
-                                                       && edit.destination is null && edit.parent is null && edit.index is null
-                                                       && !edit.placements.IsDefaultOrEmpty,
-            ScriptExecutionSceneEditOperation.SetProperties => edit.targets.IsEmpty && edit.revisions.Length <= 1
-                                                               && edit.destination is null && edit.parent is null && edit.index is null
-                                                               && ValidProperties(edit.properties),
-            ScriptExecutionSceneEditOperation.SetAnimationParameter => edit.targets.Length == 1 && edit.revisions.IsEmpty
-            && edit.destination is null && edit.parent is null && edit.index is null
-            && edit.animationParameter is not null && edit.animationParameter.IsValid(),
-            ScriptExecutionSceneEditOperation.SetEnabled => edit.targets.Length == 1 && edit.revisions.IsEmpty
-                                                            && edit.destination is null && edit.parent is null && edit.index is null
-                                                            && edit.enabled.HasValue,
-            ScriptExecutionSceneEditOperation.CreateObject => edit.targets.IsEmpty && HasSubtreeDestination(edit)
-                                                              && edit.index is null,
-            ScriptExecutionSceneEditOperation.RestoreSubtree => edit.targets.IsEmpty && edit.subtree is { isValid: true } restore
-                                                                && HasSubtreeSelection(edit, restore.rootIDs.Length),
-            ScriptExecutionSceneEditOperation.RemoveSubtree => HasSubtreeSelection(edit, edit.targets.Length)
-            && HasDistinctTargets(edit.targets)
-            && (edit.subtree is null || edit.subtree.isValid && RootsMatch(edit.subtree, edit.targets)),
-            ScriptExecutionSceneEditOperation.DuplicateSubtree => HasSubtreeSelection(edit, edit.targets.Length)
-            && HasDistinctTargets(edit.targets)
-            && ValidSubtreePlacements(edit.sourcePlacements, edit.targets.Length, edit.destination),
-            ScriptExecutionSceneEditOperation.AddElement => HasElementEdit(edit, 1) && edit.element!.replay is null,
-            ScriptExecutionSceneEditOperation.RemoveElement => HasElementEdit(edit, 2) && HasDistinctTargets(edit.targets)
-            && (edit.element!.replay is null || edit.element.replay.persistentID == edit.targets[1].persistentID),
-            ScriptExecutionSceneEditOperation.RestoreElement => HasElementEdit(edit, 1)
-            && edit.element!.replay is { } replay && replay.persistentID != edit.targets[0].persistentID,
-            ScriptExecutionSceneEditOperation.SetMetadata => edit.targets.IsEmpty && edit.revisions.IsEmpty
-                                                             && edit.destination is null && edit.parent is null && edit.index is null
-                                                             && ValidMetadata(edit.metadata, requireChanges: false),
-            _ => false
-        };
-        return valid ? edit : throw new InvalidDataException("Invalid scene edit operation.");
-    }
-
-    private static bool HasElementEdit(
-        ScriptExecutionSceneEdit edit,
-        int count
-    ) => edit.element is { isValid: true } && edit.targets.Length == count && edit.revisions.Length == 1
-         && edit.destination is null && edit.parent is null && edit.index is null;
-
-    private static bool HasSubtreeDestination(ScriptExecutionSceneEdit edit)
-        => edit.destination.HasValue && edit.revisions.Length == 1 && edit.revisions[0].scene == edit.destination.Value;
-
-    private static bool HasSubtreeSelection(
-        ScriptExecutionSceneEdit edit,
-        int count
-    ) => HasSubtreeDestination(edit) && edit.parent is null && edit.index is null
-         && ValidSubtreePlacements(edit.subtreePlacements, count, edit.destination);
-
-    internal static bool ValidSubtreePlacements(
-        ImmutableArray<ScriptExecutionScenePlacement> placements,
-        int count,
-        ScriptExecutionSceneTarget? scene
-    ) {
-        if (placements.IsDefaultOrEmpty || placements.Length != count || count > TARGET_LIMIT)
-        {
-            return false;
-        }
-        var seen = new HashSet<ScriptExecutionScenePlacement>();
-        foreach (ScriptExecutionScenePlacement placement in placements)
-        {
-            ValidatePlacement(placement);
-            if (placement.scene != scene || !seen.Add(placement))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static bool HasDistinctTargets(ImmutableArray<ScriptExecutionSceneTarget> targets)
-        => targets.Select(static target => target.persistentID).Distinct().Count() == targets.Length;
-
-    internal static bool RootsMatch(
-        ScriptExecutionSubtree subtree,
-        ImmutableArray<ScriptExecutionSceneTarget> targets
-    ) => !targets.IsDefault && subtree.rootIDs.SequenceEqual(targets.Select(static target => target.persistentID));
-
-    internal static void ValidatePlacement(ScriptExecutionScenePlacement placement)
-    {
-        ValidateTarget(placement.scene);
-        if (placement.parent is { } parent)
-        {
-            ValidateTarget(parent);
-        }
-        if (placement.index < 0)
-        {
-            throw new InvalidDataException("Invalid scene edit placement index.");
-        }
-    }
-
-    internal static void ValidateTarget(ScriptExecutionSceneTarget target)
-    {
-        if (target.persistentID == Guid.Empty || target.runtimeID <= 0)
-        {
-            throw new InvalidDataException("Invalid scene edit target.");
-        }
-    }
-
-    internal static bool ValidProperties(ImmutableArray<ScriptExecutionScenePropertyEdit> properties)
-    {
-        if (properties.IsDefaultOrEmpty || properties.Length > PROPERTY_LIMIT)
-        {
-            return false;
-        }
-        var keys = new HashSet<(ScriptExecutionSceneTarget, string)>();
-        foreach (ScriptExecutionScenePropertyEdit entry in properties)
-        {
-            ValidateTarget(entry.target);
-            if (entry.change is null || !entry.change.IsValid() || !keys.Add((entry.target, entry.change.name)))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    internal static bool ValidMetadata(
-        ImmutableArray<ScriptExecutionSceneMetadataEdit> entries,
-        bool requireChanges
-    ) {
-        if (entries.IsDefaultOrEmpty || entries.Length > TARGET_LIMIT)
-        {
-            return false;
-        }
-        var objects = new HashSet<Guid>();
-        foreach (ScriptExecutionSceneMetadataEdit entry in entries)
-        {
-            ValidateTarget(entry.target);
-            if (!entry.change.isValid || requireChanges && !entry.change.isChange || !objects.Add(entry.target.persistentID))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
 }
 
 /// <summary>
@@ -745,39 +745,43 @@ public sealed record ScriptExecutionSceneEditReceipt(
 
     private bool MatchesRequest(ScriptExecutionSceneEdit request)
         => request.operation switch
-        {
-            ScriptExecutionSceneEditOperation.Lookup => true,
-            ScriptExecutionSceneEditOperation.Move => !placements.IsEmpty
-        && placements.All(entry => request.targets.Contains(entry.target)
-                                   && request.revisions.Any(revision => revision.scene == entry.before.scene)
-                                   && entry.after.scene == request.destination && entry.after.parent == request.parent),
-            ScriptExecutionSceneEditOperation.Place => !placements.IsEmpty && placements.SequenceEqual(request.placements),
-            ScriptExecutionSceneEditOperation.SetProperties => !properties.IsDefaultOrEmpty
-        && properties.All(actual => request.properties.Any(expected => expected.target == actual.target
-        && expected.change.name == actual.change.name && expected.change.contract == actual.change.contract
-        && expected.change.expectedJson == actual.change.expectedJson
-        && (!request.requireExactProperties || expected.change.json == actual.change.json))),
-            ScriptExecutionSceneEditOperation.SetAnimationParameter => animationParameter is { } parameter
+    {
+        ScriptExecutionSceneEditOperation.Lookup => true,
+        ScriptExecutionSceneEditOperation.Move => !placements.IsEmpty
+                                                  && placements.All(entry => (
+                                                      request.targets.Contains(entry.target)
+                                                      && request.revisions.Any(revision => revision.scene == entry.before.scene)
+                                                      && entry.after.scene == request.destination && entry.after.parent == request.parent
+                                                  )),
+        ScriptExecutionSceneEditOperation.Place => !placements.IsEmpty && placements.SequenceEqual(request.placements),
+        ScriptExecutionSceneEditOperation.SetProperties => !properties.IsDefaultOrEmpty
+        && properties.All(actual => request.properties.Any(expected => (
+            expected.target == actual.target
+            && expected.change.name == actual.change.name && expected.change.contract == actual.change.contract
+            && expected.change.expectedJson == actual.change.expectedJson
+            && (!request.requireExactProperties || expected.change.json == actual.change.json)
+        ))),
+        ScriptExecutionSceneEditOperation.SetAnimationParameter => animationParameter is { } parameter
         && request.animationParameter is { } expected && expected == parameter with { after = expected.after },
-            ScriptExecutionSceneEditOperation.SetEnabled => enabled.HasValue && enabled == request.enabled,
-            ScriptExecutionSceneEditOperation.CreateObject => subtreeChange is { existsAfter: true } created
+        ScriptExecutionSceneEditOperation.SetEnabled => enabled.HasValue && enabled == request.enabled,
+        ScriptExecutionSceneEditOperation.CreateObject => subtreeChange is { existsAfter: true } created
         && created.targets.Length == 1 && created.placements[0].scene == request.destination
         && created.placements[0].parent == request.parent,
-            ScriptExecutionSceneEditOperation.DuplicateSubtree => subtreeChange is { existsAfter: true } duplicate
+        ScriptExecutionSceneEditOperation.DuplicateSubtree => subtreeChange is { existsAfter: true } duplicate
         && duplicate.placements.SequenceEqual(request.subtreePlacements)
         && !duplicate.targets.Any(target => request.targets.Any(source => source.persistentID == target.persistentID)),
-            ScriptExecutionSceneEditOperation.RestoreSubtree => subtreeChange is { existsAfter: true } restored
-                                                                && restored.placements.SequenceEqual(request.subtreePlacements)
-                                                                && MatchesSubtreeReplay(restored.subtree, request.subtree),
-            ScriptExecutionSceneEditOperation.RemoveSubtree => subtreeChange is { existsAfter: false } removed
+        ScriptExecutionSceneEditOperation.RestoreSubtree => subtreeChange is { existsAfter: true } restored
+                                                            && restored.placements.SequenceEqual(request.subtreePlacements)
+                                                            && MatchesSubtreeReplay(restored.subtree, request.subtree),
+        ScriptExecutionSceneEditOperation.RemoveSubtree => subtreeChange is { existsAfter: false } removed
         && removed.placements.SequenceEqual(request.subtreePlacements) && removed.targets.SequenceEqual(request.targets)
         && MatchesSubtreeReplay(removed.subtree, request.subtree),
-            ScriptExecutionSceneEditOperation.AddElement or ScriptExecutionSceneEditOperation.RemoveElement
-            or ScriptExecutionSceneEditOperation.RestoreElement => MatchesElement(request),
-            ScriptExecutionSceneEditOperation.SetMetadata => !metadata.IsDefaultOrEmpty
+        ScriptExecutionSceneEditOperation.AddElement or ScriptExecutionSceneEditOperation.RemoveElement
+        or ScriptExecutionSceneEditOperation.RestoreElement => MatchesElement(request),
+        ScriptExecutionSceneEditOperation.SetMetadata => !metadata.IsDefaultOrEmpty
         && metadata.SequenceEqual(request.metadata.Where(static entry => entry.change.isChange)),
-            _ => false
-        };
+        _ => false
+    };
 
     private bool MatchesElement(ScriptExecutionSceneEdit request)
         => elementChange is { } actual && request.element is { } expected
@@ -795,10 +799,3 @@ public sealed record ScriptExecutionSceneEditReceipt(
     ) => replay is null || actual.rootIDs.SequenceEqual(replay.rootIDs)
                            && actual.content == replay.content && actual.proof == replay.proof;
 }
-
-[JsonSerializable(typeof(ScriptExecutionSceneEdit))]
-[JsonSerializable(typeof(ScriptExecutionSceneEditReceipt))]
-[JsonSerializable(typeof(ScriptExecutionHierarchy))]
-[JsonSerializable(typeof(ScriptExecutionHierarchyDelta))]
-[JsonSerializable(typeof(ScriptExecutionInspection))]
-internal sealed partial class SceneEditJsonContext : JsonSerializerContext;

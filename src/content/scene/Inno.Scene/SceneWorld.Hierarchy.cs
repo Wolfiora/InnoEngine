@@ -58,9 +58,10 @@ public sealed partial class SceneWorld
             throw new InvalidOperationException("The destination parent belongs to another scene.");
         }
         GameObject[] unique = targets.Distinct().Select(
-            identity =>
+            identity => (
                 FindCommitted<GameObject>(identity)
                 ?? throw new InvalidOperationException("A selected GameObject is unavailable in this world.")
+            )
         ).ToArray();
         var selected = new HashSet<GameObject>(unique, ReferenceEqualityComparer.Instance);
         if (parentObject is not null && (selected.Contains(parentObject) || HasSelectedAncestor(parentObject, selected)))
@@ -75,8 +76,9 @@ public sealed partial class SceneWorld
         Transform? destinationParent = parentObject?.transform;
         int siblingCount = destinationParent?.children.Count ?? scene.rootCount;
         int movingSiblings = origins.Count(
-            origin =>
+            origin => (
                 ReferenceEquals(origin.scene, scene) && ReferenceEquals(origin.parent, destinationParent)
+            )
         );
         int start = Math.Min(insertionIndex, siblingCount - movingSiblings);
         if (movingSiblings == origins.Length
@@ -170,13 +172,14 @@ public sealed partial class SceneWorld
             {
                 throw new InvalidOperationException("The placement is not valid.");
             }
-            destinations.Add(new(target, scene, parent?.transform, placement.siblingIndex));
+            destinations.Add(new MoveDestination(target, scene, parent?.transform, placement.siblingIndex));
         }
         if (destinations.Any(
-            destination =>
-                    HasSelectedAncestor(destination.target, roots)
-                    || destination.parent is not null
-                       && (roots.Contains(destination.parent.gameObject) || HasSelectedAncestor(destination.parent.gameObject, roots))
+            destination => (
+                HasSelectedAncestor(destination.target, roots)
+                || destination.parent is not null
+                   && (roots.Contains(destination.parent.gameObject) || HasSelectedAncestor(destination.parent.gameObject, roots))
+            )
         )
         ) {
             throw new InvalidOperationException("The placement requires disjoint roots and stable parents.");
@@ -226,17 +229,6 @@ public sealed partial class SceneWorld
         }
     }
 
-    private static MoveOrigin CaptureMoveOrigin(GameObject target)
-        => new(
-            target,
-            target.scene,
-            target.transform.parent,
-            target.transform.siblingIndex,
-            target.transform.localPosition,
-            target.transform.localRotation,
-            target.transform.localScale
-        );
-
     private void RestoreMoveOrigins(IReadOnlyList<MoveOrigin> origins)
     {
         foreach (MoveOrigin origin in origins)
@@ -260,6 +252,17 @@ public sealed partial class SceneWorld
             origin.target.transform.SetSiblingIndex(origin.siblingIndex);
         }
     }
+
+    private static MoveOrigin CaptureMoveOrigin(GameObject target)
+        => new(
+            target,
+            target.scene,
+            target.transform.parent,
+            target.transform.siblingIndex,
+            target.transform.localPosition,
+            target.transform.localRotation,
+            target.transform.localScale
+        );
 
     private static bool HasSelectedAncestor(
         GameObject target,

@@ -280,26 +280,6 @@ public sealed class EditorExecutionInput
         writer.Write(text);
     }
 
-    internal readonly record struct Frame(
-        InputSnapshot input,
-        DeviceState[] devices,
-        DeviceChange[] deviceChanges
-    );
-
-    internal readonly record struct DeviceState(
-        int slot,
-        string typeID,
-        IReadOnlyDictionary<string, double> controls
-    );
-
-    internal readonly record struct DeviceChange(
-        int slot,
-        string typeID,
-        InputDeviceChangeKind kind,
-        string? control,
-        double value
-    );
-
     private static void WritePoint(
         BinaryWriter writer,
         Vector2 point
@@ -365,4 +345,24 @@ public sealed class EditorExecutionInput
             throw new InvalidDataException("Frame input exceeds its byte budget.");
         }
     }
+
+    internal readonly record struct Frame(
+        InputSnapshot input,
+        DeviceState[] devices,
+        DeviceChange[] deviceChanges
+    );
+
+    internal readonly record struct DeviceState(
+        int slot,
+        string typeID,
+        IReadOnlyDictionary<string, double> controls
+    );
+
+    internal readonly record struct DeviceChange(
+        int slot,
+        string typeID,
+        InputDeviceChangeKind kind,
+        string? control,
+        double value
+    );
 }

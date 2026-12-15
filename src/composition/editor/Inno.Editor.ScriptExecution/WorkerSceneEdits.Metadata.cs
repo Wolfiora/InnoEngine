@@ -11,7 +11,7 @@ internal sealed partial class WorkerSceneEdits
 {
     private ScriptExecutionSceneEditReceipt SetMetadata(ScriptExecutionSceneEdit edit)
     {
-        var changed = new List<(EngineObject target, ScriptExecutionSceneMetadataEdit entry)>();
+        List<(EngineObject target, ScriptExecutionSceneMetadataEdit entry)> changed = [];
         foreach (ScriptExecutionSceneMetadataEdit entry in edit.metadata)
         {
             EngineObject? target = Resolve<EngineObject>(entry.target);
@@ -47,7 +47,8 @@ internal sealed partial class WorkerSceneEdits
                 attempted++;
                 AssignMetadata(target, entry.change.afterName, entry.change.afterTag, entry.change.afterLayer);
             }
-            var results = ImmutableArray.CreateBuilder<ScriptExecutionSceneMetadataEdit>(changed.Count);
+            ImmutableArray<ScriptExecutionSceneMetadataEdit>.Builder results = ImmutableArray
+                .CreateBuilder<ScriptExecutionSceneMetadataEdit>(changed.Count);
             foreach ((EngineObject target, ScriptExecutionSceneMetadataEdit entry) in changed)
             {
                 if (Resolve<EngineObject>(entry.target) != target
@@ -107,7 +108,7 @@ internal sealed partial class WorkerSceneEdits
             scene.name = name!;
             return;
         }
-        var gameObject = (GameObject)target;
+        GameObject gameObject = (GameObject)target;
         if (name is not null)
         {
             gameObject.name = name;

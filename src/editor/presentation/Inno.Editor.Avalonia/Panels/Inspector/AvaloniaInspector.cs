@@ -58,9 +58,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
     private readonly HashSet<EditorObjectReference> m_propertyProjectionTargets = [];
-    private ScenePropertyProjectionInterest? m_propertyProjection;
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
+    private ScenePropertyProjectionInterest? m_propertyProjection;
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
     private bool m_inspectorWasVisible;
@@ -384,9 +384,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     SceneActionIDs.RENAME,
                     text,
                     [target.reference],
-                    () =>
+                    () => (
                         IsInspectorVisible() && selectionIsCurrent() && m_context.modules.Get<IEditorPlayMode>().isPaused
                         && FindSceneInspectorTarget(target.reference) is { isEditable: true } current && current.name == target.name
+                    )
                 );
             }
         }, submitOnCommit: workerOwned);

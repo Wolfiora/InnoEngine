@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Inno.Editor.Annotations;
@@ -80,7 +81,7 @@ internal sealed partial class EditorWorkbench
                 {
                     Margin = AvaloniaContentControls.PANEL_CONTENT_INSET,
                     Text = reason,
-                    TextWrapping = global::Avalonia.Media.TextWrapping.Wrap
+                    TextWrapping = TextWrapping.Wrap
                 }, home);
                 continue;
             }

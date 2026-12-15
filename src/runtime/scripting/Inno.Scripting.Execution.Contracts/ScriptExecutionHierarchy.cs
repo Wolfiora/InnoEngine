@@ -7,96 +7,6 @@ using System.Text.Json;
 namespace Inno.Scripting.Execution;
 
 /// <summary>
-/// One linked GameObject in a worker's hierarchy snapshot.
-/// </summary>
-/// <param name="target">
-/// The exact GameObject within the addressed worker generation.
-/// </param>
-/// <param name="parent">
-/// Its exact parent, if any.
-/// </param>
-/// <param name="name">
-/// The captured display name.
-/// </param>
-/// <param name="index">
-/// Its position among siblings.
-/// </param>
-/// <param name="isEnabled">
-/// Whether the object itself is active.
-/// </param>
-/// <param name="tag">
-/// The captured object tag.
-/// </param>
-/// <param name="layerIndex">
-/// The captured index of its layer.
-/// </param>
-/// <param name="components">
-/// The ordered component descriptions.
-/// </param>
-public readonly record struct ScriptExecutionHierarchyObject(
-    ScriptExecutionSceneTarget target,
-    ScriptExecutionSceneTarget? parent,
-    string name,
-    int index,
-    bool isEnabled,
-    string tag,
-    int layerIndex,
-    ImmutableArray<ScriptExecutionHierarchyMember> components
-);
-
-/// <summary>
-/// One component or system described without retaining its live instance or CLR type.
-/// </summary>
-/// <param name="target">
-/// The member's exact address in the captured worker generation.
-/// </param>
-/// <param name="typeID">
-/// The declared stable type identity, including for absent types.
-/// </param>
-/// <param name="typeName">
-/// The qualified type name for display.
-/// </param>
-/// <param name="isMissing">
-/// Whether a placeholder represents an unavailable type.
-/// </param>
-/// <param name="isEnabled">
-/// The explicit enabled flag, or null if the member cannot be enabled.
-/// </param>
-public readonly record struct ScriptExecutionHierarchyMember(
-    ScriptExecutionSceneTarget target,
-    Guid typeID,
-    string typeName,
-    bool isMissing,
-    bool? isEnabled
-);
-
-/// <summary>
-/// One published scene and the ordered collection of its hierarchy objects.
-/// </summary>
-/// <param name="scene">
-/// The exact scene and its observed hierarchy revision.
-/// </param>
-/// <param name="name">
-/// The captured scene name.
-/// </param>
-/// <param name="objects">
-/// The immutable object collection.
-/// </param>
-/// <param name="systems">
-/// The ordered systems owned by the scene.
-/// </param>
-/// <param name="elementRevision">
-/// The scene-local collection revision for component and system edits.
-/// </param>
-public sealed record ScriptExecutionHierarchyScene(
-    ScriptExecutionSceneRevision scene,
-    string name,
-    ImmutableArray<ScriptExecutionHierarchyObject> objects,
-    ImmutableArray<ScriptExecutionHierarchyMember> systems,
-    ulong elementRevision
-);
-
-/// <summary>
 /// One immutable baseline captured inside the main Play world.
 /// </summary>
 /// <param name="identity">
@@ -121,10 +31,12 @@ public sealed record ScriptExecutionHierarchy(
     /// Caps the number of GameObjects in a hierarchy baseline.
     /// </summary>
     public const int OBJECT_LIMIT = 16 * 1024;
+
     /// <summary>
     /// Caps the combined number of component and system descriptions in one baseline.
     /// </summary>
     public const int MEMBER_LIMIT = 32 * 1024;
+
     internal const int BYTE_LIMIT = ScriptExecutionChannel.FRAME_LIMIT;
 
     internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionHierarchy);
@@ -251,3 +163,93 @@ public sealed record ScriptExecutionHierarchy(
         }
     }
 }
+
+/// <summary>
+/// One linked GameObject in a worker's hierarchy snapshot.
+/// </summary>
+/// <param name="target">
+/// The exact GameObject within the addressed worker generation.
+/// </param>
+/// <param name="parent">
+/// Its exact parent, if any.
+/// </param>
+/// <param name="name">
+/// The captured display name.
+/// </param>
+/// <param name="index">
+/// Its position among siblings.
+/// </param>
+/// <param name="isEnabled">
+/// Whether the object itself is active.
+/// </param>
+/// <param name="tag">
+/// The captured object tag.
+/// </param>
+/// <param name="layerIndex">
+/// The captured index of its layer.
+/// </param>
+/// <param name="components">
+/// The ordered component descriptions.
+/// </param>
+public readonly record struct ScriptExecutionHierarchyObject(
+    ScriptExecutionSceneTarget target,
+    ScriptExecutionSceneTarget? parent,
+    string name,
+    int index,
+    bool isEnabled,
+    string tag,
+    int layerIndex,
+    ImmutableArray<ScriptExecutionHierarchyMember> components
+);
+
+/// <summary>
+/// One component or system described without retaining its live instance or CLR type.
+/// </summary>
+/// <param name="target">
+/// The member's exact address in the captured worker generation.
+/// </param>
+/// <param name="typeID">
+/// The declared stable type identity, including for absent types.
+/// </param>
+/// <param name="typeName">
+/// The qualified type name for display.
+/// </param>
+/// <param name="isMissing">
+/// Whether a placeholder represents an unavailable type.
+/// </param>
+/// <param name="isEnabled">
+/// The explicit enabled flag, or null if the member cannot be enabled.
+/// </param>
+public readonly record struct ScriptExecutionHierarchyMember(
+    ScriptExecutionSceneTarget target,
+    Guid typeID,
+    string typeName,
+    bool isMissing,
+    bool? isEnabled
+);
+
+/// <summary>
+/// One published scene and the ordered collection of its hierarchy objects.
+/// </summary>
+/// <param name="scene">
+/// The exact scene and its observed hierarchy revision.
+/// </param>
+/// <param name="name">
+/// The captured scene name.
+/// </param>
+/// <param name="objects">
+/// The immutable object collection.
+/// </param>
+/// <param name="systems">
+/// The ordered systems owned by the scene.
+/// </param>
+/// <param name="elementRevision">
+/// The scene-local collection revision for component and system edits.
+/// </param>
+public sealed record ScriptExecutionHierarchyScene(
+    ScriptExecutionSceneRevision scene,
+    string name,
+    ImmutableArray<ScriptExecutionHierarchyObject> objects,
+    ImmutableArray<ScriptExecutionHierarchyMember> systems,
+    ulong elementRevision
+);

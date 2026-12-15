@@ -116,6 +116,13 @@ internal sealed partial class AvaloniaViewport
         CancelInteraction();
     }
 
+    internal void CancelInteraction(EditorSceneCancelReason reason = EditorSceneCancelReason.FocusLost)
+    {
+        m_pressedSceneKeys.Clear();
+        m_scene?.Cancel(reason);
+        ReleasePointer();
+    }
+
     private void OnSceneWindowDeactivated(
         object? sender,
         EventArgs args
@@ -130,13 +137,6 @@ internal sealed partial class AvaloniaViewport
         {
             SetPlaySceneInput(default);
         }
-    }
-
-    internal void CancelInteraction(EditorSceneCancelReason reason = EditorSceneCancelReason.FocusLost)
-    {
-        m_pressedSceneKeys.Clear();
-        m_scene?.Cancel(reason);
-        ReleasePointer();
     }
 
     private void UpdateSceneMode(

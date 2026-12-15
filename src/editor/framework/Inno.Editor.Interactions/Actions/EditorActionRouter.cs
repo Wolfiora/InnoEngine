@@ -484,6 +484,29 @@ internal sealed partial class EditorActionRouter(
         }
     }
 
+    private EditorActionResult Failure(
+        string action,
+        EditorActionContext context,
+        EditorActionStatus status,
+        string message,
+        Diagnostic? diagnostic = null
+    ) {
+        EditorActionResult result = DescribeFailure(action, TargetID(context), status, message, diagnostic);
+        PublishFailure(action, result.diagnostic!);
+        return result;
+    }
+
+    private void PublishFailure(
+        string action,
+        Diagnostic diagnostic
+    ) {
+        if (index.ContainsKey(action))
+        {
+            interactions.PublishActionDiagnostic(action, diagnostic);
+            m_executionDiagnostics.Add(action);
+        }
+    }
+
     private static async Task<EditorActionResult> CompleteAsync(
         string action,
         Guid? objectID,
@@ -515,30 +538,8 @@ internal sealed partial class EditorActionRouter(
         }
     }
 
-    private EditorActionResult Failure(
-        string action,
-        EditorActionContext context,
-        EditorActionStatus status,
-        string message,
-        Diagnostic? diagnostic = null
-    ) {
-        EditorActionResult result = DescribeFailure(action, TargetID(context), status, message, diagnostic);
-        PublishFailure(action, result.diagnostic!);
-        return result;
-    }
-
-    private void PublishFailure(
-        string action,
-        Diagnostic diagnostic
-    ) {
-        if (index.ContainsKey(action))
-        {
-            interactions.PublishActionDiagnostic(action, diagnostic);
-            m_executionDiagnostics.Add(action);
-        }
-    }
-
-    private static Guid? TargetID(EditorActionContext context) => context.target switch
+    private static Guid? TargetID(EditorActionContext context)
+        => context.target switch
     {
         EditorObjectReference reference => reference.persistentID,
         IdentityObject target => target.identity.persistentID,

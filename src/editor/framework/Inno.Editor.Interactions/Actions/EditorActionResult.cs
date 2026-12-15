@@ -201,14 +201,6 @@ public sealed class EditorActionResult
     public static EditorActionResult FromHistory(EditorHistoryResult result)
         => result.succeeded ? Success() : Failure(EditorActionStatus.Failed, result.message);
 
-    internal static EditorActionResult FromHistory(ValueTask<EditorHistoryResult> transition)
-        => transition.IsCompletedSuccessfully
-           ? FromHistory(transition.Result)
-           : Pending(CompleteHistoryAsync(transition));
-
-    private static async Task<EditorActionResult> CompleteHistoryAsync(ValueTask<EditorHistoryResult> transition)
-        => FromHistory(await transition.ConfigureAwait(false));
-
     /// <summary>
     /// Reports an accepted action whose outcome is produced on a later Editor frame.
     /// </summary>
@@ -228,6 +220,14 @@ public sealed class EditorActionResult
         return new EditorActionResult(EditorActionStatus.Running, string.Empty, null, [], completion: completion);
     }
 
+    internal static EditorActionResult FromHistory(ValueTask<EditorHistoryResult> transition)
+        => transition.IsCompletedSuccessfully
+           ? FromHistory(transition.Result)
+           : Pending(CompleteHistoryAsync(transition));
+
     internal static EditorActionResult PendingEdit(Guid operationID)
         => new(EditorActionStatus.Running, string.Empty, null, [], operationID);
+
+    private static async Task<EditorActionResult> CompleteHistoryAsync(ValueTask<EditorHistoryResult> transition)
+        => FromHistory(await transition.ConfigureAwait(false));
 }

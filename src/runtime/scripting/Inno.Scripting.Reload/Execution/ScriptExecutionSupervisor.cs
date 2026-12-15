@@ -698,7 +698,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ReadReceiptAsync(
             ScriptExecutionSceneEdit message,
             byte[] payload,
-            CancellationToken admission
+            CancellationToken cancellationToken
         ) {
             bool isLookup = message.operation == ScriptExecutionSceneEditOperation.Lookup;
             try
@@ -707,7 +707,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     identity,
                     ScriptExecutionWorldCommand.SceneEdit,
                     input: payload,
-                    cancellationToken: admission
+                    cancellationToken: cancellationToken
                 ).ConfigureAwait(false);
                 return reply.sceneEdit is { } response
                        ? (ScriptExecutionSceneEditReceipt.Decode(response.Span, request), reply.sceneEdited)
@@ -717,7 +717,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                            []
                        ), false);
             }
-            catch (OperationCanceledException) when (admission.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return (new(message.requestID, ScriptExecutionSceneEditState.Canceled, []), false);
             }
@@ -981,11 +981,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionPreviewStart? start = null,
         ScriptExecutionOperation operation = default,
         int frames = 0,
-        CancellationToken cancellationToken = default,
         ScriptExecutionSceneTarget inspectionTarget = default,
         ScriptExecutionViewports viewports = default,
         ScriptExecutionSceneNavigation sceneNavigation = default,
-        ScriptExecutionHierarchy? hierarchyBaseline = null
+        ScriptExecutionHierarchy? hierarchyBaseline = null,
+        CancellationToken cancellationToken = default
     ) {
         // An Editor sample may still be in flight when a Preview, Inspector or CLI barrier arrives.
         // Preserve the explicit frame API's single-admission contract.
@@ -1007,11 +1007,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 start,
                 operation,
                 frames,
-                cancellationToken,
                 inspectionTarget,
                 viewports,
                 sceneNavigation,
-                hierarchyBaseline
+                hierarchyBaseline,
+                cancellationToken
             ).ConfigureAwait(false);
         }
         finally
@@ -1030,11 +1030,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionPreviewStart? start,
         ScriptExecutionOperation operation,
         int frames,
-        CancellationToken cancellationToken,
         ScriptExecutionSceneTarget inspectionTarget,
         ScriptExecutionViewports viewports,
         ScriptExecutionSceneNavigation sceneNavigation,
-        ScriptExecutionHierarchy? hierarchyBaseline
+        ScriptExecutionHierarchy? hierarchyBaseline,
+        CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = command is ScriptExecutionWorldCommand.SceneEdit
@@ -1074,8 +1074,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         frames,
                         input,
                         viewports,
-                        exchange.Token,
-                        sceneNavigation
+                        sceneNavigation,
+                        exchange.Token
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderPreview:

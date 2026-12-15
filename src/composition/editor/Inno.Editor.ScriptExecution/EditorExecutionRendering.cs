@@ -303,55 +303,10 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
         using IDisposable graphics = EnterExecutionScope();
         m_presentedFrame = frameNumber;
-        var game = PresentOutput(world, m_game, requested.game, previous.game, false, out bool gamePending);
-        var scene = PresentOutput(world, m_scene, requested.scene, previous.scene, false, out bool scenePending);
+        (int width, int height)? game = PresentOutput(world, m_game, requested.game, previous.game, false, out bool gamePending);
+        (int width, int height)? scene = PresentOutput(world, m_scene, requested.scene, previous.scene, false, out bool scenePending);
         pending = gamePending || scenePending;
         return new ScriptExecutionViewports(game, scene);
-    }
-
-    private (int width, int height)? PresentOutput(
-        RuntimeSession world,
-        Output? output,
-        (int width, int height)? requested,
-        (int width, int height)? previous,
-        bool acceptGameInput,
-        out bool pending
-    ) {
-        pending = false;
-        if (output is null || requested is not { } size)
-        {
-            return null;
-        }
-
-        output.binding.prepare(size.width, size.height);
-        if (output.size != size)
-        {
-            if (output.target is null)
-            {
-                m_device.SetPrimaryPresentationSize(new RenderPresentationSize(size.width, size.height));
-            }
-            else
-            {
-                output.target.Resize(ColorDescriptor(size));
-            }
-            output.size = size;
-        }
-        m_output = output;
-        try
-        {
-            bool rendered = RenderFrame(world, output.id, size, acceptGameInput);
-            bool ready = output.target is { } target
-                         ? m_copiedFrame is ulong frame
-                           && m_runtime.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
-                         : GraphicsSettings.frameStatistics is { viewCount: > 0 };
-            bool published = rendered && ready && output.binding.complete();
-            pending = rendered && !published;
-            return published || previous == size ? size : null;
-        }
-        finally
-        {
-            m_output = null;
-        }
     }
 
     internal ScriptExecutionRenderedFrame? Render(
@@ -416,6 +371,51 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             m_world = previous;
             m_requestedWorld = Guid.Empty;
+        }
+    }
+
+    private (int width, int height)? PresentOutput(
+        RuntimeSession world,
+        Output? output,
+        (int width, int height)? requested,
+        (int width, int height)? previous,
+        bool acceptGameInput,
+        out bool pending
+    ) {
+        pending = false;
+        if (output is null || requested is not { } size)
+        {
+            return null;
+        }
+
+        output.binding.prepare(size.width, size.height);
+        if (output.size != size)
+        {
+            if (output.target is null)
+            {
+                m_device.SetPrimaryPresentationSize(new RenderPresentationSize(size.width, size.height));
+            }
+            else
+            {
+                output.target.Resize(ColorDescriptor(size));
+            }
+            output.size = size;
+        }
+        m_output = output;
+        try
+        {
+            bool rendered = RenderFrame(world, output.id, size, acceptGameInput);
+            bool ready = output.target is { } target
+                         ? m_copiedFrame is ulong frame
+                           && m_runtime.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
+                         : GraphicsSettings.frameStatistics is { viewCount: > 0 };
+            bool published = rendered && ready && output.binding.complete();
+            pending = rendered && !published;
+            return published || previous == size ? size : null;
+        }
+        finally
+        {
+            m_output = null;
         }
     }
 
@@ -490,17 +490,6 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
     }
 
-    private sealed class Output(
-        string id,
-        ExecutionPresentationOutput binding,
-        (int width, int height) initialSize
-    ) {
-        internal string id { get; } = id;
-        internal ExecutionPresentationOutput binding { get; } = binding;
-        internal RenderTexture? target { get; } = binding.acquire is null ? null : new RenderTexture(id, ColorDescriptor(initialSize));
-        internal (int width, int height) size;
-    }
-
     private static RenderTextureDescriptor ColorDescriptor((int width, int height) size)
         => new(
             size.width,
@@ -519,4 +508,16 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             RenderTextureFormat.RGBA8Srgb,
             RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
         );
+
+    private sealed class Output(
+        string id,
+        ExecutionPresentationOutput binding,
+        (int width, int height) initialSize
+    ) {
+        internal (int width, int height) size;
+
+        internal string id { get; } = id;
+        internal ExecutionPresentationOutput binding { get; } = binding;
+        internal RenderTexture? target { get; } = binding.acquire is null ? null : new RenderTexture(id, ColorDescriptor(initialSize));
+    }
 }

@@ -16,7 +16,7 @@ public sealed partial class SceneHistoryTests
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
         using RuntimeSession first = CreatePreview("first");
         using RuntimeSession second = CreatePreview("second");
-        var worlds = (IEditorPreviewWorlds)queries;
+        IEditorPreviewWorlds worlds = (IEditorPreviewWorlds)queries;
         EditorObjectReference firstScene = LoadPreview(first);
         EditorObjectReference secondScene = LoadPreview(second);
         int firstRefreshes = 0;
@@ -65,7 +65,7 @@ public sealed partial class SceneHistoryTests
 
         using EditorInteractionRuntime reopened = OpenProject();
         SceneQueries queries = GetModule<SceneQueries>(reopened);
-        var worlds = (IEditorPreviewWorlds)queries;
+        IEditorPreviewWorlds worlds = (IEditorPreviewWorlds)queries;
         using IDisposable registration = worlds.Register(preview);
         stale.Dispose();
         m_reloads.RefreshDiagnostics();

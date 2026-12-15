@@ -30,8 +30,10 @@ public sealed class PlayCounterSystem : GameSystem
     {
         keyDown = Inno.Input.Input.IsKeyDown(KeyCode.A);
         gamepadSouthDown = Inno.Input.Input.snapshot.devices.Any(static device
-            => device.typeID == Gamepad.TYPE_ID
-               && device.controls.TryGetValue(nameof(GamepadControl.South), out double value) && value == 1);
+            => (
+                device.typeID == Gamepad.TYPE_ID
+                && device.controls.TryGetValue(nameof(GamepadControl.South), out double value) && value == 1
+            ));
         if (readAudioState)
         {
             audioIsMuted = Inno.Audio.Audio.deviceState == AudioDeviceState.Muted;

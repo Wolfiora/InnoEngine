@@ -9,6 +9,13 @@ namespace Inno.Editor.Interactions;
 public abstract class EditorHistoryHandler
 {
     /// <summary>
+    /// Gets whether this protocol owns asynchronous, independent transitions rather than synchronous transaction steps.
+    /// </summary>
+    protected virtual bool requiresAsync => false;
+
+    internal bool requiresAsyncInternal => requiresAsync;
+
+    /// <summary>
     /// Validates the payload protocol against this handler generation before any batch step runs.
     /// </summary>
     /// <param name="change">
@@ -78,11 +85,6 @@ public abstract class EditorHistoryHandler
     );
 
     /// <summary>
-    /// Gets whether this protocol owns asynchronous, independent transitions rather than synchronous transaction steps.
-    /// </summary>
-    protected virtual bool requiresAsync => false;
-
-    /// <summary>
     /// Starts a transition on the history owner thread without awaiting a remote authority on that thread.
     /// </summary>
     /// <param name="context">
@@ -131,8 +133,6 @@ public abstract class EditorHistoryHandler
 
     internal IDisposable? ObserveAvailabilityInternal(EditorHistoryChange change) => ObserveAvailability(change);
 
-    internal bool requiresAsyncInternal => requiresAsync;
-
     internal EditorHistoryAvailability QueryInternal(
         EditorHistoryContext context,
         EditorHistoryChange change,
@@ -147,7 +147,7 @@ public abstract class EditorHistoryHandler
          ? EditorHistoryResult.Failure("This history entry requires an asynchronous Undo or Redo.")
          : Apply(context, change, direction);
 
-    internal ValueTask<EditorHistoryResult> ApplyAsyncInternal(
+    internal ValueTask<EditorHistoryResult> ApplyInternalAsync(
         EditorHistoryContext context,
         EditorHistoryChange change,
         EditorHistoryDirection direction

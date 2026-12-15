@@ -226,7 +226,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(EditorActionStatus.Rejected, actions.Execute(PropertyEdit(sourceCount, "72")).status);
             EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
             PumpUntil(() => Equals(actions.selection.selectedTarget, player));
-            using (var content = presentation!.Capture())
+            using (References.ContentReadScope content = presentation!.Capture())
             {
                 Assert.Empty(content.contents);
             }
@@ -269,8 +269,10 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(historyBeforeScriptStep, actions.GetHistory().undoCount);
             const string PLAY_NAME = "Worker-edited Player";
             ScriptExecutionSceneEdit previousEdit = ExercisePausedSceneEdits();
-            PumpUntil(() => world.hierarchy?.scenes.SelectMany(static item => item.objects)
-                .Any(item => item.target.persistentID == player.persistentID && item.name == PLAY_NAME) == true);
+            PumpUntil(() => (
+                world.hierarchy?.scenes.SelectMany(static item => item.objects)
+                    .Any(item => item.target.persistentID == player.persistentID && item.name == PLAY_NAME) == true
+            ));
             EditorObjectReference loadTarget = Assert.Single(
                 playQueries.GetAssets(),
                 static asset => asset.openTarget.HasValue
@@ -319,8 +321,12 @@ public sealed class EditorPlayExecutionTests
                 [copySource.target],
                 [beforeFailedCopy.scene],
                 destination: beforeFailedCopy.scene.scene,
-                subtreePlacements: [new(beforeFailedCopy.scene.scene, copySource.parent, copySource.index + 1)],
-                sourcePlacements: [new(beforeFailedCopy.scene.scene, copySource.parent, copySource.index)]
+                subtreePlacements: [new ScriptExecutionScenePlacement(
+                    beforeFailedCopy.scene.scene,
+                    copySource.parent,
+                    copySource.index + 1
+                )],
+                sourcePlacements: [new ScriptExecutionScenePlacement(beforeFailedCopy.scene.scene, copySource.parent, copySource.index)]
             );
             Assert.Equal(ScriptExecutionSceneEditState.Fault, Exchange(first, rejectedCopy).state);
             ScriptExecutionHierarchyScene afterFailedCopy = Assert.Single(ReadHierarchy(first).scenes);
@@ -338,7 +344,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("3", ReadProjectedProperty(counter, "count", "3").json);
             ScriptExecutionHierarchyScene beforeRollback = Assert.Single(ReadHierarchy(first).scenes);
             long rollbackSequence = copySequence + 1;
-            var copyWithFailingSetter = rejectedCopy with
+            ScriptExecutionSceneEdit copyWithFailingSetter = rejectedCopy with
             {
                 requestID = ScriptExecutionSceneEdit.CreateRequestID(rollbackSequence),
                 sequence = rollbackSequence,
@@ -373,9 +379,9 @@ public sealed class EditorPlayExecutionTests
                 [],
                 [],
                 properties: [
-                    new(
-                        new(marker.persistentID, marker.runtimeIdentity.runtimeID),
-                        new("created", readOnly.contracts[0].contract, "4", "91")
+                    new ScriptExecutionScenePropertyEdit(
+                        new ScriptExecutionSceneTarget(marker.persistentID, marker.runtimeIdentity.runtimeID),
+                        new ScriptExecutionPropertyChange("created", readOnly.contracts[0].contract, "4", "91")
                     )
                 ]
             );
@@ -386,26 +392,37 @@ public sealed class EditorPlayExecutionTests
             ScenePropertySnapshot limitProperty = ReadProjectedProperty(counter, "limit", "0");
             long conflictSequence = readOnlySequence + 1;
             var counterTarget = new ScriptExecutionSceneTarget(counter.persistentID, counter.runtimeIdentity.runtimeID);
-            var conflictingBatch = denied with
+            ScriptExecutionSceneEdit conflictingBatch = denied with
             {
                 requestID = ScriptExecutionSceneEdit.CreateRequestID(conflictSequence),
                 sequence = conflictSequence,
-                properties = [
-                    new(counterTarget, new("count", countProperty.contracts[0].contract, beforeBatch, "500")),
-                    new(counterTarget, new("limit", limitProperty.contracts[0].contract, "1", "8"))
+                properties =
+                [
+                    new ScriptExecutionScenePropertyEdit(
+                        counterTarget,
+                        new ScriptExecutionPropertyChange("count", countProperty.contracts[0].contract, beforeBatch, "500")
+                    ),
+                    new ScriptExecutionScenePropertyEdit(
+                        counterTarget,
+                        new ScriptExecutionPropertyChange("limit", limitProperty.contracts[0].contract, "1", "8")
+                    )
                 ]
             };
             Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, conflictingBatch).state);
             Assert.Equal(beforeBatch, world.ReadProperty(target, "count"));
             Assert.Equal("0", world.ReadProperty(target, "limit"));
             long replaySequence = conflictSequence + 1;
-            var unachievableReplay = conflictingBatch with
+            ScriptExecutionSceneEdit unachievableReplay = conflictingBatch with
             {
                 requestID = ScriptExecutionSceneEdit.CreateRequestID(replaySequence),
                 sequence = replaySequence,
-                properties = [
+                properties =
+                [
                     conflictingBatch.properties[0],
-                    new(counterTarget, new("limit", limitProperty.contracts[0].contract, "0", "20"))
+                    new ScriptExecutionScenePropertyEdit(
+                        counterTarget,
+                        new ScriptExecutionPropertyChange("limit", limitProperty.contracts[0].contract, "0", "20")
+                    )
                 ],
                 requireExactProperties = true
             };
@@ -512,17 +529,9 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(retiredHistoryFrame, world.acknowledgedFrame);
             Assert.Equal(
                 EditorActionStatus.TargetUnavailable,
-                actions.Execute(
-                    new EditorActionRequest(
-                        SceneActionIDs.RENAME,
-                        [player]
-                    )
-                ).status
+                actions.Execute(new EditorActionRequest(SceneActionIDs.RENAME, [player])).status
             );
-            Assert.Equal(
-                ScriptExecutionSceneEditState.TargetUnavailable,
-                Exchange(first, previousEdit).state
-            );
+            Assert.Equal(ScriptExecutionSceneEditState.TargetUnavailable, Exchange(first, previousEdit).state);
             Assert.Equal(ScenePropertyProjectionState.Retired, playQueries.GetPropertyProjectionState(counter));
             counter = playQueries.GetComponents(
                 playQueries.GetObjects(Assert.Single(playQueries.GetScenes()).reference)
@@ -810,13 +819,17 @@ public sealed class EditorPlayExecutionTests
                 int metadataHistory = actions.GetHistory().undoCount;
                 EditorActionRequest tagChange = actions.CreateRequest(SceneActionIDs.SET_OBJECT_TAG, PLAY_TAG, [player, spawned.reference]);
                 FinishEdit(tagChange);
-                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.tag == PLAY_TAG
-                                && playQueries.FindHierarchyTarget(spawned.reference)?.tag == PLAY_TAG);
+                PumpUntil(() => (
+                    playQueries.FindHierarchyTarget(player)?.tag == PLAY_TAG
+                    && playQueries.FindHierarchyTarget(spawned.reference)?.tag == PLAY_TAG
+                ));
                 FinishEdit(tagChange);
                 Assert.Equal(metadataHistory + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
-                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.tag == moving.tag
-                                && playQueries.FindHierarchyTarget(spawned.reference)?.tag == spawned.tag);
+                PumpUntil(() => (
+                    playQueries.FindHierarchyTarget(player)?.tag == moving.tag
+                    && playQueries.FindHierarchyTarget(spawned.reference)?.tag == spawned.tag
+                ));
                 FinishEdit(new EditorActionRequest("editor/redo", []));
                 PumpUntil(() => playQueries.FindHierarchyTarget(player)?.tag == PLAY_TAG);
 
@@ -830,28 +843,37 @@ public sealed class EditorPlayExecutionTests
                 int beforeBatch = actions.GetHistory().undoCount;
                 SceneObjectSnapshot metadataTarget = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
                 SceneObjectSnapshot sceneMetadataTarget = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(playing));
-                var batch = edits!.SetMetadataAsync(
+                System.Threading.Tasks.ValueTask<SceneEditResult> batch = edits!.SetMetadataAsync(
                     [
-                        new(metadataTarget, name: "Batch Object", tag: "Batch Tag", layer: new(newLayer)),
-                        new(sceneMetadataTarget, name: "Batch Scene")
+                        new SceneMetadataAssignment(
+                            metadataTarget,
+                            name: "Batch Object",
+                            tag: "Batch Tag",
+                            layer: new Scene.Layers.GameLayer(newLayer)
+                        ),
+                        new SceneMetadataAssignment(sceneMetadataTarget, name: "Batch Scene")
                     ]
                 );
                 PumpUntil(() => batch.IsCompleted);
                 Assert.Equal(SceneEditStatus.Applied, batch.GetAwaiter().GetResult().status);
-                PumpUntil(() => playQueries.FindHierarchyTarget(player) is { name: "Batch Object", tag: "Batch Tag" } changed
-                                && changed.layerIndex == newLayer && playQueries.FindHierarchyTarget(playing)?.name == "Batch Scene");
+                PumpUntil(() => (
+                    playQueries.FindHierarchyTarget(player) is { name: "Batch Object", tag: "Batch Tag" } changed
+                    && changed.layerIndex == newLayer && playQueries.FindHierarchyTarget(playing)?.name == "Batch Scene"
+                ));
                 Assert.Equal(beforeBatch + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
-                PumpUntil(() => playQueries.FindHierarchyTarget(player) is { name: PLAY_NAME, tag: PLAY_TAG } restored
-                                && restored.layerIndex == moving.layerIndex
-                                && playQueries.FindHierarchyTarget(playing)?.name == sceneMetadataTarget.name);
+                PumpUntil(() => (
+                    playQueries.FindHierarchyTarget(player) is { name: PLAY_NAME, tag: PLAY_TAG } restored
+                    && restored.layerIndex == moving.layerIndex
+                    && playQueries.FindHierarchyTarget(playing)?.name == sceneMetadataTarget.name
+                ));
                 Assert.Equal(moving.tag, owner.tag);
                 Assert.Equal(moving.layerIndex, owner.layer.index);
 
                 const string CHILD_NAME = "Initialized Play Child";
                 const string CHILD_POSITION = """{"x":2,"y":3,"z":4}""";
                 int creationHistory = actions.GetHistory().undoCount;
-                var destination = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
+                SceneObjectSnapshot destination = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
                 int objectCount = playQueries.GetObjects(playing).Count;
                 ulong editVersion = world.sceneEditVersion;
                 SceneEditResult rejectedCreation = edits!.CreateGameObjectAsync(
@@ -865,7 +887,7 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(editVersion, world.sceneEditVersion);
                 Assert.Equal(creationHistory, actions.GetHistory().undoCount);
 
-                var creation = edits.CreateGameObjectAsync(
+                System.Threading.Tasks.Task<SceneEditResult> creation = edits.CreateGameObjectAsync(
                     destination,
                     CHILD_NAME,
                     new Vector3(2, 3, 4)
@@ -965,9 +987,10 @@ public sealed class EditorPlayExecutionTests
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 PumpUntil(() => playQueries.GetObjects(playing).All(item => item.reference.persistentID != created.persistentID));
 
-                SceneObjectSnapshot[] ReadCopies() => playQueries.GetObjects(playing)
-                    .Where(item => copyIDs.Contains(item.reference.persistentID))
-                    .ToArray();
+                SceneObjectSnapshot[] ReadCopies()
+                    => playQueries.GetObjects(playing)
+                        .Where(item => copyIDs.Contains(item.reference.persistentID))
+                        .ToArray();
 
                 EditorActionResult createRoot = FinishAction(
                     new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [playing])
@@ -1082,7 +1105,7 @@ public sealed class EditorPlayExecutionTests
                     ScriptExecutionSceneEditState.Conflict,
                     Exchange(
                         first,
-                        new(
+                        new ScriptExecutionSceneEdit(
                             ScriptExecutionSceneEdit.CreateRequestID(METADATA_SEQUENCE),
                             METADATA_SEQUENCE,
                             ScriptExecutionSceneEditOperation.SetMetadata,
@@ -1090,8 +1113,21 @@ public sealed class EditorPlayExecutionTests
                             [],
                             metadata:
                             [
-                                new(moving.target, new(null, null, moving.layerIndex, newLayer, PLAY_NAME, "Do not apply")),
-                                new(spawnedTarget, new(spawned.tag, "Do not apply", null, null))
+                                new ScriptExecutionSceneMetadataEdit(
+                                    moving.target,
+                                    new ScriptExecutionSceneMetadataChange(
+                                        null,
+                                        null,
+                                        moving.layerIndex,
+                                        newLayer,
+                                        PLAY_NAME,
+                                        "Do not apply"
+                                    )
+                                ),
+                                new ScriptExecutionSceneMetadataEdit(
+                                    spawnedTarget,
+                                    new ScriptExecutionSceneMetadataChange(spawned.tag, "Do not apply", null, null)
+                                )
                             ]
                         )
                     ).state
@@ -1118,11 +1154,14 @@ public sealed class EditorPlayExecutionTests
                     [source.target, rootSource.target],
                     [beforeCopy.scene],
                     destination: sceneTarget,
-                    subtreePlacements: [new(sceneTarget, moving.target, 0), new(sceneTarget, null, rootIndex)],
+                    subtreePlacements: [
+                        new ScriptExecutionScenePlacement(sceneTarget, moving.target, 0),
+                        new ScriptExecutionScenePlacement(sceneTarget, null, rootIndex)
+                    ],
                     sourcePlacements:
                     [
-                        new(sceneTarget, source.parent, source.index),
-                        new(sceneTarget, rootSource.parent, rootSource.index)
+                        new ScriptExecutionScenePlacement(sceneTarget, source.parent, source.index),
+                        new ScriptExecutionScenePlacement(sceneTarget, rootSource.parent, rootSource.index)
                     ]
                 );
                 int historyBeforeCopy = actions.GetHistory().undoCount;
@@ -1134,7 +1173,10 @@ public sealed class EditorPlayExecutionTests
                         {
                             requestID = ScriptExecutionSceneEdit.CreateRequestID(COPY_SEQUENCE),
                             sequence = COPY_SEQUENCE,
-                            sourcePlacements = placedCopy.sourcePlacements.SetItem(0, new(sceneTarget, moving.target, source.index))
+                            sourcePlacements = placedCopy.sourcePlacements.SetItem(
+                                0,
+                                new ScriptExecutionScenePlacement(sceneTarget, moving.target, source.index)
+                            )
                         }
                     ).state
                 );
@@ -1148,7 +1190,7 @@ public sealed class EditorPlayExecutionTests
                             sequence = COPY_SEQUENCE + 1,
                             subtreePlacements = placedCopy.subtreePlacements.SetItem(
                                 1,
-                                new(sceneTarget, null, beforeCopy.objects.Length + 1)
+                                new ScriptExecutionScenePlacement(sceneTarget, null, beforeCopy.objects.Length + 1)
                             )
                         }
                     ).state
@@ -1242,9 +1284,9 @@ public sealed class EditorPlayExecutionTests
                     [playingScene.scene],
                     properties:
                     [
-                        new(
+                        new ScriptExecutionScenePropertyEdit(
                             playerTransform,
-                            new(
+                            new ScriptExecutionPropertyChange(
                                 "localPosition",
                                 playerPosition.contracts[0].contract,
                                 playerPosition.json!,
@@ -1282,7 +1324,11 @@ public sealed class EditorPlayExecutionTests
                         ScriptExecutionSceneEditOperation.RemoveElement,
                         [collection.target, member.target],
                         [captured.scene with { elementRevision = captured.elementRevision }],
-                        element: new(ScriptExecutionSceneElementKind.Component, member.typeID, collection.components.IndexOf(member))
+                        element: new ScriptExecutionSceneElementEdit(
+                            ScriptExecutionSceneElementKind.Component,
+                            member.typeID,
+                            collection.components.IndexOf(member)
+                        )
                     )
                 ).state;
             }
@@ -1490,7 +1536,7 @@ public sealed class EditorPlayExecutionTests
 
             void AssertRetiredProperty(ScenePropertySnapshot property)
             {
-                var result = edits!.SetPropertyAsync(property, 600);
+                System.Threading.Tasks.ValueTask<SceneEditResult> result = edits!.SetPropertyAsync(property, 600);
                 Assert.True(result.IsCompletedSuccessfully);
                 Assert.Equal(SceneEditStatus.TargetUnavailable, result.GetAwaiter().GetResult().status);
             }
@@ -1509,11 +1555,13 @@ public sealed class EditorPlayExecutionTests
                 float? previousProgress = null
             ) {
                 AnimationPlaybackView? playbackView = null;
-                PumpUntil(() => ReadPlayback() is { } view
-                                && view.TryGetFloat(speed.id, out float actual) && actual == expectedSpeed
-                                && view.TryGetBool(running.id, out bool flag) && flag == expectedRunning
-                                && (!previousProgress.HasValue || view.status.transitionProgress > previousProgress.Value)
-                                && (playbackView = view) is not null);
+                PumpUntil(() => (
+                    ReadPlayback() is { } view
+                    && view.TryGetFloat(speed.id, out float actual) && actual == expectedSpeed
+                    && view.TryGetBool(running.id, out bool flag) && flag == expectedRunning
+                    && (!previousProgress.HasValue || view.status.transitionProgress > previousProgress.Value)
+                    && (playbackView = view) is not null
+                ));
                 return playbackView!.status;
             }
 
@@ -1846,27 +1894,6 @@ public sealed class EditorPlayExecutionTests
         }
     }
 
-    [EditorPanel("tests.scene-edit", "Scene Edit", modes: EditorPanelModes.Edit)]
-    internal sealed class EditScenePanel : EditorContentPanel
-    {
-        protected override void BuildContent(EditorContext context)
-            => ui.AddLabel(context.modules.Get<SceneQueries>().GetAuthoringScenes().Count.ToString());
-    }
-
-    [EditorPropertyDrawer(typeof(Transform), "localPosition")]
-    internal sealed class PositionDrawer : EditorPropertyDrawer
-    {
-        protected override bool BuildContent(
-            EditorPanelContent content,
-            EditorInspectorTarget target,
-            string valueJson,
-            Action<string> setValue
-        ) {
-            content.AddButton("Set position", () => setValue("""{"x":3,"y":0,"z":0}"""));
-            return true;
-        }
-    }
-
     private static EditorHostOptions CreateOptions(string project)
         => new()
     {
@@ -1890,4 +1917,25 @@ public sealed class EditorPlayExecutionTests
             directory => ScriptExecutionTestHost.CreateLaunch("--load-closure", directory)
         )
     };
+
+    [EditorPanel("tests.scene-edit", "Scene Edit", modes: EditorPanelModes.Edit)]
+    internal sealed class EditScenePanel : EditorContentPanel
+    {
+        protected override void BuildContent(EditorContext context)
+            => ui.AddLabel(context.modules.Get<SceneQueries>().GetAuthoringScenes().Count.ToString());
+    }
+
+    [EditorPropertyDrawer(typeof(Transform), "localPosition")]
+    internal sealed class PositionDrawer : EditorPropertyDrawer
+    {
+        protected override bool BuildContent(
+            EditorPanelContent content,
+            EditorInspectorTarget target,
+            string valueJson,
+            Action<string> setValue
+        ) {
+            content.AddButton("Set position", () => setValue("""{"x":3,"y":0,"z":0}"""));
+            return true;
+        }
+    }
 }

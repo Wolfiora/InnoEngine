@@ -17,8 +17,8 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
-using Inno.Core.Identity;
 using Inno.Core.IO;
+using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
@@ -512,25 +512,6 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static ScriptExecutionSceneSet CreateCompiledScene(
-        ScriptCompilationResult compilation,
-        EngineHost source,
-        out Guid componentID
-    ) {
-        ScriptModuleDeployment module = Assert.Single(
-            compilation.moduleDeployments,
-            static candidate => candidate.scope == AssemblyScope.Runtime
-        );
-        _ = source.modules.Load(new DotNetModuleSource
-        {
-            artifactRootDirectory = Path.Combine(compilation.outputDirectory!, "AuthoringModules"),
-            moduleName = module.moduleName,
-            mainAssemblyPath = module.mainAssemblyPath
-        });
-        return SerializeAuthoredScene(source, out componentID);
-    }
-
     [Fact]
     public async Task PausedEditAfterCandidatePreparationRefreshesTheHandoffWithoutTicking()
     {
@@ -541,14 +522,14 @@ public sealed class ScriptExecutionGenerationTests
                 ScriptExecutionTestHost.buildID,
                 () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
             );
-            await VerifyHandoff(supervisor);
+            await VerifyHandoffAsync(supervisor);
         }
         finally
         {
             Directory.Delete(project, recursive: true);
         }
 
-        Task VerifyHandoff(ScriptExecutionSupervisor supervisor)
+        Task VerifyHandoffAsync(ScriptExecutionSupervisor supervisor)
         {
             using EngineHost source = ScriptExecutionTestHost.CreateHost();
             using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
@@ -614,7 +595,10 @@ public sealed class ScriptExecutionGenerationTests
                 ScriptExecutionSceneEditOperation.SetMetadata,
                 [],
                 [],
-                metadata: [new(target.target, new(null, null, null, null, target.name, "Edited after checkpoint"))]
+                metadata: [new ScriptExecutionSceneMetadataEdit(
+                    target.target,
+                    new ScriptExecutionSceneMetadataChange(null, null, null, null, target.name, "Edited after checkpoint")
+                )]
             );
             Task<ScriptExecutionSceneEditReceipt> admitted = world.ExchangeSceneEditAsync(first, edit, handoff.Token).AsTask();
             Assert.False(world.TryPublish());
@@ -669,8 +653,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(world.ReadState().isPaused);
             return world.retirement;
 
-            bool SpinWaitForPublication()
-                => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
+            bool SpinWaitForPublication() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
 
             ScriptCompilationResult Compile(
                 int revision,
@@ -683,7 +666,7 @@ public sealed class ScriptExecutionGenerationTests
                         if (value == 1)
                             throw new System.InvalidOperationException($"Cannot restore the checkpoint. Worker PID: {System.Environment.ProcessId}.");
                         """
-                    : "";
+                    : string.Empty;
                 File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
                     using System.Linq;
                     using InnoEngine.Input;
@@ -738,6 +721,25 @@ public sealed class ScriptExecutionGenerationTests
                 return compilation;
             }
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ScriptExecutionSceneSet CreateCompiledScene(
+        ScriptCompilationResult compilation,
+        EngineHost source,
+        out Guid componentID
+    ) {
+        ScriptModuleDeployment module = Assert.Single(
+            compilation.moduleDeployments,
+            static candidate => candidate.scope == AssemblyScope.Runtime
+        );
+        _ = source.modules.Load(new DotNetModuleSource
+        {
+            artifactRootDirectory = Path.Combine(compilation.outputDirectory!, "AuthoringModules"),
+            moduleName = module.moduleName,
+            mainAssemblyPath = module.mainAssemblyPath
+        });
+        return SerializeAuthoredScene(source, out componentID);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

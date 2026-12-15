@@ -96,9 +96,11 @@ internal sealed class AvaloniaEditorModules : TreeView
             return;
         }
         (string id, string name, bool isBuiltIn, string? pluginID)[] current = m_interactions.GetModuleDeclarations()
-            .Where(module => !module.isBuiltIn
-                             || module.pluginID is not null
-                             || m_interactions.FindModule(module.id)?.GetType().IsVisible == true)
+            .Where(module => (
+                !module.isBuiltIn
+                || module.pluginID is not null
+                || m_interactions.FindModule(module.id)?.GetType().IsVisible == true
+            ))
             .OrderBy(static module => module.pluginID, StringComparer.Ordinal)
             .ThenBy(static module => module.name, StringComparer.Ordinal)
             .ThenBy(static module => module.id, StringComparer.Ordinal)

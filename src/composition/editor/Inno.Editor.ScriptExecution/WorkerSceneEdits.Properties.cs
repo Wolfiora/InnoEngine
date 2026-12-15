@@ -26,7 +26,7 @@ internal sealed partial class WorkerSceneEdits
             return null;
         }
 
-        var rows = ImmutableArray.CreateBuilder<ScriptExecutionProperty>();
+        ImmutableArray<ScriptExecutionProperty>.Builder rows = ImmutableArray.CreateBuilder<ScriptExecutionProperty>();
         foreach (SerializedProperty property in serialization.GetProperties(serializable))
         {
             if (!property.canRead)
@@ -75,7 +75,9 @@ internal sealed partial class WorkerSceneEdits
     {
         SceneWorld world = owner.scenes;
         GameScene? activeScene = world.activeScene;
-        var sceneRevisions = world.loadedScenes.Select(static scene => (scene, scene.presentationRevision)).ToArray();
+        (GameScene scene, ulong presentationRevision)[]? sceneRevisions = world.loadedScenes
+            .Select(static scene => (scene, scene.presentationRevision))
+            .ToArray();
         GameScene? expectedScene = null;
         if (edit.revisions is [ScriptExecutionSceneRevision expectation])
         {
@@ -127,7 +129,7 @@ internal sealed partial class WorkerSceneEdits
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
                 prepared.Add(
-                    new(
+                    new PreparedProperty(
                         entry,
                         target,
                         property,
@@ -173,7 +175,8 @@ internal sealed partial class WorkerSceneEdits
                     return RollBack(ScriptExecutionSceneEditState.OutcomeUnknown);
                 }
             }
-            var changes = ImmutableArray.CreateBuilder<ScriptExecutionScenePropertyEdit>();
+            ImmutableArray<ScriptExecutionScenePropertyEdit>.Builder changes = ImmutableArray
+                .CreateBuilder<ScriptExecutionScenePropertyEdit>();
             foreach (PreparedProperty item in prepared)
             {
                 string after = Read(item.property);
@@ -210,7 +213,12 @@ internal sealed partial class WorkerSceneEdits
                 properties: changes.ToImmutable()
             );
             // Swapping the before and after values does not change the encoded length.
-            var replay = edit with { sequence = long.MaxValue, properties = receipt.properties, requireExactProperties = true };
+            ScriptExecutionSceneEdit replay = edit with
+            {
+                sequence = long.MaxValue,
+                properties = receipt.properties,
+                requireExactProperties = true
+            };
             return receipt.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
                    && replay.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
                    ? receipt
@@ -244,8 +252,10 @@ internal sealed partial class WorkerSceneEdits
             }
             try
             {
-                if (prepared.Any(item => !ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target)
-                                         || Read(item.property) != item.entry.change.expectedJson)
+                if (prepared.Any(item => (
+                    !ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target)
+                    || Read(item.property) != item.entry.change.expectedJson
+                ))
                 ) {
                     state = ScriptExecutionSceneEditState.OutcomeUnknown;
                 }
@@ -282,23 +292,14 @@ internal sealed partial class WorkerSceneEdits
         }
     }
 
-    private sealed record PreparedProperty(
-        ScriptExecutionScenePropertyEdit entry,
-        EngineObject target,
-        SerializedProperty property,
-        object? original,
-        object? replacement,
-        bool changed
-    );
-
     private string ReadOnlyReason(
         EngineObject target,
         SerializedProperty property,
         InspectionPropertyState state,
         string value
     ) {
-        const PropertyVisibility required = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        if (!state.isVisible || state.isReadOnly || !property.canWrite || (property.visibility & required) != required)
+        const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+        if (!state.isVisible || state.isReadOnly || !property.canWrite || (property.visibility & REQUIRED) != REQUIRED)
         {
             return "The current property declaration does not allow this edit.";
         }
@@ -349,4 +350,13 @@ internal sealed partial class WorkerSceneEdits
             contract.names.ToImmutableArray(),
             contract.reason
         );
+
+    private sealed record PreparedProperty(
+        ScriptExecutionScenePropertyEdit entry,
+        EngineObject target,
+        SerializedProperty property,
+        object? original,
+        object? replacement,
+        bool changed
+    );
 }

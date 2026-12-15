@@ -12,7 +12,6 @@ public enum EditorPanelModes
     /// The authoring world is presented.
     /// </summary>
     Edit = 1,
-
     /// <summary>
     /// The Play world is presented, including while paused.
     /// </summary>

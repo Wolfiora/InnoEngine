@@ -108,7 +108,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Guid sceneID = scene.identity.persistentID;
         Guid objectID = gameObject.identity.persistentID;
         Guid componentID = component.identity.persistentID;
-        Assert.True((await SetProperty(component, nameof(HistoryComponent.value), "25")).succeeded);
+        Assert.True((await SetPropertyAsync(component, nameof(HistoryComponent.value), "25")).succeeded);
         Assert.Equal(25, component.value);
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
         Assert.True(undo.succeeded, undo.message);
@@ -126,7 +126,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         CoupledHistoryComponent component = CreateScene().CreateObject("Coupled").AddComponent<CoupledHistoryComponent>();
         Assert.True(component.primary);
         Assert.Equal(CoupledHistoryMode.Base, component.mode);
-        Assert.True((await SetProperty(component, nameof(CoupledHistoryComponent.mode), "\"Overlay\"")).succeeded);
+        Assert.True((await SetPropertyAsync(component, nameof(CoupledHistoryComponent.mode), "\"Overlay\"")).succeeded);
         Assert.Equal(CoupledHistoryMode.Overlay, component.mode);
         Assert.False(component.primary);
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
@@ -568,7 +568,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         GameObject child = scene.CreateObject("Child");
         child.transform.SetParent(firstParent.transform);
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
-        var snapshots = queries.GetObjects(EditorObjectReference.Capture(scene));
+        System.Collections.Generic.IReadOnlyList<SceneObjectSnapshot> snapshots = queries.GetObjects(EditorObjectReference.Capture(scene));
         SceneObjectSnapshot source = Assert.Single(snapshots, snapshot => snapshot.reference == EditorObjectReference.Capture(child));
         SceneObjectSnapshot destination = Assert.Single(
             snapshots,
@@ -702,7 +702,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         second.name = "Renamed externally";
         var layer = new GameLayer(6);
         SceneEditResult rejected = await m_edits.SetMetadataAsync(
-            [new(firstBefore, name: "Lamp", layer: layer), new(secondBefore, name: "Rig")]
+            [new SceneMetadataAssignment(firstBefore, name: "Lamp", layer: layer), new SceneMetadataAssignment(secondBefore, name: "Rig")]
         );
         Assert.Equal(SceneEditStatus.Conflict, rejected.status);
         Assert.Equal("First", first.name);
@@ -711,7 +711,10 @@ public sealed partial class SceneHistoryTests : IDisposable
         IEditorHistory history = m_runtime.interactions.history;
         Assert.True(
             (await m_edits.SetMetadataAsync(
-                [new(firstBefore, name: "Lamp", layer: layer), new(Capture(second), name: "Rig")]
+                [
+                    new SceneMetadataAssignment(firstBefore, name: "Lamp", layer: layer),
+                    new SceneMetadataAssignment(Capture(second), name: "Rig")
+                ]
             )).succeeded
         );
         Assert.Equal(("Lamp", layer, "Rig"), (first.name, first.layer, second.name));

@@ -33,7 +33,7 @@ public sealed partial class SceneHistoryTests
             GameObject created = Assert.IsType<GameObject>(m_session.identities.Get<GameObject>(objectID));
             HistoryComponent component = created.GetComponent<HistoryComponent>()!;
             componentID = component.identity.persistentID;
-            Assert.True((await SetProperty(component, nameof(HistoryComponent.value), "27")).succeeded);
+            Assert.True((await SetPropertyAsync(component, nameof(HistoryComponent.value), "27")).succeeded);
             batch.Commit();
         }
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -58,7 +58,7 @@ public sealed partial class SceneHistoryTests
             objectID = created.identity.persistentID;
             RejectedHistoryComponent component = AddTrackedElement<RejectedHistoryComponent>(created, SceneActionIDs.ADD_COMPONENT);
             componentID = component.identity.persistentID;
-            Assert.True((await SetProperty(component, nameof(RejectedHistoryComponent.value), "42")).succeeded);
+            Assert.True((await SetPropertyAsync(component, nameof(RejectedHistoryComponent.value), "42")).succeeded);
             batch.Commit();
         }
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -100,9 +100,9 @@ public sealed partial class SceneHistoryTests
             using EditorHistoryTransaction? inner = nested ? m_runtime.interactions.history.BeginTransaction("Configure") : null;
             HistoryComponent component = AddTrackedElement<HistoryComponent>(created, SceneActionIDs.ADD_COMPONENT);
             componentID = component.identity.persistentID;
-            Assert.True((await SetProperty(component, nameof(HistoryComponent.value), "42")).succeeded);
+            Assert.True((await SetPropertyAsync(component, nameof(HistoryComponent.value), "42")).succeeded);
             Assert.True(
-                (await SetProperty(
+                (await SetPropertyAsync(
                     references,
                     nameof(HistoryReferenceComponent.targetComponent),
                     ReferenceJson(EditorObjectReference.Capture(component))

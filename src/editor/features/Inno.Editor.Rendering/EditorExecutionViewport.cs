@@ -5,7 +5,7 @@ using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Runtime;
 
-using Vector2 = System.Numerics.Vector2;
+using ViewportVector = System.Numerics.Vector2;
 
 namespace Inno.Editor.Rendering;
 
@@ -21,6 +21,7 @@ public sealed class EditorExecutionViewport : IDisposable
     private readonly EditorViewportNavigationState m_game = new();
     private readonly EditorViewportNavigationState m_scene = new();
     private readonly EditorViewportNavigation m_sceneNavigation = new();
+
     private readonly EditorViewportNavigationProfile m_sceneProfile = new(
         new EditorViewportNavigationProfileID("inno.editor.navigation.execution-scene"),
         EditorViewportNavigationCapabilities.Planar,
@@ -59,20 +60,20 @@ public sealed class EditorExecutionViewport : IDisposable
     /// Logical wheel steps centered at the viewport midpoint.
     /// </param>
     public void NavigateScene(
-        Vector2 pan,
+        ViewportVector pan,
         float zoom
     ) {
         if (!m_scene.isInitialized)
         {
             return;
         }
-        if (pan != Vector2.Zero)
+        if (pan != ViewportVector.Zero)
         {
             m_sceneNavigation.Pan(m_scene, pan, 1f);
         }
         if (zoom != 0f)
         {
-            m_sceneNavigation.Zoom(m_scene, m_sceneProfile, zoom, new Vector2(0.5f), 1f);
+            m_sceneNavigation.Zoom(m_scene, m_sceneProfile, zoom, new ViewportVector(0.5f), 1f);
         }
     }
 

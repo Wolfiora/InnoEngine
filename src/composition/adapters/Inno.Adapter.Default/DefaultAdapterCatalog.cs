@@ -66,14 +66,6 @@ public sealed class DefaultAdapterCatalog : IAdapterCatalog
     }
 
     /// <summary>
-    /// Creates the standard audio catalog without initializing the other adapter domains.
-    /// </summary>
-    /// <returns>
-    /// A factory for independently owned audio devices.
-    /// </returns>
-    public static AudioBackendCatalog CreateStandardAudioCatalog() => new([new MiniAudioBackendProvider()]);
-
-    /// <summary>
     /// Gets the composition-owned platform factory snapshot.
     /// </summary>
     public IPlatformBackendFactory platform => m_platform;
@@ -107,4 +99,12 @@ public sealed class DefaultAdapterCatalog : IAdapterCatalog
     /// Gets the composition-owned ui factory snapshot.
     /// </summary>
     public IUIBackendFactory ui => m_ui;
+
+    /// <summary>
+    /// Creates the standard audio catalog without initializing the other adapter domains.
+    /// </summary>
+    /// <returns>
+    /// A factory for independently owned audio devices.
+    /// </returns>
+    public static AudioBackendCatalog CreateStandardAudioCatalog() => new([new MiniAudioBackendProvider()]);
 }

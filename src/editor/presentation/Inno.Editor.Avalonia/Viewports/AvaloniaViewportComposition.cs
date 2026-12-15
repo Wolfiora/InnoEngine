@@ -22,9 +22,9 @@ public sealed class AvaloniaViewportComposition
         CompositionVisual root
     ) {
         m_host = host;
-        compositor = root.Compositor;
+        this.compositor = root.Compositor;
         m_surface = compositor.CreateDrawingSurface();
-        interop = compositor.TryGetCompositionGpuInterop().AsTask();
+        this.interop = compositor.TryGetCompositionGpuInterop().AsTask();
         m_visual = compositor.CreateSurfaceVisual();
         m_visual.Surface = m_surface;
     }
@@ -33,9 +33,6 @@ public sealed class AvaloniaViewportComposition
     /// Gets the GPU interop for the same compositor as the drawing surface.
     /// </summary>
     public Task<ICompositionGpuInterop?> interop { get; }
-
-    internal Compositor compositor { get; }
-    internal Task? transfer => m_transfer;
 
     /// <summary>
     /// Starts a single frame transfer and holds the drawing surface until it finishes.
@@ -56,6 +53,9 @@ public sealed class AvaloniaViewportComposition
         }
         return m_transfer = transfer(m_surface);
     }
+
+    internal Compositor compositor { get; }
+    internal Task? transfer => m_transfer;
 
     internal void Show(Rect region)
     {

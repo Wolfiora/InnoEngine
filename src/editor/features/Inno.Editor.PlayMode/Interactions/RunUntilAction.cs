@@ -40,7 +40,7 @@ internal sealed class RunUntilAction(
                 + " frames and a positive timeout."
             );
         }
-        var execution = playMode.world;
+        Inno.Scripting.Reload.ScriptExecutionSession? execution = playMode.world;
         ScriptExecutionIdentity? generation = execution?.active;
         GameScene? scene = null;
         bool play;
@@ -87,7 +87,7 @@ internal sealed class RunUntilAction(
             {
                 ScriptExecutionInspection? snapshot = execution.ReadSceneInspection(
                     identity,
-                    new(subject.persistentID, subject.runtimeIdentity.runtimeID)
+                    new ScriptExecutionSceneTarget(subject.persistentID, subject.runtimeIdentity.runtimeID)
                 );
                 if (snapshot is null)
                 {

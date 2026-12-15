@@ -116,7 +116,7 @@ internal sealed partial class WorkerSceneEdits
         ) {
             return Reply(ScriptExecutionSceneEditState.Conflict);
         }
-        TypeRef declaration = new(element.typeID);
+        var declaration = new TypeRef(element.typeID);
         Type baseType = component ? typeof(GameComponent) : typeof(GameSystem);
         if (!types.TryResolve(declaration, out Type? type) || type is not { IsAbstract: false, ContainsGenericParameters: false }
             || !type.IsSubclassOf(baseType) || type == typeof(Transform)
@@ -209,7 +209,13 @@ internal sealed partial class WorkerSceneEdits
                 edit.requestID,
                 ScriptExecutionSceneEditState.Applied,
                 [],
-                elementChange: new(expectedScene.scene, address, target, element with { replay = new(id, content, proof) }, existsAfter)
+                elementChange: new ScriptExecutionSceneElementChange(
+                    expectedScene.scene,
+                    address,
+                    target,
+                    element with { replay = new ScriptExecutionSceneElementReplay(id, content, proof) },
+                    existsAfter
+                )
             );
         }
 

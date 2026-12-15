@@ -297,24 +297,6 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         return false;
     }
 
-    private AnimationMotion? GetExtensionMotion(out double seconds)
-    {
-        bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
-        if (m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
-        {
-            Motion blend = ResolveMotion(current);
-            AnimationMotion? motion = blend.weight > 0.5f ? blend.upper : blend.lower;
-            if (motion is not null)
-            {
-                double elapsed = destination ? m_destinationElapsed : m_elapsed;
-                seconds = TimeAtPhase(motion, elapsed, blend.duration);
-                return motion;
-            }
-        }
-        seconds = 0d;
-        return null;
-    }
-
     /// <summary>
     /// Samples and blends a numeric binding across the active states and blend trees.
     /// </summary>
@@ -399,6 +381,24 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             }
             return;
         }
+    }
+
+    private AnimationMotion? GetExtensionMotion(out double seconds)
+    {
+        bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
+        if (m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
+        {
+            Motion blend = ResolveMotion(current);
+            AnimationMotion? motion = blend.weight > 0.5f ? blend.upper : blend.lower;
+            if (motion is not null)
+            {
+                double elapsed = destination ? m_destinationElapsed : m_elapsed;
+                seconds = TimeAtPhase(motion, elapsed, blend.duration);
+                return motion;
+            }
+        }
+        seconds = 0d;
+        return null;
     }
 
     private bool ExitReached(

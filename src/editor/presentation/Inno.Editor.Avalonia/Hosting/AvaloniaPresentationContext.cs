@@ -22,8 +22,8 @@ internal sealed class AvaloniaPresentationContext(
     private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
     private readonly List<PresentationViewportInput> m_inputs = new(2);
     private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
-    private AvaloniaViewport? m_currentViewport;
     private readonly Dictionary<string, WorkerOutput> m_outputs = CreateOutputs(createOutput);
+    private AvaloniaViewport? m_currentViewport;
     private ulong m_nextTexture;
     private string m_previousLayout = string.Empty;
     private AvaloniaWorkbenchLayout? m_restoredLayout;
@@ -332,6 +332,25 @@ internal sealed class AvaloniaPresentationContext(
         }
     }
 
+    private PresentationViewportInput? CaptureInput(AvaloniaViewport viewport)
+    {
+        if (TopLevel.GetTopLevel(viewport) is Window host
+            && window.TryGetViewportID(host, out uint viewportID)
+            && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
+            && viewport.TranslatePoint(viewport.imageRegion.BottomRight, host) is Point end
+        ) {
+            return new PresentationViewportInput(
+                viewport.id,
+                viewportID,
+                new Vector2((float)origin.X, (float)origin.Y),
+                new Vector2((float)(end.X - origin.X), (float)(end.Y - origin.Y)),
+                host.IsActive && viewport.IsFocused,
+                host.IsActive && viewport.isImageHovered
+            );
+        }
+        return null;
+    }
+
     private static Dictionary<string, WorkerOutput> CreateOutputs(Func<string, AvaloniaWorkerOutput?> createOutput)
     {
         const string GAME = EditorViewportInputs.GAME_VIEW;
@@ -413,24 +432,5 @@ internal sealed class AvaloniaPresentationContext(
                 m_viewport = null;
             }
         }
-    }
-
-    private PresentationViewportInput? CaptureInput(AvaloniaViewport viewport)
-    {
-        if (TopLevel.GetTopLevel(viewport) is Window host
-            && window.TryGetViewportID(host, out uint viewportID)
-            && viewport.TranslatePoint(viewport.imageRegion.TopLeft, host) is Point origin
-            && viewport.TranslatePoint(viewport.imageRegion.BottomRight, host) is Point end
-        ) {
-            return new PresentationViewportInput(
-                viewport.id,
-                viewportID,
-                new Vector2((float)origin.X, (float)origin.Y),
-                new Vector2((float)(end.X - origin.X), (float)(end.Y - origin.Y)),
-                host.IsActive && viewport.IsFocused,
-                host.IsActive && viewport.isImageHovered
-            );
-        }
-        return null;
     }
 }

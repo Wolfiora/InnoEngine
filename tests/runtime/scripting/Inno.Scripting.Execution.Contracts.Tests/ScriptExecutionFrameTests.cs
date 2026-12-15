@@ -19,9 +19,32 @@ public sealed class ScriptExecutionFrameTests
     {
         var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 1);
         var scene = new ScriptExecutionSceneTarget(Guid.NewGuid(), 1);
-        var first = new ScriptExecutionHierarchyObject(new(Guid.NewGuid(), 2), null, "Lamp", 0, true, "Untagged", 0, []);
-        var second = new ScriptExecutionHierarchyObject(new(Guid.NewGuid(), 3), null, "Rig", 1, true, "Untagged", 0, []);
-        var baseline = new ScriptExecutionHierarchy(identity, 1, scene.persistentID, [new(new(scene, 0), "Room", [first, second], [], 1)]);
+        var first = new ScriptExecutionHierarchyObject(
+            new ScriptExecutionSceneTarget(Guid.NewGuid(), 2),
+            null,
+            "Lamp",
+            0,
+            true,
+            "Untagged",
+            0,
+            []
+        );
+        var second = new ScriptExecutionHierarchyObject(
+            new ScriptExecutionSceneTarget(Guid.NewGuid(), 3),
+            null,
+            "Rig",
+            1,
+            true,
+            "Untagged",
+            0,
+            []
+        );
+        var baseline = new ScriptExecutionHierarchy(
+            identity,
+            1,
+            scene.persistentID,
+            [new ScriptExecutionHierarchyScene(new ScriptExecutionSceneRevision(scene, 0), "Room", [first, second], [], 1)]
+        );
         ScriptExecutionHierarchy renamed = baseline with
         {
             sequence = 2,
@@ -32,7 +55,13 @@ public sealed class ScriptExecutionFrameTests
             sequence = 3,
             scenes = [renamed.scenes[0] with { objects = [second with { index = 0 }], elementRevision = 2 }]
         };
-        var system = new ScriptExecutionHierarchyMember(new(Guid.NewGuid(), 4), Guid.NewGuid(), "Lights", false, true);
+        var system = new ScriptExecutionHierarchyMember(
+            new ScriptExecutionSceneTarget(Guid.NewGuid(), 4),
+            Guid.NewGuid(),
+            "Lights",
+            false,
+            true
+        );
         var otherScene = new ScriptExecutionSceneTarget(Guid.NewGuid(), 5);
         ScriptExecutionHierarchy expanded = deleted with
         {
@@ -40,7 +69,7 @@ public sealed class ScriptExecutionFrameTests
             activeSceneID = otherScene.persistentID,
             scenes =
             [
-                new(new(otherScene, 1), "Set", [], [], 0),
+                new ScriptExecutionHierarchyScene(new ScriptExecutionSceneRevision(otherScene, 1), "Set", [], [], 0),
                 deleted.scenes[0] with
                 {
                     objects = [first with { parent = second.target }, second with { index = 0 }],
@@ -91,8 +120,18 @@ public sealed class ScriptExecutionFrameTests
         Assert.Equal(deleted.sequence, afterGap?.sequence);
         acknowledgements.Position = 0;
         var observer = new ScriptExecutionChannel(acknowledgements, Stream.Null);
-        var initial = (await m_frames.ReceiveAsync(observer, CancellationToken.None))!.Value;
-        var retry = (await m_frames.ReceiveAsync(observer, CancellationToken.None))!.Value;
+        (
+            ScriptExecutionWorldCommand command,
+            float deltaTime,
+            ReadOnlyMemory<byte> input,
+            (int width, int height) size
+        ) initial = (await m_frames.ReceiveAsync(observer, CancellationToken.None))!.Value;
+        (
+            ScriptExecutionWorldCommand command,
+            float deltaTime,
+            ReadOnlyMemory<byte> input,
+            (int width, int height) size
+        ) retry = (await m_frames.ReceiveAsync(observer, CancellationToken.None))!.Value;
         Assert.Equal(baseline.sequence, m_frames.DecodeHierarchySequence(initial.input.Span));
         Assert.Equal(0, m_frames.DecodeHierarchySequence(retry.input.Span));
 
@@ -105,7 +144,7 @@ public sealed class ScriptExecutionFrameTests
         ).AsTask());
 
         publications.Position = 0;
-        var nextGeneration = identity with { generation = identity.generation + 1 };
+        ScriptExecutionIdentity nextGeneration = identity with { generation = identity.generation + 1 };
         await Assert.ThrowsAsync<InvalidDataException>(() => m_frames.ReadHierarchyAsync(
             editor,
             nextGeneration,
@@ -137,7 +176,15 @@ public sealed class ScriptExecutionFrameTests
                 CancellationToken.None
             );
             request.Position = 0;
-            var command = (await m_frames.ReceiveAsync(new ScriptExecutionChannel(request, Stream.Null), CancellationToken.None))!.Value;
+            (
+                ScriptExecutionWorldCommand command,
+                float deltaTime,
+                ReadOnlyMemory<byte> input,
+                (int width, int height) size
+            ) command = (await m_frames.ReceiveAsync(
+                new ScriptExecutionChannel(request, Stream.Null),
+                CancellationToken.None
+            ))!.Value;
             Assert.Equal(ScriptExecutionWorldCommand.ReadHierarchy, command.command);
             Assert.Equal(acknowledged.sequence, m_frames.DecodeHierarchySequence(command.input.Span));
             return (Assert.IsType<ScriptExecutionHierarchy>(snapshot), payload);
@@ -154,23 +201,31 @@ public sealed class ScriptExecutionFrameTests
             ScriptExecutionSceneEditOperation.SetProperties,
             [],
             [],
-            properties: [new(target, new("intensity", "int32", "1", "2")), new(target, new("range", "int32", "4", "5"))]
+            properties: [
+                new ScriptExecutionScenePropertyEdit(target, new ScriptExecutionPropertyChange("intensity", "int32", "1", "2")),
+                new ScriptExecutionScenePropertyEdit(target, new ScriptExecutionPropertyChange("range", "int32", "4", "5"))
+            ]
         );
         ScriptExecutionSceneEdit decoded = ScriptExecutionSceneEdit.Decode(change.Encode());
         Assert.Equal<ScriptExecutionScenePropertyEdit>(change.properties, decoded.properties);
         Assert.Throws<InvalidDataException>(() => ScriptExecutionSceneEdit.Decode(
             (change with { properties = [change.properties[0], change.properties[0]] }).Encode()
         ));
-        var overCount = change with
+        ScriptExecutionSceneEdit overCount = change with
         {
             properties = Enumerable.Range(0, ScriptExecutionSceneEdit.PROPERTY_LIMIT + 1)
-                .Select(index => new ScriptExecutionScenePropertyEdit(target, new($"member{index}", "int32", "1", "2")))
+                .Select(
+                    index => new ScriptExecutionScenePropertyEdit(
+                        target,
+                        new ScriptExecutionPropertyChange($"member{index}", "int32", "1", "2")
+                    )
+                )
                 .ToImmutableArray()
         };
         Assert.Throws<InvalidDataException>(() => ScriptExecutionSceneEdit.Decode(overCount.Encode()));
 
         string value = "\"" + new string('x', ScriptExecutionPropertyChange.VALUE_LIMIT - 2) + "\"";
-        var overBytes = overCount with
+        ScriptExecutionSceneEdit overBytes = overCount with
         {
             properties = overCount.properties.Take(ScriptExecutionSceneEdit.PROPERTY_LIMIT)
                 .Select(entry => entry with { change = entry.change with { contract = "string", json = value } })
@@ -190,7 +245,7 @@ public sealed class ScriptExecutionFrameTests
     {
         var target = new ScriptExecutionSceneTarget(Guid.NewGuid(), 1);
         Guid requestID = ScriptExecutionSceneEdit.CreateRequestID(1);
-        var property = new ScriptExecutionScenePropertyEdit(target, new("intensity", "int32", "1", "10"));
+        var property = new ScriptExecutionScenePropertyEdit(target, new ScriptExecutionPropertyChange("intensity", "int32", "1", "10"));
         var request = new ScriptExecutionSceneEdit(
             requestID,
             1,
@@ -211,7 +266,7 @@ public sealed class ScriptExecutionFrameTests
             normalized.Encode(),
             request with { requireExactProperties = true }
         ));
-        var otherTarget = property with { target = target with { runtimeID = 2 } };
+        ScriptExecutionScenePropertyEdit otherTarget = property with { target = target with { runtimeID = 2 } };
         Assert.Throws<InvalidDataException>(() => ScriptExecutionSceneEditReceipt.Decode(
             (normalized with { properties = [otherTarget] }).Encode(),
             request
@@ -243,7 +298,10 @@ public sealed class ScriptExecutionFrameTests
             ScriptExecutionSceneEditOperation.SetMetadata,
             [],
             [],
-            metadata: [new(new(target, 1), new(null, null, null, null, "Light", "Lamp"))]
+            metadata: [new ScriptExecutionSceneMetadataEdit(
+                new ScriptExecutionSceneTarget(target, 1),
+                new ScriptExecutionSceneMetadataChange(null, null, null, null, "Light", "Lamp")
+            )]
         );
 
         // Simulate a lost receipt. The completed write must still be fenced against another delivery.
@@ -271,7 +329,7 @@ public sealed class ScriptExecutionFrameTests
         long boundary = request.Position;
         var late = new ScriptExecutionChannel(response, request);
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => editor.ExchangeAsync(late, ScriptExecutionOperation.Step, 4, default, default, CancellationToken.None).AsTask()
+            () => editor.ExchangeAsync(late, ScriptExecutionOperation.Step, 4, default, default, default, CancellationToken.None).AsTask()
         );
         request.Position = boundary;
         if (await m_frames.ReceiveAsync(worker, CancellationToken.None) is not { } step)
@@ -298,7 +356,7 @@ public sealed class ScriptExecutionFrameTests
         var gesture = new ScriptExecutionSceneNavigation(0.125f, -0.25f, 2f);
         await Assert.ThrowsAsync<InvalidDataException>(
             () => sender
-                .ExchangeAsync(editor, ScriptExecutionOperation.Present, 0, new byte[] { 1 }, requested, CancellationToken.None)
+                .ExchangeAsync(editor, ScriptExecutionOperation.Present, 0, new byte[] { 1 }, requested, default, CancellationToken.None)
                 .AsTask()
         );
         await Assert.ThrowsAsync<InvalidDataException>(
@@ -308,8 +366,8 @@ public sealed class ScriptExecutionFrameTests
                 0,
                 default,
                 requested with { scene = null },
-                CancellationToken.None,
-                gesture
+                gesture,
+                CancellationToken.None
             ).AsTask()
         );
         Assert.Equal(0, request.Length);
@@ -322,15 +380,26 @@ public sealed class ScriptExecutionFrameTests
                 0,
                 default,
                 requested,
-                CancellationToken.None,
-                gesture
+                gesture,
+                CancellationToken.None
             ).AsTask()
         );
         request.Position = 0;
-        var command = await m_frames.ReceiveAsync(worker, CancellationToken.None);
+        (
+            ScriptExecutionWorldCommand command,
+            float deltaTime,
+            ReadOnlyMemory<byte> input,
+            (int width, int height) size
+        )? command = await m_frames.ReceiveAsync(worker, CancellationToken.None);
         Assert.NotNull(command);
         Assert.Equal(ScriptExecutionWorldCommand.Control, command.Value.command);
-        var admitted = receiver.Admit(command.Value.input);
+        (
+            ScriptExecutionOperation operation,
+            int frames,
+            ReadOnlyMemory<byte> input,
+            ScriptExecutionViewports viewports,
+            ScriptExecutionSceneNavigation sceneNavigation
+        ) admitted = receiver.Admit(command.Value.input);
         Assert.Equal((ScriptExecutionOperation.Present, 0, requested), (admitted.operation, admitted.frames, admitted.viewports));
         Assert.True(admitted.input.IsEmpty);
         Assert.Equal(gesture, admitted.sceneNavigation);
@@ -338,14 +407,14 @@ public sealed class ScriptExecutionFrameTests
         await receiver.ReplyAsync(worker, presentation, CancellationToken.None);
         response.Position = 0;
         var replay = new ScriptExecutionControl(identity);
-        var receipt = await replay.ExchangeAsync(
+        ScriptExecutionReceipt receipt = await replay.ExchangeAsync(
             editor,
             ScriptExecutionOperation.Present,
             0,
             default,
             requested,
-            CancellationToken.None,
-            gesture
+            gesture,
+            CancellationToken.None
         );
         Assert.Equal(presentation, receipt);
     }

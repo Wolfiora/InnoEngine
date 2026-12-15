@@ -681,18 +681,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         }
     }
 
-    private static AudioProjectSettings ReadAudioSettings(
-        PackContentStore content,
-        SerializationRegistry serialization,
-        AssetDatabase assets
-    ) {
-        using ContentReadLease document = content.Acquire(new ContentKey(AudioProjectSettings.SETTING_PROTOCOL_ID));
-        using Stream stream = document.OpenRead();
-        var bytes = new byte[checked((int)document.entry.length)];
-        stream.ReadExactly(bytes);
-        return serialization.Deserialize<AudioProjectSettings>(bytes, new AssetSerializationContext().Create(assets));
-    }
-
     private string? ReadProperty(
         EngineHost host,
         RuntimeSession world,
@@ -734,6 +722,18 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
         using SerializationGeneration serialization = host.serialization.CaptureGeneration();
         return m_contentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
+    }
+
+    private static AudioProjectSettings ReadAudioSettings(
+        PackContentStore content,
+        SerializationRegistry serialization,
+        AssetDatabase assets
+    ) {
+        using ContentReadLease document = content.Acquire(new ContentKey(AudioProjectSettings.SETTING_PROTOCOL_ID));
+        using Stream stream = document.OpenRead();
+        var bytes = new byte[checked((int)document.entry.length)];
+        stream.ReadExactly(bytes);
+        return serialization.Deserialize<AudioProjectSettings>(bytes, new AssetSerializationContext().Create(assets));
     }
 
     private static ScriptExecutionSceneSet? Capture(

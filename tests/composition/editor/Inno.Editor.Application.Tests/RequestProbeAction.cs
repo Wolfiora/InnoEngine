@@ -13,8 +13,10 @@ public sealed class RequestProbeAction(
 ) : EditorAction<GameObject, string>
 {
     protected override EditorActionAvailability Query(EditorActionContext<GameObject, string> context)
-        => context.targets.All(target => target is GameObject gameObject
-                                         && queries.FindHierarchyTarget(EditorObjectReference.Capture(gameObject)) is { isEditable: true })
+        => context.targets.All(target => (
+            target is GameObject gameObject
+            && queries.FindHierarchyTarget(EditorObjectReference.Capture(gameObject)) is { isEditable: true }
+        ))
            && actions.Describe("tests/request").Count == 1
            ? EditorActionAvailability.available
            : EditorActionAvailability.Unavailable("Request probe targets must be editable objects with one declaration.");

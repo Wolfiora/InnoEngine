@@ -288,9 +288,6 @@ public sealed class MacOSArm64EditorComposition
         }
 
         /// <inheritdoc/>
-        public void Dispose()
-        {
-            m_disposed = true;
-        }
+        public void Dispose() => m_disposed = true;
     }
 }

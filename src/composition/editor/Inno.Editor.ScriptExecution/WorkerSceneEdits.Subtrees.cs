@@ -40,7 +40,7 @@ internal sealed partial class WorkerSceneEdits
             {
                 return Reply(ScriptExecutionSceneEditState.Conflict);
             }
-            placements = [new(edit.destination.Value, edit.parent, CountSiblings(scene, parent?.transform))];
+            placements = [new ScriptExecutionScenePlacement(edit.destination.Value, edit.parent, CountSiblings(scene, parent?.transform))];
         }
         var destinations = new (Transform? parent, int index)[placements.Length];
         for (int i = 0; i < placements.Length; i++)
@@ -158,7 +158,12 @@ internal sealed partial class WorkerSceneEdits
                 }
             }
             return removed && transition.subtree.rootIDs.All(rootID => owner.scenes.FindCommitted<EngineObject>(rootID) is null)
-                   ? new(edit.requestID, ScriptExecutionSceneEditState.Applied, [], subtreeChange: transition)
+                   ? new ScriptExecutionSceneEditReceipt(
+                       edit.requestID,
+                       ScriptExecutionSceneEditState.Applied,
+                       [],
+                       subtreeChange: transition
+                   )
                    : Reply(ScriptExecutionSceneEditState.OutcomeUnknown);
         }
 
@@ -234,8 +239,27 @@ internal sealed partial class WorkerSceneEdits
             ImmutableArray<ScriptExecutionSceneTarget> targets = roots.Select(CaptureTarget).ToImmutableArray();
             ImmutableArray<Guid> rootIDs = targets.Select(static target => target.persistentID).ToImmutableArray();
             string proof = Base64Url.EncodeToString(ProveSubtree(rootIDs, content, placements));
-            return new(targets, placements, new(rootIDs, content, proof), existsAfter);
+            return new ScriptExecutionSubtreeChange(targets, placements, new ScriptExecutionSubtree(rootIDs, content, proof), existsAfter);
         }
+    }
+
+    private byte[] ProveSubtree(
+        ImmutableArray<Guid> rootIDs,
+        string content,
+        ImmutableArray<ScriptExecutionScenePlacement> placements
+    ) {
+        var message = new StringBuilder();
+        for (int i = 0; i < placements.Length; i++)
+        {
+            ScriptExecutionScenePlacement placement = placements[i];
+            message.Append(
+                FormattableString.Invariant(
+                    $"{rootIDs[i]:N}:{placement.scene.persistentID:N}:{placement.parent?.persistentID:N}:{placement.index};"
+                )
+            );
+        }
+        message.Append(content);
+        return HMACSHA256.HashData(m_structureProofKey, Encoding.UTF8.GetBytes(message.ToString()));
     }
 
     private static bool MatchesPlacement(
@@ -268,23 +292,4 @@ internal sealed partial class WorkerSceneEdits
         GameScene scene,
         Transform? parent
     ) => parent?.children.Count ?? scene.GetObjects().Count(static gameObject => gameObject.transform.parent is null);
-
-    private byte[] ProveSubtree(
-        ImmutableArray<Guid> rootIDs,
-        string content,
-        ImmutableArray<ScriptExecutionScenePlacement> placements
-    ) {
-        var message = new StringBuilder();
-        for (int i = 0; i < placements.Length; i++)
-        {
-            ScriptExecutionScenePlacement placement = placements[i];
-            message.Append(
-                FormattableString.Invariant(
-                    $"{rootIDs[i]:N}:{placement.scene.persistentID:N}:{placement.parent?.persistentID:N}:{placement.index};"
-                )
-            );
-        }
-        message.Append(content);
-        return HMACSHA256.HashData(m_structureProofKey, Encoding.UTF8.GetBytes(message.ToString()));
-    }
 }

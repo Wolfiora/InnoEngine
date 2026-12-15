@@ -14,17 +14,6 @@ public interface IEditorHistory
     bool canRecordIndependentChange { get; }
 
     /// <summary>
-    /// Reserves the history branch while an already validated independent edit awaits its owner.
-    /// </summary>
-    /// <returns>
-    /// A lease to release on the owner thread before recording the result.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The branch cannot accept an independent change.
-    /// </exception>
-    IDisposable ReserveIndependentChange();
-
-    /// <summary>
     /// Gets whether an Undo transition is currently available.
     /// </summary>
     bool canUndo { get; }
@@ -73,6 +62,17 @@ public interface IEditorHistory
     /// Gets the temporary disk payload bytes retained by committed entries.
     /// </summary>
     long diskBytes { get; }
+
+    /// <summary>
+    /// Reserves the history branch while an already validated independent edit awaits its owner.
+    /// </summary>
+    /// <returns>
+    /// A lease to release on the owner thread before recording the result.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The branch cannot accept an independent change.
+    /// </exception>
+    IDisposable ReserveIndependentChange();
 
     /// <summary>
     /// Begins an atomic group of neutral history operations.

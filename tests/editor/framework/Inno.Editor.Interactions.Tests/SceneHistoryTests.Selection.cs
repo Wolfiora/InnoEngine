@@ -22,7 +22,7 @@ public sealed partial class SceneHistoryTests
         HistoryComponent second = scene.CreateObject("Second").AddComponent<HistoryComponent>();
         first.value = 12;
         second.value = 34;
-        Assert.Equal(SceneEditStatus.Applied, (await SetSelectionProperty(first, second, "value", "42")).status);
+        Assert.Equal(SceneEditStatus.Applied, (await SetSelectionPropertyAsync(first, second, "value", "42")).status);
         Assert.Equal(42, first.value);
         Assert.Equal(42, second.value);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -43,31 +43,19 @@ public sealed partial class SceneHistoryTests
         second.localPosition = new(4, 5, 6);
         Assert.Equal(
             SceneEditStatus.Applied,
-            (await SetSelectionProperty(
-                first,
-                second,
-                "localPosition",
-                """{"x":9,"y":2,"z":3}""",
-                "x"
-            )).status
+            (await SetSelectionPropertyAsync(first, second, "localPosition", """{"x":9,"y":2,"z":3}""", "x")).status
         );
         Assert.Equal(new Vector3(9, 5, 6), second.localPosition);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(new Vector3(4, 5, 6), second.localPosition);
         Assert.Equal(
             SceneEditStatus.Applied,
-            (await SetSelectionProperty(
-                first,
-                second,
-                "localPosition",
-                """{"x":1,"y":2,"z":3}""",
-                "x"
-            )).status
+            (await SetSelectionPropertyAsync(first, second, "localPosition", """{"x":1,"y":2,"z":3}""", "x")).status
         );
         Assert.Equal(new Vector3(1, 5, 6), second.localPosition);
         Assert.Equal(
             SceneEditStatus.Rejected,
-            (await SetSelectionProperty(
+            (await SetSelectionPropertyAsync(
                 first,
                 second,
                 "localPosition",
@@ -87,60 +75,11 @@ public sealed partial class SceneHistoryTests
         first.value = 12;
         second.value = 34;
         second.rejectAnswer = true;
-        Assert.Equal(SceneEditStatus.Fault, (await SetSelectionProperty(first, second, "value", "42")).status);
+        Assert.Equal(SceneEditStatus.Fault, (await SetSelectionPropertyAsync(first, second, "value", "42")).status);
         Assert.Equal(12, first.value);
         Assert.Equal(34, second.value);
         Assert.False(m_runtime.interactions.history.canUndo);
     }
-
-    private ValueTask<SceneEditResult> SetSelectionProperty(
-        EngineObject first,
-        EngineObject second,
-        string name,
-        string json,
-        string? componentName = null
-    ) {
-        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
-        EditorObjectReference source = EditorObjectReference.Capture(first);
-        ScenePropertySnapshot property = queries.GetProperties(source).Single(item => item.inspection.name == name);
-        return m_edits.SetPropertiesAsync(
-            [queries.FindHierarchyTarget(source)!, queries.FindHierarchyTarget(EditorObjectReference.Capture(second))!],
-            [new ScenePropertyAssignment {
-                property = name,
-                valueContract = property.contracts[0].contract,
-                json = json,
-                componentName = componentName
-            }]
-        );
-    }
-
-    private SceneObjectSnapshot Snapshot(EngineObject target)
-        => GetModule<SceneQueries>(m_runtime).FindHierarchyTarget(EditorObjectReference.Capture(target))!;
-
-    private ValueTask<SceneEditResult> SetProperty(
-        EngineObject target,
-        string name,
-        string json
-    ) {
-        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
-        ScenePropertySnapshot property = queries
-            .GetProperties(EditorObjectReference.Capture(target))
-            .Single(item => item.inspection.name == name);
-        return m_edits.SetPropertiesAsync([queries.FindHierarchyTarget(property.target)!], [new ScenePropertyAssignment
-        {
-            property = property.inspection.name,
-            valueContract = property.contracts[0].contract,
-            expectedJson = property.json,
-            json = json
-        }]);
-    }
-
-    private static string ReferenceJson(EditorObjectReference reference)
-        => JsonSerializer.Serialize(
-            FormattableString.Invariant(
-                $"scene/{reference.runtimeIdentity.domainID.value}/{reference.runtimeIdentity.runtimeID}/{reference.persistentID:D}"
-            )
-        );
 
     [Fact]
     public void BatchDeleteNormalizesSelectedAncestorsAndRestoresEverySubtree()
@@ -219,4 +158,54 @@ public sealed partial class SceneHistoryTests
         );
         Assert.Same(destination.transform, first.transform.parent);
     }
+
+    private ValueTask<SceneEditResult> SetSelectionPropertyAsync(
+        EngineObject first,
+        EngineObject second,
+        string name,
+        string json,
+        string? componentName = null
+    ) {
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        EditorObjectReference source = EditorObjectReference.Capture(first);
+        ScenePropertySnapshot property = queries.GetProperties(source).Single(item => item.inspection.name == name);
+        return m_edits.SetPropertiesAsync(
+            [queries.FindHierarchyTarget(source)!, queries.FindHierarchyTarget(EditorObjectReference.Capture(second))!],
+            [new ScenePropertyAssignment
+            {
+                property = name,
+                valueContract = property.contracts[0].contract,
+                json = json,
+                componentName = componentName
+            }]
+        );
+    }
+
+    private SceneObjectSnapshot Snapshot(EngineObject target)
+        => GetModule<SceneQueries>(m_runtime).FindHierarchyTarget(EditorObjectReference.Capture(target))!;
+
+    private ValueTask<SceneEditResult> SetPropertyAsync(
+        EngineObject target,
+        string name,
+        string json
+    ) {
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        ScenePropertySnapshot property = queries
+            .GetProperties(EditorObjectReference.Capture(target))
+            .Single(item => item.inspection.name == name);
+        return m_edits.SetPropertiesAsync([queries.FindHierarchyTarget(property.target)!], [new ScenePropertyAssignment
+        {
+            property = property.inspection.name,
+            valueContract = property.contracts[0].contract,
+            expectedJson = property.json,
+            json = json
+        }]);
+    }
+
+    private static string ReferenceJson(EditorObjectReference reference)
+        => JsonSerializer.Serialize(
+            FormattableString.Invariant(
+                $"scene/{reference.runtimeIdentity.domainID.value}/{reference.runtimeIdentity.runtimeID}/{reference.persistentID:D}"
+            )
+        );
 }

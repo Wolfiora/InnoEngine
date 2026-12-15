@@ -40,6 +40,18 @@ public sealed class DefaultEngine
         ];
 
     /// <summary>
+    /// Creates the default host bindings over the product-configured rendering runtime.
+    /// </summary>
+    /// <param name="context">
+    /// The rendering runtime whose domain resources are owned by this host.
+    /// </param>
+    /// <returns>
+    /// The bindings owned by the host pipeline.
+    /// </returns>
+    public IReadOnlyList<RuntimeSubsystemBinding> CreateHostSubsystems(RenderRuntime context)
+        => [m_rendering.Create(context)];
+
+    /// <summary>
     /// Creates only the audio binding for a session backed by deployed content.
     /// </summary>
     /// <param name="session">
@@ -59,16 +71,4 @@ public sealed class DefaultEngine
         Func<IAudioDevice> createDevice,
         Func<AudioProjectSettings> audioSettings
     ) => AudioSubsystem.CreateBinding(session, session.assets, createDevice, audioSettings);
-
-    /// <summary>
-    /// Creates the default host bindings over the product-configured rendering runtime.
-    /// </summary>
-    /// <param name="context">
-    /// The rendering runtime whose domain resources are owned by this host.
-    /// </param>
-    /// <returns>
-    /// The bindings owned by the host pipeline.
-    /// </returns>
-    public IReadOnlyList<RuntimeSubsystemBinding> CreateHostSubsystems(RenderRuntime context)
-        => [m_rendering.Create(context)];
 }

@@ -5,6 +5,32 @@ using System.Text.Json.Serialization;
 namespace Inno.Scripting.Execution;
 
 /// <summary>
+/// A typed request to add, remove or restore a component or system.
+/// </summary>
+/// <param name="kind">
+/// The kind of collection.
+/// </param>
+/// <param name="typeID">
+/// The stable declared element type.
+/// </param>
+/// <param name="index">
+/// The exact element position, or the observed append position on initial add.
+/// </param>
+/// <param name="replay">
+/// The authoritative state for History replay, otherwise null.
+/// </param>
+public sealed record ScriptExecutionSceneElementEdit(
+    ScriptExecutionSceneElementKind kind,
+    Guid typeID,
+    int index,
+    ScriptExecutionSceneElementReplay? replay = null
+) {
+    [JsonIgnore]
+    internal bool isValid => Enum.IsDefined(kind) && typeID != Guid.Empty && index >= 0
+                             && (replay is null || replay.isValid);
+}
+
+/// <summary>
 /// Identifies the collection addressed by a scene element edit.
 /// </summary>
 public enum ScriptExecutionSceneElementKind
@@ -45,32 +71,6 @@ public sealed record ScriptExecutionSceneElementReplay(
     internal bool isValid => persistentID != Guid.Empty
                              && content is { Length: > 0 and <= CONTENT_LIMIT } && Base64Url.IsValid(content)
                              && proof is { Length: 43 } && Base64Url.IsValid(proof);
-}
-
-/// <summary>
-/// A typed request to add, remove or restore a component or system.
-/// </summary>
-/// <param name="kind">
-/// The kind of collection.
-/// </param>
-/// <param name="typeID">
-/// The stable declared element type.
-/// </param>
-/// <param name="index">
-/// The exact element position, or the observed append position on initial add.
-/// </param>
-/// <param name="replay">
-/// The authoritative state for History replay, otherwise null.
-/// </param>
-public sealed record ScriptExecutionSceneElementEdit(
-    ScriptExecutionSceneElementKind kind,
-    Guid typeID,
-    int index,
-    ScriptExecutionSceneElementReplay? replay = null
-) {
-    [JsonIgnore]
-    internal bool isValid => Enum.IsDefined(kind) && typeID != Guid.Empty && index >= 0
-                             && (replay is null || replay.isValid);
 }
 
 /// <summary>

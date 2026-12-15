@@ -29,17 +29,17 @@ public readonly record struct ScriptExecutionSceneNavigation(
 
     internal bool isValid => MathF.Abs(panX) <= LIMIT && MathF.Abs(panY) <= LIMIT && MathF.Abs(zoom) <= LIMIT;
 
-    internal static ScriptExecutionSceneNavigation Read(ReadOnlySpan<byte> bytes)
-        => new(
-            BinaryPrimitives.ReadSingleLittleEndian(bytes),
-            BinaryPrimitives.ReadSingleLittleEndian(bytes[sizeof(float)..]),
-            BinaryPrimitives.ReadSingleLittleEndian(bytes[(2 * sizeof(float))..])
-        );
-
     internal void Write(Span<byte> bytes)
     {
         BinaryPrimitives.WriteSingleLittleEndian(bytes, panX);
         BinaryPrimitives.WriteSingleLittleEndian(bytes[sizeof(float)..], panY);
         BinaryPrimitives.WriteSingleLittleEndian(bytes[(2 * sizeof(float))..], zoom);
     }
+
+    internal static ScriptExecutionSceneNavigation Read(ReadOnlySpan<byte> bytes)
+        => new(
+            BinaryPrimitives.ReadSingleLittleEndian(bytes),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[sizeof(float)..]),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[(2 * sizeof(float))..])
+        );
 }

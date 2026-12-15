@@ -66,11 +66,11 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
     /// <param name="viewports">
     /// Requested viewport dimensions; hidden viewports are absent.
     /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels the connection on interruption.
-    /// </param>
     /// <param name="sceneNavigation">
     /// Output-local camera input for a visible Scene viewport, independent of simulation input.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the connection on interruption.
     /// </param>
     /// <returns>
     /// The worker's completed frame and current presentation state.
@@ -81,8 +81,8 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         int frames,
         ReadOnlyMemory<byte> input,
         ScriptExecutionViewports viewports,
-        CancellationToken cancellationToken,
-        ScriptExecutionSceneNavigation sceneNavigation = default
+        ScriptExecutionSceneNavigation sceneNavigation,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         Validate(operation, frames, viewports, input.Length, sceneNavigation);

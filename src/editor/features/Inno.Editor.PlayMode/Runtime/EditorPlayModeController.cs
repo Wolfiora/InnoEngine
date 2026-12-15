@@ -144,19 +144,13 @@ public sealed class EditorPlayModeController :
     bool IEditorReloadGuard.canRequestReload => !m_disposed && (canReloadAuthoring || isLive);
 
     /// <inheritdoc/>
-    bool IEditorReloadGuard.canActivateReload
-        => !m_disposed && canReloadAuthoring;
+    bool IEditorReloadGuard.canActivateReload => !m_disposed && canReloadAuthoring;
 
     /// <inheritdoc/>
     string? IEditorReloadGuard.blockingReason
         => canReloadAuthoring
            ? null
            : "Stop Play Mode and wait for its runtime session to retire before replacing the authoring generation.";
-
-    private bool canReloadAuthoring
-        => m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Failed
-           && m_execution is null && m_sceneLease is null && m_retirementReservation is null
-           && m_engineHost.generations.state == GenerationState.Ready;
 
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener)
@@ -452,9 +446,6 @@ public sealed class EditorPlayModeController :
         static float Bound(float value) => Math.Clamp(value, -ScriptExecutionSceneNavigation.LIMIT, ScriptExecutionSceneNavigation.LIMIT);
     }
 
-    private ScriptExecutionSceneNavigation ReadSceneNavigation(ScriptExecutionSession current)
-        => current.active == m_navigationIdentity && m_requestedViewports.scene is not null ? m_sceneNavigation : default;
-
     internal void Quiesce()
     {
         if (m_disposed)
@@ -496,7 +487,15 @@ public sealed class EditorPlayModeController :
         }
     }
 
+    private bool canReloadAuthoring
+        => m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Failed
+           && m_execution is null && m_sceneLease is null && m_retirementReservation is null
+           && m_engineHost.generations.state == GenerationState.Ready;
+
     private bool isLive => isPlaying && m_execution is not null;
+
+    private ScriptExecutionSceneNavigation ReadSceneNavigation(ScriptExecutionSession current)
+        => current.active == m_navigationIdentity && m_requestedViewports.scene is not null ? m_sceneNavigation : default;
 
     private bool Recover(ScriptExecutionSession current)
     {
@@ -818,5 +817,4 @@ public sealed class EditorPlayModeController :
         internal EditorPlayModeState state { get; } = state;
         internal List<Exception> failures { get; } = [];
     }
-
 }

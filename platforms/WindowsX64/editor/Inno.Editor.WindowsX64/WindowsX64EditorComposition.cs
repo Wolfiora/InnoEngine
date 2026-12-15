@@ -9,7 +9,6 @@ using Inno.Adapter.Default;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Platform;
 using Inno.Adapter.Presentation;
-using Inno.Scripting.Execution;
 using Inno.Adapter.Rendering;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Adapter.Serialization.DotNet;
@@ -36,6 +35,7 @@ using Inno.Platform.WindowsX64;
 using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
+using Inno.Scripting.Execution;
 using Inno.Shell;
 
 namespace Inno.Editor.WindowsX64;

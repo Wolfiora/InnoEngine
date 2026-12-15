@@ -31,14 +31,14 @@ public readonly record struct ScriptExecutionViewports(
 
     internal bool isValid => Valid(game) && Valid(scene);
 
-    internal static ScriptExecutionViewports Read(ReadOnlySpan<byte> bytes)
-        => new(ReadExtent(bytes), ReadExtent(bytes[(2 * sizeof(int))..]));
-
     internal void Write(Span<byte> bytes)
     {
         WriteExtent(bytes, game);
         WriteExtent(bytes[(2 * sizeof(int))..], scene);
     }
+
+    internal static ScriptExecutionViewports Read(ReadOnlySpan<byte> bytes)
+        => new(ReadExtent(bytes), ReadExtent(bytes[(2 * sizeof(int))..]));
 
     private static bool Valid((int width, int height)? extent)
         => extent is not { } size || ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) != 0;
@@ -62,7 +62,7 @@ public readonly record struct ScriptExecutionViewports(
         Span<byte> bytes,
         (int width, int height)? extent
     ) {
-        var size = extent.GetValueOrDefault();
+        (int width, int height) size = extent.GetValueOrDefault();
         BinaryPrimitives.WriteInt32LittleEndian(bytes, size.width);
         BinaryPrimitives.WriteInt32LittleEndian(bytes[sizeof(int)..], size.height);
     }

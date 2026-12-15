@@ -63,19 +63,9 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
     public int capacity { get; }
 
     /// <inheritdoc/>
-    public bool canRecordIndependentChange => !m_isDisposed && !m_isFaulted && !m_isTransitioning
-                                              && m_transactions.Count == 0 && m_independentChange is null;
-
-    /// <inheritdoc/>
-    public IDisposable ReserveIndependentChange()
-    {
-        EnsureMutable();
-        if (m_transactions.Count != 0)
-        {
-            throw new InvalidOperationException("An independent history change cannot join a transaction.");
-        }
-        return m_independentChange = new IndependentChange(this);
-    }
+    public bool canRecordIndependentChange
+        => !m_isDisposed && !m_isFaulted && !m_isTransitioning
+           && m_transactions.Count == 0 && m_independentChange is null;
 
     /// <summary>
     /// Gets whether a previous operation is currently available and permits Undo.
@@ -142,6 +132,17 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
                   static operation => operation.estimatedDiskSize
               ) + Sum(isolation.redo, static operation => operation.estimatedDiskSize)
               : 0L);
+
+    /// <inheritdoc/>
+    public IDisposable ReserveIndependentChange()
+    {
+        EnsureMutable();
+        if (m_transactions.Count != 0)
+        {
+            throw new InvalidOperationException("An independent history change cannot join a transaction.");
+        }
+        return m_independentChange = new IndependentChange(this);
+    }
 
     /// <summary>
     /// Begins an atomic group whose child operations appear as one Undo entry.

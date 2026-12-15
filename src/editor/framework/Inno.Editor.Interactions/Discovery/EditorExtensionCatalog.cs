@@ -269,53 +269,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return registration.provider;
     }
 
-    private static EditorPanelModes GetPanelMode(Snapshot snapshot)
-    {
-        foreach (ModuleRegistration registration in snapshot.hostModules)
-        {
-            if (registration.isBuiltIn && registration.module is IEditorPanelModeSource source
-                && IsModuleAvailable(snapshot, registration.module)
-            ) {
-                return source.panelMode;
-            }
-        }
-        return EditorPanelModes.Edit;
-    }
-
     internal void UpdatePanelVisibility()
     {
         Snapshot snapshot = extensions;
         UpdatePanelVisibility(snapshot, GetPanelMode(snapshot));
-    }
-
-    private void UpdatePanelVisibility(
-        Snapshot snapshot,
-        EditorPanelModes mode
-    ) {
-        foreach (PanelRegistration registration in snapshot.panels)
-        {
-            if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
-            bool closing = registration.panel.isClosing;
-            try
-            {
-                string? unavailableReason = (registration.attribute.modes & mode) != 0
-                                            ? null
-                                            : mode == EditorPanelModes.Play
-                                              ? "Only available in Edit mode."
-                                              : "Only available in Play mode.";
-                registration.panel.SetModeAvailability(unavailableReason);
-                registration.panel.UpdateVisibility(m_context);
-            }
-            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
-            {
-                // The generation retains the panel and retries before the next module update.
-            }
-            catch (Exception exception)
-            {
-                QuarantinePanel(snapshot, registration, exception);
-                if (closing) ReportRetirementFailure(exception);
-            }
-        }
     }
 
     internal void UpdateModules()
@@ -424,6 +381,36 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         ThrowCleanupFailures(failures);
     }
 
+    private void UpdatePanelVisibility(
+        Snapshot snapshot,
+        EditorPanelModes mode
+    ) {
+        foreach (PanelRegistration registration in snapshot.panels)
+        {
+            if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
+            bool closing = registration.panel.isClosing;
+            try
+            {
+                string? unavailableReason = (registration.attribute.modes & mode) != 0
+                                            ? null
+                                            : mode == EditorPanelModes.Play
+                                              ? "Only available in Edit mode."
+                                              : "Only available in Play mode.";
+                registration.panel.SetModeAvailability(unavailableReason);
+                registration.panel.UpdateVisibility(m_context);
+            }
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            {
+                // The generation retains the panel and retries before the next module update.
+            }
+            catch (Exception exception)
+            {
+                QuarantinePanel(snapshot, registration, exception);
+                if (closing) ReportRetirementFailure(exception);
+            }
+        }
+    }
+
     private ActionRegistration CreateActionRegistration(
         Type type,
         EditorExtensionActivator activator,
@@ -477,6 +464,19 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         }
 
         return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
+    }
+
+    private static EditorPanelModes GetPanelMode(Snapshot snapshot)
+    {
+        foreach (ModuleRegistration registration in snapshot.hostModules)
+        {
+            if (registration.isBuiltIn && registration.module is IEditorPanelModeSource source
+                && IsModuleAvailable(snapshot, registration.module)
+            ) {
+                return source.panelMode;
+            }
+        }
+        return EditorPanelModes.Edit;
     }
 
     private static IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(

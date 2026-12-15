@@ -188,12 +188,10 @@ public sealed partial class EditorHostTests
         Assert.Equal(0, original.count);
 
         void AssertAudioRetirements(params int[] expectedVoices)
-        {
-            Assert.Equal(
+            => Assert.Equal(
                 expectedVoices.Select(voices => FormattableString.Invariant($"{voices}:{AudioDeviceState.Disposed}")),
                 File.ReadAllLines(audioRetirementLog)
             );
-        }
     }
 
     [Fact]
@@ -257,11 +255,7 @@ public sealed partial class EditorHostTests
 
         host.Update(0f);
         EditorEventRecord completed = Assert.Single(
-            host.interactions.eventJournal.Read(
-                moveCursor,
-                [EditorEventKinds.ACTION],
-                10
-            ).events
+            host.interactions.eventJournal.Read(moveCursor, [EditorEventKinds.ACTION], 10).events
         );
         Assert.Equal(SceneActionIDs.MOVE_GAME_OBJECTS, completed.name);
         Assert.Equal(nameof(EditorActionStatus.Succeeded), completed.status);
@@ -392,34 +386,6 @@ public sealed partial class EditorHostTests
         }
     };
 
-    private sealed class EditAudioSuspension : IDisposable
-    {
-        internal bool suspended { get; private set; }
-        internal int suspensions { get; private set; }
-        internal int resumeRetries { get; private set; }
-        internal Action? beforeResume { get; set; }
-        internal bool retryResume { get; set; }
-
-        public void Dispose()
-        {
-            beforeResume?.Invoke();
-            if (retryResume)
-            {
-                retryResume = false;
-                resumeRetries++;
-                throw new RetirementPendingException("Edit audio is not ready to resume.");
-            }
-            suspended = false;
-        }
-
-        internal void Suspend(LifetimeScope resources)
-        {
-            resources.Own(this);
-            suspended = true;
-            suspensions++;
-        }
-    }
-
     private static EditorObjectReference WaitForPlayScene(
         InteractionFixture host,
         EditorPlayModeLoop play
@@ -485,5 +451,33 @@ public sealed partial class EditorHostTests
             Thread.Sleep(1);
         }
         throw new TimeoutException($"Play Mode did not reach {expected}: {QueryPlayMode(host).failure}");
+    }
+
+    private sealed class EditAudioSuspension : IDisposable
+    {
+        public void Dispose()
+        {
+            beforeResume?.Invoke();
+            if (retryResume)
+            {
+                retryResume = false;
+                resumeRetries++;
+                throw new RetirementPendingException("Edit audio is not ready to resume.");
+            }
+            suspended = false;
+        }
+
+        internal bool suspended { get; private set; }
+        internal int suspensions { get; private set; }
+        internal int resumeRetries { get; private set; }
+        internal Action? beforeResume { get; set; }
+        internal bool retryResume { get; set; }
+
+        internal void Suspend(LifetimeScope resources)
+        {
+            resources.Own(this);
+            suspended = true;
+            suspensions++;
+        }
     }
 }

@@ -91,7 +91,7 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         IReadOnlyList<SerializationReader> objectReaders = reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY);
         SceneGraphSerialization.ValidateMissingReferenceAliases(reader);
         SceneGraphSerialization.ValidateObjects(objectReaders);
-        var graphRoots = objectReaders
+        HashSet<Guid> graphRoots = objectReaders
             .Where(static entry => entry.Read<Guid>(SceneGraphSerialization.PARENT_ID_KEY) == Guid.Empty)
             .Select(static entry => entry.Read<Guid>(SceneGraphSerialization.OBJECT_ID_KEY))
             .ToHashSet();

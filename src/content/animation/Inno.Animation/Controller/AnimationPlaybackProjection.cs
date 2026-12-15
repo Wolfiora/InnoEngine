@@ -104,12 +104,12 @@ public struct AnimationPlaybackProjection
     internal static AnimationExtensionKey? CopyKey(AnimationExtensionKey? key)
         => key is null
            ? null
-           : new()
+           : new AnimationExtensionKey()
            {
                id = key.id,
                frame = key.frame,
                value = key.value is { } value
-                       ? new()
+                       ? new AnimationExtensionValue()
                        {
                            stableTypeID = value.stableTypeID,
                            data = (byte[])value.data.Clone(),

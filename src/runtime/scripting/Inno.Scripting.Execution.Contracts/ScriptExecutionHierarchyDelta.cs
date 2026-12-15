@@ -16,6 +16,8 @@ internal sealed record ScriptExecutionHierarchyDelta(
     ImmutableArray<Guid> sceneOrder,
     ImmutableArray<ScriptExecutionHierarchyDelta.SceneChange> scenes
 ) {
+    internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionHierarchyDelta);
+
     internal static ScriptExecutionHierarchyDelta Create(
         ScriptExecutionHierarchy baseline,
         ScriptExecutionHierarchy current
@@ -23,13 +25,15 @@ internal sealed record ScriptExecutionHierarchyDelta(
         Dictionary<Guid, ScriptExecutionHierarchyScene> previous = baseline.scenes.ToDictionary(
             static scene => scene.scene.scene.persistentID
         );
-        var changed = ImmutableArray.CreateBuilder<SceneChange>();
+        ImmutableArray<SceneChange>.Builder changed = ImmutableArray.CreateBuilder<SceneChange>();
         foreach (ScriptExecutionHierarchyScene scene in current.scenes)
         {
             ScriptExecutionHierarchyScene? before = previous.GetValueOrDefault(scene.scene.scene.persistentID);
             if (before is null || before.scene.scene != scene.scene.scene)
             {
-                changed.Add(new(scene.scene, scene.name, scene.elementRevision, ReadOrder(scene.objects), scene.objects, scene.systems));
+                changed.Add(
+                    new SceneChange(scene.scene, scene.name, scene.elementRevision, ReadOrder(scene.objects), scene.objects, scene.systems)
+                );
                 continue;
             }
 
@@ -41,7 +45,7 @@ internal sealed record ScriptExecutionHierarchyDelta(
             Dictionary<ScriptExecutionSceneTarget, ScriptExecutionHierarchyObject>? previousObjects = ordered
                 ? null
                 : before.objects.ToDictionary(static item => item.target);
-            var objects = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyObject>();
+            ImmutableArray<ScriptExecutionHierarchyObject>.Builder objects = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyObject>();
             for (int index = 0; index < scene.objects.Length; index++)
             {
                 ScriptExecutionHierarchyObject item = scene.objects[index];
@@ -61,7 +65,7 @@ internal sealed record ScriptExecutionHierarchyDelta(
                 || before.name != scene.name || before.elementRevision != scene.elementRevision
             ) {
                 changed.Add(
-                    new(
+                    new SceneChange(
                         scene.scene,
                         scene.name,
                         scene.elementRevision,
@@ -83,11 +87,6 @@ internal sealed record ScriptExecutionHierarchyDelta(
             changed.ToImmutable()
         );
     }
-
-    private static ImmutableArray<int> ReadOrder(ImmutableArray<ScriptExecutionHierarchyObject> objects)
-        => objects.Select(static item => item.target.runtimeID).ToImmutableArray();
-
-    internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionHierarchyDelta);
 
     internal static ScriptExecutionHierarchy? Apply(
         ReadOnlySpan<byte> bytes,
@@ -122,7 +121,9 @@ internal sealed record ScriptExecutionHierarchyDelta(
             }
         }
 
-        var scenes = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyScene>(delta.sceneOrder.Length);
+        ImmutableArray<ScriptExecutionHierarchyScene>.Builder scenes = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyScene>(
+            delta.sceneOrder.Length
+        );
         foreach (Guid id in delta.sceneOrder)
         {
             previous.Remove(id, out ScriptExecutionHierarchyScene? before);
@@ -139,8 +140,14 @@ internal sealed record ScriptExecutionHierarchyDelta(
         {
             throw new InvalidDataException("The hierarchy contains a change for an absent scene.");
         }
-        return ScriptExecutionHierarchy.Validate(new(identity, delta.sequence, delta.activeSceneID, scenes.MoveToImmutable()), identity);
+        return ScriptExecutionHierarchy.Validate(
+            new ScriptExecutionHierarchy(identity, delta.sequence, delta.activeSceneID, scenes.MoveToImmutable()),
+            identity
+        );
     }
+
+    private static ImmutableArray<int> ReadOrder(ImmutableArray<ScriptExecutionHierarchyObject> objects)
+        => objects.Select(static item => item.target.runtimeID).ToImmutableArray();
 
     internal sealed record SceneChange(
         ScriptExecutionSceneRevision scene,
@@ -182,9 +189,10 @@ internal sealed record ScriptExecutionHierarchyDelta(
                 }
             }
             IReadOnlyList<ScriptExecutionHierarchyObject> previous = before?.objects ?? [];
-            var nextObjects = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyObject>(
-                objectOrder.IsDefault ? previous.Count : objectOrder.Length
-            );
+            ImmutableArray<ScriptExecutionHierarchyObject>.Builder nextObjects = ImmutableArray
+                .CreateBuilder<ScriptExecutionHierarchyObject>(
+                    objectOrder.IsDefault ? previous.Count : objectOrder.Length
+                );
             if (objectOrder.IsDefault)
             {
                 foreach (ScriptExecutionHierarchyObject item in previous)

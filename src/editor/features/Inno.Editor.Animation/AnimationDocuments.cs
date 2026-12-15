@@ -208,7 +208,7 @@ public sealed partial class AnimationDocuments : EditorModule
         using SerializationGeneration generation = m_serialization.CaptureGeneration();
         return m_editorValueCodec.ReadJson(json, typeof(AnimationPlaybackProjection), m_serialization)
                is AnimationPlaybackProjection sample && sample.assetID == assetID
-               ? new(reference, sample)
+               ? new AnimationPlaybackView(reference, sample)
                : null;
     }
 

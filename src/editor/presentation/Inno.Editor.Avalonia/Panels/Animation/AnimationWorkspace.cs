@@ -95,16 +95,16 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_document = null;
     }
 
+    internal AnimationInspectionTarget? inspectionTarget { get; private set; }
+    internal AnimationInspection? inspectionContent { get; private set; }
+    internal string inspectionTitle => m_document?.title ?? "Animation";
+
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
     {
         ReleasePlaybackInterest();
         base.OnDetachedFromVisualTree(args);
     }
-
-    internal AnimationInspectionTarget? inspectionTarget { get; private set; }
-    internal AnimationInspection? inspectionContent { get; private set; }
-    internal string inspectionTitle => m_document?.title ?? "Animation";
 
     internal void Advance()
     {

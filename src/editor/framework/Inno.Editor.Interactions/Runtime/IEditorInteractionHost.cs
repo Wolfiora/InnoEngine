@@ -393,6 +393,27 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     );
 
     /// <summary>
+    /// Resolves a persistent identity through one explicitly selected Editor identity domain.
+    /// </summary>
+    /// <param name="domainID">
+    /// Identity domain that owns the object and any replacement generation.
+    /// </param>
+    /// <param name="persistentID">
+    /// Stable object identity to resolve inside that domain.
+    /// </param>
+    /// <param name="target">
+    /// Receives the current live object, or <see langword="null"/> when the domain or object is unavailable.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> when the stable identity resolves in the requested domain.
+    /// </returns>
+    bool TryResolveIdentity(
+        IdentityDomainID domainID,
+        Guid persistentID,
+        out IdentityObject? target
+    );
+
+    /// <summary>
     /// Registers exact addresses published by a live projection, without registering live objects.
     /// </summary>
     /// <param name="domain">
@@ -425,27 +446,6 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     bool TrySetSelection(
         IReadOnlyList<EditorObjectReference> references,
         EditorObjectReference? anchor
-    );
-
-    /// <summary>
-    /// Resolves a persistent identity through one explicitly selected Editor identity domain.
-    /// </summary>
-    /// <param name="domainID">
-    /// Identity domain that owns the object and any replacement generation.
-    /// </param>
-    /// <param name="persistentID">
-    /// Stable object identity to resolve inside that domain.
-    /// </param>
-    /// <param name="target">
-    /// Receives the current live object, or <see langword="null"/> when the domain or object is unavailable.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the stable identity resolves in the requested domain.
-    /// </returns>
-    bool TryResolveIdentity(
-        IdentityDomainID domainID,
-        Guid persistentID,
-        out IdentityObject? target
     );
 
     /// <summary>

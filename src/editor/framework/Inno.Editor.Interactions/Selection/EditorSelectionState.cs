@@ -161,7 +161,7 @@ public sealed class EditorSelectionState
         IdentityObject? anchor
     ) {
         ArgumentNullException.ThrowIfNull(targets);
-        var references = new List<EditorTargetReference>();
+        List<EditorTargetReference> references = [];
         foreach (IdentityObject target in targets)
         {
             ArgumentNullException.ThrowIfNull(target);

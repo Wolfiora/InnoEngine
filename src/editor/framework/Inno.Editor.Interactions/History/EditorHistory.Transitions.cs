@@ -12,10 +12,10 @@ internal sealed partial class EditorHistory
     private AvailabilityObservation m_redoObservation;
 
     /// <inheritdoc/>
-    public ValueTask<EditorHistoryResult> UndoAsync() => StartTransition(m_undo, m_redo, EditorHistoryDirection.Undo);
+    public ValueTask<EditorHistoryResult> UndoAsync() => StartTransitionAsync(m_undo, m_redo, EditorHistoryDirection.Undo);
 
     /// <inheritdoc/>
-    public ValueTask<EditorHistoryResult> RedoAsync() => StartTransition(m_redo, m_undo, EditorHistoryDirection.Redo);
+    public ValueTask<EditorHistoryResult> RedoAsync() => StartTransitionAsync(m_redo, m_undo, EditorHistoryDirection.Redo);
 
     internal void PumpTransitions()
     {
@@ -86,7 +86,7 @@ internal sealed partial class EditorHistory
         }
     }
 
-    private ValueTask<EditorHistoryResult> StartTransition(
+    private ValueTask<EditorHistoryResult> StartTransitionAsync(
         List<EditorHistoryOperation> source,
         List<EditorHistoryOperation> destination,
         EditorHistoryDirection direction

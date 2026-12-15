@@ -49,6 +49,27 @@ internal sealed class SceneGraphReferenceMap : SceneReferenceScope
         }
     }
 
+    internal Dictionary<Guid, Guid> CaptureRemappedAliases()
+    {
+        var aliases = new Dictionary<Guid, Guid>();
+        foreach ((Guid sourceID, EngineObject engineObject) in m_objectBySourceID)
+        {
+            Guid persistentID = engineObject.identity.persistentID;
+            if (sourceID != persistentID)
+            {
+                aliases.Add(sourceID, persistentID);
+            }
+        }
+        return aliases;
+    }
+
+    internal EngineObject GetRegistered(Guid sourceID)
+        => m_objectBySourceID.TryGetValue(sourceID, out EngineObject? engineObject)
+           ? engineObject
+           : throw new InvalidOperationException(
+               $"Scene graph reference alias target '{sourceID}' could not be resolved."
+           );
+
     internal static bool CanCaptureRetainedMembers(
         GameScene scene,
         IReadOnlyDictionary<EngineObject, Guid> survivors,
@@ -77,25 +98,4 @@ internal sealed class SceneGraphReferenceMap : SceneReferenceScope
         }
         return true;
     }
-
-    internal Dictionary<Guid, Guid> CaptureRemappedAliases()
-    {
-        var aliases = new Dictionary<Guid, Guid>();
-        foreach ((Guid sourceID, EngineObject engineObject) in m_objectBySourceID)
-        {
-            Guid persistentID = engineObject.identity.persistentID;
-            if (sourceID != persistentID)
-            {
-                aliases.Add(sourceID, persistentID);
-            }
-        }
-        return aliases;
-    }
-
-    internal EngineObject GetRegistered(Guid sourceID)
-        => m_objectBySourceID.TryGetValue(sourceID, out EngineObject? engineObject)
-           ? engineObject
-           : throw new InvalidOperationException(
-               $"Scene graph reference alias target '{sourceID}' could not be resolved."
-           );
 }
