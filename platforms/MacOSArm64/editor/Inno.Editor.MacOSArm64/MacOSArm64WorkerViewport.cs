@@ -16,7 +16,6 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
     private const string METAL = "/System/Library/Frameworks/Metal.framework/Metal";
     private const string IMAGE_TYPE = KnownPlatformGraphicsExternalImageHandleTypes.IOSurfaceRef;
     private const string EVENT_TYPE = KnownPlatformGraphicsExternalSemaphoreHandleTypes.MetalSharedEvent;
-    private const int MAX_RECEIVE = 5;
 
     private readonly MacOSArm64RemoteLayer m_remote;
     private Task? m_transfer;
@@ -110,7 +109,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
     public override void Hide()
     {
         ObserveTransfer();
-        using var pending = new PendingImage(m_remote, default);
+        m_remote.TakeLatest(default)?.Dispose();
     }
 
     /// <inheritdoc/>
@@ -215,24 +214,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
             MacOSArm64RemoteLayer remote,
             (Guid sessionID, long generation) identity
         ) {
-            try
-            {
-                for (int index = 0; index < MAX_RECEIVE && remote.Receive() is { } incoming; index++)
-                {
-                    if (incoming.identity != identity)
-                    {
-                        incoming.Dispose();
-                        continue;
-                    }
-                    image?.Dispose();
-                    this.image = incoming;
-                }
-            }
-            catch
-            {
-                Dispose();
-                throw;
-            }
+            this.image = remote.TakeLatest(identity);
         }
 
         /// <inheritdoc/>

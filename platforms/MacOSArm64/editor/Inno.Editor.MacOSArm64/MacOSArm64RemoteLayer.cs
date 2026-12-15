@@ -14,6 +14,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
     private const uint MESSAGE_SIZE = 72;
     private const uint MESSAGE_ID = 0x494E_4E4F;
     private readonly nint m_system = NativeLibrary.Load(SYSTEM);
+    private Image? m_candidate;
     private uint m_port;
     private bool m_receiver;
     private bool m_disposed;
@@ -26,6 +27,8 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
             return;
         }
         m_disposed = true;
+        m_candidate?.Dispose();
+        m_candidate = null;
         if (m_port != 0)
         {
             if (m_receiver)
@@ -116,7 +119,58 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         }
     }
 
-    internal Image? Receive()
+    internal Image? TakeLatest((Guid sessionID, long generation) identity)
+    {
+        const int MAX_RECEIVE = 5;
+        Image? latest = null;
+        if (m_candidate is { } candidate
+            && (candidate.identity.sessionID != identity.sessionID || candidate.identity.generation <= identity.generation)
+        ) {
+            m_candidate = null;
+            if (candidate.identity == identity)
+            {
+                latest = candidate;
+            }
+            else
+            {
+                candidate.Dispose();
+            }
+        }
+        try
+        {
+            for (int index = 0; index < MAX_RECEIVE && Receive() is { } incoming; index++)
+            {
+                if (incoming.identity == identity)
+                {
+                    latest?.Dispose();
+                    latest = incoming;
+                }
+                else if (incoming.identity.sessionID == identity.sessionID && incoming.identity.generation > identity.generation
+                         && (m_candidate is null || incoming.identity.generation >= m_candidate.identity.generation)
+                ) {
+                    // The candidate can publish its only paused frame before the Editor commits the handoff.
+                    m_candidate?.Dispose();
+                    m_candidate = incoming;
+                }
+                else
+                {
+                    incoming.Dispose();
+                }
+            }
+            return latest;
+        }
+        catch
+        {
+            latest?.Dispose();
+            throw;
+        }
+    }
+
+    private uint task => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "mach_task_self_")));
+
+    private uint bootstrap => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "bootstrap_port")));
+
+    private Image? Receive()
     {
         const uint RECEIVE_WITH_TIMEOUT = 0x102;
         const int RECEIVE_TIMED_OUT = 0x1000_4003;
@@ -151,10 +205,6 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
             DestroyMessage(ref message);
         }
     }
-
-    private uint task => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "mach_task_self_")));
-
-    private uint bootstrap => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "bootstrap_port")));
 
     private string Service(int processID) => $"inno.editor.layers.{processID}.{viewportID}";
 
