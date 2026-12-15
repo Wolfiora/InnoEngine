@@ -77,6 +77,20 @@ On `b69dd6c16` plus Action blob `d7a7217ece7ae7a1afbc45a01d701465e59662fb` and E
 
 On `2f115341f` plus Scene test blob `c1091eafc6bb87ea88ca98915d92f2a1b35c774b`, the Prefab filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. One connected instance had a property override and a replaced child. With the source asset and metadata absent, the restored scene retained the Missing connection, source asset ID, root ID, and overrides. Saving in this state and restoring after the source returned preserved the persistent root, component and child IDs, the overridden value, and the replacement child. The unchanged Edit ordering and persistence tests passed again (3/3). The one-file style check using `--paths-from /tmp/inno-scene-play.gALlGy/missing-override-paths.txt` reported zero findings.
 
+### Paused Play Inspector drafts
+
+On `cc54ce484` plus Avalonia Inspector blobs `987fd18006fd`, `2e203b25fd2c` and `9298a041a14a`, macOS ARM64 Debug passed the three Avalonia tests and the three-file style check. The first compile exposed remaining numeric-label callers and a missing Play Mode import; the corrected run used the existing data asset submit path and shared the same commit callback between numeric fields and their labels.
+
+```sh
+dotnet test tests/editor/presentation/Inno.Editor.Avalonia.Tests -c Debug -m:1 -nr:false
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/paused-inspector-paths.txt
+```
+
+Two native Editor journeys loaded the produced Avalonia assembly (SHA-256 `dfe59aa22c71c621e3b3f16b8b21cca8bffd8fd6155b6609ccfaff07c2022954`). An independent CLI read `scene/properties`, `editor/history`, and action events alongside UI input. While the worker was paused at frame 272, typing Transform X from `0` to `123` and scrubbing to `124.18` each remained local until completion, then produced one successful action and one Undo entry. Escape discarded a second draft without a write or history entry; the completed keyboard edit round-tripped through Undo and Redo. An external script fixture exposed a Color property; on another worker paused at frame 225, its green preview and Escape left the worker red and History empty. Enter committed green once, and one Undo restored red. See the [Transform recording](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=ed37aa2e-a96d-48cc-88d9-9e43fba7ad0a) and [Color recording](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=f51f0a2a-79e9-49d7-9ee4-2b3295f8dc71).
+
+These routes submit the existing action with the sampled expected value; Edit still uses its local gesture. The native journeys did not exercise selection, mode or generation changes mid-gesture, multi-selection, the standalone text box path, or a custom Drawer. During the transition between fixtures, Metal shutdown still reported reference counts of 1, 1 and 20. No full hosted or warning-free retirement result is claimed.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)
