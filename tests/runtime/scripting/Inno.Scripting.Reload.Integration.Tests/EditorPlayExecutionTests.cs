@@ -868,8 +868,7 @@ public sealed class EditorPlayExecutionTests
                     transformSnapshot, new SceneTransformAssignment { position = Vector3.ZERO }
                 ).Result.status);
 
-                const long DIRECT_EDIT_SEQUENCE = 64;
-                const long COPY_SEQUENCE = DIRECT_EDIT_SEQUENCE - 4;
+                const long COPY_SEQUENCE = 60;
                 const long METADATA_SEQUENCE = COPY_SEQUENCE - 1;
                 PumpUntil(() => world.canSubmitSceneEdit);
                 int historyBeforeMetadataConflict = actions.GetHistory().undoCount;
@@ -926,6 +925,7 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(beforeCopy.scene, afterConflicts.scene);
                 Assert.Equal(historyBeforeCopy, actions.GetHistory().undoCount);
                 PumpUntil(() => world.canSubmitSceneEdit);
+                ulong beforeCopyVersion = world.sceneEditVersion;
                 ScriptExecutionSceneEditReceipt copyReceipt = Exchange(first, placedCopy);
                 Assert.Equal(ScriptExecutionSceneEditState.Applied, copyReceipt.state);
                 ScriptExecutionSubtreeChange placed = Assert.IsType<ScriptExecutionSubtreeChange>(copyReceipt.subtreeChange);
@@ -946,6 +946,22 @@ public sealed class EditorPlayExecutionTests
                         (original.parent, original.index)
                     );
                 }
+                var lookup = new ScriptExecutionSceneEdit(placedCopy.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
+                byte[] appliedReceipt = copyReceipt.Encode();
+                PumpUntil(() => world.canSubmitSceneEdit);
+                Assert.Equal(beforeCopyVersion + 1, world.sceneEditVersion);
+                Assert.Equal(appliedReceipt, Exchange(first, placedCopy).Encode());
+                Assert.Equal(appliedReceipt, Exchange(first, lookup).Encode());
+                PumpUntil(() => world.canSubmitSceneEdit);
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, placedCopy with
+                {
+                    revisions = [afterCopy.scene]
+                }).state);
+                ScriptExecutionHierarchyScene afterReplay = ReadHierarchy(first).scenes.Single(item => item.scene.scene == afterCopy.scene.scene);
+                Assert.Equal(beforeCopyVersion + 1, world.sceneEditVersion);
+                Assert.Equal(afterCopy.scene, afterReplay.scene);
+                Assert.Equal(afterCopy.objects.Select(static item => item.target), afterReplay.objects.Select(static item => item.target));
+
                 var removePlacedCopy = new ScriptExecutionSceneEdit(
                     ScriptExecutionSceneEdit.CreateRequestID(COPY_SEQUENCE + 3),
                     COPY_SEQUENCE + 3,
@@ -963,20 +979,6 @@ public sealed class EditorPlayExecutionTests
                     item => placed.targets.Contains(item.target)
                 );
 
-                PumpUntil(() => world.canSubmitSceneEdit);
-                var replayable = new ScriptExecutionSceneEdit(
-                    ScriptExecutionSceneEdit.CreateRequestID(DIRECT_EDIT_SEQUENCE),
-                    DIRECT_EDIT_SEQUENCE,
-                    ScriptExecutionSceneEditOperation.SetMetadata,
-                    [], [], metadata: [new(moving.target, new(null, null, null, null, PLAY_NAME, PLAY_NAME))]
-                );
-                var lookup = new ScriptExecutionSceneEdit(replayable.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
-                Assert.Equal(ScriptExecutionSceneEditState.NoChange, Exchange(first, replayable).state);
-                Assert.Equal(ScriptExecutionSceneEditState.NoChange, Exchange(first, lookup).state);
-                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, replayable with
-                {
-                    metadata = [new(moving.target, new(null, null, null, null, PLAY_NAME, "Different"))]
-                }).state);
                 ScriptExecutionHierarchy after = ReadHierarchy(first);
                 ScriptExecutionHierarchyScene updatedScene = after.scenes.Single(item => item.scene.scene == playingScene.scene.scene);
                 ScriptExecutionHierarchyObject updated = Assert.Single(
@@ -991,7 +993,7 @@ public sealed class EditorPlayExecutionTests
                 ScenePropertySnapshot playerPosition = ReadProjectedProperty(
                     playerTransformReference, "localPosition", """{"x":2,"y":0,"z":0}"""
                 );
-                const long STALE_EDIT_SEQUENCE = DIRECT_EDIT_SEQUENCE + 1;
+                const long STALE_EDIT_SEQUENCE = COPY_SEQUENCE + 4;
                 var staleEdit = new ScriptExecutionSceneEdit(
                     ScriptExecutionSceneEdit.CreateRequestID(STALE_EDIT_SEQUENCE),
                     STALE_EDIT_SEQUENCE,

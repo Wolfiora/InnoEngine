@@ -39,7 +39,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private ScriptExecutionSceneSet? m_committed;
     private ScriptExecutionArtifacts? m_deployment;
     private Task<ScriptExecutionCheckpoint?>? m_backgroundCapture;
-    private (Task<ScriptExecutionSceneEditReceipt> completion, bool mutation)? m_sceneEdit;
+    private (Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> completion, bool mutation)? m_sceneEdit;
     private Task<ScriptExecutionHierarchy?>? m_hierarchyRead;
     private Task<ScriptExecutionInspection?>? m_inspectionRead;
     private ScriptExecutionHierarchy? m_hierarchy;
@@ -637,13 +637,17 @@ public sealed class ScriptExecutionSession : IDisposable
             return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(request.requestID, state, []));
         }
         CompleteCapture();
-        Task<ScriptExecutionSceneEditReceipt> admitted = m_supervisor.ExchangeSceneEditAsync(
+        Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = m_supervisor.ExchangeSceneEditAsync(
             identity,
             request,
             cancellationToken
         ).AsTask();
         m_sceneEdit = (admitted, !lookup);
-        return new(admitted);
+        return ReadReceiptAsync(admitted);
+
+        static async ValueTask<ScriptExecutionSceneEditReceipt> ReadReceiptAsync(
+            Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> exchange
+        ) => (await exchange.ConfigureAwait(false)).receipt;
     }
 
     /// <summary>Reads the detached hierarchy for the specified published generation.</summary>
@@ -959,8 +963,7 @@ public sealed class ScriptExecutionSession : IDisposable
             return;
         }
         m_sceneEdit = null;
-        if (edit.mutation && (!edit.completion.IsCompletedSuccessfully
-                              || edit.completion.Result.state is ScriptExecutionSceneEditState.Applied or ScriptExecutionSceneEditState.OutcomeUnknown))
+        if (edit.mutation && (!edit.completion.IsCompletedSuccessfully || edit.completion.Result.mayHaveChanged))
         {
             sceneEditVersion++;
             m_committed = null;

@@ -633,7 +633,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return reply.receipt ?? throw new InvalidOperationException("The published generation rejected the Play barrier.");
     }
 
-    internal async ValueTask<ScriptExecutionSceneEditReceipt> ExchangeSceneEditAsync(
+    internal async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeSceneEditAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneEdit request,
         CancellationToken cancellationToken
@@ -641,19 +641,23 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         byte[] bytes = request.Encode();
         ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length, ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT);
         _ = ScriptExecutionSceneEdit.Decode(bytes);
-        ScriptExecutionSceneEditReceipt receipt = await ReadReceiptAsync(request, bytes, cancellationToken).ConfigureAwait(false);
+        (ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged) =
+            await ReadReceiptAsync(request, bytes, cancellationToken).ConfigureAwait(false);
         if (receipt.state != ScriptExecutionSceneEditState.OutcomeUnknown || request.operation == ScriptExecutionSceneEditOperation.Lookup)
         {
-            return receipt;
+            return (receipt, mayHaveChanged);
         }
         var lookup = new ScriptExecutionSceneEdit(request.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
-        return await ReadReceiptAsync(lookup, lookup.Encode(), CancellationToken.None).ConfigureAwait(false);
+        (ScriptExecutionSceneEditReceipt recovered, _) =
+            await ReadReceiptAsync(lookup, lookup.Encode(), CancellationToken.None).ConfigureAwait(false);
+        return (recovered, mayHaveChanged);
 
-        async ValueTask<ScriptExecutionSceneEditReceipt> ReadReceiptAsync(
+        async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ReadReceiptAsync(
             ScriptExecutionSceneEdit message,
             byte[] payload,
             CancellationToken admission
         ) {
+            bool isLookup = message.operation == ScriptExecutionSceneEditOperation.Lookup;
             try
             {
                 WorldReply reply = await ExchangeWorldAsync(
@@ -663,23 +667,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     cancellationToken: admission
                 ).ConfigureAwait(false);
                 return reply.sceneEdit is { } response
-                       ? ScriptExecutionSceneEditReceipt.Decode(response.Span, request)
-                       : new(
+                       ? (ScriptExecutionSceneEditReceipt.Decode(response.Span, request), reply.sceneEdited)
+                       : (new(
                            message.requestID,
-                           message.operation == ScriptExecutionSceneEditOperation.Lookup
-                           ? ScriptExecutionSceneEditState.OutcomeUnknown
-                           : ScriptExecutionSceneEditState.TargetUnavailable,
+                           isLookup ? ScriptExecutionSceneEditState.OutcomeUnknown : ScriptExecutionSceneEditState.TargetUnavailable,
                            []
-                       );
+                       ), false);
             }
             catch (OperationCanceledException) when (admission.IsCancellationRequested)
             {
-                return new(message.requestID, ScriptExecutionSceneEditState.Canceled, []);
+                return (new(message.requestID, ScriptExecutionSceneEditState.Canceled, []), false);
             }
             catch (Exception failure) when (
                 failure is IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException
             ) {
-                return new(message.requestID, ScriptExecutionSceneEditState.OutcomeUnknown, []);
+                return (new(message.requestID, ScriptExecutionSceneEditState.OutcomeUnknown, []), !isLookup);
             }
         }
     }
@@ -1109,7 +1111,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                                                     ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
             return new WorldReply(
-                true, checkpoint, captured, state, output, property, sceneEdit, changed, textInput, receipt, hierarchy, sceneInspection
+                true, checkpoint, captured, state, output, property, sceneEdit, sceneEdited, changed, textInput, receipt, hierarchy, sceneInspection
             );
         }
         catch (Exception exchangeFailure)
@@ -1180,6 +1182,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionRenderedFrame? output,
         string? property,
         ReadOnlyMemory<byte>? sceneEdit,
+        bool sceneEdited,
         bool changed,
         ScriptExecutionTextInput? textInput,
         ScriptExecutionReceipt? receipt,
