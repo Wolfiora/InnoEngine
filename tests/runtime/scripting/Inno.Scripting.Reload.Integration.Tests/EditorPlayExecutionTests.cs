@@ -272,6 +272,12 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("1", initialCount.json);
             Assert.Equal(historyBeforeScriptStep, actions.GetHistory().undoCount);
             const string PLAY_NAME = "Worker-edited Player";
+            var authoringBatch = new SceneEditBatch(sourceScene);
+            authoringBatch.CreateGameObject();
+            AssertBatchRefused(authoringBatch);
+            var boundBatch = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player)));
+            boundBatch.CreateGameObject();
+            Assert.Null(edits!.Query(boundBatch));
             ScriptExecutionSceneEdit previousEdit = ExercisePausedSceneEdits();
             PumpUntil(() => (
                 world.hierarchy?.scenes.SelectMany(static item => item.objects)
@@ -519,6 +525,7 @@ public sealed class EditorPlayExecutionTests
                     item => item.target.persistentID == player.persistentID
                 ).name
             );
+            Assert.Equal(SceneEditStatus.TargetUnavailable, AssertBatchRefused(boundBatch));
             EditorHistorySnapshot retiredHistory = actions.GetHistory();
             Assert.False(retiredHistory.canUndo);
             Assert.Contains("worker generation", retiredHistory.undoUnavailableReason);
@@ -842,6 +849,16 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(panel.TryPresent<EditorContentPanel>(view => Assert.Equal(available, view.content is not null)));
             }
 
+            SceneEditStatus AssertBatchRefused(SceneEditBatch request)
+            {
+                SceneEditResult refusal = Assert.IsType<SceneEditResult>(edits!.Query(request));
+                Assert.False(refusal.succeeded);
+                System.Threading.Tasks.ValueTask<SceneEditResult> submission = edits.SubmitAsync(request);
+                Assert.True(submission.IsCompletedSuccessfully);
+                Assert.Equal(refusal.status, submission.Result.status);
+                return refusal.status;
+            }
+
             ScriptExecutionSceneEdit ExercisePausedSceneEdits()
             {
                 const string DEFAULT_POSITION = """{"x":0,"y":0,"z":0}""";
@@ -1002,11 +1019,14 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(editVersion, world.sceneEditVersion);
                 Assert.Equal(creationHistory, actions.GetHistory().undoCount);
 
-                System.Threading.Tasks.Task<SceneEditResult> creation = edits.CreateGameObjectAsync(
-                    destination,
-                    CHILD_NAME,
-                    new Vector3(2, 3, 4)
-                ).AsTask();
+                var createBatch = new SceneEditBatch(destination);
+                SceneObjectDraft draft = createBatch.CreateGameObject();
+                draft.name = CHILD_NAME;
+                draft.localPosition = new Vector3(2, 3, 4);
+                Assert.Null(edits.Query(createBatch));
+                Assert.Equal(editVersion, world.sceneEditVersion);
+                System.Threading.Tasks.Task<SceneEditResult> creation = edits.SubmitAsync(createBatch).AsTask();
+                draft.name = "Changed after admission";
                 PumpUntil(() => creation.IsCompleted);
                 SceneEditResult create = creation.GetAwaiter().GetResult();
                 Assert.True(create.succeeded, create.message);

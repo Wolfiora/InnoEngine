@@ -344,6 +344,14 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
             public sealed class FixtureScenePlacement
             {
+                public SceneEditBatch CreateChild(SceneObjectSnapshot parent)
+                {
+                    var batch = new SceneEditBatch(parent);
+                    SceneObjectDraft child = batch.CreateGameObject();
+                    child.name = "Child";
+                    return batch;
+                }
+
                 public SceneObjectMove PlaceUnder(SceneObjectSnapshot child, SceneObjectSnapshot parent)
                 {
                     return new SceneObjectMove

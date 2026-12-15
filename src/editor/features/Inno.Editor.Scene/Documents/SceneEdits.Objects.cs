@@ -38,7 +38,7 @@ public sealed partial class SceneEdits
     public ValueTask<SceneEditResult> CreateGameObjectAsync(
         SceneObjectSnapshot destination,
         CancellationToken cancellationToken = default
-    ) => CreateGameObjectCoreAsync(destination, initial: null, cancellationToken);
+    ) => SubmitAsync(CreateObjectBatch(destination), cancellationToken);
 
     /// <summary>
     /// Creates an object with its initial name and local position in one edit and one History entry.
@@ -66,7 +66,13 @@ public sealed partial class SceneEdits
         string name,
         Vector3 localPosition,
         CancellationToken cancellationToken = default
-    ) => CreateGameObjectCoreAsync(destination, (name, localPosition), cancellationToken);
+    ) {
+        var batch = new SceneEditBatch(destination);
+        SceneObjectDraft draft = batch.CreateGameObject();
+        draft.name = name;
+        draft.localPosition = localPosition;
+        return SubmitAsync(batch, cancellationToken);
+    }
 
     /// <summary>
     /// Instantiates a prefab in the captured authoring scene or under the captured parent object.
@@ -117,6 +123,14 @@ public sealed partial class SceneEdits
     }
 
     internal SceneEditResult? CheckCreateGameObject(SceneObjectSnapshot destination)
+        => Query(CreateObjectBatch(destination));
+
+    internal SceneEditResult? CheckInstantiatePrefab(SceneObjectSnapshot destination)
+        => destination.kind is SceneObjectKind.Scene or SceneObjectKind.Object
+           ? CheckAuthoringStructure(destination)
+           : new SceneEditResult(SceneEditStatus.Rejected, "Choose an editable authoring scene or object as the destination.");
+
+    private SceneEditResult? CheckCreationDestination(SceneObjectSnapshot destination)
     {
         if (destination.kind is not (SceneObjectKind.Scene or SceneObjectKind.Object))
         {
@@ -135,38 +149,11 @@ public sealed partial class SceneEdits
                : CheckOwnerAdmission(destination.reference);
     }
 
-    internal SceneEditResult? CheckInstantiatePrefab(SceneObjectSnapshot destination)
-        => destination.kind is SceneObjectKind.Scene or SceneObjectKind.Object
-           ? CheckAuthoringStructure(destination)
-           : new SceneEditResult(SceneEditStatus.Rejected, "Choose an editable authoring scene or object as the destination.");
-
     private ValueTask<SceneEditResult> CreateGameObjectCoreAsync(
         SceneObjectSnapshot destination,
-        (string name, Vector3 localPosition)? initial,
+        ScriptExecutionSceneObjectCreation creation,
         CancellationToken cancellationToken
     ) {
-        ArgumentNullException.ThrowIfNull(destination);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        ScriptExecutionSceneObjectCreation? creation = initial is { } state
-            ? new ScriptExecutionSceneObjectCreation(state.name, state.localPosition.x, state.localPosition.y, state.localPosition.z)
-            : null;
-        if (creation is { isValid: false })
-        {
-            return ValueTask.FromResult(
-                new SceneEditResult(
-                    SceneEditStatus.Rejected,
-                    "An initial object needs a nonblank, bounded name and a finite local position."
-                )
-            );
-        }
-        if (CheckCreateGameObject(destination) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-
         if (PlayOwnerFor(destination.reference) is { } remote)
         {
             ScriptExecutionSceneTarget sceneAddress = ToWorkerTarget(destination.scene);
@@ -188,7 +175,7 @@ public sealed partial class SceneEdits
         Transform? parent = destination.kind == SceneObjectKind.Object
                             ? ResolveLocalTarget<GameObject>(m_workspace.world, destination.reference).transform
                             : null;
-        GameObject created = CreateLocalGameObject(scene, parent, initial);
+        GameObject created = CreateLocalGameObject(scene, parent, creation.name, new Vector3(creation.x, creation.y, creation.z));
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied)
         {
             createdObjects = Array.AsReadOnly(new[] { EditorObjectReference.Capture(created) })
@@ -239,15 +226,14 @@ public sealed partial class SceneEdits
     private GameObject CreateLocalGameObject(
         GameScene scene,
         Transform? parent,
-        (string name, Vector3 localPosition)? initial
+        string name,
+        Vector3 localPosition
     ) {
         const string HISTORY_NAME = "Create GameObject";
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         Guid? selectedBefore = GetSelectionID();
-        GameObject gameObject = initial is { } state
-                                ? scene.CreateObject(state.name, state.localPosition, parent)
-                                : scene.CreateObject(parent: parent);
+        GameObject gameObject = scene.CreateObject(name, localPosition, parent);
         RecordWithRollback(
             () =>
             {
@@ -378,6 +364,13 @@ public sealed partial class SceneEdits
             });
         }
         return true;
+    }
+
+    private static SceneEditBatch CreateObjectBatch(SceneObjectSnapshot destination)
+    {
+        var batch = new SceneEditBatch(destination);
+        batch.CreateGameObject();
+        return batch;
     }
 
     private static TObject ResolveLocalTarget<TObject>(

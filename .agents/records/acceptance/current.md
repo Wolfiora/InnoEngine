@@ -4,6 +4,8 @@
 
 ## Scene/Play authoring boundary
 
+C03 at `76911792e` on macOS ARM64 Debug. The worker exited inside the setter after one write and before acknowledgement. The original request retained its ID. Both delivery and receipt lookup reported OutcomeUnknown, and recovery refused the invalidated checkpoint. The focused integration test and 298-source validation passed after formatting. The preceding full reload run passed 13 tests.
+
 Cross-scene drag at `7e8ac3a1d` passed 67 interaction and three Avalonia tests. A changed source revision rejected the move without Undo. A refreshed move appended at the destination root and Undo restored the source. The host then exposed a missing SDK export. `d3fa199bd` exported SceneMoveSource and `1c9d7d748` removed the unused live SceneHierarchyEdit API. Four host tests, projected plugin compilation, 297-source validation and 24-project compiled API validation passed after removal on macOS ARM64 Debug. Batch-local references remain open.
 
 [62cefa150](https://github.com/Wolfiora/InnoEngine/commit/62cefa150) passed 66 Editor interaction tests, source validation across 296 changed files and compiled API checks for 24 projects on macOS ARM64 Debug. A06 now preserves a newer Transform position during cancellation and retries against the matching preview without creating Undo. The preceding [b696e4416](https://github.com/Wolfiora/InnoEngine/commit/b696e4416) removed the worker viewport protocol from the public Play loop and passed 243 local tests. Full CI, general cross-operation atomicity and warning-free Metal retirement remain open. Windows Scene output remains unsupported.

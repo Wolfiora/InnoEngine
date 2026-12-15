@@ -43,46 +43,9 @@ public sealed partial class SceneEdits
         int? index = null,
         CancellationToken cancellationToken = default
     ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(destination);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        SceneEditResult? failure = PrepareMove(targets, destination, placement, index, out HierarchyMove? move);
-        if (failure is not null)
-        {
-            return ValueTask.FromResult(failure);
-        }
-
-        EditorObjectReference[] references = targets.Select(static target => target.reference).ToArray();
-        if (PlayOwnerFor(destination.reference) is not { } remote)
-        {
-            bool applied = MoveLocalGameObjects(
-                references,
-                move!.scene.reference,
-                move.parent?.reference,
-                move.index ?? int.MaxValue
-            );
-            return ValueTask.FromResult(new SceneEditResult(applied ? SceneEditStatus.Applied : SceneEditStatus.NoChange));
-        }
-
-        ImmutableArray<ScriptExecutionSceneRevision> revisions = targets.Append(move!.scene)
-            .Select(static target => new ScriptExecutionSceneRevision(ToWorkerTarget(target.scene), target.hierarchyRevision))
-            .Distinct()
-            .ToImmutableArray();
-        long sequence = remote.NextEditSequence();
-        var request = new ScriptExecutionSceneEdit(
-            ScriptExecutionSceneEdit.CreateRequestID(sequence),
-            sequence,
-            ScriptExecutionSceneEditOperation.Move,
-            references.Select(ToWorkerTarget).ToImmutableArray(),
-            revisions,
-            ToWorkerTarget(move.scene.reference),
-            move.parent is null ? null : ToWorkerTarget(move.parent.reference),
-            move.index
-        );
-        return SubmitPlayEditAsync(remote, request, "Move GameObjects", cancellationToken);
+        var batch = new SceneEditBatch(destination);
+        batch.MoveGameObjects(targets, placement, index);
+        return SubmitAsync(batch, cancellationToken);
     }
 
     /// <summary>
@@ -138,7 +101,11 @@ public sealed partial class SceneEdits
         SceneObjectSnapshot destination,
         ScenePlacement placement,
         int? index
-    ) => PrepareMove(targets, destination, placement, index, out _);
+    ) {
+        var batch = new SceneEditBatch(destination);
+        batch.MoveGameObjects(targets, placement, index);
+        return Query(batch);
+    }
 
     internal SceneEditResult? CheckRename(
         SceneObjectSnapshot target,
@@ -163,6 +130,42 @@ public sealed partial class SceneEdits
                ? null
                : new SceneEditResult(SceneEditStatus.Rejected, "Pause Play and wait for the worker to become idle.");
 
+    private ValueTask<SceneEditResult> ApplyMoveAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectSnapshot destination,
+        HierarchyMove move,
+        CancellationToken cancellationToken
+    ) {
+        EditorObjectReference[] references = targets.Select(static target => target.reference).ToArray();
+        if (PlayOwnerFor(destination.reference) is not { } remote)
+        {
+            bool applied = MoveLocalGameObjects(
+                references,
+                move.scene.reference,
+                move.parent?.reference,
+                move.index ?? int.MaxValue
+            );
+            return ValueTask.FromResult(new SceneEditResult(applied ? SceneEditStatus.Applied : SceneEditStatus.NoChange));
+        }
+
+        ImmutableArray<ScriptExecutionSceneRevision> revisions = targets.Append(move.scene)
+            .Select(static target => new ScriptExecutionSceneRevision(ToWorkerTarget(target.scene), target.hierarchyRevision))
+            .Distinct()
+            .ToImmutableArray();
+        long sequence = remote.NextEditSequence();
+        var request = new ScriptExecutionSceneEdit(
+            ScriptExecutionSceneEdit.CreateRequestID(sequence),
+            sequence,
+            ScriptExecutionSceneEditOperation.Move,
+            references.Select(ToWorkerTarget).ToImmutableArray(),
+            revisions,
+            ToWorkerTarget(move.scene.reference),
+            move.parent is null ? null : ToWorkerTarget(move.parent.reference),
+            move.index
+        );
+        return SubmitPlayEditAsync(remote, request, "Move GameObjects", cancellationToken);
+    }
+
     private SceneEditResult? PrepareMove(
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectSnapshot destination,
@@ -184,7 +187,7 @@ public sealed partial class SceneEdits
         {
             return HierarchyConflict();
         }
-        if (!current.isEditable || !scene.isEditable)
+        if (current.kind is not (SceneObjectKind.Object or SceneObjectKind.Scene) || !current.isEditable || !scene.isEditable)
         {
             return new(SceneEditStatus.Rejected, "The move destination is read-only.");
         }
@@ -192,7 +195,7 @@ public sealed partial class SceneEdits
         var selected = new HashSet<EditorObjectReference>();
         foreach (SceneObjectSnapshot target in targets)
         {
-            if (m_queries.FindHierarchyTarget(target.reference) is not { kind: SceneObjectKind.Object } source)
+            if (target is null || m_queries.FindHierarchyTarget(target.reference) is not { kind: SceneObjectKind.Object } source)
             {
                 return new(SceneEditStatus.TargetUnavailable, "A move target has retired or is not an object.");
             }
