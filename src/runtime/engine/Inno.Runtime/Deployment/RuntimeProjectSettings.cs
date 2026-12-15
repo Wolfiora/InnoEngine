@@ -12,7 +12,7 @@ namespace Inno.Runtime;
 /// <summary>
 /// Opens immutable project settings from a runtime content deployment.
 /// </summary>
-public static class RuntimeProjectSettings
+public sealed class RuntimeProjectSettings
 {
     /// <summary>
     /// Gets the content key for the Play worker's frozen Plugin contributions.
@@ -42,7 +42,7 @@ public static class RuntimeProjectSettings
     /// <returns>
     /// A caller-owned settings store.
     /// </returns>
-    public static ProjectSettingsStore Open(
+    public ProjectSettingsStore Open(
         IRuntimeContentStore content,
         EngineHost host,
         ProjectID defaultProjectID,
@@ -79,7 +79,7 @@ public static class RuntimeProjectSettings
     /// <param name="plugins">
     /// The active Plugin contributions.
     /// </param>
-    public static void WritePlayContributors(
+    public void WritePlayContributors(
         SerializationWriter writer,
         IReadOnlyList<GameRuntimePlugin> plugins
     ) {
@@ -102,7 +102,7 @@ public static class RuntimeProjectSettings
     /// <returns>
     /// An independently owned dependency-ordered snapshot.
     /// </returns>
-    public static IReadOnlyList<ProjectSettingsContributor> ReadPlayContributors(
+    public IReadOnlyList<ProjectSettingsContributor> ReadPlayContributors(
         IRuntimeContentStore content,
         SerializationRegistry serialization
     ) {

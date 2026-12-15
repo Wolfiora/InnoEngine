@@ -72,7 +72,7 @@ internal sealed class EditorExecutionContent(
                 settings = plugin.manifest.settingContributions.ToArray()
             }).ToArray();
             byte[] pluginSettings = generation.Encode(
-                writer => RuntimeProjectSettings.WritePlayContributors(writer, contributors)
+                writer => new RuntimeProjectSettings().WritePlayContributors(writer, contributors)
             );
             string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
             string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
