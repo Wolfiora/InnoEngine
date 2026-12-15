@@ -19,24 +19,12 @@ namespace Inno.UI.Runtime;
 public sealed class UIRuntime : RuntimeModule, IUIService
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
-
-    private IUIBackend m_backend = null!;
-    private IAssetArtifactLookup m_artifacts = null!;
     private readonly Dictionary<FontRegistration, FontResidency> m_fonts = [];
     private readonly Dictionary<DocumentKey, FontRegistration[]> m_documentFonts = [];
+    private IUIBackend m_backend = null!;
+    private IAssetArtifactLookup m_artifacts = null!;
     private InputSnapshot m_input = InputSnapshot.empty;
     private bool m_disposed;
-
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context)
-    {
-        var backend = context.backends.Get<IUIBackend>();
-        var artifacts = context.content.artifacts;
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(artifacts);
-        m_backend = backend;
-        m_artifacts = artifacts;
-    }
 
     /// <summary>
     /// Binds this runtime to the current asynchronous execution context.
@@ -477,6 +465,20 @@ public sealed class UIRuntime : RuntimeModule, IUIService
         return m_backend.DrainEvents(context);
     }
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        IUIBackend backend = context.backends.Get<IUIBackend>();
+        Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        m_backend = backend;
+        m_artifacts = artifacts;
+    }
+
     /// <summary>
     /// Captures the input service snapshot and binds script-facing UI for the complete runtime frame.
     /// </summary>
@@ -492,6 +494,9 @@ public sealed class UIRuntime : RuntimeModule, IUIService
     /// <summary>
     /// Releases native UI state before releasing retained font artifacts.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)

@@ -22,9 +22,15 @@ public interface IEditorAudioHost : IDisposable
     /// </returns>
     AudioBackend CreateBackend(RuntimeSession session);
 
-    /// <summary>Captures the authoring content source for the supplied session.</summary>
-    /// <param name="session">The local session whose scenes provide the read scope.</param>
-    /// <returns>The bounded authoring content source.</returns>
+    /// <summary>
+    /// Captures the authoring content source for the supplied session.
+    /// </summary>
+    /// <param name="session">
+    /// The local session whose scenes provide the read scope.
+    /// </param>
+    /// <returns>
+    /// The bounded authoring content source.
+    /// </returns>
     IRuntimeContent CreateContent(RuntimeSession session);
 
     /// <summary>

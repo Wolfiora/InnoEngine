@@ -57,7 +57,7 @@ public sealed class EditorSettingsTests : IDisposable
             builtIns: [
                 ..SettingsModuleRegistrations.consumers,
                 EditorModuleRegistration.Create(static () => new EditorSettings()),
-                EditorModuleRegistration.Create(static () => new SettingsCaptureModule()),
+                EditorModuleRegistration.Create(static () => new SettingsCaptureModule())
             ]
         );
         m_runtime.Start();
@@ -372,10 +372,11 @@ public sealed class EditorSettingsTests : IDisposable
     [EditorModule("tests.settings-capture", order = int.MaxValue)]
     private sealed class SettingsCaptureModule : EditorModule
     {
-        private EditorSettings m_settings = null!;
-        private IEditorConsole m_editorConsole = null!;
         internal static EditorSettings? current;
         internal static IEditorConsole? console;
+
+        private EditorSettings m_settings = null!;
+        private IEditorConsole m_editorConsole = null!;
 
         protected override void OnStart(EditorContext context)
         {

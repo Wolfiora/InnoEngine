@@ -87,6 +87,15 @@ public sealed class AssetFallbackInspection : EditorModule
         return (kind, rows.AsReadOnly(), info?.diagnostics.ToArray() ?? []);
     }
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_pipeline = pipeline;
+        m_serialization = serialization;
+    }
+
     private void AddSourceDetails(
         AssetPath path,
         List<(string label, string value)> rows
@@ -142,13 +151,4 @@ public sealed class AssetFallbackInspection : EditorModule
 
     private static bool IsUnavailableProperty(Exception error)
         => DataAssetDocuments.Recoverable(error) || error is NotSupportedException or TargetInvocationException;
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        m_pipeline = pipeline;
-        m_serialization = serialization;
-    }
 }

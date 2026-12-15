@@ -265,20 +265,27 @@ public sealed partial class EditorHostTests
     ) => new()
     {
         inputs = routing,
-        createModules = (_, _, _) => [RuntimeModuleRegistration.Create(static () => new InputRuntime()), RuntimeModuleRegistration.Create(static () => new StorageRuntime())],
-            createBackends = (
+        createModules = (
+            _,
+            _,
+            _
+        ) => [
+            RuntimeModuleRegistration.Create(static () => new InputRuntime()),
+            RuntimeModuleRegistration.Create(static () => new StorageRuntime())
+        ],
+        createBackends = (
             session,
             resources,
             viewportID
         ) =>
+    {
+        EventInputSource input = resources.Own(new EventInputSource(0));
+        if (routing is not null)
         {
-            EventInputSource input = resources.Own(new EventInputSource(0));
-            if (routing is not null)
-            {
-                resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-            }
-            created?.Invoke(input);
-            return [input.CreateBackend(), new TransientApplicationStorage()];
+            resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
         }
+        created?.Invoke(input);
+        return [input.CreateBackend(), new TransientApplicationStorage()];
+    }
     };
 }

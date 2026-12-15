@@ -39,6 +39,6 @@
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Serialization.DotNet/Inno.Adapter.Serialization.DotNet.csproj" PrivateAssets="compile" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../../support/ModuleFixture.cs" Link="ModuleFixture.cs" />
+    <ProjectReference Include="../../../support/Inno.Testing.Runtime/Inno.Testing.Runtime.csproj" />
   </ItemGroup>
 </Project>

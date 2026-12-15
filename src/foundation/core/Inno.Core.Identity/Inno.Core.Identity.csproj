@@ -15,10 +15,4 @@
   <ItemGroup>
     <ProjectReference Include="../../extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
   </ItemGroup>
-  <PropertyGroup>
-    <DefineConstants>$(DefineConstants);INNO_IDENTITY_OBSERVERS</DefineConstants>
-  </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="../Inno.Core.Events/CollectibleObservers.cs" Link="CollectibleObservers.cs" />
-  </ItemGroup>
 </Project>

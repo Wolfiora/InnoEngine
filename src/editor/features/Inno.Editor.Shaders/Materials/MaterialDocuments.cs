@@ -28,10 +28,9 @@ public sealed partial class MaterialDocuments : EditorModule
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private readonly ConditionalWeakTable<ShaderAsset, PresentationCache> m_presentations = new();
     private AssetDraftDocuments<MaterialAsset> m_documents = default!;
     private SerializationRegistry m_serialization = default!;
-    private readonly ConditionalWeakTable<ShaderAsset, PresentationCache> m_presentations = new();
-    internal IEditorInteractionHost interactions { get; private set; } = null!;
 
     /// <summary>
     /// Gets the authoritative asset catalog used by source-aware inspectors.
@@ -134,6 +133,8 @@ public sealed partial class MaterialDocuments : EditorModule
                ? new ShaderParameterPresentation()
                : ShaderParameterPresentation.Read(cache.graph, propertyID, m_serialization, m_assetSerializationContext.Create(assets));
     }
+
+    internal IEditorInteractionHost interactions { get; private set; } = null!;
 
     /// <summary>
     /// Initializes this feature when its owning runtime becomes active.

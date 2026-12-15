@@ -39,6 +39,7 @@ public sealed partial class AnimationDocuments : EditorModule
     private readonly InspectionMetadata m_inspectionMetadata = new();
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_trackEditorsChangedObservers = new();
     private IEditorDocumentService m_documents = default!;
     private AssetPipeline m_assets = default!;
     private SerializationRegistry m_serialization = default!;
@@ -70,8 +71,6 @@ public sealed partial class AnimationDocuments : EditorModule
         add => m_trackEditorsChangedObservers.Add(value);
         remove => m_trackEditorsChangedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_trackEditorsChangedObservers = new();
 
     /// <summary>
     /// Registers a track binding and its authoring controls until the owning editor module stops.
@@ -206,7 +205,7 @@ public sealed partial class AnimationDocuments : EditorModule
         m_serialization = serialization;
         m_types = types;
         AssetSourceStore sources = assets.CreateSourceStore();
-        this.drafts = new(
+        drafts = new(
             assets,
             serialization,
             interactions,

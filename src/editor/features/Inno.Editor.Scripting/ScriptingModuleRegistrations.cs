@@ -3,11 +3,18 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scripting;
 
-/// <summary>Provides built-in modules for hosts composing the Scripting feature.</summary>
-public static class ScriptingModuleRegistrations
+/// <summary>
+/// Provides built-in modules for hosts composing the Scripting feature.
+/// </summary>
+public sealed class ScriptingModuleRegistrations
 {
-    /// <summary>Gets factories for a fresh feature generation.</summary>
-    public static IReadOnlyList<EditorModuleRegistration> modules => [
-        EditorModuleRegistration.Create(static () => new EditorScripting()),
-    ];
+    private ScriptingModuleRegistrations() {}
+
+    /// <summary>
+    /// Gets factories for a fresh feature generation.
+    /// </summary>
+    public static IReadOnlyList<EditorModuleRegistration> modules
+        => [
+            EditorModuleRegistration.Create(static () => new EditorScripting())
+        ];
 }

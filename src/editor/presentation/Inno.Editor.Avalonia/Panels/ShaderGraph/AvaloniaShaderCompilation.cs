@@ -15,6 +15,15 @@ internal sealed class AvaloniaShaderCompilation : EditorModule
     private EditorShaderCompilation m_compiler = null!;
     private ShaderPreviewProviders m_providers = null!;
     private IEditorPreviewService m_previews = null!;
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_compiler = context.services.Get<EditorShaderCompilation>();
+        m_providers = context.modules.Get<ShaderPreviewProviders>();
+        m_previews = context.services.Get<IEditorPreviewService>();
+    }
+
     internal EditorShaderDraftCompilationSnapshot Check(
         Guid owner,
         GraphDocument draft,
@@ -39,12 +48,4 @@ internal sealed class AvaloniaShaderCompilation : EditorModule
     internal void ReleasePreview(string id) => m_previews.ReleaseRendered(id);
 
     internal void Release(Guid owner) => m_compiler.ReleaseDraft(owner);
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        m_compiler = context.services.Get<EditorShaderCompilation>();
-        m_providers = context.modules.Get<ShaderPreviewProviders>();
-        m_previews = context.services.Get<IEditorPreviewService>();
-    }
 }

@@ -19,6 +19,7 @@ using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Runtime.Contracts;
+using Inno.Testing.Runtime;
 
 namespace Inno.Rendering.Runtime.Tests;
 
@@ -32,8 +33,13 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     {
         DotNetModuleSource plugin = CreateRenderingPluginRequest();
         m_modules.Load(plugin);
-        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy),
-            new TestDiagnosticSink()));
+        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+            m_types,
+            new Inno.Rendering.Runtime.RenderBackend(
+                TestDeviceProxy.Create(out TestDeviceProxy proxy),
+                new TestDiagnosticSink()
+            )
+        );
         runtime.SetPrimaryModelOutputEnabled(false);
         WeakReference contributor = CompleteCollectibleContributorFrame(runtime, proxy, rejectGraph);
         (IAssemblyUnloadProbe monitor, IRenderRuntimeReloadTransaction transaction) = RemoveRenderingPlugin(runtime, m_modules, plugin);
@@ -48,8 +54,13 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     [Fact]
     public void ContributorRegistrationChangesTakeEffectOnTheNextFrame()
     {
-        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy),
-            new TestDiagnosticSink()));
+        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+            m_types,
+            new Inno.Rendering.Runtime.RenderBackend(
+                TestDeviceProxy.Create(out TestDeviceProxy proxy),
+                new TestDiagnosticSink()
+            )
+        );
         runtime.SetPrimaryModelOutputEnabled(false);
         var first = new CountingContributor();
         var next = new CountingContributor();
@@ -71,8 +82,10 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     public void FailedContributorDoesNotPublishResourcesPassesOrPersistentDiagnostics()
     {
         var diagnostics = new TestDiagnosticSink();
-        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy),
-            diagnostics));
+        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+            m_types,
+            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
+        );
         runtime.SetPrimaryModelOutputEnabled(false);
         var failing = new CountingContributor { fail = true };
         var accepted = new CountingContributor();
@@ -94,8 +107,10 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     public void UnresolvedModelDiagnosticRemainsUntilTheCauseIsResolved()
     {
         var diagnostics = new TestDiagnosticSink();
-        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy),
-            diagnostics));
+        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+            m_types,
+            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
+        );
         for (int frame = 0; frame < 3; frame++)
         {
             BeginRenderFrame(runtime, 0f);
@@ -117,8 +132,13 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
         int contributorCount,
         bool fail
     ) {
-        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy),
-            new TestDiagnosticSink()));
+        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+            m_types,
+            new Inno.Rendering.Runtime.RenderBackend(
+                TestDeviceProxy.Create(out TestDeviceProxy proxy),
+                new TestDiagnosticSink()
+            )
+        );
         runtime.SetPrimaryModelOutputEnabled(false);
         List<CountingContributor> contributors = [];
         for (int index = 0; index < contributorCount; index++)
@@ -143,8 +163,13 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     [InlineData(0)]
     public void ContributorRetirementCyclesRebuildAfterRegistrationAndCompleteTheFollowingEmptyFrame(int contributorCount)
     {
-        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy),
-            new TestDiagnosticSink()));
+        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+            m_types,
+            new Inno.Rendering.Runtime.RenderBackend(
+                TestDeviceProxy.Create(out TestDeviceProxy proxy),
+                new TestDiagnosticSink()
+            )
+        );
         runtime.SetPrimaryModelOutputEnabled(false);
         CountingContributor[] contributors = Enumerable.Range(0, contributorCount)
             .Select(static _ => new CountingContributor())

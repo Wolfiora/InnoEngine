@@ -100,7 +100,9 @@ public sealed record RuntimeSessionOptions
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; } = static _ => [];
 
-    /// <summary>Creates the fixed platform backends for one session.</summary>
+    /// <summary>
+    /// Creates the fixed platform backends for one session.
+    /// </summary>
     public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];
 
     /// <summary>

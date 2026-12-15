@@ -14,9 +14,9 @@ public sealed class DiagnosticHub : IDisposable
     private readonly Dictionary<string, long> m_producerEpochs = new(StringComparer.Ordinal);
     private readonly List<IDiagnosticSink> m_sinks = [];
     private readonly object m_sync = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Exception>> m_sinkFailed = new();
     private long m_nextProducerEpoch;
     private volatile bool m_disposed;
-    private readonly Inno.Core.Events.CollectibleObservers<Action<Exception>> m_sinkFailed = new();
 
     /// <summary>
     /// Occurs when a diagnostic presentation sink fails and is quarantined.

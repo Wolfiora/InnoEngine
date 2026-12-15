@@ -101,3 +101,9 @@ Also verify:
 Changes to identity, resolvers, Missing or reload must run the preceding matrix and update domain callers and shutdown order together. A count of passing tests does not replace evidence of cross-domain production transactions, failure compensation and old-ALC unreachability.
 
 Maintain current execution status in [current acceptance](../../records/acceptance/current.md) and [open items](../../records/open-items.md). This page does not maintain a second progress ledger or historical test count.
+
+## Module lifetimes
+
+- Editor and Runtime modules expose public parameterless constructors. Composition supplies fresh built-in factories; only external modules use attribute discovery. Resolve fixed services or backends through the context. Module references acquired during startup expire at stop.
+- Use Core `DependencyGraph<string>` with declared and observed startup dependencies, ordering ready nodes by `(order, id)`. Report full cycles, retire in reverse order and rebuild dependents when replacing dependencies.
+- Host events use `CollectibleObservers<T>` to detach plugin callbacks when unloading begins. Publish retained plugin descriptions on unload failure; do not resume a faulted generation.

@@ -11,6 +11,7 @@ using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Extensibility.Types;
 using Inno.References;
+using Inno.Testing.Runtime;
 
 namespace Inno.Audio.Runtime.Tests;
 
@@ -42,7 +43,12 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         diagnostics.RegisterSink(sink);
         using DiagnosticReporter reporter = diagnostics.CreateReporter(new DiagnosticSource("test.content", "Content"));
         var device = new ReadyAudioDevice();
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter)
+        );
 
         runtime.Update(0);
         Assert.Equal(new AudioContentStatistics(1024, 2, 1), runtime.contentStatistics);
@@ -72,7 +78,12 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         };
         content.third = context => context.Submit(second);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.duplicate", "Duplicate"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])), new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
+            new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter)
+        );
 
         runtime.Update(0);
         Assert.Equal(new AudioContentStatistics(1024, 2, 1), runtime.contentStatistics);
@@ -102,7 +113,12 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         content.third = context => context.Submit(last);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.capacity", "Capacity"));
         var options = new AudioRuntimeOptions { maxContentSnapshots = 2 };
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])), new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter, options: options));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
+            new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter, options: options)
+        );
         options.maxContentSnapshots = 100;
 
         for (int frame = 0; frame < 2; frame++)
@@ -132,7 +148,12 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
             capturedScope = context.content;
         };
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.scope", "Scope"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])), new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
+            new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter)
+        );
         runtime.Update(0);
         Assert.NotNull(captured);
         Assert.Throws<ObjectDisposedException>(() => captured!.Submit(default(AudioListenerSnapshot)));
@@ -155,7 +176,12 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         };
         content.second = _ => nextInvoked = true;
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.pending-content", "Pending"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])), new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
+            new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter)
+        );
         Assert.Throws<RetirementPendingException>(() => runtime.Update(0));
         Assert.False(nextInvoked);
         Assert.Equal(0, runtime.contentStatistics.rejectedProviders);

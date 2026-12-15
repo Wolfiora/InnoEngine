@@ -10,6 +10,8 @@ public sealed class ModuleHostOptions
     /// </summary>
     public required IAssemblyCatalogSource catalogSource { get; init; }
 
-    /// <summary>Receives retained plugin generation descriptions on unload timeout.</summary>
+    /// <summary>
+    /// Receives retained plugin generation descriptions on unload timeout.
+    /// </summary>
     public System.Action<Inno.Extensibility.Reload.AssemblyUnloadException>? reportUnloadFailure { get; init; }
 }

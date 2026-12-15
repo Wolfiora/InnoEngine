@@ -20,14 +20,14 @@ namespace Inno.Editor.ProjectTests;
 [EditorModule("project-tests", order = 230)]
 internal sealed class EditorTestModule : EditorModule
 {
+    private readonly AssetSerializationContext m_serializationContext = new();
+    private readonly AssetExecutionContext m_assetExecutionContext = new();
     private TypeCatalog m_types = null!;
     private IEditorSceneWorkspace m_scenes = null!;
     private IEditorInteractionHost m_interactions = null!;
     private AssetPipeline m_assets = null!;
     private SerializationRegistry m_serialization = null!;
     private ScriptAuthoringSession m_authoring = null!;
-    private readonly AssetSerializationContext m_serializationContext = new();
-    private readonly AssetExecutionContext m_assetExecutionContext = new();
     private Guid m_generation;
     private long m_version;
     private WeakReference<ScriptCompilationResult>? m_published;
@@ -51,6 +51,17 @@ internal sealed class EditorTestModule : EditorModule
             }
             return m_generation;
         }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_types = context.services.Get<TypeCatalog>();
+        m_scenes = context.modules.Get<IEditorSceneWorkspace>();
+        m_interactions = context.services.Get<IEditorInteractionHost>();
+        m_assets = context.services.Get<AssetPipeline>();
+        m_serialization = context.services.Get<SerializationRegistry>();
+        m_authoring = context.services.Get<ScriptAuthoringSession>();
     }
 
     internal EditorTestSnapshot[] Discover()
@@ -187,16 +198,5 @@ internal sealed class EditorTestModule : EditorModule
             );
             return new EditorTestResult(snapshot.id, true, string.Empty, string.Empty, frames, watch.Elapsed.TotalMilliseconds);
         }
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        m_types = context.services.Get<TypeCatalog>();
-        m_scenes = context.modules.Get<IEditorSceneWorkspace>();
-        m_interactions = context.services.Get<IEditorInteractionHost>();
-        m_assets = context.services.Get<AssetPipeline>();
-        m_serialization = context.services.Get<SerializationRegistry>();
-        m_authoring = context.services.Get<ScriptAuthoringSession>();
     }
 }

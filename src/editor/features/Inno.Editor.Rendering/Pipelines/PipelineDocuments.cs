@@ -103,7 +103,7 @@ public sealed partial class PipelineDocuments : EditorModule
         this.serialization = serialization;
         m_types = types;
         AssetSourceStore sources = assets.CreateSourceStore();
-        this.drafts = new(
+        drafts = new(
             assets,
             serialization,
             interactions,

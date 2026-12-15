@@ -5,6 +5,7 @@ using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Input.Runtime;
+using Inno.Testing.Runtime;
 
 namespace Inno.Input.Tests;
 
@@ -15,8 +16,16 @@ public sealed partial class InputRuntimeTests
     {
         using var firstSource = new EventInputSource(1, supportsTextInput: true);
         using var secondSource = new EventInputSource(2, supportsTextInput: true);
-        using var first = ModuleFixture.Start<InputRuntime>(firstSource.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
-        using var second = ModuleFixture.Start<InputRuntime>(secondSource.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        using InputRuntime first = ModuleFixture.Start<InputRuntime>(
+            firstSource.CreateBackend(),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
+        using InputRuntime second = ModuleFixture.Start<InputRuntime>(
+            secondSource.CreateBackend(),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
         var area = new TextInputArea(12f, 34f, 1f, 18f);
         first.BeginFrame(default);
         TextInputSession request = Input.BeginTextInput(area);
@@ -41,7 +50,11 @@ public sealed partial class InputRuntimeTests
     {
         var area = new TextInputArea(0f, 0f, 1f, 12f);
         using var unsupportedSource = new EventInputSource(1);
-        using var unsupported = ModuleFixture.Start<InputRuntime>(unsupportedSource.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        using InputRuntime unsupported = ModuleFixture.Start<InputRuntime>(
+            unsupportedSource.CreateBackend(),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
         Assert.Throws<NotSupportedException>(() => unsupported.BeginTextInput(area));
         Assert.Null(unsupportedSource.textInputRequest);
         using var shared = new EventInputSource(1, supportsTextInput: true);

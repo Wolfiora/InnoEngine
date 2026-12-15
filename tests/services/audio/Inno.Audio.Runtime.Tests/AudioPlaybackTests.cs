@@ -12,6 +12,7 @@ using Inno.Core.Execution;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.References;
+using Inno.Testing.Runtime;
 
 namespace Inno.Audio.Runtime.Tests;
 
@@ -69,7 +70,12 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
         var events = new EventDispatcher(queueCapacity: 1);
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.admission", "Admission"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter, options: new AudioRuntimeOptions { maxVoices = 1 }));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter, options: new AudioRuntimeOptions { maxVoices = 1 })
+        );
         using EventHub hub = events.CreateHub();
         List<AudioVoiceCompletedEvent> completions = [];
         hub.Listen<AudioVoiceCompletedEvent>(completions.Add);
@@ -160,7 +166,12 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     {
         var events = new EventDispatcher(queueCapacity: 1);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.completion", "Completion"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter)
+        );
         using EventHub hub = events.CreateHub();
         List<AudioVoiceCompletedEvent> completed = [];
         hub.Listen<AudioVoiceCompletedEvent>(completed.Add);
@@ -255,7 +266,12 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.reuse", "Reuse"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter)
+        );
         AudioClipAsset clip = CreateClip(4800);
         await runtime.PreloadAsync(clip);
         m_artifacts.pendingReleaseID = clip.identity.persistentID;

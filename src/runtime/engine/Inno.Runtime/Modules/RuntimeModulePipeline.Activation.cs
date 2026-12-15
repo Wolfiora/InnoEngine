@@ -16,7 +16,7 @@ public sealed partial class RuntimeModulePipeline
         List<Entry> release
     ) {
         DependencyGraph<string> graph = BuildGraph(registrations);
-        var byID = registrations.ToDictionary(item => item.descriptor.id.value);
+        Dictionary<string, RuntimeModuleRegistration> byID = registrations.ToDictionary(item => item.descriptor.id.value);
         var unavailable = new HashSet<string>();
         string? starting = null;
         foreach ((string id, Entry entry) in active)
@@ -40,11 +40,18 @@ public sealed partial class RuntimeModulePipeline
 
         RuntimeModule? Resolve(Type contract)
         {
-            string[] matches = byID.Where(pair => contract.IsAssignableFrom(pair.Value.implementation)
-                || active.TryGetValue(pair.Key, out Entry? entry) && contract.IsInstanceOfType(entry.module))
-                .Select(pair => pair.Key).ToArray();
+            string[] matches = byID
+                .Where(pair => (
+                    contract.IsAssignableFrom(pair.Value.implementation)
+                    || active.TryGetValue(pair.Key, out Entry? entry) && contract.IsInstanceOfType(entry.module)
+                ))
+                .Select(pair => pair.Key)
+                .ToArray();
             if (matches.Length == 0) return null;
-            if (matches.Length > 1) throw new InvalidOperationException($"Ambiguous runtime module '{contract.FullName}'.");
+            if (matches.Length > 1)
+            {
+                throw new InvalidOperationException($"Ambiguous runtime module '{contract.FullName}'.");
+            }
             string id = matches[0];
             if (starting is not null)
             {
@@ -57,7 +64,10 @@ public sealed partial class RuntimeModulePipeline
         Entry? StartOne(string id)
         {
             if (active.TryGetValue(id, out Entry? existing)) return existing;
-            if (unavailable.Contains(id) || !byID.TryGetValue(id, out RuntimeModuleRegistration? registration)) return null;
+            if (unavailable.Contains(id) || !byID.TryGetValue(id, out RuntimeModuleRegistration? registration))
+            {
+                return null;
+            }
             RuntimeModuleDescriptor descriptor = registration.descriptor;
             foreach (RuntimeModuleID dependency in descriptor.dependencies)
             {
@@ -79,8 +89,8 @@ public sealed partial class RuntimeModulePipeline
                 return entry;
             }
             catch (Exception failure) when (descriptor.requirement == RuntimeModuleRequirement.Optional
-                && !graph.TryFindCycle(out _) && RetirementPendingException.Find(failure) is null
-                && m_generations.state != GenerationState.Faulted)
+                                            && !graph.TryFindCycle(out _) && RetirementPendingException.Find(failure) is null
+                                            && m_generations.state != GenerationState.Faulted)
             {
                 try
                 {

@@ -64,8 +64,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         );
     }
 
-    internal IEditorServices services => m_services;
-
     TModule IEditorModules.Get<TModule>()
         => ResolveModule(out TModule? module)
            ? module
@@ -74,6 +72,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     bool IEditorModules.TryGet<TModule>([NotNullWhen(true)] out TModule? module)
         where TModule : class
             => ResolveModule(out module, optional: true);
+
+    internal IEditorServices services => m_services;
 
     internal Snapshot extensions
     {
@@ -104,9 +104,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
             .Where(EditorExtensionActivator.CanDiscover)
-            .Where(type => m_builtIns is null
+            .Where(type => (
+                m_builtIns is null
                 || !classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
-                || domain != AssemblyDomain.InnoInternal)
+                || domain != AssemblyDomain.InnoInternal
+            ))
             .Concat(m_builtIns?.Keys.AsEnumerable() ?? [])
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
@@ -483,6 +485,39 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
     }
 
+    private bool ResolveModule<TModule>(
+        [NotNullWhen(true)] out TModule? module,
+        bool optional = false
+    ) where TModule : class
+    {
+        Snapshot? snapshot = m_callbackGeneration ?? m_active;
+        string? dependent = snapshot?.starting;
+        if (snapshot is null || dependent is null)
+        {
+            return TryFindModule(snapshot, out module);
+        }
+        foreach (ModuleRegistration registration in snapshot.modules.OrderBy(static value => value.attribute.id, StringComparer.Ordinal))
+        {
+            if (registration.module is not TModule candidate
+                || ReferenceEquals(registration.module, m_context.callbackModule) && optional
+                || snapshot.quarantinedModules.Contains(registration.module)
+            ) {
+                continue;
+            }
+            snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
+            CheckCycle(snapshot.moduleGraph);
+            if (!snapshot.startedModules.Contains(registration.module))
+            {
+                ActivateModule(snapshot, registration);
+            }
+            module = candidate;
+            return true;
+        }
+
+        module = null;
+        return false;
+    }
+
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)
     {
         foreach (ModuleRegistration registration in snapshot.hostModules)
@@ -546,37 +581,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                     return true;
                 }
             }
-        }
-
-        module = null;
-        return false;
-    }
-
-    private bool ResolveModule<TModule>([NotNullWhen(true)] out TModule? module, bool optional = false)
-        where TModule : class
-    {
-        Snapshot? snapshot = m_callbackGeneration ?? m_active;
-        string? dependent = snapshot?.starting;
-        if (snapshot is null || dependent is null)
-        {
-            return TryFindModule(snapshot, out module);
-        }
-        foreach (ModuleRegistration registration in snapshot.modules.OrderBy(static value => value.attribute.id, StringComparer.Ordinal))
-        {
-            if (registration.module is not TModule candidate
-                || ReferenceEquals(registration.module, m_context.callbackModule) && optional
-                || snapshot.quarantinedModules.Contains(registration.module)
-            ) {
-                continue;
-            }
-            snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
-            CheckCycle(snapshot.moduleGraph);
-            if (!snapshot.startedModules.Contains(registration.module))
-            {
-                ActivateModule(snapshot, registration);
-            }
-            module = candidate;
-            return true;
         }
 
         module = null;

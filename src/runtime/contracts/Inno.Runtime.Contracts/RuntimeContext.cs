@@ -13,6 +13,10 @@ namespace Inno.Runtime.Contracts;
 /// </summary>
 public sealed class RuntimeContext
 {
+    private readonly IRuntimeModules? m_modules;
+    private readonly IRuntimeBackends? m_backends;
+    private readonly IRuntimeContent? m_content;
+
     /// <summary>
     /// Creates the explicit construction boundary for a host or session pipeline.
     /// </summary>
@@ -37,12 +41,18 @@ public sealed class RuntimeContext
     /// <param name="isEditMode">
     /// Whether simulation belongs to an authoring session.
     /// </param>
+    /// <param name="modules">
+    /// The pipeline lookup during callbacks.
+    /// </param>
+    /// <param name="backends">
+    /// Fixed platform implementations for this owner.
+    /// </param>
+    /// <param name="content">
+    /// The content deployment, when available.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// A required foundation service is null.
     /// </exception>
-    /// <param name="modules">The pipeline lookup during callbacks.</param>
-    /// <param name="backends">Fixed platform implementations for this owner.</param>
-    /// <param name="content">The content deployment, when available.</param>
     [ScriptingApiIgnore]
     public RuntimeContext(
         EventDispatcher events,
@@ -112,23 +122,29 @@ public sealed class RuntimeContext
     /// </summary>
     public bool isEditMode { get; }
 
-    private readonly IRuntimeModules? m_modules;
-    private readonly IRuntimeBackends? m_backends;
-    private readonly IRuntimeContent? m_content;
-
-    /// <summary>Gets modules, starting and tracking dependencies requested during startup.</summary>
+    /// <summary>
+    /// Gets modules, starting and tracking dependencies requested during startup.
+    /// </summary>
     public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("No module owner.");
 
-    /// <summary>Gets fixed platform backends.</summary>
+    /// <summary>
+    /// Gets fixed platform backends.
+    /// </summary>
     public IRuntimeBackends backends => m_backends ?? throw new InvalidOperationException("No backend owner.");
 
-    /// <summary>Gets the content deployment for this owner.</summary>
+    /// <summary>
+    /// Gets the content deployment for this owner.
+    /// </summary>
     public IRuntimeContent content => m_content ?? throw new InvalidOperationException("No runtime content deployment.");
 
-    /// <summary>Gets the current variable frame during frame callbacks.</summary>
+    /// <summary>
+    /// Gets the current variable frame during frame callbacks.
+    /// </summary>
     public RuntimeFrame frame { get; private set; }
 
-    /// <summary>Gets the current fixed step during fixed updates.</summary>
+    /// <summary>
+    /// Gets the current fixed step during fixed updates.
+    /// </summary>
     public RuntimeFixedFrame fixedFrame { get; private set; }
 
     internal RuntimeContext SetFrame(RuntimeFrame value)

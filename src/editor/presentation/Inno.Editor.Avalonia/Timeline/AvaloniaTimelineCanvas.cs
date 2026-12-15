@@ -30,6 +30,12 @@ internal sealed class AvaloniaTimelineCanvas(
         .ToArray();
 
     private readonly int m_lastFrame = frameCount - 1;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<int>> m_scrubbedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Guid>> m_selectedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Guid, int>> m_moveRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<int, Guid, int>> m_rowMoveRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_deleteRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_addRequestedObservers = new();
     private IPointer? m_pointer;
     private bool m_showSpans;
     private int m_frame;
@@ -104,43 +110,37 @@ internal sealed class AvaloniaTimelineCanvas(
         remove => m_scrubbedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action<int>> m_scrubbedObservers = new();
     internal event Action<Guid>? selected
     {
         add => m_selectedObservers.Add(value);
         remove => m_selectedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action<Guid>> m_selectedObservers = new();
     internal event Action<Guid, int>? moveRequested
     {
         add => m_moveRequestedObservers.Add(value);
         remove => m_moveRequestedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action<Guid, int>> m_moveRequestedObservers = new();
     internal event Action<int, EditorTimelineKey?>? rowSelected;
+
     internal event Action<int, Guid, int>? rowMoveRequested
     {
         add => m_rowMoveRequestedObservers.Add(value);
         remove => m_rowMoveRequestedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action<int, Guid, int>> m_rowMoveRequestedObservers = new();
     internal event Action? deleteRequested
     {
         add => m_deleteRequestedObservers.Add(value);
         remove => m_deleteRequestedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_deleteRequestedObservers = new();
     internal event Action? addRequested
     {
         add => m_addRequestedObservers.Add(value);
         remove => m_addRequestedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_addRequestedObservers = new();
 
     /// <inheritdoc/>
     protected override void OnPointerPressed(PointerPressedEventArgs args)

@@ -26,8 +26,9 @@ public sealed partial class RuntimeModulePipeline
             foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
             {
                 Type type = reference.Resolve(types);
-                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _) || domain == AssemblyDomain.InnoInternal)
-                {
+                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                    || domain == AssemblyDomain.InnoInternal
+                ) {
                     continue;
                 }
                 RuntimeModuleAttribute declaration = types.GetAttribute<RuntimeModuleAttribute>(
@@ -40,8 +41,10 @@ public sealed partial class RuntimeModulePipeline
                 }
                 if (declaration.lifetime != pipeline.m_context.lifetime) continue;
 
-                if (!typeof(RuntimeModule).IsAssignableFrom(type) || type.GetConstructor(Type.EmptyTypes) is null || !types.CanCreateInstance(reference))
-                {
+                if (!typeof(RuntimeModule).IsAssignableFrom(type)
+                    || type.GetConstructor(Type.EmptyTypes) is null
+                    || !types.CanCreateInstance(reference)
+                ) {
                     throw new InvalidOperationException($"Runtime module '{type.FullName}' requires a public parameterless constructor.");
                 }
                 var binding = new RuntimeModuleRegistration(declaration, _ => (RuntimeModule)types.CreateInstance(type))
@@ -51,8 +54,8 @@ public sealed partial class RuntimeModulePipeline
                 implementations.Add(binding, type);
                 bindings.Add(binding);
             }
-            var graph = BuildGraph(bindings);
-            var byID = bindings.ToDictionary(item => item.descriptor.id.value);
+            Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
+            Dictionary<string, RuntimeModuleRegistration> byID = bindings.ToDictionary(item => item.descriptor.id.value);
             return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray(), implementations);
         }
 
@@ -95,7 +98,8 @@ public sealed partial class RuntimeModulePipeline
                     throw new InvalidOperationException($"Removing module '{removed.descriptor.id}' requires a host restart.");
                 }
             }
-            var retained = active.Values.Where(entry => retainedIDs.Contains(entry.descriptor.id) && !changed.Contains(entry.descriptor.id))
+            Dictionary<string, Entry> retained = active.Values
+                .Where(entry => retainedIDs.Contains(entry.descriptor.id) && !changed.Contains(entry.descriptor.id))
                 .ToDictionary(entry => entry.descriptor.id.value);
             while (retained.Values.FirstOrDefault(entry => entry.dependencies.Any(id => !retained.ContainsKey(id))) is { } dependent)
             {

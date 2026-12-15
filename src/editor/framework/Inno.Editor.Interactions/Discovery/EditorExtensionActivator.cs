@@ -242,6 +242,19 @@ internal sealed class EditorExtensionActivator
         );
     }
 
+    private bool IsService(Type type)
+    {
+        try
+        {
+            return m_services.TryResolve(type, out _);
+        }
+        catch (InvalidOperationException)
+        {
+            // Ambiguous services remain resolvable candidates so construction reports the ambiguity by name.
+            return true;
+        }
+    }
+
     private static ConstructorInfo SelectConstructor(Type type)
     {
         ConstructorInfo[] constructors = type.GetConstructors(
@@ -268,19 +281,6 @@ internal sealed class EditorExtensionActivator
         return constructors[0];
     }
 
-    private bool IsService(Type type)
-    {
-        try
-        {
-            return m_services.TryResolve(type, out _);
-        }
-        catch (InvalidOperationException)
-        {
-            // Ambiguous services remain resolvable candidates so construction reports the ambiguity by name.
-            return true;
-        }
-    }
-
     private static IEnumerable<object> GetPreviousDependencies(
         EditorExtensionCatalog.Snapshot previous,
         object instance
@@ -289,9 +289,11 @@ internal sealed class EditorExtensionActivator
                                           ? values
                                           : [];
         return instance is EditorModule module
-               ? constructed.Concat(previous.moduleGraph.GetDependencies(
-                   previous.hostModules.Single(item => ReferenceEquals(item.module, module)).attribute.id
-               ).Select(id => previous.modules.Single(item => item.attribute.id == id).module))
+               ? constructed.Concat(
+                   previous.moduleGraph.GetDependencies(
+                       previous.hostModules.Single(item => ReferenceEquals(item.module, module)).attribute.id
+                   ).Select(id => previous.modules.Single(item => item.attribute.id == id).module)
+               )
                : constructed;
     }
 

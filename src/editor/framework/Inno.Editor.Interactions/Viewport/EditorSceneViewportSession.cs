@@ -10,6 +10,8 @@ public sealed class EditorSceneViewportSession : IDisposable
 {
     private readonly IEditorInteractionHost m_host;
     private readonly string m_viewportID;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_interactionCancelledObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_modeRetiredObservers = new();
     private EditorSceneModeContext? m_context;
     private IEditorSceneModeSession? m_mode;
     private IEditorSceneToolSession? m_tool;
@@ -57,8 +59,6 @@ public sealed class EditorSceneViewportSession : IDisposable
         remove => m_interactionCancelledObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_interactionCancelledObservers = new();
-
     /// <summary>
     /// Notifies the presentation after the current mode and its resources retire.
     /// </summary>
@@ -67,8 +67,6 @@ public sealed class EditorSceneViewportSession : IDisposable
         add => m_modeRetiredObservers.Add(value);
         remove => m_modeRetiredObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_modeRetiredObservers = new();
 
     /// <summary>
     /// Replaces the active mode and retires any tool owned by the previous mode.

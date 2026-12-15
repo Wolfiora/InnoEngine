@@ -42,12 +42,12 @@ internal sealed partial class EditorSceneWorkspace :
 
     private readonly Dictionary<Guid, SceneDocument> m_documents = [];
     private readonly ConcurrentQueue<AssetChange> m_sourceChanges = new();
-    private AssetPipeline m_assets = default!;
     private readonly EditorSceneDiagnosticPublisher m_diagnostics = new();
+    private readonly SceneStateDiagnosticPublisher m_statePublisher = new();
+    private AssetPipeline m_assets = default!;
     private EditorReloadCoordinator m_reloads = default!;
     private Logger m_log = default!;
     private RuntimeSession m_runtimeSession = default!;
-    private readonly SceneStateDiagnosticPublisher m_statePublisher = new();
     private SceneStateDiagnosticTracker m_sceneStateDiagnostics = default!;
     private SerializationRegistry m_serialization = default!;
     private IProjectSettingsLookup m_settings = default!;
@@ -401,6 +401,30 @@ internal sealed partial class EditorSceneWorkspace :
         }
     }
 
+    internal void Initialize(
+        RuntimeSession runtimeSession,
+        AssetPipeline assets,
+        IProjectSettingsLookup settings,
+        TypeCatalog types,
+        SerializationRegistry serialization,
+        EditorReloadCoordinator reloads,
+        LogRouter logs,
+        IEditorSelectionCoordinator? selection = null
+    ) {
+        references = new SceneReferenceIndex(this);
+        compensation = new SceneHistoryCompensation(this);
+        m_runtimeSession = runtimeSession;
+        m_assets = assets;
+        m_types = types;
+        m_serialization = serialization;
+        m_settings = settings;
+        _ = projectID;
+        m_reloads = reloads;
+        m_log = logs.CreateLogger<EditorSceneWorkspace>();
+        m_selection = selection;
+        m_sceneStateDiagnostics = new SceneStateDiagnosticTracker(runtimeSession.scenes, types, m_statePublisher);
+    }
+
     private void Detach()
     {
         m_isAttached = false;
@@ -427,29 +451,5 @@ internal sealed partial class EditorSceneWorkspace :
             }
         }
         throw new InvalidOperationException("The scene is not owned by the Editor's authoring world.");
-    }
-
-    internal void Initialize(
-        RuntimeSession runtimeSession,
-        AssetPipeline assets,
-        IProjectSettingsLookup settings,
-        TypeCatalog types,
-        SerializationRegistry serialization,
-        EditorReloadCoordinator reloads,
-        LogRouter logs,
-        IEditorSelectionCoordinator? selection = null
-    ) {
-        this.references = new SceneReferenceIndex(this);
-        this.compensation = new SceneHistoryCompensation(this);
-        m_runtimeSession = runtimeSession;
-        m_assets = assets;
-        m_types = types;
-        m_serialization = serialization;
-        m_settings = settings;
-        _ = projectID;
-        m_reloads = reloads;
-        m_log = logs.CreateLogger<EditorSceneWorkspace>();
-        m_selection = selection;
-        m_sceneStateDiagnostics = new SceneStateDiagnosticTracker(runtimeSession.scenes, types, m_statePublisher);
     }
 }

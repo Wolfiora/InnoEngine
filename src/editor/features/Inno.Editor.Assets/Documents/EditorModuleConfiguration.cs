@@ -97,6 +97,20 @@ public sealed class EditorModuleConfiguration : EditorModule
         }
     }
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_pipeline = pipeline;
+        m_serialization = serialization;
+        m_interactions = interactions;
+        m_references = new(pipeline, AssetDeploymentScope.AuthoringOnly, requireAvailable: true);
+        m_visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
+        m_context = m_assetSerializationContext.Create(m_visibleAssets);
+    }
+
     internal EditorActionResult Edit(EditorModulePropertyEdit edit)
     {
         (EditorModule module, SerializedProperty property) = Resolve(edit.module, edit.property);
@@ -272,19 +286,5 @@ public sealed class EditorModuleConfiguration : EditorModule
                    ? data
                    : throw new InvalidDataException("Invalid module configuration history payload.");
         }
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        m_pipeline = pipeline;
-        m_serialization = serialization;
-        m_interactions = interactions;
-        m_references = new(pipeline, AssetDeploymentScope.AuthoringOnly, requireAvailable: true);
-        m_visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
-        m_context = m_assetSerializationContext.Create(m_visibleAssets);
     }
 }

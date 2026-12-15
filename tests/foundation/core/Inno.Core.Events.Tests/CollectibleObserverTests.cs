@@ -10,10 +10,11 @@ public sealed class CollectibleObserverTests
     public void UnloadImmediatelyRemovesPluginCallbacks()
     {
         var owner = new AssemblyLoadContext("observer", isCollectible: true);
-        var assembly = owner.LoadFromAssemblyPath(typeof(CollectibleObserverTests).Assembly.Location);
-        var plugin = (Action<Action>)assembly.GetType(typeof(CollectibleObserverTests).FullName!)!
-            .GetMethod(nameof(Forward))!.CreateDelegate(typeof(Action<Action>));
-        var observers = new CollectibleObservers<Action<Action>>();
+        System.Reflection.Assembly assembly = owner.LoadFromAssemblyPath(typeof(CollectibleObserverTests).Assembly.Location);
+        Action<Action> plugin = (Action<Action>)assembly.GetType(typeof(CollectibleObserverTests).FullName!)!
+            .GetMethod(nameof(Forward))!
+            .CreateDelegate(typeof(Action<Action>));
+        var observers = new Inno.Core.Execution.CollectibleObservers<Action<Action>>();
         int calls = 0;
         observers.Add(plugin);
         observers.snapshot!.Invoke(() => calls++);

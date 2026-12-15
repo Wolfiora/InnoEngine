@@ -11,7 +11,7 @@ public sealed class IdentityAllocator : IDisposable
 {
     private readonly IdentityRegistry m_registry;
     private readonly object m_observerSync = new();
-    private readonly CollectibleObservers<Action<IdentityObject>> m_objectUnregistered = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<IdentityObject>> m_objectUnregistered = new();
 
     /// <summary>
     /// Creates an isolated runtime identity domain.

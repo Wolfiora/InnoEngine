@@ -92,21 +92,29 @@ public sealed class EditorAudioHost : IEditorAudioHost
             throw new ArgumentException("Editor audio can only bind Edit and local Preview sessions.", nameof(session));
         }
         AudioProjectSettings settings = m_settingsProvider();
-        return new AudioBackend(CreateDevice, m_deviceFactory, new AudioRuntimeOptions
-        {
-            maxVoices = settings.maxVoices,
-            decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
-            automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
-        }, (runtime, context) =>
-        {
-            if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-                || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
+        return new AudioBackend(
+            CreateDevice,
+            m_deviceFactory,
+            new AudioRuntimeOptions
             {
-                throw new InvalidOperationException("The configured Editor mixer or master volume could not be applied.");
+                maxVoices = settings.maxVoices,
+                decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
+                automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
+            },
+            (
+                runtime,
+                context
+            ) =>
+            {
+                if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
+                    || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume)
+                ) {
+                    throw new InvalidOperationException("The configured Editor mixer or master volume could not be applied.");
+                }
+                m_sessions.Add(session, runtime);
+                context.resources.Own(new SessionAudioRegistration(this, session, runtime));
             }
-            m_sessions.Add(session, runtime);
-            context.resources.Own(new SessionAudioRegistration(this, session, runtime));
-        });
+        );
     }
 
     /// <inheritdoc/>

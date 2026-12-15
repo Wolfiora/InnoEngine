@@ -190,15 +190,16 @@ public sealed class EditorProductSession : IDisposable
     /// <param name="presentationServices">
     /// The services owned by the presentation host and available to discovered extensions.
     /// </param>
+    /// <param name="builtIns">
+    /// Feature registrations selected by the host.
+    /// </param>
     /// <returns>
     /// The interaction runtime. The caller owns it and must dispose it before this product session.
     /// </returns>
-    /// <param name="builtIns">Feature registrations selected by the host.</param>
     public EditorInteractionRuntime CreateInteractionRuntime(
         IEnumerable<object> presentationServices,
         IEnumerable<EditorModuleRegistration>? builtIns = null
-    )
-    {
+    ) {
         ArgumentNullException.ThrowIfNull(presentationServices);
         EnsureOwner();
         EnsureActive();

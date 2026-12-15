@@ -105,7 +105,11 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createModules = (_, _, _) => [RuntimeModuleRegistration.Create(static () => new InputRuntime())],
+                createModules = (
+                    _,
+                    _,
+                    _
+                ) => [RuntimeModuleRegistration.Create(static () => new InputRuntime())],
                 createBackends = (
                     session,
                     lifetime,

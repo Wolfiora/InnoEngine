@@ -140,10 +140,6 @@ public abstract class RenderRuntimeFixture : IDisposable
         RenderRuntime runtime,
         float deltaTime
     ) {
-        if (!runtime.isStarted)
-        {
-            runtime.Attach();
-        }
         var frame = new RuntimeFrame(0, deltaTime, deltaTime, 0, 0, 1, false);
         runtime.BeginFrame(frame);
         runtime.BeforeRender(frame);

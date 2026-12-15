@@ -20,7 +20,7 @@ namespace Inno.Audio.Runtime;
 public sealed class AudioRuntime : RuntimeModule, IAudioService
 {
     private readonly AudioExecutionContext m_audioExecutionContext = new();
-
+    private readonly List<Exception> m_retirementFailures = [];
     private IAssetArtifactLookup m_artifacts = null!;
     private Func<ContentReadScope>? m_contentScopeProvider;
     private Func<IAudioDevice>? m_deviceRecoveryFactory;
@@ -28,7 +28,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     private EventDispatcher m_events = null!;
     private AudioExtensionRegistry m_extensions = null!;
     private AudioRuntimeOptions m_options = null!;
-    private readonly List<Exception> m_retirementFailures = [];
     private AudioClipCache m_clipCache = null!;
     private AudioVoiceOwner m_voices = null!;
     private AudioContentOwner m_content = null!;
@@ -45,71 +44,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     private bool m_extensionsRetired;
     private int m_retirementStage;
     private AudioDeviceCandidate? m_candidateRetirement;
-
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context)
-    {
-        var backend = context.backends.Get<AudioBackend>();
-        var types = context.types;
-        var events = context.events;
-        var artifacts = context.content.artifacts;
-        var diagnostics = backend.reporter ?? context.resources.Own(context.diagnostics.CreateReporter(
-            new DiagnosticSource($"inno.audio.{context.identities.domainID}", "Audio")
-        ));
-        var device = backend.createDevice(diagnostics);
-        var options = backend.options;
-        Func<ContentReadScope> contentScopeProvider = context.content.OpenReadScope;
-        var deviceRecoveryFactory = backend.recover;
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(artifacts);
-        ArgumentNullException.ThrowIfNull(events);
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        m_device = device;
-        m_artifacts = artifacts;
-        m_events = events;
-        m_diagnostics = diagnostics;
-        m_options = (options ?? new AudioRuntimeOptions()).Validate();
-        m_contentScopeProvider = contentScopeProvider;
-        m_deviceRecoveryFactory = deviceRecoveryFactory;
-        m_extensions = new AudioExtensionRegistry(types);
-        m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);
-        try
-        {
-            m_mixer = new AudioMixerOwner(m_device, m_extensions, m_extensions.Fault, m_extensions.RetireBackend);
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch
-        {
-            m_extensions.Dispose();
-            throw;
-        }
-        m_voices = new AudioVoiceOwner(
-            m_device,
-            m_artifacts,
-            m_clipCache,
-            m_mixer,
-            m_events,
-            m_diagnostics,
-            m_options,
-            m_extensions.RetireBackend
-        );
-        m_content = new AudioContentOwner(m_device, m_voices, m_diagnostics, m_contentScopeProvider, m_options.maxContentSnapshots);
-        if (m_device.state == AudioDeviceState.Muted)
-        {
-            Publish(
-                "AUDIO_NO_DEVICE",
-                "Audio is running in explicit muted mode because no output device is active.",
-                DiagnosticSeverity.Warning,
-                m_device.GetType().FullName
-            );
-        }
-        m_events.dispatched += OnEventDispatched;
-        backend.configure?.Invoke(this, context);
-    }
 
     /// <summary>
     /// Gets immutable capabilities for the current backend generation.
@@ -735,6 +669,75 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         AdvanceDeviceRecovery(deltaTime);
     }
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        AudioBackend backend = context.backends.Get<AudioBackend>();
+        TypeCatalog types = context.types;
+        EventDispatcher events = context.events;
+        Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
+        IDiagnosticReporter diagnostics = backend.reporter ?? context.resources.Own(
+            context.diagnostics.CreateReporter(
+                new DiagnosticSource($"inno.audio.{context.identities.domainID}", "Audio")
+            )
+        );
+        IAudioDevice device = backend.createDevice(diagnostics);
+        AudioRuntimeOptions? options = backend.options;
+        Func<ContentReadScope> contentScopeProvider = context.content.OpenReadScope;
+        Func<IAudioDevice>? deviceRecoveryFactory = backend.recover;
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        m_device = device;
+        m_artifacts = artifacts;
+        m_events = events;
+        m_diagnostics = diagnostics;
+        m_options = (options ?? new AudioRuntimeOptions()).Validate();
+        m_contentScopeProvider = contentScopeProvider;
+        m_deviceRecoveryFactory = deviceRecoveryFactory;
+        m_extensions = new AudioExtensionRegistry(types);
+        m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);
+        try
+        {
+            m_mixer = new AudioMixerOwner(m_device, m_extensions, m_extensions.Fault, m_extensions.RetireBackend);
+        }
+        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        {
+            throw;
+        }
+        catch
+        {
+            m_extensions.Dispose();
+            throw;
+        }
+        m_voices = new AudioVoiceOwner(
+            m_device,
+            m_artifacts,
+            m_clipCache,
+            m_mixer,
+            m_events,
+            m_diagnostics,
+            m_options,
+            m_extensions.RetireBackend
+        );
+        m_content = new AudioContentOwner(m_device, m_voices, m_diagnostics, m_contentScopeProvider, m_options.maxContentSnapshots);
+        if (m_device.state == AudioDeviceState.Muted)
+        {
+            Publish(
+                "AUDIO_NO_DEVICE",
+                "Audio is running in explicit muted mode because no output device is active.",
+                DiagnosticSeverity.Warning,
+                m_device.GetType().FullName
+            );
+        }
+        m_events.dispatched += OnEventDispatched;
+        backend.configure?.Invoke(this, context);
+    }
 
     /// <summary>
     /// Captures snapshots and binds service façades.
@@ -755,6 +758,9 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     /// <summary>
     /// Stops voices and releases providers, cache entries, mixer generations, and the owned backend device.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)

@@ -4,6 +4,7 @@ using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Input;
 using Inno.Input.Runtime;
+using Inno.Testing.Runtime;
 
 namespace Inno.Benchmark.Input;
 

@@ -12,6 +12,7 @@ using Inno.Editor.Scene;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Scene;
+using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -285,7 +286,11 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
         Assert.Empty(gameInput.connectedGamepads);
-        using var freshInput = ModuleFixture.Start<InputRuntime>(gameInput.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        using InputRuntime freshInput = ModuleFixture.Start<InputRuntime>(
+            gameInput.CreateBackend(),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
         freshInput.BeginFrame(default);
         Assert.Empty(freshInput.snapshot.devices);
         freshInput.EndFrame(default);

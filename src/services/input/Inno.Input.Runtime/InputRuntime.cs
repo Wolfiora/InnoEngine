@@ -20,12 +20,20 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
 
+    /// <summary>
+    /// Gets the immutable input state captured at the beginning of the current frame.
+    /// </summary>
+    public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
+
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        var backend = context.backends.Get<IInputBackend>();
-        var identities = context.identities;
-        var events = context.events;
+        IInputBackend backend = context.backends.Get<IInputBackend>();
+        IdentityAllocator identities = context.identities;
+        EventDispatcher events = context.events;
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(events);
@@ -34,12 +42,6 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
         m_events = events;
         m_backend.AttachDevices(this);
     }
-
-    /// <summary>
-    /// Gets the immutable input state captured at the beginning of the current frame.
-    /// </summary>
-    public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
-
 
     /// <summary>
     /// Captures pending backend input and binds the resulting snapshot to the runtime frame.
@@ -69,6 +71,9 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
     /// <summary>
     /// Releases the input backend after its frame scope and owned work have quiesced.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected override void OnStop(RuntimeContext context)
     {
         m_accepting = false;

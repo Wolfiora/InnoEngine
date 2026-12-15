@@ -593,7 +593,7 @@ internal sealed class EditorHost : ShellHost
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
         RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostModules(), [renderBackend]);
-        var renderingLayer = hostPipeline.Get<RenderRuntime>();
+        RenderRuntime renderingLayer = hostPipeline.Get<RenderRuntime>();
         m_rendering = renderingLayer;
         m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
@@ -640,7 +640,11 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
-                    createModules = (_, _, _) => m_composition.CreateSessionModules(),
+                    createModules = (
+                        _,
+                        _,
+                        _
+                    ) => m_composition.CreateSessionModules(),
                     createBackends = (
                         owner,
                         resources,

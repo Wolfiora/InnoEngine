@@ -93,10 +93,12 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// <param name="enterExecution">
     /// Opens the owning product session for synchronous callbacks. Standalone catalogs may omit a session.
     /// </param>
+    /// <param name="builtIns">
+    /// The explicit built-in module set for this workspace.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="context"/> or <paramref name="hostServices"/> is <see langword="null"/>.
     /// </exception>
-    /// <param name="builtIns">The explicit built-in module set for this workspace.</param>
     public EditorInteractionRuntime(
         EditorContext context,
         TypeCatalog types,

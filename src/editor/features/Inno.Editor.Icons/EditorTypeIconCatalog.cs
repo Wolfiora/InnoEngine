@@ -30,9 +30,9 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
 {
     private readonly List<IconModule> m_project = [];
     private readonly AssetScopeRules m_assetScopeRules = new();
+    private readonly Dictionary<string, Registration> m_glyphs = new(StringComparer.Ordinal);
     private TypeCatalog m_types = default!;
     private EditorContext m_context = default!;
-    private readonly Dictionary<string, Registration> m_glyphs = new(StringComparer.Ordinal);
     private Dictionary<Guid, string> m_typeIcons = [];
     private long m_typeVersion = -1;
 
@@ -265,6 +265,7 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
     private sealed partial class IconModule : EditorModule
     {
         private EditorTypeIconCatalog m_catalog = null!;
+
         /// <summary>
         /// Gets or sets the authoring font selected in module configuration.
         /// </summary>

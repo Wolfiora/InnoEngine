@@ -19,9 +19,9 @@ namespace Inno.Editor.Scripting;
 [EditorTextLanguage("inno.csharp", "C#")]
 internal sealed class CSharpTextLanguage : EditorModule, IEditorTextLanguage, IEditorTextSemanticLanguage
 {
-    private AssetPipeline m_assets = null!;
     private static readonly CSharpParseOptions OPTIONS = new(LanguageVersion.CSharp14);
 
+    private AssetPipeline m_assets = null!;
     private LifetimeScope? m_lifetime;
     private CSharpScriptWorkspace? m_workspace;
 

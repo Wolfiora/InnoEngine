@@ -40,11 +40,12 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     [Fact]
     public void StartupLookupOrdersPhasesAndRejectsMissingBackend()
     {
-        RuntimeModuleRegistration[] modules = [
+        RuntimeModuleRegistration[] modules =
+        [
             RuntimeModuleRegistration.Create(static () => new Consumer()),
-            RuntimeModuleRegistration.Create(static () => new Provider()),
+            RuntimeModuleRegistration.Create(static () => new Provider())
         ];
-        var error = Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline(modules));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline(modules));
         Assert.Contains(typeof(List<string>).FullName!, error.Message);
         List<string> events = [];
         using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events]);
@@ -53,28 +54,6 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         pipeline.EndFrame(default);
         pipeline.Dispose();
         Assert.Equal(["provider", "consumer", "consumer.stop", "provider.stop"], events);
-    }
-
-    [RuntimeModule("test.consumer", lifetime = RuntimeModuleLifetime.Host, order = -100)]
-    private sealed class Consumer : RuntimeModule
-    {
-        protected override void OnStart(RuntimeContext context) => context.modules.Get<Provider>();
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("consumer");
-        protected override void OnStop(RuntimeContext context)
-        {
-            if (context.backends.TryGet(out List<string>? events)) events.Add("consumer.stop");
-        }
-    }
-
-    [RuntimeModule("test.provider", lifetime = RuntimeModuleLifetime.Host)]
-    private sealed class Provider : RuntimeModule
-    {
-        protected override void OnStart(RuntimeContext context) => context.backends.Get<List<string>>();
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("provider");
-        protected override void OnStop(RuntimeContext context)
-        {
-            if (context.backends.TryGet(out List<string>? events)) events.Add("provider.stop");
-        }
     }
 
     [Fact]
@@ -109,11 +88,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
             dependencies: missingDependency ? ["test.absent"] : []
         );
         unavailable.failCreate = !missingDependency;
-        Factory consumer = Create(
-            "test.consumer",
-            RuntimeModuleRequirement.Optional,
-            dependencies: ["test.optional"]
-        );
+        Factory consumer = Create("test.consumer", RuntimeModuleRequirement.Optional, dependencies: ["test.optional"]);
         Factory available = Create("test.available");
         RuntimeModulePipeline pipeline = m_host.CreateHostPipeline([consumer.Bind(), available.Bind(), unavailable.Bind()]);
         Assert.Equal("test.available", Assert.Single(pipeline.descriptors).id.value);
@@ -214,6 +189,32 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         lifetime = RuntimeModuleLifetime.Host,
         requirement = requirement
     });
+
+    [RuntimeModule("test.consumer", lifetime = RuntimeModuleLifetime.Host, order = -100)]
+    private sealed class Consumer : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => context.modules.Get<Provider>();
+
+        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("consumer");
+
+        protected override void OnStop(RuntimeContext context)
+        {
+            if (context.backends.TryGet(out List<string>? events)) events.Add("consumer.stop");
+        }
+    }
+
+    [RuntimeModule("test.provider", lifetime = RuntimeModuleLifetime.Host)]
+    private sealed class Provider : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => context.backends.Get<List<string>>();
+
+        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("provider");
+
+        protected override void OnStop(RuntimeContext context)
+        {
+            if (context.backends.TryGet(out List<string>? events)) events.Add("provider.stop");
+        }
+    }
 
     private sealed class Factory(RuntimeModuleAttribute declaration)
     {

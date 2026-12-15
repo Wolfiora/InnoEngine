@@ -571,7 +571,8 @@ public sealed partial class AssetEditingModule : EditorModule
         m_log = logs.CreateLogger<AssetEditingModule>();
         m_editors = new AssetEditorRegistry(types);
         m_creations = new AssetCreationRegistry(types);
-        m_context = context ?? throw new ArgumentNullException(nameof(context));
+        ArgumentNullException.ThrowIfNull(context);
+        m_context = context;
     }
 
     /// <summary>

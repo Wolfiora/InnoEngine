@@ -26,26 +26,6 @@ public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
     private bool m_disposed;
     private long m_rejectedPlaybacks;
 
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context)
-    {
-        var events = context.events;
-        if (!context.backends.TryGet(out IAnimationBindingSink? bindings))
-        {
-            DiagnosticReporter reporter = context.resources.Own(context.diagnostics.CreateReporter(
-                new DiagnosticSource($"inno.animation.bindings.{context.identities.domainID}", "Animation")
-            ));
-            bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter));
-        }
-        int maxPlaybacks = context.backends.TryGet(out AnimationRuntimeOptions? options) ? options.maxPlaybacks : 16_384;
-        ArgumentNullException.ThrowIfNull(events);
-        ArgumentNullException.ThrowIfNull(bindings);
-        m_events = events;
-        m_bindings = bindings;
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPlaybacks);
-        m_maxPlaybacks = maxPlaybacks;
-    }
-
     /// <summary>
     /// Gets active animation playback slots.
     /// </summary>
@@ -328,6 +308,31 @@ public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
         m_bindings.Apply(output);
     }
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        EventDispatcher events = context.events;
+        if (!context.backends.TryGet(out IAnimationBindingSink? bindings))
+        {
+            DiagnosticReporter reporter = context.resources.Own(
+                context.diagnostics.CreateReporter(
+                    new DiagnosticSource($"inno.animation.bindings.{context.identities.domainID}", "Animation")
+                )
+            );
+            bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter));
+        }
+        int maxPlaybacks = context.backends.TryGet(out AnimationRuntimeOptions? options) ? options.maxPlaybacks : 16_384;
+        ArgumentNullException.ThrowIfNull(events);
+        ArgumentNullException.ThrowIfNull(bindings);
+        m_events = events;
+        m_bindings = bindings;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPlaybacks);
+        m_maxPlaybacks = maxPlaybacks;
+    }
+
     /// <summary>
     /// Captures snapshots and binds service façades.
     /// </summary>
@@ -347,6 +352,9 @@ public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
     /// <summary>
     /// Releases every live playback in this runtime generation.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)

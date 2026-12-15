@@ -1,7 +1,7 @@
-using Inno.Core.Collections;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
 
@@ -281,7 +281,6 @@ internal sealed partial class EditorExtensionCatalog
             RunInGeneration(previous, () => DetachPanel(registration, "generation retirement"));
             previous.attachedPanels.Remove(registration.panel);
         }
-
     }
 
     private void RestorePrevious(ActivationState activation)
@@ -409,7 +408,6 @@ internal sealed partial class EditorExtensionCatalog
                 snapshot,
                 () => RetireResource($"module '{registration.attribute.id}' {phase}", () => registration.module.Stop(m_context))
             );
-
         }
         catch (Exception exception)
         {
@@ -417,45 +415,6 @@ internal sealed partial class EditorExtensionCatalog
             ReportRetirementFailure(exception);
             throw;
         }
-    }
-
-    private static DependencyGraph<string> CreateGraph(ModuleRegistration[] modules)
-    {
-        var orders = modules.ToDictionary(item => item.attribute.id, item => item.attribute.order, StringComparer.Ordinal);
-        var priority = Comparer<string>.Create((left, right) =>
-        {
-            int result = orders[left].CompareTo(orders[right]);
-            return result != 0 ? result : StringComparer.Ordinal.Compare(left, right);
-        });
-        var graph = new DependencyGraph<string>(StringComparer.Ordinal, priority);
-        foreach (ModuleRegistration item in modules)
-        {
-            graph.AddNode(item.attribute.id);
-            foreach (string id in item.attribute.dependencies)
-            {
-                if (!orders.ContainsKey(id))
-                {
-                    throw new InvalidOperationException($"Editor module '{item.attribute.id}' requires missing module '{id}'.");
-                }
-                graph.AddDependency(item.attribute.id, id);
-            }
-        }
-        return graph;
-    }
-
-    private static void CheckCycle(DependencyGraph<string> graph)
-    {
-        if (graph.TryFindCycle(out IReadOnlyList<string> cycle))
-        {
-            throw new InvalidOperationException($"Editor module dependency cycle: {string.Join(" -> ", cycle)}.");
-        }
-    }
-
-    private static void OrderModules(Snapshot snapshot)
-    {
-        CheckCycle(snapshot.moduleGraph);
-        var registrations = snapshot.modules.ToDictionary(item => item.attribute.id, StringComparer.Ordinal);
-        snapshot.modules = snapshot.moduleGraph.TopologicalSort().Select(id => registrations[id]).ToArray();
     }
 
     private void DetachPanel(
@@ -495,5 +454,54 @@ internal sealed partial class EditorExtensionCatalog
         {
             LogError("Editor extension description invalidation failed: {0}", exception);
         }
+    }
+
+    private static DependencyGraph<string> CreateGraph(ModuleRegistration[] modules)
+    {
+        Dictionary<string, int> orders = modules.ToDictionary(
+            item => item.attribute.id,
+            item => item.attribute.order,
+            StringComparer.Ordinal
+        );
+        Comparer<string> priority = Comparer<string>.Create((
+            left,
+            right
+        ) =>
+        {
+            int result = orders[left].CompareTo(orders[right]);
+            return result != 0 ? result : StringComparer.Ordinal.Compare(left, right);
+        });
+        var graph = new DependencyGraph<string>(StringComparer.Ordinal, priority);
+        foreach (ModuleRegistration item in modules)
+        {
+            graph.AddNode(item.attribute.id);
+            foreach (string id in item.attribute.dependencies)
+            {
+                if (!orders.ContainsKey(id))
+                {
+                    throw new InvalidOperationException($"Editor module '{item.attribute.id}' requires missing module '{id}'.");
+                }
+                graph.AddDependency(item.attribute.id, id);
+            }
+        }
+        return graph;
+    }
+
+    private static void CheckCycle(DependencyGraph<string> graph)
+    {
+        if (graph.TryFindCycle(out IReadOnlyList<string> cycle))
+        {
+            throw new InvalidOperationException($"Editor module dependency cycle: {string.Join(" -> ", cycle)}.");
+        }
+    }
+
+    private static void OrderModules(Snapshot snapshot)
+    {
+        CheckCycle(snapshot.moduleGraph);
+        Dictionary<string, ModuleRegistration> registrations = snapshot.modules.ToDictionary(
+            item => item.attribute.id,
+            StringComparer.Ordinal
+        );
+        snapshot.modules = snapshot.moduleGraph.TopologicalSort().Select(id => registrations[id]).ToArray();
     }
 }

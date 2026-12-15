@@ -14,14 +14,14 @@ namespace Inno.Editor.Avalonia;
 [EditorModule("avalonia.type-icons")]
 internal sealed class EditorTypeIcons : EditorModule
 {
+    private readonly EditorFontIcons m_editorFontIcons = new();
+    private readonly HashSet<string> m_missing = new(StringComparer.Ordinal);
     private TypeCatalog m_types = null!;
     private EditorTypeIconCatalog m_typeIcons = null!;
     private AssetPipeline m_pipeline = null!;
     private LogRouter m_logs = null!;
-    private readonly EditorFontIcons m_editorFontIcons = new();
     private Logger m_log = default!;
     private EditorIconFonts m_fonts = default!;
-    private readonly HashSet<string> m_missing = new(StringComparer.Ordinal);
     private long m_catalogVersion = -1;
     private long m_assetRevision = -1;
     private long m_registrationRevision = -1;
@@ -35,6 +35,17 @@ internal sealed class EditorTypeIcons : EditorModule
 
     /// <inheritdoc/>
     protected override void OnDispose() => m_fonts?.Dispose();
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_types = context.services.Get<TypeCatalog>();
+        m_typeIcons = context.modules.Get<EditorTypeIconCatalog>();
+        m_pipeline = context.services.Get<AssetPipeline>();
+        m_logs = context.services.Get<LogRouter>();
+        m_log = m_logs.CreateLogger<EditorTypeIcons>();
+        m_fonts = new(m_logs.CreateLogger<EditorIconFonts>());
+    }
 
     internal EditorIcon Resolve(
         string? iconID,
@@ -97,16 +108,5 @@ internal sealed class EditorTypeIcons : EditorModule
             }
         }
         return icons;
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        m_types = context.services.Get<TypeCatalog>();
-        m_typeIcons = context.modules.Get<EditorTypeIconCatalog>();
-        m_pipeline = context.services.Get<AssetPipeline>();
-        m_logs = context.services.Get<LogRouter>();
-        m_log = m_logs.CreateLogger<EditorTypeIcons>();
-        m_fonts = new(m_logs.CreateLogger<EditorIconFonts>());
     }
 }

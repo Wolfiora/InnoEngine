@@ -25,6 +25,7 @@ using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
+using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -142,9 +143,14 @@ public sealed partial class EditorHostTests
                 );
                 EditorViewportInputs inputs = viewportInputs;
                 IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
-                var renderRuntime = ModuleFixture.Start<RenderRuntime>(composition.engine.types, new Inno.Rendering.Runtime.RenderBackend(composition.resources.Own(device),
-            diagnostics,
-            targetArtifacts: runtimeArtifacts));
+                RenderRuntime renderRuntime = ModuleFixture.Start<RenderRuntime>(
+                    composition.engine.types,
+                    new Inno.Rendering.Runtime.RenderBackend(
+                        composition.resources.Own(device),
+                        diagnostics,
+                        targetArtifacts: runtimeArtifacts
+                    )
+                );
                 RenderRuntime rendering = composition.resources.Own(renderRuntime);
                 runtime = rendering;
                 if (failFirstPresentationRegistration)

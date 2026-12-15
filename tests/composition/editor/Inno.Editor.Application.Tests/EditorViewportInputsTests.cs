@@ -11,6 +11,7 @@ using Inno.Editor.PlayMode;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering.Runtime;
+using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -210,7 +211,11 @@ public sealed class EditorViewportInputsTests
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
-        using var fresh = ModuleFixture.Start<InputRuntime>(endpoint.source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        using InputRuntime fresh = ModuleFixture.Start<InputRuntime>(
+            endpoint.source.CreateBackend(),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
         fresh.BeginFrame(default);
         Assert.Empty(fresh.snapshot.devices);
         fresh.EndFrame(default);

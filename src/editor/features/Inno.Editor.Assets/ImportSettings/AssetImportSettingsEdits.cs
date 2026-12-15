@@ -24,6 +24,19 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
     private TypeCatalog m_types = default!;
     private IEditorInteractionHost m_interactions = default!;
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_assets = assets;
+        m_serialization = serialization;
+        m_types = types;
+        m_interactions = interactions;
+    }
+
     internal void ValidatePayload(EditorHistoryChange change)
         => _ = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
 
@@ -162,18 +175,5 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
 
         [SerializableProperty]
         internal byte[] after { get; set; } = [];
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        AssetPipeline assets = context.services.Get<AssetPipeline>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        TypeCatalog types = context.services.Get<TypeCatalog>();
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        m_assets = assets;
-        m_serialization = serialization;
-        m_types = types;
-        m_interactions = interactions;
     }
 }

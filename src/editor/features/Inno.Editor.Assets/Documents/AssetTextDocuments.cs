@@ -23,57 +23,6 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     private IEditorInteractionHost m_interactions = null!;
     private string m_editAction = null!;
 
-    /// <summary>
-    /// Initializes the draft store during startup before exposing the provider.
-    /// </summary>
-    /// <param name="context">
-    /// The current editor workspace.
-    /// </param>
-    /// <param name="providerID">
-    /// The unique document provider identifier.
-    /// </param>
-    /// <param name="historyKind">
-    /// The neutral History protocol registered by this feature.
-    /// </param>
-    /// <param name="extension">
-    /// The mounted source extension including its leading dot.
-    /// </param>
-    /// <param name="label">
-    /// The display name for the source kind.
-    /// </param>
-    /// <param name="editAction">
-    /// The transactional Editor action registered by this feature.
-    /// </param>
-    protected void StartDocuments(
-        EditorContext context,
-        string providerID,
-        string historyKind,
-        string extension,
-        string label,
-        string editAction
-    ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(editAction);
-
-        AssetPipeline assets = context.services.Get<AssetPipeline>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        m_interactions = interactions;
-        m_editAction = editAction;
-        this.providerID = providerID;
-        this.drafts = new AssetDraftDocuments<string>(
-            assets,
-            serialization,
-            interactions,
-            providerID,
-            historyKind,
-            extension,
-            label,
-            static bytes => UTF8.GetString(bytes),
-            static text => UTF8.GetBytes(text)
-        );
-        drafts.Start();
-    }
-
     /// <inheritdoc/>
     public string providerID { get; private set; } = null!;
 
@@ -144,6 +93,57 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     }
 
     /// <summary>
+    /// Initializes the draft store during startup before exposing the provider.
+    /// </summary>
+    /// <param name="context">
+    /// The current editor workspace.
+    /// </param>
+    /// <param name="providerID">
+    /// The unique document provider identifier.
+    /// </param>
+    /// <param name="historyKind">
+    /// The neutral History protocol registered by this feature.
+    /// </param>
+    /// <param name="extension">
+    /// The mounted source extension including its leading dot.
+    /// </param>
+    /// <param name="label">
+    /// The display name for the source kind.
+    /// </param>
+    /// <param name="editAction">
+    /// The transactional Editor action registered by this feature.
+    /// </param>
+    protected void StartDocuments(
+        EditorContext context,
+        string providerID,
+        string historyKind,
+        string extension,
+        string label,
+        string editAction
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(editAction);
+
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_interactions = interactions;
+        m_editAction = editAction;
+        this.providerID = providerID;
+        drafts = new AssetDraftDocuments<string>(
+            assets,
+            serialization,
+            interactions,
+            providerID,
+            historyKind,
+            extension,
+            label,
+            static bytes => UTF8.GetString(bytes),
+            static text => UTF8.GetBytes(text)
+        );
+        drafts.Start();
+    }
+
+    /// <summary>
     /// Gets the registered language identifier from the owning source configuration.
     /// </summary>
     /// <param name="path">
@@ -153,7 +153,6 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     /// A registered language ID, or an empty value for plain text.
     /// </returns>
     protected abstract string ReadLanguage(AssetPath path);
-
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context) => drafts.Update();

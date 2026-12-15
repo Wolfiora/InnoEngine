@@ -632,10 +632,17 @@ public sealed class EditorPlayModeController :
             m_inputEvents = new();
             m_inputResources = new();
             m_inputRuntime = new();
-            m_inputRuntime.Attach(new RuntimeContext(
-                m_inputEvents, m_engineHost.diagnostics, m_inputIdentities, m_engineHost.types,
-                m_inputResources, RuntimeModuleLifetime.Session, backends: new RuntimeBackendSet([services.createInput()])
-            ));
+            m_inputRuntime.Attach(
+                new RuntimeContext(
+                    m_inputEvents,
+                    m_engineHost.diagnostics,
+                    m_inputIdentities,
+                    m_engineHost.types,
+                    m_inputResources,
+                    RuntimeModuleLifetime.Session,
+                    backends: new RuntimeBackendSet([services.createInput()])
+                )
+            );
             m_input = new EditorExecutionInputBridge(m_inputRuntime);
             m_liveCompilation = liveCompilation.BindExecution(m_execution);
             if (services.beginPublishedPlay is { } beginPublishedPlay)

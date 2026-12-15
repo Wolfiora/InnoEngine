@@ -6,18 +6,24 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Runtime;
 
-/// <summary>Resolves a fixed snapshot of platform backends by assignable contract.</summary>
-/// <param name="backends">Objects supplied exclusively by the composition root.</param>
+/// <summary>
+/// Resolves a fixed snapshot of platform backends by assignable contract.
+/// </summary>
+/// <param name="backends">
+/// Objects supplied exclusively by the composition root.
+/// </param>
 public sealed class RuntimeBackendSet(IEnumerable<object> backends) : IRuntimeBackends
 {
     private readonly object[] m_backends = backends.ToArray();
 
     /// <inheritdoc/>
-    public T Get<T>() where T : class
-        => TryGet(out T? value) ? value : throw new InvalidOperationException($"Missing runtime backend '{typeof(T).FullName}'.");
+    public T Get<T>()
+        where T : class
+            => TryGet(out T? value) ? value : throw new InvalidOperationException($"Missing runtime backend '{typeof(T).FullName}'.");
 
     /// <inheritdoc/>
-    public bool TryGet<T>([NotNullWhen(true)] out T? value) where T : class
+    public bool TryGet<T>([NotNullWhen(true)] out T? value)
+        where T : class
     {
         T[] matches = m_backends.OfType<T>().ToArray();
         value = matches.Length switch

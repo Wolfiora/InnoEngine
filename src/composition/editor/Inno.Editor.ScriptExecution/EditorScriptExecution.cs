@@ -1,4 +1,3 @@
-using Inno.Audio.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -12,6 +11,7 @@ using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Audio;
+using Inno.Audio.Runtime;
 using Inno.Content;
 using Inno.Core.Execution;
 using Inno.Core.Input;
@@ -173,8 +173,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     RuntimeModuleRegistration.Create(static () => new InputRuntime()),
                     RuntimeModuleRegistration.Create(static () => new AnimationRuntime()),
                     .. kind == RuntimeSessionKind.Preview
-                        ? new[] { RuntimeModuleRegistration.Create(static () => new StorageRuntime()) }
-                        : createPlayAudio is null ? [] : [RuntimeModuleRegistration.Create(static () => new AudioRuntime())]
+                       ? new[] { RuntimeModuleRegistration.Create(static () => new StorageRuntime()) }
+                       : createPlayAudio is null ? [] : [RuntimeModuleRegistration.Create(static () => new AudioRuntime())]
                 ],
                 createBackends = session =>
                 {
@@ -185,7 +185,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     else if (createPlayAudio is not null)
                     {
-                        backends.Add(new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes)));
+                        backends.Add(
+                            new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes))
+                        );
                         backends.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
                     return backends;

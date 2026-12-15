@@ -33,13 +33,6 @@ namespace Inno.Editor.PlayMode;
 [EditorModule("preview-sessions", order = 210)]
 internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreviewSessions, IEditorPlayTestScope, IEditorReloadParticipant
 {
-    private EngineHost m_engine = null!;
-    private RuntimeSession m_editing = null!;
-    private AssetPipeline m_assets = null!;
-    private EditorPreviewOptions m_options = null!;
-    private EditorReloadCoordinator m_reloads = null!;
-    private IEditorInteractionHost m_interactions = null!;
-    private ProjectSettingsStore m_settings = null!;
     private const int CAPTURE_MAX_DIMENSION = 4096;
     private const int CAPTURE_PIXEL_STAGING_BYTES = 4 * 7;
     private const int CAPTURE_FIXED_STAGING_BYTES = 256 * 1024;
@@ -59,6 +52,13 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     private readonly List<WaitingStart> m_waiting = [];
     private readonly List<(Guid clientID, WeakReference<EditorActionArtifact> artifact)> m_captureHandoffs = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
+    private EngineHost m_engine = null!;
+    private RuntimeSession m_editing = null!;
+    private AssetPipeline m_assets = null!;
+    private EditorPreviewOptions m_options = null!;
+    private EditorReloadCoordinator m_reloads = null!;
+    private IEditorInteractionHost m_interactions = null!;
+    private ProjectSettingsStore m_settings = null!;
     private EventHub? m_events;
     private IDisposable? m_reloadRegistration;
     private ScriptExecutionSession? m_execution;

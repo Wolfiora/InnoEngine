@@ -15,11 +15,11 @@ public sealed class EventDispatcher : IDisposable
     private readonly Lock m_hubsGate = new();
     private readonly int m_queueCapacity;
     private readonly int m_flushBudget;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Event>> m_dispatched = new();
     private EventHub[] m_hubsSnapshot = [];
     private long m_nextHubSequence;
     private int m_pendingCount;
     private volatile bool m_disposed;
-    private readonly Inno.Core.Events.CollectibleObservers<Action<Event>> m_dispatched = new();
 
     /// <summary>
     /// Creates a dispatcher with bounded pending work and a finite per-flush budget.

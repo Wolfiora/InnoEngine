@@ -254,7 +254,7 @@ internal sealed class PluginExecutionWorker(
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
                         createModules = _ => [RuntimeModuleRegistration.Create(static () => new StorageRuntime())],
-            createBackends = _ => [new FileSystemApplicationStorage(storage)]
+                        createBackends = _ => [new FileSystemApplicationStorage(storage)]
                     })
                 );
             }

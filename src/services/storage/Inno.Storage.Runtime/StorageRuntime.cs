@@ -20,24 +20,6 @@ public sealed class StorageRuntime : RuntimeModule, IApplicationStorage
     private LifetimeScope m_operations = null!;
     private int m_maxWriteBytes;
 
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context)
-    {
-        var storage = context.backends.Get<IApplicationStorage>();
-        context.backends.TryGet(out StorageRuntimeOptions? options);
-        int maxPendingOperations = options?.maxPendingOperations ?? 128;
-        int maxWriteBytes = options?.maxWriteBytes ?? 64 * 1024 * 1024;
-        ArgumentNullException.ThrowIfNull(storage);
-        m_storage = storage;
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWriteBytes);
-        m_maxWriteBytes = maxWriteBytes;
-        m_operations = lifetime.Own(new LifetimeScope(maxPendingOperations));
-        if (storage is IDisposable disposable)
-        {
-            m_operations.Own(disposable);
-        }
-    }
-
     /// <summary>
     /// Gets the storage service owned by this runtime feature.
     /// </summary>
@@ -153,6 +135,27 @@ public sealed class StorageRuntime : RuntimeModule, IApplicationStorage
         CancellationToken cancellationToken = default
     ) => new(m_operations.RunAsync(token => m_storage.ListAsync(prefix, token), cancellationToken));
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        IApplicationStorage storage = context.backends.Get<IApplicationStorage>();
+        context.backends.TryGet(out StorageRuntimeOptions? options);
+        int maxPendingOperations = options?.maxPendingOperations ?? 128;
+        int maxWriteBytes = options?.maxWriteBytes ?? 64 * 1024 * 1024;
+        ArgumentNullException.ThrowIfNull(storage);
+        m_storage = storage;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWriteBytes);
+        m_maxWriteBytes = maxWriteBytes;
+        m_operations = lifetime.Own(new LifetimeScope(maxPendingOperations));
+        if (storage is IDisposable disposable)
+        {
+            m_operations.Own(disposable);
+        }
+    }
+
     /// <summary>
     /// Begins a frame-scoped operation and makes queued work visible.
     /// </summary>
@@ -164,5 +167,8 @@ public sealed class StorageRuntime : RuntimeModule, IApplicationStorage
     /// <summary>
     /// Releases the storage backend after owned work has quiesced.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected override void OnStop(RuntimeContext context) => m_operations.Dispose();
 }

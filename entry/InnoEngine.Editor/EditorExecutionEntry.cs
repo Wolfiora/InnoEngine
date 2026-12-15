@@ -52,7 +52,8 @@ internal sealed class EditorExecutionEntry
             createPlayAudio: (
                 session,
                 settings
-            ) => DefaultEngine.CreateAudioBackend(() => audio.CreateDevice(AudioBackendID.miniAudio, default),
+            ) => DefaultEngine.CreateAudioBackend(
+                () => audio.CreateDevice(AudioBackendID.miniAudio, default),
                 () => settings
             ),
             cancellationToken: cancellationToken

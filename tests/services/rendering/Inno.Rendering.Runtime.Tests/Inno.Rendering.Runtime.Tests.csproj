@@ -58,6 +58,6 @@
     <ProjectReference Include="../../../../src/services/rendering/Inno.Rendering.Assets/Inno.Rendering.Assets.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../../support/ModuleFixture.cs" Link="ModuleFixture.cs" />
+    <ProjectReference Include="../../../support/Inno.Testing.Runtime/Inno.Testing.Runtime.csproj" />
   </ItemGroup>
 </Project>

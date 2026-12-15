@@ -41,9 +41,9 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     private readonly TypeCatalog m_types;
     private readonly IdentityAllocator m_identities;
     private readonly GenerationCoordinator m_generations;
-    private readonly Inno.Core.Events.CollectibleObservers<Action<AssetChangeSet>> m_changed = new();
-    private readonly Inno.Core.Events.CollectibleObservers<Action<AssetObject>> m_assetReloaded = new();
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_sourceMountsChanged = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<AssetChangeSet>> m_changed = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<AssetObject>> m_assetReloaded = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_sourceMountsChanged = new();
     private AssetLoader? m_loader;
     private AssetFileSystem? m_fileSystem;
     private IDisposable? m_catalogParticipantRegistration;
@@ -390,7 +390,7 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     internal IAuthoringImportSource? authoringSource => m_loader?.importerRegistry.authoring.active.source;
 
     private void Subscribe<THandler>(
-        Inno.Core.Events.CollectibleObservers<THandler> observers,
+        Inno.Core.Execution.CollectibleObservers<THandler> observers,
         THandler? observer
     ) where THandler : Delegate
     {
@@ -402,7 +402,7 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     }
 
     private void Unsubscribe<THandler>(
-        Inno.Core.Events.CollectibleObservers<THandler> observers,
+        Inno.Core.Execution.CollectibleObservers<THandler> observers,
         THandler? observer
     ) where THandler : Delegate
     {

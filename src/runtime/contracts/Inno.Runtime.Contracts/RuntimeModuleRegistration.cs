@@ -10,16 +10,6 @@ namespace Inno.Runtime.Contracts;
 /// </summary>
 public sealed class RuntimeModuleRegistration
 {
-    /// <summary>Registers a fresh instance factory for a built-in implementation.</summary>
-    /// <typeparam name="T">The attributed module type.</typeparam>
-    /// <param name="factory">Creates a new, unstarted module.</param>
-    /// <returns>The engine-owned registration.</returns>
-    public static RuntimeModuleRegistration Create<T>(Func<T> factory) where T : RuntimeModule, new()
-    {
-        ArgumentNullException.ThrowIfNull(factory);
-        return For<T>(_ => factory());
-    }
-
     private readonly Func<RuntimeContext, RuntimeModule> m_construct;
 
     /// <summary>
@@ -75,6 +65,25 @@ public sealed class RuntimeModuleRegistration
     public RuntimeModule Instantiate(RuntimeContext context) => m_construct(context);
 
     /// <summary>
+    /// Registers a fresh instance factory for a built-in implementation.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The attributed module type.
+    /// </typeparam>
+    /// <param name="factory">
+    /// Creates a new, unstarted module.
+    /// </param>
+    /// <returns>
+    /// The engine-owned registration.
+    /// </returns>
+    public static RuntimeModuleRegistration Create<T>(Func<T> factory)
+        where T : RuntimeModule, new()
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        return For<T>(_ => factory());
+    }
+
+    /// <summary>
     /// Binds an attributed implementation to the strongly typed constructor selected by its product.
     /// </summary>
     /// <typeparam name="T">
@@ -94,7 +103,7 @@ public sealed class RuntimeModuleRegistration
     {
         ArgumentNullException.ThrowIfNull(construct);
         RuntimeModuleAttribute declaration = typeof(T).GetCustomAttribute<RuntimeModuleAttribute>(inherit: false)
-                                                ?? throw new InvalidOperationException($"Module '{typeof(T)}' has no declaration.");
+                                             ?? throw new InvalidOperationException($"Module '{typeof(T)}' has no declaration.");
         return new RuntimeModuleRegistration(declaration, construct) { implementation = typeof(T) };
     }
 }

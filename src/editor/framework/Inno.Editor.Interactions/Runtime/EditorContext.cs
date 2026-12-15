@@ -12,6 +12,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorContext
 {
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<EditorModule>> m_moduleStoppedObservers = new();
+
     /// <summary>
     /// Creates a passive editor context for one project.
     /// </summary>
@@ -154,8 +156,6 @@ public sealed class EditorContext
         add => m_moduleStoppedObservers.Add(value);
         remove => m_moduleStoppedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action<EditorModule>> m_moduleStoppedObservers = new();
 
     /// <summary>
     /// Gets layout section names matching an ordinal prefix.

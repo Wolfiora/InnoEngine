@@ -25,6 +25,17 @@ public sealed partial class SceneEdits : EditorModule
     private IEditorInteractionHost m_interactions = default!;
     private SceneQueries m_queries = default!;
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        EditorSceneWorkspace workspace = context.modules.Get<EditorSceneWorkspace>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        SceneQueries queries = context.modules.Get<SceneQueries>();
+        m_workspace = workspace;
+        m_interactions = interactions;
+        m_queries = queries;
+    }
+
     /// <summary>
     /// Gets whether a scene object belongs to an editable presented scene.
     /// </summary>
@@ -106,16 +117,5 @@ public sealed partial class SceneEdits : EditorModule
             }
         );
         return true;
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        EditorSceneWorkspace workspace = context.modules.Get<EditorSceneWorkspace>();
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        SceneQueries queries = context.modules.Get<SceneQueries>();
-        m_workspace = workspace;
-        m_interactions = interactions;
-        m_queries = queries;
     }
 }

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Runtime.ExceptionServices;
 using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
@@ -16,14 +16,14 @@ namespace Inno.Runtime;
 /// </summary>
 public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 {
-    private RuntimeBackendSet m_backends = new([]);
-    private Func<Type, RuntimeModule?>? m_resolve;
     private readonly LifetimeScope m_resources;
     private readonly RuntimeContext m_context;
     private readonly List<Exception> m_retirementFailures = [];
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
     private readonly GenerationCoordinator m_generations;
+    private RuntimeBackendSet m_backends = new([]);
+    private Func<Type, RuntimeModule?>? m_resolve;
     private List<Entry> m_entries = [];
     private ExtensionRegistry? m_extensions;
     private DiagnosticReporter? m_reporter;
@@ -84,11 +84,9 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     /// </exception>
     public TFeature Get<TFeature>()
         where TFeature : class
-    {
-        return TryGet(out TFeature? value)
+            => TryGet(out TFeature? value)
                ? value
                : throw new InvalidOperationException($"No runtime module implements '{typeof(TFeature).FullName}'.");
-    }
 
     /// <summary>
     /// Resolves the unique active module that implements an optional contract.
@@ -325,8 +323,10 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    internal void Start(IReadOnlyList<RuntimeModuleRegistration> configuredBindings, IReadOnlyList<object> backends)
-    {
+    internal void Start(
+        IReadOnlyList<RuntimeModuleRegistration> configuredBindings,
+        IReadOnlyList<object> backends
+    ) {
         m_backends = new RuntimeBackendSet(backends);
         ArgumentNullException.ThrowIfNull(configuredBindings);
         try
@@ -339,10 +339,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             }
             m_reporter = m_resources.Own(
                 m_context.diagnostics.CreateReporter(
-                    new DiagnosticSource(
-                        $"inno.runtime.modules.{m_context.identities.domainID}",
-                        "Runtime modules"
-                    )
+                    new DiagnosticSource($"inno.runtime.modules.{m_context.identities.domainID}", "Runtime modules")
                 )
             );
             m_entries = Activate(ordered, [], m_entries);
@@ -372,7 +369,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             m_backends.TryGet(out IRuntimeContent? content) ? content : null
         );
         entry.module = binding.Instantiate(context)
-                          ?? throw new InvalidOperationException($"Runtime module binding '{entry.descriptor.id}' returned null.");
+                       ?? throw new InvalidOperationException($"Runtime module binding '{entry.descriptor.id}' returned null.");
         entry.module.Attach(context);
         entry.isAttached = true;
     }

@@ -10,10 +10,10 @@ namespace Inno.Editor.SettingsEditing;
 [EditorModule("editor-job-budget", order = 20)]
 internal sealed class EditorJobBudgetModule : EditorModule
 {
-    private EditorSettings m_settings = null!;
-    private IEditorPlayMode m_playMode = null!;
     private readonly JobBudgetSetting m_budget = new();
     private readonly JobResourceManager m_jobs = JobResourceManager.instance;
+    private EditorSettings m_settings = null!;
+    private IEditorPlayMode m_playMode = null!;
     private IDisposable? m_settingsSubscription;
     private IDisposable? m_playSubscription;
     private JobComputeStatistics? m_previous;

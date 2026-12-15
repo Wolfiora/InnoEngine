@@ -150,17 +150,22 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createModules = _ => audio is null ? [] : [
-                RuntimeModuleRegistration.Create(static () => new AudioRuntime()),
-                .. m_createInput is null || m_createUI is null ? Array.Empty<RuntimeModuleRegistration>() : [
-                    RuntimeModuleRegistration.Create(static () => new InputRuntime()),
-                    RuntimeModuleRegistration.Create(static () => new UIRuntime())
+            createModules = _ => (
+                audio is null ? [] : [
+                    RuntimeModuleRegistration.Create(static () => new AudioRuntime()),
+                    .. m_createInput is null || m_createUI is null ? Array.Empty<RuntimeModuleRegistration>() : [
+                        RuntimeModuleRegistration.Create(static () => new InputRuntime()),
+                        RuntimeModuleRegistration.Create(static () => new UIRuntime())
+                    ]
                 ]
-            ],
-            createBackends = owner => audio is null ? [] : [
-                audio.CreateBackend(owner), audio.CreateContent(owner),
-                .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [m_createInput(), m_createUI()]
-            ]
+            ),
+            createBackends = owner => (
+                audio is null ? [] : [
+                    audio.CreateBackend(owner),
+                    audio.CreateContent(owner),
+                    .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [m_createInput(), m_createUI()]
+                ]
+            )
         });
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable? audioScope = audio?.EnterExecutionScope(session);

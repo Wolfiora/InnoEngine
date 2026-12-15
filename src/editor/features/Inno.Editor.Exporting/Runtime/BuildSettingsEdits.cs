@@ -33,6 +33,15 @@ public sealed class BuildSettingsEdits : EditorModule
     public BuildSettingsEdit Capture()
         => new() { expectedDocument = m_settings.CaptureDocument(), value = m_settings.Load() };
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        BuildSettingsStore settings = context.services.Get<BuildSettingsStore>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_settings = settings;
+        m_history = interactions.history;
+    }
+
     internal EditorActionResult Apply(BuildSettingsEdit edit)
     {
         byte[] before = m_settings.CaptureDocument();
@@ -52,14 +61,5 @@ public sealed class BuildSettingsEdits : EditorModule
             }
         }
         return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        BuildSettingsStore settings = context.services.Get<BuildSettingsStore>();
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        m_settings = settings;
-        m_history = interactions.history;
     }
 }

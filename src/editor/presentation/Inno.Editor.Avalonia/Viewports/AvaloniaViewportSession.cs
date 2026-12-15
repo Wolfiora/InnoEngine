@@ -28,6 +28,15 @@ internal sealed class AvaloniaViewportSession : EditorModule
 
     internal long acknowledgedFrame => m_loop.acknowledgedFrame;
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_loop = context.services.Get<EditorPlayModeLoop>();
+        m_playMode = context.modules.Get<IEditorPlayMode>();
+        m_inputs = context.services.Get<EditorViewportInputs>();
+        m_settings = context.services.Get<ProjectSettingsStore>();
+    }
+
     internal (int width, int height)? PresentedSize(string viewportID) => m_loop.GetPresentedSize(viewportID);
 
     internal void RequestOutput(
@@ -67,13 +76,4 @@ internal sealed class AvaloniaViewportSession : EditorModule
         int width,
         int height
     ) => m_inputs.ReportOutput(viewportID, generation, width, height);
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        m_loop = context.services.Get<EditorPlayModeLoop>();
-        m_playMode = context.modules.Get<IEditorPlayMode>();
-        m_inputs = context.services.Get<EditorViewportInputs>();
-        m_settings = context.services.Get<ProjectSettingsStore>();
-    }
 }

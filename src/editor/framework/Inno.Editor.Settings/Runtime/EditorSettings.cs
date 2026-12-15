@@ -17,11 +17,11 @@ namespace Inno.Editor.Settings;
 [EditorModule("editor-settings", order = int.MinValue)]
 public sealed partial class EditorSettings : EditorModule
 {
+    private readonly object m_sync = new();
     private EventDispatcher m_events = default!;
     private EditorSettingsCatalog m_catalog = default!;
     private IEditorHistory m_history = default!;
     private Logger m_log = default!;
-    private readonly object m_sync = new();
     private EditorSettingsStore m_store = default!;
     private Dictionary<string, EditorSetting> m_project = new(StringComparer.Ordinal);
     private long m_projectRevision;
@@ -101,6 +101,20 @@ public sealed partial class EditorSettings : EditorModule
     /// Releases resources retained by this feature after it has stopped.
     /// </summary>
     protected override void OnDispose() => m_catalog?.Dispose();
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_catalog = new EditorSettingsCatalog(types);
+        m_store = new EditorSettingsStore(context.projectDirectory, serialization);
+        m_history = interactions.history;
+        m_events = interactions.events;
+        m_log = logs.CreateLogger<EditorSettings>();
+    }
 
     internal void RestoreFromHistory(ReadOnlySpan<byte> document)
     {
@@ -251,19 +265,5 @@ public sealed partial class EditorSettings : EditorModule
             throw new ArgumentException($"Editor setting '{normalized}' describes a page.", nameof(path));
         }
         return setting;
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        TypeCatalog types = context.services.Get<TypeCatalog>();
-        LogRouter logs = context.services.Get<LogRouter>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        m_catalog = new EditorSettingsCatalog(types);
-        m_store = new EditorSettingsStore(context.projectDirectory, serialization);
-        m_history = interactions.history;
-        m_events = interactions.events;
-        m_log = logs.CreateLogger<EditorSettings>();
     }
 }

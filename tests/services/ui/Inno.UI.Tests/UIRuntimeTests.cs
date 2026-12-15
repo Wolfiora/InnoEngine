@@ -6,6 +6,7 @@ using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Input;
 using Inno.Runtime.Contracts;
+using Inno.Testing.Runtime;
 using Inno.Text;
 using Inno.UI.Runtime;
 
@@ -19,7 +20,10 @@ public sealed class UIRuntimeTests
     public void FrameScopeCapturesInputAndBindsTheScriptFacade()
     {
         var backend = new CapturingBackend();
-        using var runtime = ModuleFixture.Start<UIRuntime>(backend, new Inno.Runtime.Contracts.RuntimeContent(new RejectingArtifacts(), () => Inno.References.ContentReadScope.empty));
+        using UIRuntime runtime = ModuleFixture.Start<UIRuntime>(
+            backend,
+            new Inno.Runtime.Contracts.RuntimeContent(new RejectingArtifacts(), () => Inno.References.ContentReadScope.empty)
+        );
         var snapshot = new InputSnapshot(
             7,
             keysPressed: [KeyCode.Enter],

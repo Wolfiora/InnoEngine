@@ -13,14 +13,14 @@ namespace Inno.Editor.SettingsEditing;
 [EditorModule("settings-window", order = 20)]
 public sealed class SettingsWindowModule : EditorModule, IEditorReloadGuard
 {
+    private const string PRESENTATION_FAILURE = "Settings presentation failed. Reload extensions or restart the Editor.";
+
     private EditorSettings m_editorSettings = null!;
     private ProjectSettingsEditor m_projectSettings = null!;
     private BuildPipeline m_buildPipeline = null!;
     private BuildSettingsEdits m_buildSettings = null!;
     private IEditorInteractionHost m_interactions = null!;
     private EditorReloadCoordinator m_reloads = null!;
-    private const string PRESENTATION_FAILURE = "Settings presentation failed. Reload extensions or restart the Editor.";
-
     private SettingsEditSession? m_session;
     private IDisposable? m_reloadGuard;
     private long m_failedCatalogRevision = long.MinValue;

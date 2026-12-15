@@ -13,6 +13,7 @@ namespace Inno.Plugins.Authoring;
 internal sealed class PluginCatalog
 {
     private readonly object m_sync = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_changedObservers = new();
     private Snapshot m_current = Snapshot.empty;
     private PluginScanResult m_discovery = new([], []);
     private long m_revision;
@@ -67,8 +68,6 @@ internal sealed class PluginCatalog
         add => m_changedObservers.Add(value);
         remove => m_changedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_changedObservers = new();
 
     /// <summary>
     /// Tries to resolve the active Plugin that owns an asset source.

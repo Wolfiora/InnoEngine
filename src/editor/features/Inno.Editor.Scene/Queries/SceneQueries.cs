@@ -27,9 +27,9 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly InspectionMetadata m_inspectionMetadata = new();
     private readonly Dictionary<RuntimeSession, WorldRegistration> m_worlds = [];
+    private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private EditorSceneWorkspace m_workspace = default!;
     private IEditorInteractionHost m_interactions = default!;
-    private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_active;
 
     /// <summary>

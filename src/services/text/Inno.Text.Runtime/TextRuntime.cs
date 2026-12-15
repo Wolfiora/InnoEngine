@@ -14,22 +14,10 @@ namespace Inno.Text.Runtime;
 public sealed class TextRuntime : RuntimeModule, ITextService
 {
     private readonly TextExecutionContext m_textExecutionContext = new();
-
+    private readonly Dictionary<FontKey, LoadedFont> m_fonts = [];
     private ITextBackend m_backend = null!;
     private IAssetArtifactLookup m_artifacts = null!;
-    private readonly Dictionary<FontKey, LoadedFont> m_fonts = [];
     private bool m_disposed;
-
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context)
-    {
-        var backend = context.backends.Get<ITextBackend>();
-        var artifacts = context.content.artifacts;
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(artifacts);
-        m_backend = backend;
-        m_artifacts = artifacts;
-    }
 
     /// <summary>
     /// Binds this runtime to the current asynchronous execution context.
@@ -107,6 +95,20 @@ public sealed class TextRuntime : RuntimeModule, ITextService
         return m_backend.Rasterize(GetOrLoad(font, faceIndex).handle, glyphID, fontSize);
     }
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        ITextBackend backend = context.backends.Get<ITextBackend>();
+        Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        m_backend = backend;
+        m_artifacts = artifacts;
+    }
+
     /// <summary>
     /// Binds the script-facing text facade for the complete runtime frame.
     /// </summary>
@@ -118,6 +120,9 @@ public sealed class TextRuntime : RuntimeModule, ITextService
     /// <summary>
     /// Releases every native face and retained immutable artifact before the backend.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)

@@ -43,7 +43,11 @@ public sealed class EngineHost : IDisposable
                 catalogSource = moduleSource,
                 reportUnloadFailure = failure => diagnostics.Set(
                     new DiagnosticSource("inno.plugins.unload", "Plugin retirement"),
-                    [new Diagnostic("plugin.assembly.unload", $"Plugin assembly did not unload: {failure.Message}", DiagnosticSeverity.Error)]
+                    [new Diagnostic(
+                        "plugin.assembly.unload",
+                        $"Plugin assembly did not unload: {failure.Message}",
+                        DiagnosticSeverity.Error
+                    )]
                 )
             });
             this.types = new TypeCatalog(modules, typeSource);
@@ -137,18 +141,19 @@ public sealed class EngineHost : IDisposable
     /// <param name="bindings">
     /// The complete host binding set; session-lifetime bindings are rejected.
     /// </param>
+    /// <param name="backends">
+    /// The fixed platform objects supplied to this pipeline.
+    /// </param>
     /// <returns>
     /// A pipeline owned by this EngineHost and borrowed by the application's Shell.
     /// </returns>
     /// <exception cref="ObjectDisposedException">
     /// The engine host is disposed.
     /// </exception>
-    /// <param name="backends">The fixed platform objects supplied to this pipeline.</param>
     public RuntimeModulePipeline CreateHostPipeline(
         IReadOnlyList<RuntimeModuleRegistration> bindings,
         IReadOnlyList<object>? backends = null
-    )
-    {
+    ) {
         ArgumentNullException.ThrowIfNull(bindings);
         lock (m_sync)
         {

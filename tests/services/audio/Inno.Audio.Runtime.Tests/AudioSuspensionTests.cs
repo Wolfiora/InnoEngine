@@ -14,6 +14,7 @@ using Inno.Core.Identity;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.References;
+using Inno.Testing.Runtime;
 
 namespace Inno.Audio.Runtime.Tests;
 
@@ -29,7 +30,12 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
         );
         using EventHub consumer = m_events.CreateHub(int.MaxValue);
         consumer.Listen<ApplicationSuspensionChangedEvent>(e => e.HandleInGlobal());
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter)
+        );
         var suspension = new ApplicationSuspensionChangedEvent(true);
         m_events.Emit(suspension);
         Assert.True(suspension.isGlobalHandled);
@@ -49,7 +55,12 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(
             new DiagnosticSource("test.suspension.rollback", "Suspension")
         );
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter)
+        );
         runtime.Play(CreateClip(480_000), new AudioPlayOptions(loop: true));
         runtime.Update(0);
         Assert.True(runtime.ApplyMixer(new AudioMixerAsset { mixerTypeId = "tests.audio.mixer" }));
@@ -69,7 +80,12 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.suspension", "Suspension"));
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter)
+        );
         Assert.True(runtime.SetBusPaused(AudioBusID.master, true));
         using (runtime.SuspendOutput())
         {
@@ -107,7 +123,12 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(
             new DiagnosticSource("test.suspension.retirement", "Suspension")
         );
-        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
+        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+            m_types,
+            m_events,
+            new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
+            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter)
+        );
         using var owner = new LifetimeScope();
         owner.Own(runtime.SuspendOutput());
         using IDisposable nested = runtime.SuspendOutput();

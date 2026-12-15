@@ -116,6 +116,18 @@ public sealed class ShaderPreviewProviders : EditorModule
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => m_registry.Dispose();
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_types = types;
+        m_registry = new Registry(types);
+        m_assets = assets;
+        m_serialization = serialization;
+    }
+
     private bool TryResolve(
         ShaderPreviewContext context,
         [NotNullWhen(true)] out ShaderPreviewProvider? provider,
@@ -191,17 +203,5 @@ public sealed class ShaderPreviewProviders : EditorModule
         /// <inheritdoc/>
         protected override void DisposeSnapshot(IReadOnlyDictionary<string, ShaderPreviewProvider> snapshot)
             => DisposeExtensions(snapshot.Values);
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        TypeCatalog types = context.services.Get<TypeCatalog>();
-        AssetPipeline assets = context.services.Get<AssetPipeline>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        m_types = types;
-        m_registry = new Registry(types);
-        m_assets = assets;
-        m_serialization = serialization;
     }
 }

@@ -43,7 +43,7 @@ public sealed class ModuleHost : IDisposable
 
         lock (m_sync)
         {
-            generations = new GenerationCoordinator { reportUnloadFailure = options.reportUnloadFailure };
+            this.generations = new GenerationCoordinator { reportUnloadFailure = options.reportUnloadFailure };
             m_options = new ModuleHostOptions
             {
                 catalogSource = options.catalogSource

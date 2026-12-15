@@ -20,12 +20,14 @@ internal sealed class EditorServiceCatalog : IEditorServices
         m_hostServices = hostServices.ToArray();
     }
 
+    /// <inheritdoc/>
     public TService Get<TService>()
         where TService : class
             => TryGet(out TService? service)
                ? service
                : throw new InvalidOperationException($"No editor host service implements '{typeof(TService).FullName}'.");
 
+    /// <inheritdoc/>
     public bool TryGet<TService>([NotNullWhen(true)] out TService? service)
         where TService : class
     {

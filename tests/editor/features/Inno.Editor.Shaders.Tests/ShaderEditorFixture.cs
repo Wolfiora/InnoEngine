@@ -233,7 +233,6 @@ public abstract class ShaderEditorFixture : IDisposable
     [EditorModule("tests.shader-workflow", order = 160)]
     public sealed unsafe class WorkflowProbe : EditorModule
     {
-
         /// <inheritdoc/>
         protected override void OnStart(EditorContext context)
         {

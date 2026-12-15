@@ -227,6 +227,19 @@ public sealed class AssetSampleImportModule : EditorModule
     /// </summary>
     protected override void OnDispose() => RetireImport();
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetEditingModule assets = context.modules.Get<AssetEditingModule>();
+        ScriptCompiler compiler = context.services.Get<ScriptCompiler>();
+        IEditorScriptCompilation scripting = context.modules.Get<IEditorScriptCompilation>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        m_assets = assets;
+        m_compiler = compiler;
+        m_scripting = scripting;
+        m_log = logs.CreateLogger<AssetSampleImportModule>();
+    }
+
     /// <summary>
     /// Requests cancellation without releasing work that has not retired.
     /// </summary>
@@ -308,18 +321,5 @@ public sealed class AssetSampleImportModule : EditorModule
     {
         /// <inheritdoc/>
         public void Report(ScriptCompilationProgress value) => owner.SetProgress(0.2f + value.fraction * 0.6f, value.stage, operation);
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        AssetEditingModule assets = context.modules.Get<AssetEditingModule>();
-        ScriptCompiler compiler = context.services.Get<ScriptCompiler>();
-        IEditorScriptCompilation scripting = context.modules.Get<IEditorScriptCompilation>();
-        LogRouter logs = context.services.Get<LogRouter>();
-        m_assets = assets;
-        m_compiler = compiler;
-        m_scripting = scripting;
-        m_log = logs.CreateLogger<AssetSampleImportModule>();
     }
 }

@@ -552,7 +552,7 @@ public sealed partial class RuntimeSession : IDisposable
             randomSeed = options.randomSeed,
             createBackends = options.createBackends,
             createModules = options.createModules
-                               ?? throw new ArgumentException("Runtime module bindings cannot be null.", nameof(options)),
+                            ?? throw new ArgumentException("Runtime module bindings cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

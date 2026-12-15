@@ -234,6 +234,15 @@ public sealed class ExportWindowModule : EditorModule
         isGameVisible = false;
     }
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_editor = context;
+        m_exports = context.modules.Get<EditorExportService>();
+        m_buildSettings = context.services.Get<BuildSettingsStore>();
+        m_projectSettings = context.services.Get<ProjectSettingsStore>();
+    }
+
     internal void OpenPlugin()
     {
         if (isPluginBusy || isGameBusy || isPluginVisible)
@@ -298,14 +307,5 @@ public sealed class ExportWindowModule : EditorModule
             return path;
         }
         return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, m_editor.projectDirectory);
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        m_editor = context;
-        m_exports = context.modules.Get<EditorExportService>();
-        m_buildSettings = context.services.Get<BuildSettingsStore>();
-        m_projectSettings = context.services.Get<ProjectSettingsStore>();
     }
 }

@@ -8,6 +8,10 @@ namespace Inno.Runtime.Contracts;
 /// <summary>
 /// Enforces one control-thread lifecycle while derived runtimes compose their own domain services.
 /// </summary>
+/// <remarks>
+/// Provide a public parameterless constructor. Resolve backends and modules during OnStart and retain them
+/// only through OnStop. The owner discards stopped instances and starts replacements with a new context.
+/// </remarks>
 public abstract class RuntimeModule : IDisposable
 {
     private readonly List<IDisposable> m_frameScopes = [];
@@ -30,7 +34,7 @@ public abstract class RuntimeModule : IDisposable
     /// Acquires session resources after every dependency has attached.
     /// </summary>
     /// <param name="context">
-    /// The pipeline owner, or null for a directly driven standalone domain runtime.
+    /// The owner supplying infrastructure, content, backends and dependencies.
     /// </param>
     /// <exception cref="InvalidOperationException">
     /// The module is already started.
@@ -39,8 +43,9 @@ public abstract class RuntimeModule : IDisposable
     /// The caller must own this instance before attachment. Failed attachment stops admission but leaves partial
     /// resources with that owner, which must drive Dispose through any pending retirement.
     /// </remarks>
-    public void Attach(RuntimeContext? context = null)
+    public void Attach(RuntimeContext context)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_started)
         {
@@ -268,6 +273,9 @@ public abstract class RuntimeModule : IDisposable
     /// <summary>
     /// Acquires this instance's resources on the owner thread after its dependencies have started.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     /// <remarks>
     /// The owner calls this hook once before the first frame. Frame-scoped services become available during
     /// their frame callbacks. A failing activation retains its partial resources for the usual retirement path.
@@ -341,6 +349,9 @@ public abstract class RuntimeModule : IDisposable
     /// <summary>
     /// Releases domain resources, including allocations made before attachment.
     /// </summary>
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     protected virtual void OnStop(RuntimeContext context) {}
 
     private void EnsureStarted()

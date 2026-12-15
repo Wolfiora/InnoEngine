@@ -29,10 +29,10 @@ public sealed class LogRouter : IDisposable
     private readonly int m_drainBudget;
     private readonly SemaphoreSlim m_signal = new(0);
     private readonly IDedicatedThreadLease? m_worker;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<ILogSink, Exception>> m_sinkFailed = new();
     private volatile bool m_running = true;
     private volatile LogLevel m_minimumLevel = LogLevel.Debug;
     private volatile bool m_disposed;
-    private readonly Inno.Core.Events.CollectibleObservers<Action<ILogSink, Exception>> m_sinkFailed = new();
     private int m_deliveryThreadID;
     private ILogSink[] m_sinkSnapshot = [];
 

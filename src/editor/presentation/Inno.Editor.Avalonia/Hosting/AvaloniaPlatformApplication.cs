@@ -14,6 +14,7 @@ internal sealed class AvaloniaPlatformApplication(
     bool useWindowIcon
 ) : IPlatformApplication
 {
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<uint>> m_redrawRequestedObservers = new();
     private AvaloniaPlatformWindow? m_window;
     private bool m_creating;
     private bool m_disposed;
@@ -24,8 +25,6 @@ internal sealed class AvaloniaPlatformApplication(
         add => m_redrawRequestedObservers.Add(value);
         remove => m_redrawRequestedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action<uint>> m_redrawRequestedObservers = new();
 
     /// <inheritdoc/>
     public IPlatformWindow CreateWindow(PlatformWindowOptions options)

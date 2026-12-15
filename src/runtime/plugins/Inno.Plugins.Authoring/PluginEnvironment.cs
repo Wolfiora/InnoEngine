@@ -32,6 +32,7 @@ public sealed class PluginEnvironment : IDisposable
     private readonly PluginCatalog m_catalog = new();
     private readonly ProjectSettingsStore m_settings;
     private readonly LifetimeScope m_background = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_activationCandidateChangedObservers = new();
     private RetirementBarrier? m_shutdown;
     private bool m_stopping;
     private PluginSourceService? m_sources;
@@ -195,8 +196,6 @@ public sealed class PluginEnvironment : IDisposable
         add => m_activationCandidateChangedObservers.Add(value);
         remove => m_activationCandidateChangedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_activationCandidateChangedObservers = new();
 
     /// <summary>
     /// Occurs after discovery diagnostics or the active Plugin generation changes.

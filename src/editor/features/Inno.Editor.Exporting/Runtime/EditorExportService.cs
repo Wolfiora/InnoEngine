@@ -21,10 +21,10 @@ namespace Inno.Editor.Exporting;
 [EditorModule("exporting", order = 300)]
 public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 {
+    private readonly ConcurrentQueue<(long operation, BuildProgress value)> m_progress = new();
     private BuildPipeline m_buildPipeline = default!;
     private EditorReloadCoordinator m_reloads = default!;
     private Logger m_log = default!;
-    private readonly ConcurrentQueue<(long operation, BuildProgress value)> m_progress = new();
     private long m_operation;
     private string m_status = string.Empty;
     private string m_error = string.Empty;

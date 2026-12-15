@@ -15,6 +15,9 @@ public sealed class AvaloniaStateGraph
     private static readonly GraphPortID INPUT = new("in");
     private static readonly GraphPortID OUTPUT = new("out");
     private readonly AvaloniaGraphCanvas m_canvas = new() { directedEdges = true };
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_selectionChangedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Guid, Guid>> m_transitionRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Guid>> m_nodeOpenedObservers = new();
 
     /// <summary>
     /// Creates a state graph control to use on the Avalonia UI thread.
@@ -81,8 +84,6 @@ public sealed class AvaloniaStateGraph
         remove => m_selectionChangedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action> m_selectionChangedObservers = new();
-
     /// <summary>
     /// Occurs after a completed connection gesture. The arguments are the source and destination node IDs.
     /// </summary>
@@ -92,8 +93,6 @@ public sealed class AvaloniaStateGraph
         remove => m_transitionRequestedObservers.Remove(value);
     }
 
-    private readonly Inno.Core.Events.CollectibleObservers<Action<Guid, Guid>> m_transitionRequestedObservers = new();
-
     /// <summary>
     /// Occurs when the user double-clicks a node.
     /// </summary>
@@ -102,8 +101,6 @@ public sealed class AvaloniaStateGraph
         add => m_nodeOpenedObservers.Add(value);
         remove => m_nodeOpenedObservers.Remove(value);
     }
-
-    private readonly Inno.Core.Events.CollectibleObservers<Action<Guid>> m_nodeOpenedObservers = new();
 
     /// <summary>
     /// Gets the mountable canvas. Mount the returned control in only one parent at a time.

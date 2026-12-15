@@ -90,6 +90,18 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     /// </summary>
     protected override void OnDispose() => m_catalog?.Dispose();
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        ProjectSettingsStore settings = context.services.Get<ProjectSettingsStore>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_history = interactions.history;
+        m_settings = settings;
+        m_catalog = new ProjectSettingEditorCatalog(types, serialization);
+    }
+
     internal byte[] CaptureDocument() => m_settings.CaptureDocument();
 
     internal void ValidateDocument(ReadOnlySpan<byte> document) => m_settings.ValidateDocument(document);
@@ -133,17 +145,5 @@ public sealed partial class ProjectSettingsEditor : EditorModule
             throw;
         }
         return true;
-    }
-
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context)
-    {
-        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
-        TypeCatalog types = context.services.Get<TypeCatalog>();
-        ProjectSettingsStore settings = context.services.Get<ProjectSettingsStore>();
-        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
-        m_history = interactions.history;
-        m_settings = settings;
-        m_catalog = new ProjectSettingEditorCatalog(types, serialization);
     }
 }
