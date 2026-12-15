@@ -4,6 +4,8 @@
 
 ## Scene/Play authoring boundary
 
+[62cefa150](https://github.com/Wolfiora/InnoEngine/commit/62cefa150) passed 66 Editor interaction tests, source validation across 296 changed files and compiled API checks for 24 projects on macOS ARM64 Debug. A06 now preserves a newer Transform position during cancellation and retries against the matching preview without creating Undo. The preceding [b696e4416](https://github.com/Wolfiora/InnoEngine/commit/b696e4416) removed the worker viewport protocol from the public Play loop and passed 243 local tests. Full CI, general cross-operation atomicity and warning-free Metal retirement remain open. Windows Scene output remains unsupported.
+
 H02 at `d333d0943`. macOS ARM64 Debug passed reload integration (13/13) and Avalonia (3/3). A paused Play edit paired two Transform replacements in reverse selection order. One Undo restored both distinct positions. Duplicate IDs and a stale second value were rejected before mutation. Seven-file source validation still reports 50 findings. Stock macOS ARM64 Debug at d333d0943 passed native multi-selection with default project settings. Release applied one paired edit at paused frame 186 and one Undo restored both positions. Escape, selection change, watcher replacement and Stop discarded focused drafts. Enter after Stop left authoring History empty and the next worker loaded both original positions. This fixture produced no viewport output. Metal still reported reference counts 1, 1 and 10.
 
 [Draft PR #138](https://github.com/Wolfiora/InnoEngine/pull/138) · [Tracking issue #131](https://github.com/Wolfiora/InnoEngine/issues/131) · [Roadmap](https://docs.google.com/spreadsheets/d/1YZ6k3EMoxJy5tR0L54MsSioiwzU-C3ryv1GCIAmm5to/edit#gid=0)
