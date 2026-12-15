@@ -344,12 +344,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
             public sealed class FixtureScenePlacement
             {
-                public SceneObjectMove PlaceUnder(SceneObjectSnapshot parent)
+                public SceneObjectMove PlaceUnder(SceneObjectSnapshot child, SceneObjectSnapshot parent)
                 {
                     return new SceneObjectMove
                     {
                         placement = ScenePlacement.Inside,
-                        expectedHierarchyRevision = parent.hierarchyRevision
+                        expectedHierarchyRevision = parent.hierarchyRevision,
+                        expectedSources = new[] { new SceneMoveSource
+                        {
+                            sceneID = child.scene.persistentID,
+                            hierarchyRevision = child.hierarchyRevision
+                        } }
                     };
                 }
             }

@@ -8,6 +8,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(ScenePropertyAssignments), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneTransformAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneObjectMove), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneMoveSource), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ScenePlacement), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneEditStatus), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneEditResult), ScriptingApiScope.Editor)]
