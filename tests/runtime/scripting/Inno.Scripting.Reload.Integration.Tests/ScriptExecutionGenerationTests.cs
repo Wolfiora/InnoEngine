@@ -534,6 +534,7 @@ public sealed class ScriptExecutionGenerationTests
             using EngineHost source = ScriptExecutionTestHost.CreateHost();
             using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
             using var world = new ScriptExecutionSession(authoring, supervisor);
+            string attempts = Path.Combine(project, "interrupted-edit.txt");
             ScriptCompilationResult initial = Compile(1);
             ScriptExecutionSceneSet sceneSet = CreateCompiledScene(initial, source, out Guid probe);
             world.Prepare(initial, sceneSet);
@@ -654,8 +655,41 @@ public sealed class ScriptExecutionGenerationTests
             Assert.False(world.PreservesCheckpoint(second.sessionID, second.generation));
             ScriptExecutionHierarchy restored = Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy);
             Assert.Equal(recovered, restored.identity);
-            Assert.Equal("Edited after checkpoint", Assert.Single(Assert.Single(restored.scenes).objects).name);
+            ScriptExecutionHierarchyObject restoredObject = Assert.Single(Assert.Single(restored.scenes).objects);
+            Assert.Equal("Edited after checkpoint", restoredObject.name);
             Assert.True(world.ReadState().isPaused);
+
+            ScriptExecutionSceneTarget component = restoredObject.components.Single(item => item.target.persistentID == probe).target;
+            ScriptExecutionInspection inspection = Assert.IsType<ScriptExecutionInspection>(
+                world.ReadSceneInspection(recovered, component)
+            );
+            ScriptExecutionProperty presses = inspection.properties.Single(item => item.name == "gamepadPresses");
+            var interrupted = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(1),
+                1,
+                ScriptExecutionSceneEditOperation.SetProperties,
+                [],
+                [],
+                properties: [new ScriptExecutionScenePropertyEdit(
+                    component,
+                    new ScriptExecutionPropertyChange(presses.name, presses.contracts[0].contract, presses.json!, "-1")
+                )]
+            );
+            using var delivery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            ScriptExecutionSceneEditReceipt unknown = world.ExchangeSceneEditAsync(recovered, interrupted, delivery.Token)
+                .GetAwaiter()
+                .GetResult();
+            Assert.Equal(interrupted.requestID, unknown.requestID);
+            Assert.Equal(ScriptExecutionSceneEditState.OutcomeUnknown, unknown.state);
+            Assert.False(supervisor.HasAuthority(recovered));
+            var lookup = new ScriptExecutionSceneEdit(interrupted.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
+            Assert.Equal(
+                ScriptExecutionSceneEditState.OutcomeUnknown,
+                world.ExchangeSceneEditAsync(recovered, lookup, delivery.Token).GetAwaiter().GetResult().state
+            );
+            Assert.Equal("x", File.ReadAllText(attempts));
+            InvalidOperationException missing = Assert.Throws<InvalidOperationException>(() => world.RecoverIfFailed());
+            Assert.Equal("No committed checkpoint is available.", missing.Message);
             return world.retirement;
 
             bool SpinWaitForPublication() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
@@ -665,6 +699,7 @@ public sealed class ScriptExecutionGenerationTests
                 bool rejectCheckpoint = false,
                 bool exceedBudget = false
             ) {
+                string attemptPath = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(attempts, quote: true);
                 string oversizedName = exceedBudget ? "gameObject.name = new string('x', 5 * 1024 * 1024);" : string.Empty;
                 string restoreGuard = rejectCheckpoint
                     ? """
@@ -674,6 +709,7 @@ public sealed class ScriptExecutionGenerationTests
                     : string.Empty;
                 File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
                     using System.Linq;
+                    using InnoEditor.Annotations;
                     using InnoEngine.Input;
                     using InnoEngine.Reflection;
                     using InnoEngine.Scene;
@@ -685,7 +721,7 @@ public sealed class ScriptExecutionGenerationTests
                         [SerializableProperty]
                         public bool gamepadSouthDown { get; set; }
 
-                        [SerializableProperty]
+                        [SerializableProperty, PlayEditable]
                         public int gamepadPresses
                         {
                             get => field;
@@ -694,6 +730,11 @@ public sealed class ScriptExecutionGenerationTests
                                 {{restoreGuard}}
                                 {{oversizedName}}
                                 field = value;
+                                if (value == -1 && System.Environment.ProcessId != {{Environment.ProcessId}})
+                                {
+                                    System.IO.File.AppendAllText({{attemptPath}}, "x");
+                                    System.Environment.Exit(1);
+                                }
                             }
                         }
 
