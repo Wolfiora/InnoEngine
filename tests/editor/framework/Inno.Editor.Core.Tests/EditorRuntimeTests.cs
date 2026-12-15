@@ -206,6 +206,27 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void StartupObserversRetireIndependentlyOfAssemblyUnload()
+    {
+        EditorContext context = m_runtime.context;
+        int hostCalls = 0;
+        context.moduleStopped += _ => hostCalls++;
+        using var original = new StopObserver();
+        using var replacement = new StopObserver();
+        using var failed = new StopObserver { fail = true };
+        original.Start(context);
+        Assert.Throws<InvalidOperationException>(() => failed.Start(context));
+        replacement.Start(context);
+        original.Stop(context);
+        failed.Stop(context);
+        replacement.Stop(context);
+        Assert.Equal(3, hostCalls);
+        Assert.Equal(0, failed.calls);
+        Assert.Equal(0, original.calls);
+        Assert.Equal(2, replacement.calls);
+    }
+
+    [Fact]
     public void ContextExposesTheWorkspacesSharedCapabilities()
     {
         EditorContext context = m_runtime.context;
@@ -775,5 +796,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         Assert.True(m_identities.Register(value));
         return value;
+    }
+
+    private sealed class StopObserver : EditorModule
+    {
+        internal bool fail;
+        internal int calls;
+
+        protected override void OnStart(EditorContext context)
+        {
+            context.moduleStopped += _ => calls++;
+            if (fail) throw new InvalidOperationException();
+        }
     }
 }

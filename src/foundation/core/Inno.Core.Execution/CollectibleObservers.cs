@@ -8,7 +8,7 @@ using System.Threading;
 namespace Inno.Core.Execution;
 
 /// <summary>
-/// Owns an event invocation list and detaches plugin callbacks when their context starts unloading.
+/// Owns an event invocation list and detaches plugin callbacks at scope retirement or context unload.
 /// </summary>
 /// <typeparam name="T">
 /// The event delegate type.
@@ -18,6 +18,7 @@ public sealed class CollectibleObservers<T>
 {
     private static readonly ConditionalWeakTable<AssemblyLoadContext, Watch> WATCHES = new();
     private readonly object m_gate = new();
+    private readonly List<(Delegate handler, Subscription? owner)> m_entries = [];
     private T? m_handlers;
 
     /// <summary>
@@ -36,11 +37,13 @@ public sealed class CollectibleObservers<T>
         if (handler is null) return;
         lock (m_gate)
         {
+            Subscription? owner = LifetimeScope.GetObserverScope()?.Own(new Subscription(this));
             foreach (Delegate item in handler.GetInvocationList())
             {
                 if (Observe(item.Method.Module.Assembly) && Observe(item.Target?.GetType().Assembly))
                 {
-                    m_handlers = (T?)Delegate.Combine(m_handlers, item);
+                    m_entries.Add((item, owner));
+                    Volatile.Write(ref m_handlers, (T?)Delegate.Combine(m_handlers, item));
                 }
             }
         }
@@ -56,7 +59,20 @@ public sealed class CollectibleObservers<T>
     {
         lock (m_gate)
         {
-            m_handlers = (T?)Delegate.Remove(m_handlers, handler);
+            if (handler is null) return;
+            Delegate[] sequence = handler.GetInvocationList();
+            for (int start = m_entries.Count - sequence.Length; start >= 0; start--)
+            {
+                int index = 0;
+                while (index < sequence.Length && m_entries[start + index].handler.Equals(sequence[index]))
+                {
+                    index++;
+                }
+                if (index != sequence.Length) continue;
+                m_entries.RemoveRange(start, sequence.Length);
+                Refresh();
+                return;
+            }
         }
     }
 
@@ -67,7 +83,8 @@ public sealed class CollectibleObservers<T>
     {
         lock (m_gate)
         {
-            m_handlers = null;
+            m_entries.Clear();
+            Volatile.Write(ref m_handlers, null);
         }
     }
 
@@ -87,13 +104,35 @@ public sealed class CollectibleObservers<T>
     {
         lock (m_gate)
         {
-            foreach (Delegate item in m_handlers?.GetInvocationList() ?? [])
+            m_entries.RemoveAll(item => (
+                AssemblyLoadContext.GetLoadContext(item.handler.Method.Module.Assembly) == owner
+                || item.handler.Target is { } target && AssemblyLoadContext.GetLoadContext(target.GetType().Assembly) == owner
+            ));
+            Refresh();
+        }
+    }
+
+    private void Refresh()
+    {
+        Delegate? combined = null;
+        foreach (var entry in m_entries)
+        {
+            combined = Delegate.Combine(combined, entry.handler);
+        }
+        Volatile.Write(ref m_handlers, (T?)combined);
+    }
+
+    private sealed class Subscription(CollectibleObservers<T> observers) : IDisposable
+    {
+        private readonly WeakReference<CollectibleObservers<T>> m_list = new(observers);
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (!m_list.TryGetTarget(out var list)) return;
+            lock (list.m_gate)
             {
-                if (AssemblyLoadContext.GetLoadContext(item.Method.Module.Assembly) == owner
-                    || item.Target is { } target && AssemblyLoadContext.GetLoadContext(target.GetType().Assembly) == owner
-                ) {
-                    m_handlers = (T?)Delegate.Remove(m_handlers, item);
-                }
+                if (list.m_entries.RemoveAll(item => item.owner == this) > 0) list.Refresh();
             }
         }
     }

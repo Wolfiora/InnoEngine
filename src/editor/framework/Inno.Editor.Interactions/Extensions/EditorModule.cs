@@ -12,6 +12,7 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 /// <remarks>
 /// Declare a public parameterless constructor. Cache services and dependencies from OnStart only until OnStop.
+/// Host event subscriptions made during OnStart retire on failed startup or completed stop.
 /// The host discards stopped instances.
 /// Persistent <see cref="SerializablePropertyAttribute"/> members are restored before startup.
 /// The editor saves them under the module's declared ID in the project.
@@ -19,6 +20,7 @@ namespace Inno.Editor.Interactions;
 public abstract class EditorModule : IDisposable, ISerializable
 {
     private readonly List<Exception> m_retirementFailures = [];
+    private LifetimeScope? m_subscriptions;
     private bool m_started;
     private bool m_disposed;
     private bool m_active;
@@ -59,8 +61,18 @@ public abstract class EditorModule : IDisposable, ISerializable
         }
         m_context = context;
         m_started = true;
-        InvokeCallback(context, OnStart);
-        m_active = true;
+        m_subscriptions = new LifetimeScope();
+        try
+        {
+            using IDisposable binding = m_subscriptions.EnterObserverScope();
+            InvokeCallback(context, OnStart);
+            m_active = true;
+        }
+        catch
+        {
+            m_subscriptions.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -247,6 +259,8 @@ public abstract class EditorModule : IDisposable, ISerializable
 
     private void CompleteStop(EditorContext context)
     {
+        m_subscriptions?.Dispose();
+        m_subscriptions = null;
         m_started = false;
         m_context = null;
         context.NotifyModuleStopped(this);

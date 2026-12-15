@@ -11,12 +11,14 @@ namespace Inno.Runtime.Contracts;
 /// <remarks>
 /// Provide a public parameterless constructor. Resolve backends and modules during OnStart and retain them
 /// only through OnStop. The owner discards stopped instances and starts replacements with a new context.
+/// Host event subscriptions made during OnStart retire on failed startup or completed stop.
 /// </remarks>
 public abstract class RuntimeModule : IDisposable
 {
     private readonly List<IDisposable> m_frameScopes = [];
     private readonly LifetimeScope m_lifetime = new();
     private readonly List<Exception> m_retirementFailures = [];
+    private readonly LifetimeScope m_subscriptions = new();
     private RuntimeContext? m_context;
     private bool m_started;
     private bool m_frameOpen;
@@ -56,10 +58,12 @@ public abstract class RuntimeModule : IDisposable
         m_started = true;
         try
         {
+            using IDisposable binding = m_subscriptions.EnterObserverScope();
             OnStart(this.context);
         }
         catch
         {
+            m_subscriptions.Dispose();
             // The enclosing owner was registered before Attach and retains this partial instance.
             m_stopping = true;
             throw;
@@ -229,6 +233,7 @@ public abstract class RuntimeModule : IDisposable
             TryRetire(() => OnStop(context));
             m_stopCompleted = true;
         }
+        TryRetire(m_subscriptions.Dispose);
         TryRetire(m_lifetime.Dispose);
         m_context = null;
         m_disposed = true;

@@ -51,18 +51,24 @@ public sealed class RuntimeModulePolicyTests : IDisposable
                 static _ => new Provider()
             ) { implementation = typeof(Provider) }
         ];
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline(modules));
+        var observers = new CollectibleObservers<Action>();
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => (
+            m_host.CreateHostPipeline(modules, [observers])
+        ));
+        Assert.Null(observers.snapshot);
         Assert.Contains(typeof(List<string>).FullName!, error.Message);
         List<string> events = [];
-        using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events]);
+        using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events, observers]);
         Provider original = pipeline.Get<Provider>();
+        Assert.NotNull(observers.snapshot);
         pipeline.BeginFrame(default);
         pipeline.Update(default);
         pipeline.EndFrame(default);
         pipeline.Dispose();
         Assert.Equal(["provider", "consumer", "consumer.stop", "provider.stop"], events);
-        using RuntimeModulePipeline replacement = m_host.CreateHostPipeline(modules, [events]);
+        using RuntimeModulePipeline replacement = m_host.CreateHostPipeline(modules, [events, observers]);
         Assert.NotSame(original, replacement.Get<Provider>());
+        Assert.Single(observers.snapshot!.GetInvocationList());
     }
 
     [Fact]
@@ -213,7 +219,11 @@ public sealed class RuntimeModulePolicyTests : IDisposable
 
     private sealed class Provider : RuntimeModule
     {
-        protected override void OnStart(RuntimeContext context) => context.backends.Get<List<string>>();
+        protected override void OnStart(RuntimeContext context)
+        {
+            context.backends.Get<CollectibleObservers<Action>>().Add(static () => {});
+            context.backends.Get<List<string>>();
+        }
 
         protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("provider");
 
