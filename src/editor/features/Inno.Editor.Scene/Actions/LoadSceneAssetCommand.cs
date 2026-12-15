@@ -13,7 +13,7 @@ namespace Inno.Editor.Scene;
 )]
 internal sealed class LoadSceneAssetCommand(
     AssetPipeline assets,
-    IEditorSceneWorkspace workspace,
+    SceneEdits edits,
     IEditorActions actions
 ) : EditorAction<AssetFileEntry>
 {
@@ -30,7 +30,7 @@ internal sealed class LoadSceneAssetCommand(
     {
         string? failure = CurrentSceneAssetFailure(context.target);
         return failure is null
-               ? workspace.canPersist
+               ? edits.canPersistDocuments
                  ? EditorActionAvailability.available
                  : EditorActionAvailability.Unavailable("Scenes cannot be loaded in this Editor session.")
                : EditorActionAvailability.Unavailable(failure);

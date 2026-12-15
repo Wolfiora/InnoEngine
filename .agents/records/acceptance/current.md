@@ -69,6 +69,10 @@ Global Save delegates scene persistence to SceneEdits, without changing independ
 
 On `56072d9c2` plus the integration test blob `223386cef4037705182c7aa68f36694b91012fd4`, the real-worker filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. Both History stacks were nonempty before replacement. Once the successor was paused with its own projection, the public Undo and Redo Actions reported unavailable and refused execution. Replacement and the rejected actions left both stack depths unchanged, and the actions did not advance the acknowledged frame. This verifies rejection, not History rebinding to a new worker. The one-file style check under `--paths-from /tmp/inno-scene-play.gALlGy/scene-document-commands-paths.txt` reports the same 50 existing findings, none on changed lines.
 
+### Scene asset load ownership
+
+On `b69dd6c16` plus Action blob `d7a7217ece7ae7a1afbc45a01d701465e59662fb` and Edit test blob `d4cc79d88beb92d3e056083bdec5882acd621075`, the same Edit and real-worker filters above passed (4/4 and 2/2) on macOS ARM64 Debug with .NET 10.0.402. The Load Scene Action uses the SceneEdits persistence gate. Edit can load a current asset without adding Undo and rejects an asset deleted after discovery. Paused Play still rejects Load without writing History or changing either world. The two changed C# files have zero findings under `style check --paths-from /tmp/inno-scene-play.gALlGy/load-owner-paths.txt`; `git diff --check` passed.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)

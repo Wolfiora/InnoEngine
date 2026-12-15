@@ -66,8 +66,11 @@ public sealed partial class EditorHostTests
         Assert.True(closed.succeeded, closed.message);
         Assert.Null(host.identities.Get<GameObject>(objectID));
         var load = new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [EditorObjectReference.Capture(entry)]);
+        Assert.True(actions.Query(load).canExecute);
+        int undoCountBeforeLoad = host.interactions.GetHistory().undoCount;
         EditorActionResult opened = actions.Execute(load);
         Assert.True(opened.succeeded, opened.message);
+        Assert.Equal(undoCountBeforeLoad, host.interactions.GetHistory().undoCount);
         EditorObjectReference reopened = Assert.Single(opened.objects);
         Assert.Equal(scene.persistentID, reopened.persistentID);
         Assert.NotEqual(scene.runtimeIdentity, reopened.runtimeIdentity);
