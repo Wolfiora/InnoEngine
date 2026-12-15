@@ -2,7 +2,6 @@ using System;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Rendering.Composition;
-
 using Inno.Adapter.Presentation;
 using Inno.Editor.Avalonia;
 
@@ -23,8 +22,10 @@ internal sealed class WindowsX64WorkerViewport(
 
     /// <inheritdoc/>
     public override bool usesComposition => true;
+
     /// <inheritdoc/>
     public override PresentationFrame? presentedFrame => m_presented;
+
     /// <inheritdoc/>
     public override string? unavailableReason => m_error;
 
@@ -35,7 +36,7 @@ internal sealed class WindowsX64WorkerViewport(
         AvaloniaViewportComposition? composition
     ) {
         ArgumentNullException.ThrowIfNull(composition);
-        var identity = (attachment.output.sessionID, attachment.workerGeneration);
+        (Guid, long) identity = (attachment.output.sessionID, attachment.workerGeneration);
         bool sameTarget = m_identity == identity && m_target == composition;
         if (m_transfer is { IsCompleted: false })
         {
@@ -158,20 +159,6 @@ internal sealed class WindowsX64WorkerViewport(
     /// <inheritdoc/>
     public override void Dispose() => Detach();
 
-    private static async Task RetireStagingAsync(
-        Task transfer,
-        WindowsX64WorkerImageStaging staging
-    ) {
-        try
-        {
-            await transfer;
-        }
-        finally
-        {
-            staging.Dispose();
-        }
-    }
-
     private void ObserveTransfer()
     {
         if (m_transfer is not { IsCompleted: true } transfer)
@@ -196,6 +183,20 @@ internal sealed class WindowsX64WorkerViewport(
         }
     }
 
+    private static async Task RetireStagingAsync(
+        Task transfer,
+        WindowsX64WorkerImageStaging staging
+    ) {
+        try
+        {
+            await transfer;
+        }
+        finally
+        {
+            staging.Dispose();
+        }
+    }
+
     private static async Task PresentAsync(
         WindowsX64WorkerImageStaging staging,
         CompositionDrawingSurface surface,
@@ -204,7 +205,12 @@ internal sealed class WindowsX64WorkerViewport(
         using (image)
         {
             await staging.PresentAsync(
-                surface, image.frame, image.texture.DangerousGetHandle(), image.fence.DangerousGetHandle(), image.ready, image.released
+                surface,
+                image.frame,
+                image.texture.DangerousGetHandle(),
+                image.fence.DangerousGetHandle(),
+                image.ready,
+                image.released
             );
         }
     }

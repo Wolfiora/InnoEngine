@@ -70,8 +70,8 @@ public sealed class ScriptExecutionGenerationTests
             Directory.Delete(project, recursive: true);
         }
 
-        static string ReadOnAssetOwnerThread(EditorProject project) =>
-            project.UseRuntimeContentPackAsync(ReadPackAsync).GetAwaiter().GetResult();
+        static string ReadOnAssetOwnerThread(EditorProject project)
+            => project.UseRuntimeContentPackAsync(ReadPackAsync).GetAwaiter().GetResult();
 
         static Task<string> ReadPackAsync(
             string path,
@@ -978,6 +978,7 @@ public sealed class ScriptExecutionGenerationTests
         internal const string ARTIFACT = "TargetArtifacts/Shaders/test.shader";
 
         public BuildTargetID target { get; } = new("test");
+
         public async ValueTask CompileAsync(
             GameBuildContentContext context,
             CancellationToken cancellationToken

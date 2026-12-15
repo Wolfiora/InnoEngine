@@ -6,7 +6,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
-
 using Inno.Adapter.Presentation;
 
 namespace Inno.Editor.WindowsX64;
@@ -56,7 +55,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         int width = BinaryPrimitives.ReadUInt16LittleEndian(bytes[1..]);
         int height = BinaryPrimitives.ReadUInt16LittleEndian(bytes[3..]);
         ulong adapter = BinaryPrimitives.ReadUInt64LittleEndian(bytes[5..]);
-        var features = (PresentationTransferFeatures)BinaryPrimitives.ReadInt32LittleEndian(bytes[13..]);
+        PresentationTransferFeatures features = (PresentationTransferFeatures)BinaryPrimitives.ReadInt32LittleEndian(bytes[13..]);
         ulong epoch = BinaryPrimitives.ReadUInt64LittleEndian(bytes[17..]);
         ulong sequence = BinaryPrimitives.ReadUInt64LittleEndian(bytes[25..]);
         nint texture = checked((nint)BinaryPrimitives.ReadInt64LittleEndian(bytes[33..]));
@@ -121,14 +120,14 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             foreach (var entry in m_images)
             {
                 if (entry.Key.viewportID == viewport
-                    && (entry.Key.sessionID != sessionID || entry.Key.generation < generation))
-                {
+                    && (entry.Key.sessionID != sessionID || entry.Key.generation < generation)
+                ) {
                     Release(entry.Value);
                     m_images.Remove(entry.Key);
                 }
             }
             return m_images.TryGetValue((sessionID, generation, viewport), out Queue<Image>? queue)
-                && queue.TryDequeue(out Image? image) ? image : null;
+                   && queue.TryDequeue(out Image? image) ? image : null;
         }
     }
 

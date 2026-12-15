@@ -24,7 +24,7 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
     private const int SET_EVENT_ON_COMPLETION_SLOT = 9;
     private const uint D3D11_SDK_VERSION = 7;
     private const uint D3D11_FENCE_FLAG_SHARED = 2;
-    private const uint GENERIC_ALL = 0x10000000;
+    private const uint GENERIC_ALL = 0x1000_0000;
     private const uint DXGI_ADAPTER_FLAG_SOFTWARE = 2;
 
     private static readonly Guid FACTORY4 = new("1BC6EA02-EF36-464F-BF0C-21CA39E5168A");
@@ -47,7 +47,7 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         {
             ((delegate* unmanaged[Stdcall]<nint, nint*, void>)Method(device, GET_IMMEDIATE_CONTEXT_SLOT))(device, &context);
             Check(Marshal.QueryInterface(context, in CONTEXT4, out m_context), "QueryInterface(ID3D11DeviceContext4)");
-            adapterID = ReadAdapterID(device);
+            this.adapterID = ReadAdapterID(device);
         }
         catch
         {
@@ -74,7 +74,10 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
     {
         Guid interfaceID = FENCE;
         nint result = 0;
-        var create = (delegate* unmanaged[Stdcall]<nint, ulong, uint, Guid*, nint*, int>)Method(m_device, CREATE_FENCE_SLOT);
+        delegate* unmanaged[Stdcall]<nint, ulong, uint, Guid*, nint*, int> create = (delegate* unmanaged[Stdcall]<
+            nint, ulong, uint, Guid*, nint*, int
+        >)
+            Method(m_device, CREATE_FENCE_SLOT);
         Check(create(m_device, 0, D3D11_FENCE_FLAG_SHARED, &interfaceID, &result), "ID3D11Device5.CreateFence");
         return result;
     }
@@ -88,7 +91,8 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         nint destination,
         nint source
     ) {
-        var copy = (delegate* unmanaged[Stdcall]<nint, nint, nint, void>)Method(m_context, COPY_RESOURCE_SLOT);
+        delegate* unmanaged[Stdcall]<nint, nint, nint, void> copy = (delegate* unmanaged[Stdcall]<nint, nint, nint, void>)
+            Method(m_context, COPY_RESOURCE_SLOT);
         copy(m_context, destination, source);
     }
 
@@ -115,9 +119,15 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         Check(CreateDXGIFactory1(&factoryID, &factory), "CreateDXGIFactory1");
         try
         {
-            var enumerate = (delegate* unmanaged[Stdcall]<nint, ulong, Guid*, nint*, int>)Method(factory, ENUM_ADAPTER_BY_LUID_SLOT);
+            delegate* unmanaged[Stdcall]<nint, ulong, Guid*, nint*, int> enumerate = (delegate* unmanaged[Stdcall]<
+                nint, ulong, Guid*, nint*, int
+            >)
+                Method(factory, ENUM_ADAPTER_BY_LUID_SLOT);
             Check(enumerate(factory, adapterID, &adapterInterface, &adapter), "IDXGIFactory4.EnumAdapterByLuid");
-            var describe = (delegate* unmanaged[Stdcall]<nint, AdapterDescription1*, int>)Method(adapter, GET_ADAPTER_DESC1_SLOT);
+            delegate* unmanaged[Stdcall]<nint, AdapterDescription1*, int> describe = (delegate* unmanaged[Stdcall]<
+                nint, AdapterDescription1*, int
+            >)
+                Method(adapter, GET_ADAPTER_DESC1_SLOT);
             AdapterDescription1 description = default;
             Check(describe(adapter, &description), "IDXGIAdapter1.GetDesc1");
             if ((description.flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0 || description.adapter.vendorID == 0x1414)
@@ -138,7 +148,10 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
     internal static SafeFileHandle ShareFence(nint fence)
     {
         nint result = 0;
-        var create = (delegate* unmanaged[Stdcall]<nint, nint, uint, nint, nint*, int>)Method(fence, CREATE_FENCE_HANDLE_SLOT);
+        delegate* unmanaged[Stdcall]<nint, nint, uint, nint, nint*, int> create = (delegate* unmanaged[Stdcall]<
+            nint, nint, uint, nint, nint*, int
+        >)
+            Method(fence, CREATE_FENCE_HANDLE_SLOT);
         Check(create(fence, 0, GENERIC_ALL, 0, &result), "ID3D11Fence.CreateSharedHandle");
         return new SafeFileHandle(result, ownsHandle: true);
     }
@@ -160,7 +173,8 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
             return;
         }
         using var completion = new AutoResetEvent(false);
-        var notify = (delegate* unmanaged[Stdcall]<nint, ulong, nint, int>)Method(fence, SET_EVENT_ON_COMPLETION_SLOT);
+        delegate* unmanaged[Stdcall]<nint, ulong, nint, int> notify = (delegate* unmanaged[Stdcall]<nint, ulong, nint, int>)
+            Method(fence, SET_EVENT_ON_COMPLETION_SLOT);
         Check(notify(fence, value, completion.SafeWaitHandle.DangerousGetHandle()), "ID3D11Fence.SetEventOnCompletion");
         bool signaled = completion.WaitOne(TimeSpan.FromSeconds(2));
         completed = ReadFence(fence);
@@ -186,7 +200,8 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         string operation
     ) {
         nint result = 0;
-        var open = (delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int>)Method(m_device, slot);
+        delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int> open = (delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int>)
+            Method(m_device, slot);
         Check(open(m_device, handle, &interfaceID, &result), operation);
         return result;
     }
@@ -197,7 +212,8 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         int slot,
         string operation
     ) {
-        var submit = (delegate* unmanaged[Stdcall]<nint, nint, ulong, int>)Method(m_context, slot);
+        delegate* unmanaged[Stdcall]<nint, nint, ulong, int> submit = (delegate* unmanaged[Stdcall]<nint, nint, ulong, int>)
+            Method(m_context, slot);
         Check(submit(m_context, fence, value), operation);
     }
 
@@ -207,9 +223,13 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         Check(Marshal.QueryInterface(device, in DXGI_DEVICE, out nint dxgi), "QueryInterface(IDXGIDevice)");
         try
         {
-            var readAdapter = (delegate* unmanaged[Stdcall]<nint, nint*, int>)Method(dxgi, GET_ADAPTER_SLOT);
+            delegate* unmanaged[Stdcall]<nint, nint*, int> readAdapter = (delegate* unmanaged[Stdcall]<nint, nint*, int>)
+                Method(dxgi, GET_ADAPTER_SLOT);
             Check(readAdapter(dxgi, &adapter), "IDXGIDevice.GetAdapter");
-            var readDescription = (delegate* unmanaged[Stdcall]<nint, AdapterDescription*, int>)Method(adapter, GET_ADAPTER_DESC_SLOT);
+            delegate* unmanaged[Stdcall]<nint, AdapterDescription*, int> readDescription = (delegate* unmanaged[Stdcall]<
+                nint, AdapterDescription*, int
+            >)
+                Method(adapter, GET_ADAPTER_DESC_SLOT);
             AdapterDescription description = default;
             Check(readDescription(adapter, &description), "IDXGIAdapter.GetDesc");
             return description.adapterID;
@@ -263,34 +283,42 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         /// The adapter name.
         /// </summary>
         public fixed char description[128];
+
         /// <summary>
         /// The PCI vendor identifier.
         /// </summary>
         public uint vendorID;
+
         /// <summary>
         /// The PCI device identifier.
         /// </summary>
         public uint deviceID;
+
         /// <summary>
         /// The PCI subsystem identifier.
         /// </summary>
         public uint subsystemID;
+
         /// <summary>
         /// The PCI revision identifier.
         /// </summary>
         public uint revision;
+
         /// <summary>
         /// The dedicated video memory size in bytes.
         /// </summary>
         public nuint dedicatedVideoMemory;
+
         /// <summary>
         /// The dedicated system memory size in bytes.
         /// </summary>
         public nuint dedicatedSystemMemory;
+
         /// <summary>
         /// The shared system memory size in bytes.
         /// </summary>
         public nuint sharedSystemMemory;
+
         /// <summary>
         /// The adapter LUID.
         /// </summary>
@@ -304,6 +332,7 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         /// The base DXGI adapter description.
         /// </summary>
         public AdapterDescription adapter;
+
         /// <summary>
         /// The DXGI adapter flags.
         /// </summary>

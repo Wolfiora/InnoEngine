@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
-
 using Inno.Adapter.Presentation;
 using Inno.Rendering;
 
@@ -65,7 +64,7 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
 
         RenderTextureDescriptor descriptor = Describe(frame.pixelWidth, frame.pixelHeight);
         using var staging = new WindowsX64EditorD3D11Texture(m_device.device, descriptor, m_useNtHandle);
-        await using ICompositionImportedGpuImage imported = WindowsX64CompositionImage.Import(m_interop, staging, descriptor);
+        await using ICompositionImportedGpuImage imported = staging.Import(m_interop, descriptor);
 
         // The Editor device copies into its own keyed-mutex image; Avalonia never owns the worker's fence or texture.
         nint fence = CopyWorkerImage(staging, descriptor, textureHandle, fenceHandle, ready, released);
@@ -98,48 +97,11 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
         }
         catch (Exception exception) when (
             exception is NotSupportedException or ExternalException or DllNotFoundException or InvalidOperationException
-                         or EntryPointNotFoundException or ArgumentOutOfRangeException
-        ) {
+            or EntryPointNotFoundException or ArgumentOutOfRangeException
+        )
+        {
             return (null, $"Windows D3D11 presentation unavailable: {exception.Message}");
         }
-    }
-
-    private static WindowsX64WorkerImageStaging Create(ICompositionGpuInterop interop)
-    {
-        if (interop.IsLost || interop.DeviceLuid is not { Length: sizeof(ulong) } luid)
-        {
-            throw new NotSupportedException("The Windows compositor does not expose an active graphics adapter LUID.");
-        }
-        bool global = Supports(GLOBAL_IMAGE);
-        bool nt = Supports(NT_IMAGE);
-        if (!global && !nt)
-        {
-            throw new NotSupportedException("The Windows compositor does not support D3D11 keyed-mutex composition.");
-        }
-        ulong adapterID = BinaryPrimitives.ReadUInt64LittleEndian(luid);
-        if (adapterID == 0)
-        {
-            throw new NotSupportedException("The Windows compositor exposes an invalid graphics adapter LUID.");
-        }
-        WindowsX64D3D11Device device = WindowsX64D3D11Device.Create(adapterID);
-        try
-        {
-            if (device.adapterID != adapterID)
-            {
-                throw new NotSupportedException("The receiver D3D11 device does not match the compositor adapter.");
-            }
-            return new WindowsX64WorkerImageStaging(device, interop, useNtHandle: !global);
-        }
-        catch
-        {
-            device.Dispose();
-            throw;
-        }
-
-        bool Supports(string image)
-            => interop.SupportedImageHandleTypes.Contains(image, StringComparer.Ordinal)
-               && interop.GetSynchronizationCapabilities(image)
-                   .HasFlag(CompositionGpuImportedImageSynchronizationCapabilities.KeyedMutex);
     }
 
     private void VerifySharedResources()
@@ -152,7 +114,7 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
         {
             imported = m_device.OpenTexture(texture.sharedHandle);
             fence = m_device.CreateFence();
-            using var handle = WindowsX64D3D11Device.ShareFence(fence);
+            using Microsoft.Win32.SafeHandles.SafeFileHandle handle = WindowsX64D3D11Device.ShareFence(fence);
             openedFence = m_device.OpenFence(handle.DangerousGetHandle());
         }
         finally
@@ -231,6 +193,44 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
                 }
             }
         }
+    }
+
+    private static WindowsX64WorkerImageStaging Create(ICompositionGpuInterop interop)
+    {
+        if (interop.IsLost || interop.DeviceLuid is not { Length: sizeof(ulong) } luid)
+        {
+            throw new NotSupportedException("The Windows compositor does not expose an active graphics adapter LUID.");
+        }
+        bool global = Supports(GLOBAL_IMAGE);
+        bool nt = Supports(NT_IMAGE);
+        if (!global && !nt)
+        {
+            throw new NotSupportedException("The Windows compositor does not support D3D11 keyed-mutex composition.");
+        }
+        ulong adapterID = BinaryPrimitives.ReadUInt64LittleEndian(luid);
+        if (adapterID == 0)
+        {
+            throw new NotSupportedException("The Windows compositor exposes an invalid graphics adapter LUID.");
+        }
+        WindowsX64D3D11Device device = WindowsX64D3D11Device.Create(adapterID);
+        try
+        {
+            if (device.adapterID != adapterID)
+            {
+                throw new NotSupportedException("The receiver D3D11 device does not match the compositor adapter.");
+            }
+            return new WindowsX64WorkerImageStaging(device, interop, useNtHandle: !global);
+        }
+        catch
+        {
+            device.Dispose();
+            throw;
+        }
+
+        bool Supports(string image)
+            => interop.SupportedImageHandleTypes.Contains(image, StringComparer.Ordinal)
+               && interop.GetSynchronizationCapabilities(image)
+                   .HasFlag(CompositionGpuImportedImageSynchronizationCapabilities.KeyedMutex);
     }
 
     private static RenderTextureDescriptor Describe(

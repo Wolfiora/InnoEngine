@@ -69,7 +69,7 @@ internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
         {
             throw new InvalidOperationException("The renderer must acquire the shared image before presenting it.");
         }
-        m_import ??= WindowsX64CompositionImage.Import(interop, m_native, descriptor);
+        m_import ??= m_native.Import(interop, descriptor);
         // Avalonia calls PresentAsync only after the BGFX copy's 1×1 fence completes.
         // Import and update are queued together before the surface can retire.
         m_native.Release(COMPOSITOR_KEY);

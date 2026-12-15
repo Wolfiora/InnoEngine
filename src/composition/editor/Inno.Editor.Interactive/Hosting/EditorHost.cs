@@ -404,13 +404,12 @@ internal sealed class EditorHost : ShellHost
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
             executionWorker = m_launch.executionWorker,
-            createPlayContentCompiler =
-                m_launch.createPlayContentCompiler is { } createPlayContentCompiler
-                ? (
-                    assets,
-                    engine
-                ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
-                : null,
+            createPlayContentCompiler = m_launch.createPlayContentCompiler is { } createPlayContentCompiler
+                                        ? (
+                                            assets,
+                                            engine
+                                        ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
+                                        : null,
             createSubsystems = owner => CreateLocalEditorSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,

@@ -106,18 +106,6 @@ public sealed class ScriptExecutionChannel
         m_receivePresentation = receive;
     }
 
-    private async ValueTask WriteFrameAsync(
-        int length,
-        ReadOnlyMemory<byte> payload,
-        CancellationToken cancellationToken
-    ) {
-        var header = new byte[sizeof(int)];
-        BinaryPrimitives.WriteInt32LittleEndian(header, length);
-        await m_output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        await m_output.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-        await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
     internal async ValueTask<byte[]?> ReadAsync(
         int maximumLength,
         CancellationToken cancellationToken
@@ -147,6 +135,18 @@ public sealed class ScriptExecutionChannel
             throw new InvalidDataException("The script execution frame length differs from its declared segment length.");
         }
         await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask WriteFrameAsync(
+        int length,
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken
+    ) {
+        var header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, length);
+        await m_output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await m_output.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<int> ReadFrameLengthAsync(CancellationToken cancellationToken)

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
-
 using Inno.Adapter.Presentation;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Rendering;
@@ -26,6 +25,14 @@ internal sealed class WindowsX64WorkerTexturePool(
     private Slot? m_writing;
     private ulong m_epoch;
     private ulong m_sequence;
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        RetireSlots();
+        m_device?.Dispose();
+        m_device = null;
+    }
 
     internal void Prepare(
         int width,
@@ -86,19 +93,18 @@ internal sealed class WindowsX64WorkerTexturePool(
         WindowsX64D3D11Device.AwaitFence(slot.fence, ready);
 
         ulong sequence = checked(++m_sequence);
-        var frame = new PresentationFrame(address, generation, m_epoch, sequence, descriptor.width, descriptor.height,
-            new PresentationTransfer(device.adapterID, PresentationTransferFeatures.SharedRgba8WithTimelineRelease));
+        var frame = new PresentationFrame(
+            address,
+            generation,
+            m_epoch,
+            sequence,
+            descriptor.width,
+            descriptor.height,
+            new PresentationTransfer(device.adapterID, PresentationTransferFeatures.SharedRgba8WithTimelineRelease)
+        );
         slot.released = released;
         publish(new WindowsX64WorkerFrames.Offer(frame, slot.image.sharedHandle, slot.fenceHandle, ready, released));
         return (true, m_epoch, sequence);
-    }
-
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        RetireSlots();
-        m_device?.Dispose();
-        m_device = null;
     }
 
     private void RetireSlots()
@@ -135,18 +141,26 @@ internal sealed class WindowsX64WorkerTexturePool(
             WindowsX64D3D11Device device,
             RenderTextureDescriptor descriptor
         ) {
-            image = new WindowsX64EditorD3D11Texture(device.device, descriptor, useNtHandle: true);
+            this.image = new WindowsX64EditorD3D11Texture(device.device, descriptor, useNtHandle: true);
             try
             {
                 m_fence = device.CreateFence();
-                fenceHandle = WindowsX64D3D11Device.ShareFence(m_fence);
-                texture = renderer.ImportExternalTexture(descriptor, "Play D3D11 shared image", image.texture);
+                this.fenceHandle = WindowsX64D3D11Device.ShareFence(m_fence);
+                this.texture = renderer.ImportExternalTexture(descriptor, "Play D3D11 shared image", image.texture);
             }
             catch
             {
                 Dispose();
                 throw;
             }
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            fenceHandle?.Dispose();
+            WindowsX64D3D11Device.Release(ref m_fence);
+            image.Dispose();
         }
 
         internal WindowsX64EditorD3D11Texture image { get; }
@@ -164,14 +178,6 @@ internal sealed class WindowsX64WorkerTexturePool(
                 throw new InvalidOperationException("The Play worker's D3D11 device was removed.");
             }
             return completed == released && image.TryAcquire(PRODUCER_KEY);
-        }
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            fenceHandle?.Dispose();
-            WindowsX64D3D11Device.Release(ref m_fence);
-            image.Dispose();
         }
     }
 }

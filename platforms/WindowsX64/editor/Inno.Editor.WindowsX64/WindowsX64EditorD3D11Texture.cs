@@ -1,7 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
+using Avalonia.Platform;
+using Avalonia.Rendering.Composition;
 using Microsoft.Win32.SafeHandles;
-
 using Inno.Rendering;
 
 namespace Inno.Editor.WindowsX64;
@@ -14,7 +15,7 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
     private const uint D3D11_BIND_RENDER_TARGET = 0x20;
     private const uint D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX = 0x100;
     private const uint D3D11_RESOURCE_MISC_SHARED_NTHANDLE = 0x800;
-    private const uint DXGI_SHARED_RESOURCE_READ_WRITE = 0x80000001;
+    private const uint DXGI_SHARED_RESOURCE_READ_WRITE = 0x8000_0001;
     private const int WAIT_TIMEOUT = 258;
     // ID3D11Device.CreateTexture2D
     private const int CREATE_TEXTURE_2D_SLOT = 5;
@@ -70,7 +71,7 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
         try
         {
             Check(Marshal.QueryInterface(texture, in IDXGI_KEYED_MUTEX, out m_mutex), "QueryInterface(IDXGIKeyedMutex)");
-            sharedHandle = CreateSharedHandle(texture, useNtHandle);
+            this.sharedHandle = CreateSharedHandle(texture, useNtHandle);
             if (useNtHandle)
             {
                 m_ownedSharedHandle = new SafeFileHandle(sharedHandle, ownsHandle: true);
@@ -105,13 +106,30 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
     // An NT handle is owned by this texture. A global handle borrows the resource's lifetime.
     internal nint sharedHandle { get; }
 
-    internal bool TryAcquire(ulong key)
-        => TryAcquire(m_mutex, key);
-
-    internal void Release(ulong key)
-        => Release(m_mutex, key);
-
     internal bool usesNtHandle => m_ownedSharedHandle is not null;
+
+    internal bool TryAcquire(ulong key) => TryAcquire(m_mutex, key);
+
+    internal void Release(ulong key) => Release(m_mutex, key);
+
+    internal ICompositionImportedGpuImage Import(
+        ICompositionGpuInterop interop,
+        RenderTextureDescriptor descriptor
+    ) => interop.ImportImage(
+        new PlatformHandle(
+            sharedHandle,
+            usesNtHandle
+            ? KnownPlatformGraphicsExternalImageHandleTypes.D3D11TextureNtHandle
+            : KnownPlatformGraphicsExternalImageHandleTypes.D3D11TextureGlobalSharedHandle
+        ),
+        new PlatformGraphicsExternalImageProperties
+        {
+            Width = descriptor.width,
+            Height = descriptor.height,
+            Format = PlatformGraphicsExternalImageFormat.R8G8B8A8UNorm,
+            TopLeftOrigin = true
+        }
+    );
 
     internal static nint OpenMutex(nint texture)
     {
@@ -125,7 +143,9 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
         int height
     ) {
         Texture2DDescription description = default;
-        var getDescription = (delegate* unmanaged[Stdcall]<nint, Texture2DDescription*, void>)
+        delegate* unmanaged[Stdcall]<nint, Texture2DDescription*, void> getDescription = (delegate* unmanaged[Stdcall]<
+            nint, Texture2DDescription*, void
+        >)
             (*(nint**)texture)[GET_TEXTURE_DESCRIPTION_SLOT];
         getDescription(texture, &description);
         if (description.width != width
@@ -175,12 +195,16 @@ internal sealed unsafe class WindowsX64EditorD3D11Texture : IDisposable
             nint* methods = *(nint**)resource;
             if (useNtHandle)
             {
-                var create = (delegate* unmanaged[Stdcall]<nint, nint, uint, nint, nint*, int>)methods[CREATE_SHARED_HANDLE_SLOT];
+                delegate* unmanaged[Stdcall]<nint, nint, uint, nint, nint*, int> create = (delegate* unmanaged[Stdcall]<
+                    nint, nint, uint, nint, nint*, int
+                >)
+                    methods[CREATE_SHARED_HANDLE_SLOT];
                 Check(create(resource, 0, DXGI_SHARED_RESOURCE_READ_WRITE, 0, &handle), "IDXGIResource1.CreateSharedHandle");
             }
             else
             {
-                var get = (delegate* unmanaged[Stdcall]<nint, nint*, int>)methods[GET_SHARED_HANDLE_SLOT];
+                delegate* unmanaged[Stdcall]<nint, nint*, int> get = (delegate* unmanaged[Stdcall]<nint, nint*, int>)
+                    methods[GET_SHARED_HANDLE_SLOT];
                 Check(get(resource, &handle), "IDXGIResource.GetSharedHandle");
             }
             return handle != 0 ? handle : throw new InvalidOperationException("DXGI returned a null shared texture handle.");

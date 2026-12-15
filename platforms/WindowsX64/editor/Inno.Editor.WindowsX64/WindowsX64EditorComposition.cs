@@ -254,24 +254,24 @@ public sealed class WindowsX64EditorComposition
         string persistentRoot,
         WindowsX64WorkerFrames workerFrames
     ) => new DefaultAuthoringAdapterCatalog(
-            new DefaultAdapterCatalogOptions
-            {
-                platform = new PlatformBackendCatalog(
-                    [new AvaloniaPlatformProvider(WindowsX64EditorRenderWindow.Create, useWindowIcon: true)]
-                ),
-                rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
-                storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
-            },
-            [new BgfxAuthoringProvider(m_bgfx.shaderProfile)],
-            [
-                new AvaloniaPresentationProvider(
-                    static device => ((BgfxDevice)device).DescribeTexture,
-                    static device => descriptor => new WindowsX64EditorSharedImage((BgfxDevice)device, descriptor),
-                    static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
-                    viewportID => new WindowsX64WorkerViewport(workerFrames, viewportID)
-                )
-            ]
-        );
+        new DefaultAdapterCatalogOptions
+        {
+            platform = new PlatformBackendCatalog(
+                [new AvaloniaPlatformProvider(WindowsX64EditorRenderWindow.Create, useWindowIcon: true)]
+            ),
+            rendering = new RenderingBackendCatalog([new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration())]),
+            storage = new StorageBackendCatalog([new FileSystemStorageBackendProvider(persistentRoot)])
+        },
+        [new BgfxAuthoringProvider(m_bgfx.shaderProfile)],
+        [
+            new AvaloniaPresentationProvider(
+                static device => ((BgfxDevice)device).DescribeTexture,
+                static device => descriptor => new WindowsX64EditorSharedImage((BgfxDevice)device, descriptor),
+                static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
+                viewportID => new WindowsX64WorkerViewport(workerFrames, viewportID)
+            )
+        ]
+    );
 
     /// <summary>
     /// Creates the worker's offscreen D3D11 renderer and per-output shared texture pools.
