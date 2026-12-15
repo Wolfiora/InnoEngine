@@ -412,6 +412,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         {
             throw new InvalidOperationException("Editor history already owns an isolated branch.");
         }
+        ReleaseAvailability();
         var isolation = new IsolationState(m_undo, m_redo, m_isFaulted, m_faultReason);
         m_isolation = isolation;
         m_undo = [];
@@ -434,6 +435,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         {
             throw new InvalidOperationException("Editor history cannot be cleared during Undo or Redo.");
         }
+        ReleaseAvailability();
         DisposeAll(m_undo);
         DisposeAll(m_redo);
         if (m_isolation is IsolationState isolation)
@@ -520,6 +522,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
             return;
         }
 
+        ReleaseAvailability();
         DisposeAll(m_redo);
         if (m_undo.Count > 0 && m_undo[^1].TryMergeInternal(operation))
         {

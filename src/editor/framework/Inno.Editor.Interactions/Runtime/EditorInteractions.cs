@@ -590,6 +590,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     {
         ResolveGenerationTargets();
         m_history.PumpTransitions();
+        m_history.PumpAvailability();
         actions.Flush(m_actionSerialization);
     }
 

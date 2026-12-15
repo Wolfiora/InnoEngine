@@ -32,6 +32,7 @@ internal sealed partial class PlaySceneHierarchy(
     public void Dispose()
     {
         m_domainLease?.Dispose();
+        m_historyInspections.Clear();
         ResetInspection();
     }
 

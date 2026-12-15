@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Inno.Editor.Interactions;
 
@@ -13,6 +14,9 @@ internal sealed class PlaySceneHistoryHandler(SceneEdits edits) : EditorHistoryH
 
     /// <inheritdoc/>
     protected override void Validate(EditorHistoryChange change) => _ = Read(change);
+
+    /// <inheritdoc/>
+    protected override IDisposable? ObserveAvailability(EditorHistoryChange change) => edits.ObservePlayTransition(Read(change));
 
     /// <inheritdoc/>
     protected override EditorHistoryAvailability Query(

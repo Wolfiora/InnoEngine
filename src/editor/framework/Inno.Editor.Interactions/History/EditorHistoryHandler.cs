@@ -22,6 +22,20 @@ public abstract class EditorHistoryHandler
     protected abstract void Validate(EditorHistoryChange change);
 
     /// <summary>
+    /// Subscribes to detached availability inputs while a change is at the top of a history stack.
+    /// </summary>
+    /// <param name="change">
+    /// The borrowed, validated history change. Do not retain it after this call.
+    /// </param>
+    /// <returns>
+    /// An optional owner-thread subscription released when the entry leaves the stack top or the handler retires.
+    /// </returns>
+    /// <remarks>
+    /// Do not wait for results or write domain data. Availability queries can only use inputs already published.
+    /// </remarks>
+    protected virtual IDisposable? ObserveAvailability(EditorHistoryChange change) => null;
+
+    /// <summary>
     /// Determines whether a neutral change can currently transition in the requested direction.
     /// </summary>
     /// <param name="context">
@@ -114,6 +128,8 @@ public abstract class EditorHistoryHandler
     }
 
     internal void ValidateInternal(EditorHistoryChange change) => Validate(change);
+
+    internal IDisposable? ObserveAvailabilityInternal(EditorHistoryChange change) => ObserveAvailability(change);
 
     internal bool requiresAsyncInternal => requiresAsync;
 

@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using Inno.Scripting.Execution;
 
+using ValueKind = Inno.Editor.Interactions.EditorActionValueKind;
+
 namespace Inno.Editor.Scene;
 
 internal sealed record PlaySceneHistoryData(
@@ -24,7 +26,8 @@ internal sealed record PlaySceneHistoryData(
     internal static PlaySceneHistoryData Capture(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneTarget? valueTarget,
-        ScriptExecutionSceneEditReceipt receipt
+        ScriptExecutionSceneEditReceipt receipt,
+        ImmutableDictionary<(Guid persistentID, string name), PropertyBinding> bindings
     ) => new(
         identity.sessionID,
         identity.generation,
@@ -36,7 +39,11 @@ internal sealed record PlaySceneHistoryData(
         )).ToImmutableArray(),
         receipt.properties.IsDefaultOrEmpty
         ? []
-        : receipt.properties.Select(static entry => new PropertyChange(entry.target.persistentID, entry.change)).ToImmutableArray(),
+        : receipt.properties.Select(entry => new PropertyChange(
+            entry.target.persistentID,
+            entry.change,
+            bindings.GetValueOrDefault((entry.target.persistentID, entry.change.name))
+        )).ToImmutableArray(),
         receipt.animationParameter,
         receipt.enabled,
         receipt.subtreeChange is { } change
@@ -73,7 +80,7 @@ internal sealed record PlaySceneHistoryData(
                       || !change.isValid
                     : !data.properties.IsEmpty
                       ? data.valueTargetID.HasValue || !data.placements.IsEmpty || data.CountValueChanges() != 0
-                        || data.properties.Any(static entry => entry.targetID == Guid.Empty || entry.change is null)
+                        || data.properties.Any(static entry => !entry.isValid)
                       : data.valueTargetID.HasValue
                         ? data.CountValueChanges() != 1 || !data.placements.IsEmpty
                         : data.placements.IsEmpty || data.CountValueChanges() != 0 || data.placements.Any(static item => !item.isValid))
@@ -87,8 +94,57 @@ internal sealed record PlaySceneHistoryData(
 
     internal readonly record struct PropertyChange(
         Guid targetID,
-        ScriptExecutionPropertyChange change
-    );
+        ScriptExecutionPropertyChange change,
+        PropertyBinding? binding
+    ) {
+        internal bool isValid => targetID != Guid.Empty && change is not null && (binding is null || binding.isValid);
+    }
+
+    internal sealed record PropertyBinding(
+        Guid sceneID,
+        Guid? parentID,
+        SceneObjectKind kind,
+        Guid typeID,
+        int? index
+    ) {
+        internal bool isValid
+            => sceneID != Guid.Empty && (parentID is null || parentID != Guid.Empty) && typeID != Guid.Empty && Enum.IsDefined(kind)
+               && index is null or >= 0;
+
+        internal bool MatchesOwner(SceneObjectSnapshot target)
+            => !target.isMissing && target.scene.persistentID == sceneID && target.parent?.persistentID == parentID
+               && target.kind == kind && target.typeID == typeID && (target.siblingIndex ?? target.collectionIndex) == index;
+
+        internal static PropertyBinding? Capture(
+            SceneObjectSnapshot target,
+            ScenePropertySnapshot property
+        ) {
+            if (!IsPortable(property))
+            {
+                return null;
+            }
+            return new PropertyBinding(
+                target.scene.persistentID,
+                target.parent?.persistentID,
+                target.kind,
+                target.typeID,
+                target.siblingIndex ?? target.collectionIndex
+            );
+        }
+
+        internal static bool IsPortable(ScenePropertySnapshot property)
+            => property.contracts.Count switch
+        {
+            1 => IsScalar(property.contracts[0].kind),
+            2 => property.contracts[0].kind == ValueKind.Nullable
+                 && property.contracts[0].elementContract == property.contracts[1].contract
+                 && IsScalar(property.contracts[1].kind),
+            _ => false
+        };
+
+        private static bool IsScalar(ValueKind kind)
+            => kind is ValueKind.Boolean or ValueKind.Integer or ValueKind.Number or ValueKind.Text or ValueKind.Guid;
+    }
 
     internal readonly record struct MetadataChange(
         Guid targetID,

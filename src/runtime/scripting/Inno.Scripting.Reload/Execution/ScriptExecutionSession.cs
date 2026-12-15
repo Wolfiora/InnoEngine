@@ -21,6 +21,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private readonly ScriptExecutionSupervisor m_supervisor;
     private readonly Guid m_sessionID = Guid.NewGuid();
     private long m_generation;
+    private long m_continuityStart;
     private string? m_revision;
     private ScriptCompilationResult? m_pendingCompilation;
     private Task<bool>? m_preparation;
@@ -121,6 +122,24 @@ public sealed class ScriptExecutionSession : IDisposable
     /// Observe failures before completing the reload request. The published world may advance while retirement runs.
     /// </summary>
     public Task retirement { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Checks whether the active scene checkpoint descends from the given published generation through live handoffs.
+    /// </summary>
+    /// <param name="sessionID">
+    /// The session that issued the original receipt.
+    /// </param>
+    /// <param name="generation">
+    /// The original published generation.
+    /// </param>
+    /// <returns>
+    /// Whether the generation lies in the active checkpoint chain. Recovery starts a new chain.
+    /// </returns>
+    public bool PreservesCheckpoint(
+        Guid sessionID,
+        long generation
+    ) => m_active is { } identity && identity.sessionID == sessionID
+         && generation >= m_continuityStart && generation <= identity.generation;
 
     /// <summary>
     /// Waits for worker preparation when the caller must enter a synchronous Play test scope.
@@ -309,6 +328,10 @@ public sealed class ScriptExecutionSession : IDisposable
                 }
                 m_preparation = RefreshAsync(RequireActive(), next, null, m_cancellation.Token);
                 return false;
+            }
+            if (m_pendingHierarchy is null)
+            {
+                m_continuityStart = next.generation;
             }
             m_active = next;
             ResetHierarchy(m_pendingHierarchy);
@@ -807,6 +830,7 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             throw new InvalidOperationException("The committed execution checkpoint could not be recovered.");
         }
+        m_continuityStart = candidate.generation;
         m_active = candidate;
         ResetHierarchy();
         m_checkpointDirty = false;

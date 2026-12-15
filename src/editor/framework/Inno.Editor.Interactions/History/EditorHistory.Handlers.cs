@@ -28,6 +28,7 @@ internal sealed partial class EditorHistory
             {
                 return;
             }
+            owner.ReleaseAvailability();
             owner.m_handlers = candidate;
             m_activated = true;
         }
@@ -40,6 +41,7 @@ internal sealed partial class EditorHistory
             }
             if (m_activated)
             {
+                owner.ReleaseAvailability();
                 owner.m_handlers = previous;
             }
             m_finished = true;

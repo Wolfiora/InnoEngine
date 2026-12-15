@@ -142,6 +142,15 @@ internal sealed partial class EditorHistory
                    : null;
         }
 
+        internal IDisposable? ObserveAvailability()
+        {
+            if (!m_owner.ValidateProtocol(m_change).isAvailable)
+            {
+                return null;
+            }
+            return m_owner.m_handlers[m_change.kind].ObserveAvailabilityInternal(m_change);
+        }
+
         /// <summary>
         /// Attempts to merge without changing state when the operation cannot complete.
         /// </summary>

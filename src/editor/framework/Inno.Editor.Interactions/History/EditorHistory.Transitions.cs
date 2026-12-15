@@ -8,6 +8,8 @@ namespace Inno.Editor.Interactions;
 internal sealed partial class EditorHistory
 {
     private PendingTransition? m_pendingTransition;
+    private AvailabilityObservation m_undoObservation;
+    private AvailabilityObservation m_redoObservation;
 
     /// <inheritdoc/>
     public ValueTask<EditorHistoryResult> UndoAsync() => StartTransition(m_undo, m_redo, EditorHistoryDirection.Undo);
@@ -34,6 +36,53 @@ internal sealed partial class EditorHistory
         finally
         {
             m_isTransitioning = false;
+        }
+    }
+
+    internal void PumpAvailability()
+    {
+        ObserveStackTop(m_undo, ref m_undoObservation);
+        ObserveStackTop(m_redo, ref m_redoObservation);
+    }
+
+    private void ObserveStackTop(
+        List<EditorHistoryOperation> stack,
+        ref AvailabilityObservation observation
+    ) {
+        DataOperation? entry = m_isFaulted || stack.Count == 0 ? null : stack[^1] as DataOperation;
+        if (ReferenceEquals(entry, observation.entry))
+        {
+            return;
+        }
+        ReleaseObservation(ref observation);
+        try
+        {
+            observation = new AvailabilityObservation(entry, entry?.ObserveAvailability());
+        }
+        catch (Exception exception)
+        {
+            observation = new AvailabilityObservation(entry, null);
+            m_log.Write(LogLevel.Error, "History availability observation failed: {0}", [exception]);
+        }
+    }
+
+    private void ReleaseAvailability()
+    {
+        ReleaseObservation(ref m_undoObservation);
+        ReleaseObservation(ref m_redoObservation);
+    }
+
+    private void ReleaseObservation(ref AvailabilityObservation observation)
+    {
+        IDisposable? lease = observation.lease;
+        observation = default;
+        try
+        {
+            lease?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            m_log.Write(LogLevel.Error, "History availability observation could not be released: {0}", [exception]);
         }
     }
 
@@ -301,6 +350,7 @@ internal sealed partial class EditorHistory
             return;
         }
         RetirePendingTransition();
+        ReleaseAvailability();
         m_independentChange = null;
         DisposeAll(m_undo);
         DisposeAll(m_redo);
@@ -353,6 +403,11 @@ internal sealed partial class EditorHistory
             );
         }
     }
+
+    private readonly record struct AvailabilityObservation(
+        DataOperation? entry,
+        IDisposable? lease
+    );
 
     private sealed record PendingTransition(
         List<EditorHistoryOperation> source,
