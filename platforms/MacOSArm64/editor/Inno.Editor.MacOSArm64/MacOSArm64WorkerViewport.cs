@@ -52,7 +52,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         AvaloniaViewportComposition? composition
     ) {
         ArgumentNullException.ThrowIfNull(composition);
-        var identity = (attachment.output.sessionID, attachment.workerGeneration);
+        (Guid sessionID, long generation) identity = (attachment.output.sessionID, attachment.workerGeneration);
         bool transferBelongsToTarget = m_identity == identity && m_target == composition;
         if (m_transfer is { IsCompleted: false })
         {
@@ -92,8 +92,8 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
                                              ?? throw new NotSupportedException("Metal GPU composition is unavailable.");
             if (!interop.SupportedSemaphoreTypes.Contains(EVENT_TYPE, StringComparer.Ordinal)
                 || !interop.GetSynchronizationCapabilities(IMAGE_TYPE)
-                    .HasFlag(CompositionGpuImportedImageSynchronizationCapabilities.TimelineSemaphores))
-            {
+                    .HasFlag(CompositionGpuImportedImageSynchronizationCapabilities.TimelineSemaphores)
+            ) {
                 throw new NotSupportedException("The compositor does not support IOSurface timeline synchronization.");
             }
             m_transfer = composition.TransferAsync(surface => TransferAsync(interop, surface, pending.Take()));
@@ -168,11 +168,12 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
     ) {
         using (image)
         {
-            MacOSArm64MetalDevice.RequireCompositorDevice(interop, image.registryID);
+            var producer = new MacOSArm64MetalDeviceID(image.registryID);
+            producer.RequireCompositorDevice(interop);
             nint device = CreateDefaultDevice();
             try
             {
-                if (MacOSArm64MetalDevice.GetRegistryID(device) != image.registryID)
+                if (MacOSArm64MetalDeviceID.Read(device) != producer)
                 {
                     throw new NotSupportedException("The Metal synchronization device does not match the worker GPU.");
                 }
@@ -196,6 +197,18 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         }
     }
 
+    [DllImport(METAL, EntryPoint = "MTLCreateSystemDefaultDevice")]
+    private static extern nint CreateDefaultDevice();
+
+    [DllImport(OBJC, EntryPoint = "sel_registerName")]
+    private static extern nint Select([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
+    private static extern void SendVoid(
+        nint receiver,
+        nint selector
+    );
+
     private sealed class PendingImage : IDisposable
     {
         internal PendingImage(
@@ -212,7 +225,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
                         continue;
                     }
                     image?.Dispose();
-                    image = incoming;
+                    this.image = incoming;
                 }
             }
             catch
@@ -222,6 +235,9 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
             }
         }
 
+        /// <inheritdoc/>
+        public void Dispose() => image?.Dispose();
+
         internal MacOSArm64RemoteLayer.Image? image { get; private set; }
 
         internal MacOSArm64RemoteLayer.Image Take()
@@ -230,16 +246,5 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
             image = null;
             return result;
         }
-
-        public void Dispose() => image?.Dispose();
     }
-
-    [DllImport(METAL, EntryPoint = "MTLCreateSystemDefaultDevice")]
-    private static extern nint CreateDefaultDevice();
-
-    [DllImport(OBJC, EntryPoint = "sel_registerName")]
-    private static extern nint Select([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void SendVoid(nint receiver, nint selector);
 }

@@ -16,7 +16,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
     private readonly long m_generation;
     private readonly BgfxDevice m_device;
     private readonly CompiledRenderGraph m_completion;
-    private ulong? m_registryID;
+    private MacOSArm64MetalDeviceID? m_deviceID;
     private PersistentTextureHandle m_completionTexture;
     private Slot? m_selected;
     private RenderTextureDescriptor? m_descriptor;
@@ -107,7 +107,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         {
             return default;
         }
-        m_registryID ??= MacOSArm64MetalDevice.GetRegistryID(m_device.BorrowNativeContext());
+        m_deviceID ??= MacOSArm64MetalDeviceID.Read(m_device.BorrowNativeContext());
         if (!m_completionTexture.isValid)
         {
             m_completionTexture = m_device.CreateTexture(
@@ -127,7 +127,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
     internal bool Complete()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_selected is not { } selected || m_registryID is not { } registryID)
+        if (m_selected is not { } selected || m_deviceID is not { } deviceID)
         {
             return false;
         }
@@ -138,7 +138,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         {
             if (Submit(selected))
             {
-                return m_remote.Publish(m_sessionID, m_generation, registryID, selected.image.surface);
+                return m_remote.Publish(m_sessionID, m_generation, deviceID.value, selected.image.surface);
             }
         }
         return false;

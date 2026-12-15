@@ -5,23 +5,22 @@ using Avalonia.Rendering.Composition;
 
 namespace Inno.Editor.MacOSArm64;
 
-internal static class MacOSArm64MetalDevice
+internal readonly record struct MacOSArm64MetalDeviceID(ulong value)
 {
     private const string OBJC = "/usr/lib/libobjc.A.dylib";
 
-    internal static ulong GetRegistryID(nint device) => device == 0 ? 0 : SendUInt64(device, Select("registryID"));
-
-    internal static void RequireCompositorDevice(
-        ICompositionGpuInterop interop,
-        ulong registryID
-    ) {
+    internal void RequireCompositorDevice(ICompositionGpuInterop interop)
+    {
         // Avalonia exposes the Metal registry ID as a big-endian LUID to match MoltenVK.
-        if (registryID == 0 || interop.DeviceLuid is not { Length: sizeof(ulong) } luid
-            || BinaryPrimitives.ReadUInt64BigEndian(luid) != registryID
+        if (value == 0 || interop.DeviceLuid is not { Length: sizeof(ulong) } luid
+            || BinaryPrimitives.ReadUInt64BigEndian(luid) != value
         ) {
             throw new NotSupportedException("The Metal producer and compositor must use the same verified GPU.");
         }
     }
+
+    internal static MacOSArm64MetalDeviceID Read(nint device)
+        => new(device == 0 ? 0 : SendUInt64(device, Select("registryID")));
 
     [DllImport(OBJC, EntryPoint = "sel_registerName")]
     private static extern nint Select([MarshalAs(UnmanagedType.LPUTF8Str)] string name);

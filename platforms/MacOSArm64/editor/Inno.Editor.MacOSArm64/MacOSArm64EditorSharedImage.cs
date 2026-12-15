@@ -11,7 +11,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
 {
     private readonly MacOSArm64SharedTexture m_texture;
     private readonly MacOSArm64CompositionFence m_fence;
-    private readonly ulong m_registryID;
+    private readonly MacOSArm64MetalDeviceID m_deviceID;
     private ICompositionImportedGpuImage? m_import;
 
     internal MacOSArm64EditorSharedImage(
@@ -19,7 +19,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         RenderTextureDescriptor descriptor
     ) {
         nint nativeDevice = device.BorrowNativeContext();
-        m_registryID = MacOSArm64MetalDevice.GetRegistryID(nativeDevice);
+        m_deviceID = MacOSArm64MetalDeviceID.Read(nativeDevice);
         m_fence = new MacOSArm64CompositionFence(nativeDevice);
         try
         {
@@ -43,7 +43,7 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
         ICompositionGpuInterop interop,
         CompositionDrawingSurface surface
     ) {
-        MacOSArm64MetalDevice.RequireCompositorDevice(interop, m_registryID);
+        m_deviceID.RequireCompositorDevice(interop);
         m_import ??= interop.ImportImage(
             new PlatformHandle(m_texture.surface, KnownPlatformGraphicsExternalImageHandleTypes.IOSurfaceRef),
             new PlatformGraphicsExternalImageProperties
