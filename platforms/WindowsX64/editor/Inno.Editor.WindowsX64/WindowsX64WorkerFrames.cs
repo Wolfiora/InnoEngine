@@ -8,7 +8,6 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 using Inno.Adapter.Presentation;
-using Inno.Scripting.Execution;
 
 namespace Inno.Editor.WindowsX64;
 
@@ -17,6 +16,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
     private const int OFFER_SIZE = 65;
     private const int SLOT_COUNT = 3;
     private const uint DUPLICATE_SAME_ACCESS = 2;
+    private const string GAME_VIEW = "game-view";
+    private const string SCENE_VIEW = "scene-view";
     private readonly object m_sync = new();
     private readonly Dictionary<(Guid sessionID, long generation, string viewportID), Queue<Image>> m_images = [];
     private bool m_disposed;
@@ -36,7 +37,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
     }
 
     internal void Receive(
-        ScriptExecutionIdentity identity,
+        Guid sessionID,
+        long generation,
         Process process,
         ReadOnlyMemory<byte> payload
     ) {
@@ -47,8 +49,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         }
         string viewport = bytes[0] switch
         {
-            1 => ScriptExecutionViewports.GAME,
-            2 => ScriptExecutionViewports.SCENE,
+            1 => GAME_VIEW,
+            2 => SCENE_VIEW,
             _ => throw new InvalidDataException("Invalid Windows Play viewport.")
         };
         int width = BinaryPrimitives.ReadUInt16LittleEndian(bytes[1..]);
@@ -67,15 +69,22 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             throw new InvalidDataException("Invalid Windows Play image offer.");
         }
 
-        var frame = new PresentationFrame(new PresentationOutputAddress(identity.sessionID, viewport), identity.generation,
-            epoch, sequence, width, height, new PresentationTransfer(adapter, features));
+        var frame = new PresentationFrame(
+            new PresentationOutputAddress(sessionID, viewport),
+            generation,
+            epoch,
+            sequence,
+            width,
+            height,
+            new PresentationTransfer(adapter, features)
+        );
         lock (m_sync)
         {
             if (m_disposed)
             {
                 return;
             }
-            var key = (identity.sessionID, identity.generation, viewport);
+            (Guid, long, string) key = (sessionID, generation, viewport);
             if (!m_images.TryGetValue(key, out Queue<Image>? queue))
             {
                 queue = new Queue<Image>(SLOT_COUNT);
@@ -137,22 +146,24 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         }
     }
 
-    internal void Retire(ScriptExecutionIdentity identity)
-    {
-        Drop(identity.sessionID, identity.generation, ScriptExecutionViewports.GAME);
-        Drop(identity.sessionID, identity.generation, ScriptExecutionViewports.SCENE);
+    internal void Retire(
+        Guid sessionID,
+        long generation
+    ) {
+        Drop(sessionID, generation, GAME_VIEW);
+        Drop(sessionID, generation, SCENE_VIEW);
     }
 
     internal static void Publish(
-        ScriptExecutionChannel channel,
+        Action<ReadOnlyMemory<byte>> sendOffer,
         Offer offer
     ) {
         var bytes = new byte[OFFER_SIZE];
         PresentationFrame frame = offer.frame;
         bytes[0] = frame.output.viewportID switch
         {
-            ScriptExecutionViewports.GAME => 1,
-            ScriptExecutionViewports.SCENE => 2,
+            GAME_VIEW => 1,
+            SCENE_VIEW => 2,
             _ => throw new InvalidOperationException("Unknown Windows Play viewport.")
         };
         BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(1), checked((ushort)frame.pixelWidth));
@@ -165,7 +176,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(41), offer.fenceHandle.DangerousGetHandle());
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(49), offer.ready);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(57), offer.released);
-        channel.WritePresentationAsync(bytes).AsTask().GetAwaiter().GetResult();
+        sendOffer(bytes);
     }
 
     private static void Release(Queue<Image> queue)

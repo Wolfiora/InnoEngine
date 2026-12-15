@@ -80,8 +80,16 @@ public sealed class EditorProductSession : IDisposable
                 worker.productBuildID,
                 () => worker.createStartInfo(project.projectDirectory),
                 m_workerBudget,
-                worker.receivePresentation,
-                worker.retirePresentation
+                worker.receivePresentation is { } receive
+                ? (
+                    identity,
+                    process,
+                    metadata
+                ) => receive(identity.sessionID, identity.generation, process, metadata)
+                : null,
+                worker.retirePresentation is { } retire
+                ? identity => retire(identity.sessionID, identity.generation)
+                : null
             );
             _ = resources.Own(new ExecutionRetirement(execution));
         }

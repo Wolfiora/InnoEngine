@@ -35,7 +35,6 @@ using Inno.Platform.WindowsX64;
 using Inno.Rendering;
 using Inno.Runtime;
 using Inno.Scripting.Compiler;
-using Inno.Scripting.Execution;
 using Inno.Shell;
 
 namespace Inno.Editor.WindowsX64;
@@ -290,8 +289,8 @@ public sealed class WindowsX64EditorComposition
         /// <param name="size">
         /// The initial requested output extent in physical pixels.
         /// </param>
-        /// <param name="channel">
-        /// The authenticated worker channel which carries NT handle offers.
+        /// <param name="sendOffer">
+        /// Sends NT handle offers to the host.
         /// </param>
         /// <returns>
         /// The selected renderer, programs and frame callbacks for the worker.
@@ -300,7 +299,7 @@ public sealed class WindowsX64EditorComposition
             Guid sessionID,
             long generation,
             (int width, int height) size,
-            ScriptExecutionChannel channel
+            Action<ReadOnlyMemory<byte>> sendOffer
         ) {
             ObjectDisposedException.ThrowIf(m_disposed, this);
             if (m_created)
@@ -324,7 +323,7 @@ public sealed class WindowsX64EditorComposition
                     device,
                     new PresentationOutputAddress(sessionID, viewportID),
                     generation,
-                    offer => WindowsX64WorkerFrames.Publish(channel, offer)
+                    offer => WindowsX64WorkerFrames.Publish(sendOffer, offer)
                 );
                 return new ExecutionPresentationOutput(pool.Prepare, pool.Complete, pool.Acquire, pool.Dispose);
             }

@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using Inno.Scripting.Execution;
 
 namespace Inno.Editor.Application;
 
@@ -22,6 +21,6 @@ namespace Inno.Editor.Application;
 public sealed record EditorExecutionWorkerLaunch(
     Guid productBuildID,
     Func<string, ProcessStartInfo> createStartInfo,
-    Action<ScriptExecutionIdentity, Process, ReadOnlyMemory<byte>>? receivePresentation = null,
-    Action<ScriptExecutionIdentity>? retirePresentation = null
+    Action<Guid, long, Process, ReadOnlyMemory<byte>>? receivePresentation = null,
+    Action<Guid, long>? retirePresentation = null
 );

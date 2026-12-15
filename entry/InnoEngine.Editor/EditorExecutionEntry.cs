@@ -40,7 +40,12 @@ internal sealed class EditorExecutionEntry
                 size,
                 channel
 #if INNO_HOST_WINDOWS_X64
-            ) => presentation.Create(identity.sessionID, identity.generation, size, channel),
+            ) => presentation.Create(
+                identity.sessionID,
+                identity.generation,
+                size,
+                bytes => channel.WritePresentationAsync(bytes).AsTask().GetAwaiter().GetResult()
+            ),
 #else
             ) => presentation.Create(identity.sessionID, identity.generation, size),
 #endif
