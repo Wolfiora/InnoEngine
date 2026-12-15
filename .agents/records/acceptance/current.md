@@ -52,6 +52,19 @@ dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check
 
 The Edit save, close and reopen test passed (1/1) using the previously built, unchanged Edit test assembly. The single-file style check reports 50 existing findings, none on changed lines; the first is A-01 in an existing invocation at line 504. The broader source check was not rerun for this test-only change.
 
+### Global Save scene ownership
+
+On `3bbae7ab7` plus the Save Action, SceneEdits and Edit test blobs `60c994616fff`, `4534f03050db` and `97aa2baf92d4`, macOS ARM64 Debug (.NET 10.0.402) passed the real-worker filter above (2/2) and the following Edit filter (4/4):
+
+```sh
+dotnet test tests/composition/editor/Inno.Editor.Application.Tests -c Debug -m:1 -nr:false \
+  --filter 'FullyQualifiedName~SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection|FullyQualifiedName~SceneAssetOpenRejectsAnEntryRemovedFromTheCurrentCatalog|FullyQualifiedName~ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation'
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/save-paths.txt
+```
+
+Global Save delegates scene persistence to SceneEdits, without changing independent document saving or adding an Undo entry. Paused Play still rejects Save and preserves the authoring asset bytes. The first test compilation used the action-only interface for History; the corrected assertion uses the fixture's public interactions query. All three changed C# files pass the scoped style check; full branch and hosted validation were not established.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)

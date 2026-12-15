@@ -56,8 +56,10 @@ public sealed partial class EditorHostTests
         Guid objectID = Assert.Single(child.objects).persistentID;
         EditorActionRequest rename = actions.CreateRequest(SceneActionIDs.RENAME, "Persisted Object", child.objects);
         Assert.True(actions.Execute(rename).succeeded);
+        int undoCount = host.interactions.GetHistory().undoCount;
         EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE));
         Assert.True(saved.succeeded, saved.message);
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
         string path = Assert.Single(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
         Assert.True(host.project.assets.TryGetFileSystemEntry(AssetPath.Project(Path.GetFileName(path)), out AssetFileEntry entry));
         EditorActionResult closed = actions.Execute(new EditorActionRequest(SceneActionIDs.UNLOAD_SCENE, [scene]));

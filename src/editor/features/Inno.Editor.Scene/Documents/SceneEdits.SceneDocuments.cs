@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
@@ -98,8 +99,10 @@ public sealed partial class SceneEdits
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied));
     }
 
+    internal bool canPersistDocuments => m_workspace.canPersist;
+
     internal SceneEditResult? CheckCreateScene()
-        => m_workspace.canPersist
+        => canPersistDocuments
            ? null
            : new SceneEditResult(SceneEditStatus.Rejected, "Scene documents require the authoring workspace.");
 
@@ -111,6 +114,20 @@ public sealed partial class SceneEdits
     ) {
         cancellationToken.ThrowIfCancellationRequested();
         return EditorObjectReference.Capture(m_workspace.Open(path.ToString()));
+    }
+
+    internal void SaveOpenScenes()
+    {
+        if (CheckCreateScene() is { } failure)
+        {
+            throw new InvalidOperationException(failure.message);
+        }
+        using IDisposable operation = m_workspace.EnterSceneExecutionScope();
+        IReadOnlyList<GameScene> scenes = m_workspace.scenes;
+        for (int i = 0; i < scenes.Count; i++)
+        {
+            _ = m_workspace.Save(scenes[i], string.Empty);
+        }
     }
 
     internal SceneEditResult? CheckSaveAsset(
