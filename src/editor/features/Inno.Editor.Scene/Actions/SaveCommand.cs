@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Input;
 using Inno.Core.Logging;
@@ -49,18 +50,48 @@ internal sealed class SaveCommand(
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Saving requires the authoring workspace.");
         }
-        bool savedDocuments = documents.SaveAll();
-        try
+        int savedDocuments = 0;
+        List<string> failures = [];
+        foreach (EditorDocumentContext document in documents.documents.ToArray())
         {
-            edits.SaveOpenScenes();
+            if (context.cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            if (!document.isDirty)
+            {
+                continue;
+            }
+            try
+            {
+                if (documents.Save(document.documentID))
+                {
+                    savedDocuments++;
+                }
+                else
+                {
+                    failures.Add($"Document '{document.assetPath}' could not be saved.");
+                }
+            }
+            catch (Exception exception)
+            {
+                m_log.Write(LogLevel.Error, "Failed to save Editor document '{0}': {1}", [document.assetPath, exception]);
+                failures.Add($"Document '{document.assetPath}' could not be saved: {exception.Message}");
+            }
         }
-        catch (Exception exception)
+        (SceneEditResult sceneResult, int savedScenes) = edits.SaveOpenScenes(context.cancellationToken);
+        if (sceneResult.succeeded && failures.Count == 0)
         {
-            m_log.Write(LogLevel.Error, "Failed to save open scenes: {0}", [exception]);
-            return EditorActionResult.Failure(EditorActionStatus.Failed, "Saving open scenes failed: " + exception.Message);
+            return EditorActionResult.Success();
         }
-        return savedDocuments
-               ? EditorActionResult.Success()
-               : EditorActionResult.Failure(EditorActionStatus.Failed, "One or more Editor documents could not be saved.");
+
+        if (sceneResult.message is { } reason)
+        {
+            failures.Add(sceneResult.status == SceneEditStatus.Canceled ? "Canceled before the next save." : reason);
+        }
+        return EditorActionResult.Failure(
+            sceneResult.status == SceneEditStatus.Canceled ? EditorActionStatus.Canceled : EditorActionStatus.Failed,
+            $"Confirmed saves: {savedDocuments} document(s), {savedScenes} scene(s). {string.Join(" ", failures)}"
+        );
     }
 }

@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
@@ -116,18 +116,37 @@ public sealed partial class SceneEdits
         return EditorObjectReference.Capture(m_workspace.Open(path.ToString()));
     }
 
-    internal void SaveOpenScenes()
+    internal (SceneEditResult result, int savedCount) SaveOpenScenes(CancellationToken cancellationToken)
     {
-        if (CheckCreateScene() is { } failure)
+        if (cancellationToken.IsCancellationRequested)
         {
-            throw new InvalidOperationException(failure.message);
+            return (Canceled(), 0);
+        }
+        if (!canPersistDocuments)
+        {
+            return (new SceneEditResult(SceneEditStatus.Rejected, "Saving requires the authoring workspace."), 0);
         }
         using IDisposable operation = m_workspace.EnterSceneExecutionScope();
-        IReadOnlyList<GameScene> scenes = m_workspace.scenes;
-        for (int i = 0; i < scenes.Count; i++)
+        GameScene[] scenes = m_workspace.scenes.ToArray();
+        int savedCount = 0;
+        foreach (GameScene scene in scenes)
         {
-            _ = m_workspace.Save(scenes[i], string.Empty);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return (Canceled(), savedCount);
+            }
+            try
+            {
+                _ = m_workspace.Save(scene, string.Empty);
+                savedCount++;
+            }
+            catch (Exception exception)
+            {
+                var failure = new SceneEditResult(SceneEditStatus.Fault, $"Scene '{scene.name}' could not be saved: {exception.Message}");
+                return (failure, savedCount);
+            }
         }
+        return (new SceneEditResult(savedCount == 0 ? SceneEditStatus.NoChange : SceneEditStatus.Applied), savedCount);
     }
 
     internal SceneEditResult? CheckSaveAsset(

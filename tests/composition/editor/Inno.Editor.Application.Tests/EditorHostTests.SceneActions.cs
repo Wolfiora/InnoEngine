@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -80,6 +81,80 @@ public sealed partial class EditorHostTests
         Assert.Equal(objectID, restoredObject.identity.persistentID);
         Assert.Same(restoredObject, host.identities.Get<GameObject>(objectID));
         Assert.Null(host.interactions.selection.selectedTarget);
+    }
+
+    [Fact]
+    public void GlobalSaveReportsDocumentAndSceneFailuresWithoutRollingBackCompletedSaves()
+    {
+        using InteractionFixture host = OpenInteractions(CreateOptions());
+        IEditorActions actions = host.interactions;
+        var createScene = new EditorActionRequest(SceneActionIDs.CREATE_SCENE);
+        var save = new EditorActionRequest(SceneActionIDs.SAVE);
+        EditorObjectReference first = Assert.Single(actions.Execute(createScene).objects);
+        EditorObjectReference blocked = Assert.Single(actions.Execute(createScene).objects);
+        EditorObjectReference last = Assert.Single(actions.Execute(createScene).objects);
+        Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.RENAME, "First", [first])).succeeded);
+        Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.RENAME, "Blocked", [blocked])).succeeded);
+        Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.RENAME, "Last", [last])).succeeded);
+        Assert.True(actions.Execute(save).succeeded);
+        string assets = Path.Combine(m_project, "Assets");
+        string firstPath = Path.Combine(assets, "First.iscene");
+        byte[] prior = File.ReadAllBytes(firstPath);
+        Assert.True(actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [first])).succeeded);
+        Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.RENAME, "First", [blocked])).succeeded);
+        Assert.True(actions.Execute(actions.CreateRequest(SceneActionIDs.RENAME, "Not Saved", [last])).succeeded);
+        IEditorDocumentService documents = host.interactions.documents;
+        using IDisposable provider = documents.RegisterProvider(new GlobalSaveDocumentProvider(_ => false));
+        EditorDocumentContext document = documents.Open("failed.fixture");
+        documents.SetDirty(document.documentID);
+        int undoCount = host.interactions.GetHistory().undoCount;
+
+        EditorActionResult result = actions.Execute(save);
+
+        Assert.Equal(EditorActionStatus.Failed, result.status);
+        Assert.Contains("0 document(s), 1 scene(s)", result.message, StringComparison.Ordinal);
+        Assert.Contains(document.assetPath, result.message, StringComparison.Ordinal);
+        Assert.Contains("already exists", result.message, StringComparison.Ordinal);
+        Assert.True(document.isDirty);
+        Assert.False(prior.SequenceEqual(File.ReadAllBytes(firstPath)));
+        Assert.True(File.Exists(Path.Combine(assets, "Blocked.iscene")));
+        Assert.True(File.Exists(Path.Combine(assets, "Last.iscene")));
+        Assert.False(File.Exists(Path.Combine(assets, "Not Saved.iscene")));
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
+    }
+
+    [Fact]
+    public void GlobalSaveCancellationStopsBeforeTheNextDocumentOrScene()
+    {
+        using InteractionFixture host = OpenInteractions(CreateOptions());
+        IEditorActions actions = host.interactions;
+        Assert.True(actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_SCENE)).succeeded);
+        using var cancellation = new CancellationTokenSource();
+        List<string> attempts = [];
+        IEditorDocumentService documents = host.interactions.documents;
+        using IDisposable provider = documents.RegisterProvider(
+            new GlobalSaveDocumentProvider(document =>
+            {
+                attempts.Add(document.assetPath);
+                cancellation.Cancel();
+                return true;
+            })
+        );
+        EditorDocumentContext first = documents.Open("first.fixture");
+        EditorDocumentContext next = documents.Open("next.fixture");
+        documents.SetDirty(first.documentID);
+        documents.SetDirty(next.documentID);
+        int undoCount = host.interactions.GetHistory().undoCount;
+
+        EditorActionResult result = actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE), cancellation.Token);
+
+        Assert.Equal(EditorActionStatus.Canceled, result.status);
+        Assert.Contains("1 document(s), 0 scene(s)", result.message, StringComparison.Ordinal);
+        Assert.Equal(first.assetPath, Assert.Single(attempts));
+        Assert.False(first.isDirty);
+        Assert.True(next.isDirty);
+        Assert.Empty(Directory.GetFiles(Path.Combine(m_project, "Assets"), "*.iscene"));
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
     }
 
     [Fact]
@@ -200,5 +275,18 @@ public sealed partial class EditorHostTests
         }
         Assert.Null(host.identities.Get<GameObject>(createdID));
         Assert.Equal(historyCount, host.interactions.GetHistory().undoCount);
+    }
+
+    private sealed class GlobalSaveDocumentProvider(Func<EditorDocumentContext, bool> save) : EditorDocumentProvider
+    {
+        public override string id => "tests.global-save";
+
+        public override bool supportsRevert => false;
+
+        public override bool CanOpen(string assetPath) => assetPath.EndsWith(".fixture", StringComparison.Ordinal);
+
+        public override bool Save(EditorDocumentContext context) => save(context);
+
+        public override bool Revert(EditorDocumentContext context) => false;
     }
 }

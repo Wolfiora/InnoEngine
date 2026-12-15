@@ -84,14 +84,6 @@ public interface IEditorDocumentService
     bool Save(Guid documentID);
 
     /// <summary>
-    /// Saves every dirty open document.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> when every dirty document is saved.
-    /// </returns>
-    bool SaveAll();
-
-    /// <summary>
     /// Applies staged changes through the current provider.
     /// </summary>
     /// <param name="documentID">

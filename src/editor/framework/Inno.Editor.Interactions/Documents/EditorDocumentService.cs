@@ -147,26 +147,6 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         ) => provider.Save(context), clearDirty: true);
 
     /// <summary>
-    /// Saves every dirty document through its owning provider.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> when every dirty document was saved.
-    /// </returns>
-    public bool SaveAll()
-    {
-        bool succeeded = true;
-        foreach (EditorDocumentContext document in m_documents.ToArray())
-        {
-            if (document.isDirty && !Save(document.documentID))
-            {
-                succeeded = false;
-            }
-        }
-
-        return succeeded;
-    }
-
-    /// <summary>
     /// Applies a validated change atomically at the caller-controlled commit point.
     /// </summary>
     /// <param name="documentID">
