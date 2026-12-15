@@ -9,6 +9,35 @@ namespace Inno.Scene.Tests;
 public sealed partial class SceneSerializationTests
 {
     [Fact]
+    public void SceneDependencyTokensPreserveTheCapturedAssetType()
+    {
+        using var identities = new IdentityAllocator();
+        var asset = new TextAsset("scene dependency");
+        var detachedAsset = new BinaryAsset();
+        Guid persistentID = Guid.NewGuid();
+        identities.InitializePersistentIdentity(asset, persistentID);
+        identities.InitializePersistentIdentity(detachedAsset, persistentID);
+        Guid stableTypeID = m_types.GetTypeRef(typeof(TextAsset)).stableID;
+        var scene = new GameScene("Asset dependency");
+        scene.CreateObject("Owner").AddComponent<PropertyReferenceProbe>().targetAsset = asset;
+        var dependencies = new AssetDependencyCollection();
+        byte[] graph = m_serialization.Serialize(
+            scene,
+            m_serializationContext.With<IAssetReferenceResolver>(new SceneAssetResolver(detachedAsset, stableTypeID))
+                .With(dependencies)
+        );
+
+        Assert.Equal(stableTypeID, Assert.Single(dependencies.dependencies).type.stableID);
+        SceneManager.LoadScene(scene);
+        Assert.True(SceneManager.UnloadScene(scene));
+        GameScene restored = m_serialization.Deserialize<GameScene>(
+            graph,
+            m_serializationContext.With<IAssetReferenceResolver>(new SceneAssetResolver(asset, stableTypeID))
+        );
+        Assert.Same(asset, Assert.Single(restored.GetObjects()).GetComponent<PropertyReferenceProbe>().targetAsset);
+    }
+
+    [Fact]
     public void PropertyReferencesRestoreCurrentObjectComponentAndSystemInstancesAfterReplacement()
     {
         var scene = new GameScene("Property references");
@@ -121,5 +150,24 @@ public sealed partial class SceneSerializationTests
         probe.beforeRead = null;
         // A leaked property scope would treat this independent prefab root as an out-of-bound reference.
         Assert.NotEmpty(m_serialization.Serialize(nestedScene.CreateObject("Independent prefab"), m_serializationContext));
+    }
+
+    private sealed class SceneAssetResolver(
+        AssetObject asset,
+        Guid stableTypeID
+    ) : IAssetReferenceResolver
+    {
+        public AssetObject Resolve(
+            Guid persistentID,
+            Guid typeID,
+            string lastKnownPath,
+            Type expectedType,
+            string propertyPath
+        ) {
+            Assert.Equal(asset.identity.persistentID, persistentID);
+            Assert.Equal(stableTypeID, typeID);
+            Assert.IsAssignableFrom(expectedType, asset);
+            return asset;
+        }
     }
 }

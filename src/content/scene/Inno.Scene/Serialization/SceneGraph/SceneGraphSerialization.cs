@@ -1104,26 +1104,16 @@ internal sealed class SceneGraphSerialization
         SerializationWriter writer,
         IReadOnlyList<AssetDependency> dependencies
     ) {
-        writer.Write(STATE_DEPENDENCIES_KEY, dependencies.ToArray());
-        if (dependencies.Count == 0)
+        AssetDependency[] tokens = dependencies.ToArray();
+        writer.Write(STATE_DEPENDENCIES_KEY, tokens);
+        writer.Write(STATE_DEPENDENCY_ASSETS_KEY, tokens);
+        if (writer.context.TryGet(out AssetDependencyCollection? outerDependencies) && outerDependencies is not null)
         {
-            writer.Write(STATE_DEPENDENCY_ASSETS_KEY, Array.Empty<AssetObject>());
-            return;
+            foreach (AssetDependency dependency in tokens)
+            {
+                outerDependencies.Add(dependency);
+            }
         }
-        IAssetReferenceResolver resolver = writer.context.GetRequired<IAssetReferenceResolver>();
-        var assets = new AssetObject[dependencies.Count];
-        for (int index = 0; index < dependencies.Count; index++)
-        {
-            AssetDependency dependency = dependencies[index];
-            assets[index] = resolver.Resolve(
-                dependency.persistentID,
-                dependency.type.stableID,
-                dependency.lastKnownPath,
-                typeof(AssetObject),
-                "scene.state.dependencies"
-            );
-        }
-        writer.Write(STATE_DEPENDENCY_ASSETS_KEY, assets);
     }
 
     private static AssetDependency[] ReadStateDependencies(SerializationReader reader)

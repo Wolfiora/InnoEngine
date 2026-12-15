@@ -1,4 +1,5 @@
 using System;
+using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 
@@ -26,6 +27,9 @@ internal sealed class PropertyReferenceProbe : GameComponent
 
     [SerializableProperty]
     public GameSystem? targetSystem { get; set; }
+
+    [SerializableProperty]
+    public TextAsset? targetAsset { get; set; }
 
     internal Action? beforeRead { get; set; }
 }
