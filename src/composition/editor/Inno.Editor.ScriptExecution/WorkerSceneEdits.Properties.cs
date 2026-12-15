@@ -64,6 +64,9 @@ internal sealed partial class WorkerSceneEdits
 
     private ScriptExecutionSceneEditReceipt SetProperties(ScriptExecutionSceneEdit edit)
     {
+        SceneWorld world = owner.scenes;
+        GameScene? activeScene = world.activeScene;
+        var sceneRevisions = world.loadedScenes.Select(static scene => (scene, scene.presentationRevision)).ToArray();
         GameScene? expectedScene = null;
         if (edit.revisions is [ScriptExecutionSceneRevision expectation])
         {
@@ -131,6 +134,10 @@ internal sealed partial class WorkerSceneEdits
 
         try
         {
+            if (!SceneIsUnchanged())
+            {
+                return Reply(ScriptExecutionSceneEditState.OutcomeUnknown);
+            }
             foreach (PreparedProperty item in prepared)
             {
                 if (!item.changed)
@@ -145,7 +152,15 @@ internal sealed partial class WorkerSceneEdits
                 {
                     return RollBack(ScriptExecutionSceneEditState.Conflict);
                 }
+                if (!SceneIsUnchanged())
+                {
+                    return RollBack(ScriptExecutionSceneEditState.OutcomeUnknown);
+                }
                 item.property.SetValue(item.replacement);
+                if (!SceneIsUnchanged())
+                {
+                    return RollBack(ScriptExecutionSceneEditState.OutcomeUnknown);
+                }
             }
             var changes = ImmutableArray.CreateBuilder<ScriptExecutionScenePropertyEdit>();
             foreach (PreparedProperty item in prepared)
@@ -168,6 +183,10 @@ internal sealed partial class WorkerSceneEdits
                     return RollBack(ScriptExecutionSceneEditState.Fault);
                 }
                 changes.Add(item.entry with { change = item.entry.change with { json = after } });
+            }
+            if (!SceneIsUnchanged())
+            {
+                return RollBack(ScriptExecutionSceneEditState.OutcomeUnknown);
             }
             if (changes.Count == 0)
             {
@@ -226,7 +245,27 @@ internal sealed partial class WorkerSceneEdits
 
         string Read(SerializedProperty property) => valueCodec.WriteJson(property.GetValue(), property.propertyType, serialization);
 
-        ScriptExecutionSceneEditReceipt Reply(ScriptExecutionSceneEditState state) => new(edit.requestID, state, []);
+        ScriptExecutionSceneEditReceipt Reply(ScriptExecutionSceneEditState state)
+            => new(edit.requestID, SceneIsUnchanged() ? state : ScriptExecutionSceneEditState.OutcomeUnknown, []);
+
+        // Property compensation cannot restore the scene set or changes outside the submitted properties.
+        bool SceneIsUnchanged()
+        {
+            IReadOnlyList<GameScene> loaded = world.loadedScenes;
+            if (!ReferenceEquals(activeScene, world.activeScene) || loaded.Count != sceneRevisions.Length)
+            {
+                return false;
+            }
+            for (int index = 0; index < loaded.Count; index++)
+            {
+                (GameScene scene, ulong revision) = sceneRevisions[index];
+                if (!ReferenceEquals(loaded[index], scene) || scene.presentationRevision != revision)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
     }
 
     private sealed record PreparedProperty(

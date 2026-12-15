@@ -593,6 +593,13 @@ public sealed class EditorPlayExecutionTests
             ).reference;
             ScenePropertySnapshot unrestorable = ReadProjectedProperty(activeCounter, "limit", "8");
             undoCount = actions.GetHistory().undoCount;
+            Assert.Equal(EditorActionStatus.OutcomeUnknown, FinishAction(PropertyEdit(unrestorable, "-3")).status);
+            Assert.Equal("8", world.ReadProperty(target, "limit"));
+            Assert.Contains(
+                ReadHierarchy(world.active!.Value).scenes.SelectMany(static scene => scene.objects),
+                static item => item.name == "Setter side effect"
+            );
+            Assert.Equal(undoCount, actions.GetHistory().undoCount);
             Assert.Equal(EditorActionStatus.OutcomeUnknown, FinishAction(PropertyEdit(unrestorable, "-2")).status);
             Assert.Equal("-2", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount, actions.GetHistory().undoCount);
@@ -1415,6 +1422,10 @@ public sealed class EditorPlayExecutionTests
                         get => maximum;
                         set
                         {
+                            if (value == -3)
+                            {
+                                gameObject.scene.CreateObject("Setter side effect");
+                            }
                             if (value == -2)
                             {
                                 maximum = value;
