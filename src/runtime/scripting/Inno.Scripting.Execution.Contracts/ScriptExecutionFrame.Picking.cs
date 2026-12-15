@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -8,6 +9,7 @@ namespace Inno.Scripting.Execution;
 
 public sealed partial class ScriptExecutionFrame
 {
+    private const int HIT_SIZE = 20 + 9 * sizeof(float);
     private const byte PICK_SCENE = 32;
     private const int PICK_SIZE = 2 * sizeof(ulong) + 2 * sizeof(float);
 
@@ -74,23 +76,23 @@ public sealed partial class ScriptExecutionFrame
     /// <returns>
     /// An exact target, an empty target for a miss, or null for an unavailable frame.
     /// </returns>
-    public async ValueTask<ScriptExecutionSceneTarget?> PickSceneAsync(
+    public async ValueTask<ScriptExecutionSceneHit?> PickSceneAsync(
         ScriptExecutionChannel channel,
         ReadOnlyMemory<byte> request,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-        byte[]? bytes = await channel.ReadAsync(20, cancellationToken).ConfigureAwait(false);
+        byte[]? bytes = await channel.ReadAsync(HIT_SIZE, cancellationToken).ConfigureAwait(false);
         if (bytes is [0])
         {
             return null;
         }
         if (bytes is [1])
         {
-            return default(ScriptExecutionSceneTarget);
+            return default(ScriptExecutionSceneHit);
         }
-        if (bytes is not { Length: 20 })
+        if (bytes is not { Length: HIT_SIZE })
         {
             throw new InvalidDataException("Invalid Scene pick response.");
         }
@@ -98,7 +100,18 @@ public sealed partial class ScriptExecutionFrame
             new Guid(bytes.AsSpan(0, 16)),
             BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16))
         );
-        return target.runtimeID > 0 && target.persistentID != Guid.Empty ? target : throw new InvalidDataException("Invalid Scene target.");
+        if (target.runtimeID <= 0 || target.persistentID == Guid.Empty)
+        {
+            throw new InvalidDataException("Invalid Scene target.");
+        }
+        return new ScriptExecutionSceneHit(target, ReadVector(20), ReadVector(32), ReadVector(44));
+
+        Vector3 ReadVector(int offset)
+            => new(
+                BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(offset)),
+                BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(offset + 4)),
+                BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(offset + 8))
+            );
     }
 
     /// <summary>
@@ -118,7 +131,7 @@ public sealed partial class ScriptExecutionFrame
     /// </returns>
     public ValueTask ReplyPickAsync(
         ScriptExecutionChannel channel,
-        ScriptExecutionSceneTarget? target,
+        ScriptExecutionSceneHit? target,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
@@ -126,10 +139,22 @@ public sealed partial class ScriptExecutionFrame
         {
             return channel.WriteAsync(new byte[] { target.HasValue ? (byte)1 : (byte)0 }, cancellationToken);
         }
-        var bytes = new byte[20];
-        hit.persistentID.TryWriteBytes(bytes);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), hit.runtimeID);
+        var bytes = new byte[HIT_SIZE];
+        hit.owner.persistentID.TryWriteBytes(bytes);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), hit.owner.runtimeID);
+        WriteVector(20, hit.origin);
+        WriteVector(32, hit.horizontal);
+        WriteVector(44, hit.vertical);
         return channel.WriteAsync(bytes, cancellationToken);
+
+        void WriteVector(
+            int offset,
+            Vector3 value
+        ) {
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset), value.X);
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset + 4), value.Y);
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset + 8), value.Z);
+        }
     }
 }
 
@@ -156,3 +181,25 @@ public readonly record struct ScriptExecutionScenePick(
 ) {
     internal bool isValid => resourceEpoch > 0 && sequence > 0 && x is >= 0 and < 1 && y is >= 0 and < 1;
 }
+
+/// <summary>
+/// Captures one hit and its optional frame-local translation handle.
+/// </summary>
+/// <param name="owner">
+/// The exact GameObject address.
+/// </param>
+/// <param name="origin">
+/// Local position at the time of presentation.
+/// </param>
+/// <param name="horizontal">
+/// Local translation per image width to the right, or zero to disable this axis.
+/// </param>
+/// <param name="vertical">
+/// Local translation per image height downwards, or zero to disable this axis.
+/// </param>
+public readonly record struct ScriptExecutionSceneHit(
+    ScriptExecutionSceneTarget owner,
+    Vector3 origin,
+    Vector3 horizontal,
+    Vector3 vertical
+);

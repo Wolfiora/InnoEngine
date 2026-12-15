@@ -1221,6 +1221,20 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(DEFAULT_POSITION, world.ReadProperty(transform.persistentID, "localPosition"));
                 _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
                 int transformHistory = actions.GetHistory().undoCount;
+                PumpUntil(() => world.canSubmitSceneEdit);
+                var translated = new Vector3(2, 3, 4);
+                Assert.Equal(
+                    SceneEditStatus.Applied,
+                    FinishSubmission(edits!.TranslatePlayHandleAsync(transformSnapshot, Vector3.ZERO, translated).AsTask()).status
+                );
+                _ = ReadProjectedProperty(transform, "localPosition", CHILD_POSITION);
+                Assert.Equal(
+                    SceneEditStatus.Conflict,
+                    FinishSubmission(edits.TranslatePlayHandleAsync(transformSnapshot, Vector3.ZERO, Vector3.ZERO).AsTask()).status
+                );
+                Assert.Equal(transformHistory + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                _ = ReadProjectedProperty(transform, "localPosition", DEFAULT_POSITION);
                 Assert.Equal(
                     SceneEditStatus.Rejected,
                     edits!.SetTransformAsync(
@@ -1905,7 +1919,7 @@ public sealed class EditorPlayExecutionTests
 
             void CheckUnavailablePick()
             {
-                System.Threading.Tasks.Task<(bool stale, EditorObjectReference? target)> unavailablePick = playQueries.PickSceneAsync(
+                System.Threading.Tasks.Task<ScenePickResult> unavailablePick = playQueries.PickSceneAsync(
                     first.sessionID,
                     first.generation,
                     ScriptExecutionViewports.SCENE,

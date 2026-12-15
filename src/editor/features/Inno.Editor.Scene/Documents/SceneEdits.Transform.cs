@@ -36,6 +36,41 @@ public sealed partial class SceneEdits
         CancellationToken cancellationToken = default
     ) => SetTransformAsync(target, assignment, Guid.Empty, cancellationToken);
 
+    /// <summary>
+    /// Commits a local translation from a paused Play handle when the projected position
+    /// still matches the displayed image. The worker rechecks the position on execution.
+    /// </summary>
+    /// <param name="transform">
+    /// The exact Transform snapshot captured at the start of the gesture.
+    /// </param>
+    /// <param name="expected">
+    /// Local position used to draw the handle.
+    /// </param>
+    /// <param name="position">
+    /// Final local position on release.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission.
+    /// </param>
+    /// <returns>
+    /// The result of a single reversible transform operation.
+    /// </returns>
+    public ValueTask<SceneEditResult> TranslatePlayHandleAsync(
+        SceneObjectSnapshot transform,
+        Vector3 expected,
+        Vector3 position,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(transform);
+        if (!IsFinite(expected) || PlayOwnerFor(transform.reference) is not { } owner
+            || owner.FindProperty(transform.reference, nameof(Transform.localPosition)) is not { json: { } json }
+            || json != m_editorValueCodec.WriteJson(expected, typeof(Vector3), m_workspace.serialization)
+        ) {
+            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Conflict, "The displayed translation handle is stale."));
+        }
+        return SetTransformAsync(transform, new SceneTransformAssignment { position = position }, cancellationToken);
+    }
+
     internal SceneEditResult? CheckTransform(
         SceneObjectSnapshot target,
         SceneTransformAssignment assignment

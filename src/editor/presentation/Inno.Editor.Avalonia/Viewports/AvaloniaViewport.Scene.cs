@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,8 +32,6 @@ internal sealed partial class AvaloniaViewport
     private IDisposable? m_scenePlaySubscription;
     private (Guid sessionID, long generation) m_playSceneInput;
     private Point m_playDragPosition;
-    private Task<(bool stale, EditorObjectReference? target)>? m_pick;
-    private ulong m_pickSelectionVersion;
     private EditorSceneCommand[] m_commands = [];
     private StackPanel? m_commandBar;
 
@@ -123,6 +120,7 @@ internal sealed partial class AvaloniaViewport
     {
         m_pressedSceneKeys.Clear();
         m_scene?.Cancel(reason);
+        CancelPick();
         ReleasePointer();
     }
 
@@ -311,6 +309,12 @@ internal sealed partial class AvaloniaViewport
             if (phase == EditorSceneInputPhase.KeyDown && args.KeyModifiers == KeyModifiers.None
                 && GetPlaySceneSession() is { } session
             ) {
+                if (args.PhysicalKey == PhysicalKey.Escape)
+                {
+                    CancelInteraction();
+                    args.Handled = true;
+                    return;
+                }
                 const float PAN_STEP = 0.05f;
                 Vector pan = args.PhysicalKey switch
                 {
@@ -322,6 +326,7 @@ internal sealed partial class AvaloniaViewport
                 };
                 if (pan != default)
                 {
+                    CancelPick();
                     session.NavigateScene((float)pan.X, (float)pan.Y, 0f);
                     args.Handled = true;
                 }
@@ -382,18 +387,14 @@ internal sealed partial class AvaloniaViewport
     {
         if (m_playSceneInput == identity)
         {
-            if (m_pick is { IsCompleted: true } pick)
+            if (identity != default)
             {
-                m_pick = null;
-                if (pick.IsCompletedSuccessfully && IsFocused && m_pickSelectionVersion == m_interactions.selection.version
-                    && pick.Result is { stale: false } result
-                ) {
-                    m_interactions.TrySetSelection(result.target is { } hit ? [hit] : [], result.target);
-                }
+                UpdatePick();
             }
             return;
         }
-        m_pick = null;
+        CancelPick();
+        ClearHandleInterest();
         m_playSceneInput = identity;
         ReleasePointer();
     }
@@ -408,12 +409,25 @@ internal sealed partial class AvaloniaViewport
         if (phase == EditorSceneInputPhase.Down && imageRegion.Contains(m_pointer))
         {
             Focus();
+            CancelPick();
             if (buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
             {
-                m_pick = null;
                 if (m_presentation.GetPresentedFrame(id) is { } frame && imageRegion.Width > 0 && imageRegion.Height > 0
                     && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
                 ) {
+                    if (session.paused && m_scenePointer is null)
+                    {
+                        m_scenePointer = args.Pointer;
+                        args.Pointer.Capture(this);
+                        m_handleDown = ReferenceEquals(args.Pointer.Captured, this);
+                        if (!m_handleDown)
+                        {
+                            ReleasePointer();
+                        }
+                        m_handleStart = m_pointer;
+                        m_handleRegion = imageRegion;
+                        m_handleEpoch = frame.resourceEpoch;
+                    }
                     m_pickSelectionVersion = m_interactions.selection.version;
                     m_pick = queries.PickSceneAsync(
                         frame.output.sessionID,
@@ -441,6 +455,22 @@ internal sealed partial class AvaloniaViewport
             }
             args.Handled = true;
         }
+        else if (m_handleDown && ReferenceEquals(args.Pointer, m_scenePointer))
+        {
+            if (phase == EditorSceneInputPhase.Up && buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased)
+            {
+                FinishHandle(session);
+            }
+            else if (!buttons.IsLeftButtonPressed || !IsFocused || !session.paused)
+            {
+                CancelInteraction();
+            }
+            else if (m_handle is not null)
+            {
+                m_sceneOverlay?.ShowDrag(m_handleStart, m_pointer);
+            }
+            args.Handled = true;
+        }
         else if (phase == EditorSceneInputPhase.Move && ReferenceEquals(args.Pointer, m_scenePointer))
         {
             if (!buttons.IsMiddleButtonPressed || !IsFocused || imageRegion.Height <= 0)
@@ -460,6 +490,7 @@ internal sealed partial class AvaloniaViewport
         }
         else if (phase == EditorSceneInputPhase.Wheel && imageRegion.Contains(m_pointer))
         {
+            CancelPick();
             session.NavigateScene(0f, 0f, wheel.y);
             args.Handled = true;
         }
@@ -584,10 +615,17 @@ internal sealed partial class AvaloniaViewport
     private sealed class SceneOverlay : Control
     {
         private IReadOnlyList<EditorSceneOverlayLine> m_lines = [];
+        private (Point start, Point end)? m_drag;
 
         /// <inheritdoc/>
         public override void Render(DrawingContext context)
         {
+            if (m_drag is { } drag)
+            {
+                var pen = new Pen(Brushes.Gold, 2);
+                context.DrawLine(pen, drag.start, drag.end);
+                context.DrawEllipse(null, pen, drag.end, 5, 5);
+            }
             foreach (EditorSceneOverlayLine line in m_lines)
             {
                 Color color = Color.FromArgb(
@@ -602,6 +640,14 @@ internal sealed partial class AvaloniaViewport
                     new Point(line.to.x, line.to.y)
                 );
             }
+        }
+
+        internal void ShowDrag(
+            Point start,
+            Point end
+        ) {
+            m_drag = start == end ? null : (start, end);
+            InvalidateVisual();
         }
 
         internal void SetLines(IReadOnlyList<EditorSceneOverlayLine> lines)

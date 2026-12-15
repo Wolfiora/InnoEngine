@@ -741,7 +741,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         hierarchyBaseline: hierarchyBaseline
     ).ConfigureAwait(false)).hierarchy;
 
-    internal async Task<ScriptExecutionSceneTarget?> PickSceneAsync(
+    internal async Task<ScriptExecutionSceneHit?> PickSceneAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionScenePick pick
     ) => (await ExchangeWorldAsync(
@@ -1067,7 +1067,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             string? property = null;
             ReadOnlyMemory<byte>? sceneEdit = null;
             ScriptExecutionHierarchy? hierarchy = null;
-            ScriptExecutionSceneTarget? picked = null;
+            ScriptExecutionSceneHit? picked = null;
             ScriptExecutionInspection? sceneInspection = null;
             bool sceneEdited = false;
             if (previewID != Guid.Empty
@@ -1262,7 +1262,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionReceipt? receipt,
         ScriptExecutionHierarchy? hierarchy,
         ScriptExecutionInspection? sceneInspection,
-        ScriptExecutionSceneTarget? picked
+        ScriptExecutionSceneHit? picked
     );
 
     private sealed class ProcessSlot(

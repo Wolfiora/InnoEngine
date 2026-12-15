@@ -21,6 +21,8 @@ internal sealed class AvaloniaViewportSession(
 
     internal bool playing => playMode.isPlaying;
 
+    internal bool paused => playMode.isPaused;
+
     internal Guid sessionID => loop.sessionID;
 
     internal long generation => loop.generation;

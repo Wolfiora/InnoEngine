@@ -623,7 +623,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (request.command == ScriptExecutionWorldCommand.PickScene)
                     {
                         ScriptExecutionScenePick pick = m_frames.DecodePick(request.input.Span);
-                        ScriptExecutionSceneTarget? hit = rendering?.PickScene(pick);
+                        ScriptExecutionSceneHit? hit = rendering?.PickScene(pick);
                         m_frames.ReplyPickAsync(channel, hit, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Core.Mathematics;
 using Inno.Editor.Interactions;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
@@ -91,4 +92,20 @@ public readonly record struct EditorViewportPickRegion(
     float top,
     float right,
     float bottom
-);
+) {
+    /// <summary>
+    /// Gets the owner's local position used to draw this translation handle.
+    /// </summary>
+    public Vector3 origin { get; init; }
+
+    /// <summary>
+    /// Gets the local translation per image width to the right for the sampled camera.
+    /// Leave both axes zero for a selection-only region.
+    /// </summary>
+    public Vector3 horizontal { get; init; }
+
+    /// <summary>
+    /// Gets the local translation per image height downwards for the sampled camera.
+    /// </summary>
+    public Vector3 vertical { get; init; }
+}

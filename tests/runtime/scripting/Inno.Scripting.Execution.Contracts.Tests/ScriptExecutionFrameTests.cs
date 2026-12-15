@@ -347,13 +347,14 @@ public sealed class ScriptExecutionFrameTests
         var pick = new ScriptExecutionScenePick(3, 7_000_000_000, 0.25f, 0.75f);
         Assert.Throws<ArgumentOutOfRangeException>(() => m_frames.CreatePickRequest(pick with { x = float.NaN }));
         Assert.Throws<ArgumentOutOfRangeException>(() => m_frames.CreatePickRequest(pick with { y = 1 }));
-        ScriptExecutionSceneTarget?[] replies =
-        [
-            null,
-            default(ScriptExecutionSceneTarget),
-            new ScriptExecutionSceneTarget(Guid.NewGuid(), 9)
-        ];
-        foreach (ScriptExecutionSceneTarget? reply in replies)
+        var hit = new ScriptExecutionSceneHit(
+            new ScriptExecutionSceneTarget(Guid.NewGuid(), 9),
+            new System.Numerics.Vector3(1, 2, 3),
+            new System.Numerics.Vector3(4, 5, 6),
+            new System.Numerics.Vector3(7, 8, 9)
+        );
+        ScriptExecutionSceneHit?[] replies = [null, default(ScriptExecutionSceneHit), hit];
+        foreach (ScriptExecutionSceneHit? reply in replies)
         {
             using var request = new MemoryStream();
             using var response = new MemoryStream();

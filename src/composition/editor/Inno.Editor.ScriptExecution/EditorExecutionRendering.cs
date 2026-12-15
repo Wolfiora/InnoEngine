@@ -377,7 +377,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
     }
 
-    internal ScriptExecutionSceneTarget? PickScene(ScriptExecutionScenePick pick)
+    internal ScriptExecutionSceneHit? PickScene(ScriptExecutionScenePick pick)
     {
         foreach (SceneSample sample in m_samples)
         {
@@ -391,12 +391,15 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 if (pick.x >= region.left && pick.x < region.right && pick.y >= region.top && pick.y < region.bottom)
                 {
                     GameObject? owner = m_world.scenes.FindCommitted<GameObject>(region.owner.runtimeIdentity);
-                    return owner is not null && owner.identity.persistentID == region.owner.persistentID
-                           ? new ScriptExecutionSceneTarget(region.owner.persistentID, region.owner.runtimeIdentity.runtimeID)
-                           : null;
+                    if (owner is null || owner.identity.persistentID != region.owner.persistentID)
+                    {
+                        return null;
+                    }
+                    var target = new ScriptExecutionSceneTarget(region.owner.persistentID, region.owner.runtimeIdentity.runtimeID);
+                    return new ScriptExecutionSceneHit(target, region.origin, region.horizontal, region.vertical);
                 }
             }
-            return default(ScriptExecutionSceneTarget);
+            return default(ScriptExecutionSceneHit);
         }
         return null;
     }

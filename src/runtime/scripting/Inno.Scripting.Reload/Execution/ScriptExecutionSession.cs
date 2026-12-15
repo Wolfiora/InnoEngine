@@ -814,7 +814,7 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <returns>
     /// Null when admission is closed. The task returns null for stale images or an empty target for a miss.
     /// </returns>
-    public Task<ScriptExecutionSceneTarget?>? TryPickScene(
+    public Task<ScriptExecutionSceneHit?>? TryPickScene(
         ScriptExecutionIdentity identity,
         ScriptExecutionScenePick pick
     ) {
@@ -823,7 +823,7 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return null;
         }
-        Task<ScriptExecutionSceneTarget?> read = m_supervisor.PickSceneAsync(identity, pick);
+        Task<ScriptExecutionSceneHit?> read = m_supervisor.PickSceneAsync(identity, pick);
         m_sceneRead = read;
         return read;
     }
