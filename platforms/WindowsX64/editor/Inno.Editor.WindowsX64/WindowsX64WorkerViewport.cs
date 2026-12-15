@@ -21,10 +21,14 @@ internal sealed class WindowsX64WorkerViewport(
     private PresentationFrame? m_presented;
     private string? m_error;
 
+    /// <inheritdoc/>
     public override bool usesComposition => true;
+    /// <inheritdoc/>
     public override PresentationFrame? presentedFrame => m_presented;
+    /// <inheritdoc/>
     public override string? unavailableReason => m_error;
 
+    /// <inheritdoc/>
     public override bool TryPresent(
         Window window,
         PresentationViewportAttachment attachment,
@@ -54,6 +58,7 @@ internal sealed class WindowsX64WorkerViewport(
         return Refresh();
     }
 
+    /// <inheritdoc/>
     public override bool Refresh()
     {
         ObserveTransfer();
@@ -104,8 +109,10 @@ internal sealed class WindowsX64WorkerViewport(
         return m_presented.HasValue;
     }
 
+    /// <inheritdoc/>
     public override void Hide() => ObserveTransfer();
 
+    /// <inheritdoc/>
     public override void Detach()
     {
         if (m_identity.sessionID != Guid.Empty)
@@ -121,6 +128,7 @@ internal sealed class WindowsX64WorkerViewport(
         ObserveTransfer();
     }
 
+    /// <inheritdoc/>
     public override async Task RetireAsync()
     {
         if (m_transfer is { } transfer)
@@ -137,6 +145,7 @@ internal sealed class WindowsX64WorkerViewport(
         Detach();
     }
 
+    /// <inheritdoc/>
     public override void Dispose() => Detach();
 
     private void ObserveTransfer()

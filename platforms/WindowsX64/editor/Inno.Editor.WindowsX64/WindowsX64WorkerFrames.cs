@@ -21,6 +21,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
     private readonly Dictionary<(Guid sessionID, long generation, string viewportID), Queue<Image>> m_images = [];
     private bool m_disposed;
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         lock (m_sync)
@@ -214,6 +215,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         ulong released
     ) : IDisposable
     {
+        /// <inheritdoc/>
         public void Dispose()
         {
             fence.Dispose();

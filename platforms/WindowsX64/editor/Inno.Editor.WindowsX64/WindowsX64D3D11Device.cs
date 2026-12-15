@@ -259,21 +259,54 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private struct AdapterDescription
     {
+        /// <summary>
+        /// The adapter name.
+        /// </summary>
         public fixed char description[128];
+        /// <summary>
+        /// The PCI vendor identifier.
+        /// </summary>
         public uint vendorID;
+        /// <summary>
+        /// The PCI device identifier.
+        /// </summary>
         public uint deviceID;
+        /// <summary>
+        /// The PCI subsystem identifier.
+        /// </summary>
         public uint subsystemID;
+        /// <summary>
+        /// The PCI revision identifier.
+        /// </summary>
         public uint revision;
+        /// <summary>
+        /// The dedicated video memory size in bytes.
+        /// </summary>
         public nuint dedicatedVideoMemory;
+        /// <summary>
+        /// The dedicated system memory size in bytes.
+        /// </summary>
         public nuint dedicatedSystemMemory;
+        /// <summary>
+        /// The shared system memory size in bytes.
+        /// </summary>
         public nuint sharedSystemMemory;
+        /// <summary>
+        /// The adapter LUID.
+        /// </summary>
         public ulong adapterID;
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct AdapterDescription1
     {
+        /// <summary>
+        /// The base DXGI adapter description.
+        /// </summary>
         public AdapterDescription adapter;
+        /// <summary>
+        /// The DXGI adapter flags.
+        /// </summary>
         public uint flags;
     }
 }

@@ -93,6 +93,7 @@ internal sealed class WindowsX64WorkerTexturePool(
         return (true, m_epoch, sequence);
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         RetireSlots();
@@ -165,6 +166,7 @@ internal sealed class WindowsX64WorkerTexturePool(
             return completed == released && image.TryAcquire(PRODUCER_KEY);
         }
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             fenceHandle?.Dispose();
