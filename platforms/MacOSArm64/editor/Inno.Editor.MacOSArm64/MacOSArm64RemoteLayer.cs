@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Inno.Adapter.Presentation;
 
 namespace Inno.Editor.MacOSArm64;
 
@@ -11,7 +12,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
     private const string IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
     private const uint COPY_SEND = 19;
     private const uint COMPLEX = 0x8000_0000;
-    private const uint MESSAGE_SIZE = 88;
+    private const uint MESSAGE_SIZE = 92;
     private const uint MESSAGE_ID = 0x494E_4E4F;
     private readonly nint m_system = NativeLibrary.Load(SYSTEM);
     private Image? m_candidate;
@@ -87,6 +88,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
             sessionID = sessionID,
             generation = generation,
             registryID = registryID,
+            features = PresentationTransferFeatures.SharedRgba8WithTimelineRelease,
             resourceEpoch = frame.resourceEpoch,
             frameSequence = frame.frameSequence
         };
@@ -219,7 +221,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
                 surface,
                 message.sessionID,
                 message.generation,
-                message.registryID,
+                new PresentationTransfer(message.registryID, message.features),
                 (message.resourceEpoch, message.frameSequence)
             );
         }
@@ -335,6 +337,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         internal ulong registryID;
         internal ulong resourceEpoch;
         internal ulong frameSequence;
+        internal PresentationTransferFeatures features;
         internal ulong trailer;
     }
 
@@ -342,7 +345,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         nint surface,
         Guid sessionID,
         long generation,
-        ulong registryID,
+        PresentationTransfer transfer,
         (ulong resourceEpoch, ulong frameSequence) frame
     ) : IDisposable
     {
@@ -361,7 +364,7 @@ internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
         internal int width => checked((int)GetWidth(contents));
         internal int height => checked((int)GetHeight(contents));
         internal (Guid sessionID, long generation) identity { get; } = (sessionID, generation);
-        internal ulong registryID { get; } = registryID;
+        internal PresentationTransfer transfer { get; } = transfer;
         internal (ulong resourceEpoch, ulong frameSequence) frame { get; } = frame;
 
         internal bool IsNewerThan(Image? previous)

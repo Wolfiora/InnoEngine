@@ -11,12 +11,19 @@ internal readonly record struct MacOSArm64MetalDeviceID(ulong value)
 
     internal void RequireCompositorDevice(ICompositionGpuInterop interop)
     {
-        // Avalonia exposes the Metal registry ID as a big-endian LUID to match MoltenVK.
-        if (value == 0 || interop.DeviceLuid is not { Length: sizeof(ulong) } luid
-            || BinaryPrimitives.ReadUInt64BigEndian(luid) != value
-        ) {
+        if (ReadCompositor(interop) != this)
+        {
             throw new NotSupportedException("The Metal producer and compositor must use the same verified GPU.");
         }
+    }
+
+    internal static MacOSArm64MetalDeviceID ReadCompositor(ICompositionGpuInterop interop)
+    {
+        // Avalonia exposes the Metal registry ID as a big-endian LUID to match MoltenVK.
+        ulong id = interop.DeviceLuid is { Length: sizeof(ulong) } luid ? BinaryPrimitives.ReadUInt64BigEndian(luid) : 0;
+        return id != 0
+               ? new MacOSArm64MetalDeviceID(id)
+               : throw new NotSupportedException("The compositor did not identify its Metal GPU.");
     }
 
     internal static MacOSArm64MetalDeviceID Read(nint device)

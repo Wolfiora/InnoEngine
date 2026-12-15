@@ -21,11 +21,15 @@ namespace Inno.Adapter.Presentation;
 /// <param name="pixelHeight">
 /// The transferred image height in physical pixels.
 /// </param>
+/// <param name="transfer">
+/// The accepted image transfer profile for this output.
+/// </param>
 public readonly record struct PresentationFrame(
     PresentationOutputAddress output,
     long workerGeneration,
     ulong resourceEpoch,
     ulong sequence,
     int pixelWidth,
-    int pixelHeight
+    int pixelHeight,
+    PresentationTransfer transfer
 );

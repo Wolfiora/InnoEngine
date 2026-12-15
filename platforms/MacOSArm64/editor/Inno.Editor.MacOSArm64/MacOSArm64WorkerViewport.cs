@@ -113,13 +113,22 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
             {
                 return m_presentedFrame.HasValue;
             }
+            var receiver = new PresentationTransfer(
+                MacOSArm64MetalDeviceID.ReadCompositor(interop).value,
+                PresentationTransferFeatures.SharedRgba8WithTimelineRelease
+            );
+            if (!receiver.Accepts(image.transfer))
+            {
+                throw new NotSupportedException("Incompatible Play GPU, surface format or synchronization profile.");
+            }
             m_pendingFrame = new PresentationFrame(
                 new PresentationOutputAddress(image.identity.sessionID, m_viewportID),
                 image.identity.generation,
                 image.frame.resourceEpoch,
                 image.frame.frameSequence,
                 image.width,
-                image.height
+                image.height,
+                image.transfer
             );
             m_transfer = composition.TransferAsync(surface => TransferAsync(interop, surface, pending.Take()));
         }
@@ -193,8 +202,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
     ) {
         using (image)
         {
-            var producer = new MacOSArm64MetalDeviceID(image.registryID);
-            producer.RequireCompositorDevice(interop);
+            var producer = new MacOSArm64MetalDeviceID(image.transfer.adapterID);
             nint device = CreateDefaultDevice();
             try
             {
