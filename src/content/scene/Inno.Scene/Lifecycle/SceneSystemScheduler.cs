@@ -250,7 +250,7 @@ internal sealed class SceneSystemScheduler
 
     internal void NotifyGameSystemActivationChanged(GameSystem system)
     {
-        if (TryGetEntry(system, out _))
+        if (m_scene.canDispatch && TryGetEntry(system, out _))
         {
             _ = m_sceneLifecycle.Prepare(system, m_scene);
         }
@@ -274,7 +274,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (m_sceneLifecycle.Prepare(system, m_scene) && system.isActiveAndEnabled)
+            if (m_sceneLifecycle.Prepare(system, m_scene) && ((ISceneLifecycleObject)system).lifecycleIsActive)
             {
                 system.DispatchFixedUpdate();
             }
@@ -293,7 +293,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (!m_sceneLifecycle.Prepare(system, m_scene) || !system.isActiveAndEnabled)
+            if (!m_sceneLifecycle.Prepare(system, m_scene) || !((ISceneLifecycleObject)system).lifecycleIsActive)
             {
                 continue;
             }
@@ -323,7 +323,7 @@ internal sealed class SceneSystemScheduler
                 break;
             }
             if (m_sceneLifecycle.Prepare(system, m_scene)
-                && system.isActiveAndEnabled
+                && ((ISceneLifecycleObject)system).lifecycleIsActive
                 && system.lifecycleStartCalled
             ) {
                 system.DispatchLateUpdate();

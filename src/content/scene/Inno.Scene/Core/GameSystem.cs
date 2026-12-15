@@ -37,16 +37,19 @@ public abstract class GameSystem : EngineObject, ISerializable, ISceneLifecycleO
     }
 
     /// <summary>
-    /// Gets whether this system is registered, enabled, and dispatchable.
+    /// Gets whether this live system is enabled in a loaded scene that is not unloading.
     /// </summary>
-    public bool isActiveAndEnabled => !isDestroyed && m_scene is { canDispatch: true } && m_enabled;
+    /// <remarks>
+    /// This state does not depend on whether lifecycle dispatch is suspended.
+    /// </remarks>
+    public bool isActiveAndEnabled => !isDestroyed && m_scene is { isActive: true } && m_enabled;
 
     /// <summary>
     /// Gets the ascending execution order used by the owning scene.
     /// </summary>
     public virtual int order => 0;
 
-    bool ISceneLifecycleObject.lifecycleIsActive => isActiveAndEnabled;
+    bool ISceneLifecycleObject.lifecycleIsActive => isActiveAndEnabled && m_scene is { canDispatch: true };
     bool ISceneLifecycleObject.lifecycleIsDestroyed => isDestroyed;
 
     bool ISceneLifecycleObject.lifecycleAwakeCalled

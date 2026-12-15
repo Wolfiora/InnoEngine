@@ -552,7 +552,8 @@ public sealed class GameScene : EngineObject, ISerializable
     internal long structureRevision => m_store.structureRevision;
     internal int rootCount => m_hierarchy.rootCount;
 
-    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed && m_ownerWorld is { canDispatchLifecycle: true };
+    internal bool isActive => m_isLoaded && !m_isUnloading && !isDestroyed;
+    internal bool canDispatch => isActive && m_ownerWorld is { canDispatchLifecycle: true };
 
     internal GameSystem AddSystem(
         Type systemType,
