@@ -8,7 +8,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Removes the target system from its scene."
 )]
-internal sealed class RemoveSystemAction(SceneEdits edits, SceneQueries queries) : EditorAction<EditorObjectReference>
+internal sealed class RemoveSystemAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : EditorAction<EditorObjectReference>
 {
     private readonly SceneEditActionOutcome m_outcome = new();
 

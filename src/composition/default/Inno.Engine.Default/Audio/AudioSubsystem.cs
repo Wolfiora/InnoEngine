@@ -35,9 +35,7 @@ internal sealed class AudioSubsystem
     ) {
         var sceneContentSource = new SceneContentSource();
         DiagnosticReporter diagnostics = owner.resources.Own(
-            owner.diagnostics.CreateReporter(
-                new DiagnosticSource($"inno.audio.{session.sessionID}", "Audio")
-            )
+            owner.diagnostics.CreateReporter(new DiagnosticSource($"inno.audio.{session.sessionID}", "Audio"))
         );
         IAudioDevice device;
         try

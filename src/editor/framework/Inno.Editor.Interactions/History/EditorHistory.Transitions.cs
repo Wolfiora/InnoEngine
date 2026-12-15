@@ -83,7 +83,9 @@ internal sealed partial class EditorHistory
         }
         m_pendingTransition = null;
         m_isTransitioning = false;
-        transition.completion.SetResult(EditorHistoryResult.Failure("The history branch retired before the transition could be published."));
+        transition.completion.SetResult(
+            EditorHistoryResult.Failure("The history branch retired before the transition could be published.")
+        );
         _ = transition.outcome.ContinueWith(
             static task => _ = task.Exception,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously

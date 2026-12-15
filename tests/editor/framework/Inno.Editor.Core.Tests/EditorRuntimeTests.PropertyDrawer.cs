@@ -132,11 +132,16 @@ public sealed partial class EditorRuntimeTests
         Guid typeID = m_types.GetTypeRef(typeof(SelectionQueueTarget)).stableID;
         Assert.Null(interactions.ResolveDeclaredType(Guid.NewGuid()));
         bool current = true;
-        EditorPanelContent? Open(string property, string value)
-        {
+        EditorPanelContent? Open(
+            string property,
+            string value
+        ) {
             Type type = Assert.IsAssignableFrom<Type>(interactions.ResolveDeclaredType(typeID));
             return interactions.OpenPropertyDrawer(
-                type, target, property, value,
+                type,
+                target,
+                property,
+                value,
                 _ => interactions.Execute(new EditorActionRequest("tests/owned-history")),
                 () => current
             );
@@ -202,11 +207,15 @@ public sealed partial class EditorRuntimeTests
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
         var target = new EditorInspectorTarget(moduleID: "test.module");
-        EditorPanelContent? Open(string value) => interactions.OpenPropertyDrawer(
-            typeof(SelectionQueueTarget), target, "value", value,
-            _ => interactions.Execute(new EditorActionRequest("tests/owned-history")),
-            () => true
-        );
+        EditorPanelContent? Open(string value)
+            => interactions.OpenPropertyDrawer(
+                typeof(SelectionQueueTarget),
+                target,
+                "value",
+                value,
+                _ => interactions.Execute(new EditorActionRequest("tests/owned-history")),
+                () => true
+            );
         EditorPanelContent open = Assert.IsType<EditorPanelContent>(Open("0"));
         Action click = ObserveClick(open);
         click();

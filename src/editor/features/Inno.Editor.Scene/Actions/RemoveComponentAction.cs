@@ -8,7 +8,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Removes the target components from their game objects."
 )]
-internal sealed class RemoveComponentAction(SceneEdits edits, SceneQueries queries) : EditorAction<EditorObjectReference>
+internal sealed class RemoveComponentAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : EditorAction<EditorObjectReference>
 {
     private readonly SceneEditActionOutcome m_outcome = new();
 

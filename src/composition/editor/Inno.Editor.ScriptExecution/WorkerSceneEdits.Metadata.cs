@@ -21,8 +21,8 @@ internal sealed partial class WorkerSceneEdits
             }
             ScriptExecutionSceneMetadataChange change = entry.change;
             if (change.beforeLayer is >= GameLayer.MAX_COUNT || change.afterLayer is >= GameLayer.MAX_COUNT
-                || target is GameScene && (change.beforeTag is not null || change.beforeLayer.HasValue))
-            {
+                || target is GameScene && (change.beforeTag is not null || change.beforeLayer.HasValue)
+            ) {
                 return Reply(ScriptExecutionSceneEditState.Rejected);
             }
             if (!MatchesMetadata(target, change.beforeName, change.beforeTag, change.beforeLayer))
@@ -51,8 +51,8 @@ internal sealed partial class WorkerSceneEdits
             foreach ((EngineObject target, ScriptExecutionSceneMetadataEdit entry) in changed)
             {
                 if (Resolve<EngineObject>(entry.target) != target
-                    || !MatchesMetadata(target, entry.change.afterName, entry.change.afterTag, entry.change.afterLayer))
-                {
+                    || !MatchesMetadata(target, entry.change.afterName, entry.change.afterTag, entry.change.afterLayer)
+                ) {
                     throw new InvalidOperationException("The assigned object metadata could not be confirmed.");
                 }
                 results.Add(entry);

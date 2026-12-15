@@ -16,7 +16,11 @@ internal sealed class MoveGameObjectsAction(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, SceneObjectMove> context)
     {
-        EditorActionAvailability availability = ReadTargets(context, out SceneObjectSnapshot[] targets, out SceneObjectSnapshot? destination);
+        EditorActionAvailability availability = ReadTargets(
+            context,
+            out SceneObjectSnapshot[] targets,
+            out SceneObjectSnapshot? destination
+        );
         return availability.canExecute
                ? Availability(edits.CheckMove(targets, destination!, context.argument.placement, context.argument.index))
                : availability;
@@ -25,10 +29,20 @@ internal sealed class MoveGameObjectsAction(
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, SceneObjectMove> context)
     {
-        EditorActionAvailability availability = ReadTargets(context, out SceneObjectSnapshot[] targets, out SceneObjectSnapshot? destination);
+        EditorActionAvailability availability = ReadTargets(
+            context,
+            out SceneObjectSnapshot[] targets,
+            out SceneObjectSnapshot? destination
+        );
         return availability.canExecute
                ? Complete(
-                   edits.MoveGameObjectsAsync(targets, destination!, context.argument.placement, context.cancellationToken, context.argument.index),
+                   edits.MoveGameObjectsAsync(
+                       targets,
+                       destination!,
+                       context.argument.placement,
+                       context.cancellationToken,
+                       context.argument.index
+                   ),
                    targets.Select(static target => target.reference).ToArray()
                )
                : EditorActionResult.Failure(availability.status, availability.reason);
@@ -51,7 +65,10 @@ internal sealed class MoveGameObjectsAction(
         }
         if (context.argument.expectedHierarchyRevision is ulong revision && revision != current.hierarchyRevision)
         {
-            return EditorActionAvailability.Refused(EditorActionStatus.Conflict, "The destination hierarchy changed. Choose the move again.");
+            return EditorActionAvailability.Refused(
+                EditorActionStatus.Conflict,
+                "The destination hierarchy changed. Choose the move again."
+            );
         }
 
         targets = new SceneObjectSnapshot[context.targets.Count - 1];

@@ -686,7 +686,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
             catch (Exception failure) when (
                 failure is IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException
-            ) {
+            )
+            {
                 return (new(message.requestID, ScriptExecutionSceneEditState.OutcomeUnknown, []), !isLookup);
             }
         }
@@ -999,7 +1000,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionHierarchy? hierarchyBaseline
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        using CancellationTokenSource exchange = command is ScriptExecutionWorldCommand.SceneEdit or ScriptExecutionWorldCommand.ReadHierarchy
+        using CancellationTokenSource exchange = command is ScriptExecutionWorldCommand.SceneEdit
+                                                 or ScriptExecutionWorldCommand.ReadHierarchy
                                                  ? new CancellationTokenSource()
                                                  : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
@@ -1097,7 +1099,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     break;
                 case ScriptExecutionWorldCommand.ReadSceneInspection:
                     sceneInspection = await m_frames.ReadSceneInspectionAsync(
-                        active.channel!, identity, inspectionTarget, exchange.Token
+                        active.channel!,
+                        identity,
+                        inspectionTarget,
+                        exchange.Token
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadProperty:

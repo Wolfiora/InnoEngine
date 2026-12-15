@@ -435,8 +435,8 @@ internal sealed partial class EditorWorkbench : UserControl
         PresentActionResult(pending.action, result, pending.confirmation, selectResult: false);
         m_menuNeedsRefresh = true;
         if (pending.selectionVersion is { } version && version == m_interactions.selection.version
-            && result.succeeded && result.objects.Count != 0)
-        {
+            && result.succeeded && result.objects.Count != 0
+        ) {
             m_pendingActionSelection = new(result.objects[0], version);
         }
     }

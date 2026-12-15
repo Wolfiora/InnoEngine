@@ -33,8 +33,8 @@ internal sealed class DuplicateGameObjectAction(
         for (int index = 0; index < targets.Length; index++)
         {
             if (context.targets[index] is not EditorObjectReference reference
-                || queries.FindHierarchyTarget(reference) is not { } snapshot)
-            {
+                || queries.FindHierarchyTarget(reference) is not { } snapshot
+            ) {
                 return null;
             }
             targets[index] = snapshot;

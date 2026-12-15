@@ -8,7 +8,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Changes the explicit activation flag of scene objects, behaviors or systems."
 )]
-internal sealed class SetSceneMemberEnabledAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<bool>(queries)
+internal sealed class SetSceneMemberEnabledAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<bool>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, bool> context)

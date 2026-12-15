@@ -91,7 +91,10 @@ public sealed partial class EditorHostTests
 
         var staleScene = new EditorObjectReference(EditorObjectReference.Capture(scene).runtimeIdentity, Guid.NewGuid());
         var stale = new EditorActionRequest(
-            move.action, move.argumentContract, move.argumentJson!, [EditorObjectReference.Capture(parent), staleScene]
+            move.action,
+            move.argumentContract,
+            move.argumentJson!,
+            [EditorObjectReference.Capture(parent), staleScene]
         );
         Assert.False(host.interactions.Query(stale).canExecute);
 
@@ -192,9 +195,12 @@ public sealed partial class EditorHostTests
         string prefabFile = Path.Combine(m_project, "Assets", prefabPath);
         Assert.True(File.Exists(prefabFile));
         byte[] original = File.ReadAllBytes(prefabFile);
-        Assert.True((await edits!.RenameGameObjectAsync(
-            queries!.FindHierarchyTarget(EditorObjectReference.Capture(root))!, "OverwrittenRoot"
-        )).succeeded);
+        Assert.True(
+            (await edits!.RenameGameObjectAsync(
+                queries!.FindHierarchyTarget(EditorObjectReference.Capture(root))!,
+                "OverwrittenRoot"
+            )).succeeded
+        );
         EditorActionRequest overwrite = host.interactions.CreateRequest(
             SceneActionIDs.OVERWRITE_PREFAB_ASSET,
             prefabPath,

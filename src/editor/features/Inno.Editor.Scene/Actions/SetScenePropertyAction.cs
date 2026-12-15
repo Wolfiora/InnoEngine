@@ -9,7 +9,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Assigns a serialized property value on the target scene object, component or system."
 )]
-internal sealed class SetScenePropertyAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<ScenePropertyAssignment>(queries)
+internal sealed class SetScenePropertyAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<ScenePropertyAssignment>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, ScenePropertyAssignment> context)

@@ -24,8 +24,10 @@ internal sealed class AnimationParameterControls(IReadOnlyCollection<AnimationPa
 
         HashSet<AnimationParameter> Read() => staged.SelectMany(static group => group).ToHashSet();
 
-        void Update(AnimationPlaybackView? playback, bool writable)
-        {
+        void Update(
+            AnimationPlaybackView? playback,
+            bool writable
+        ) {
             foreach (Action<AnimationPlaybackView?, bool> update in updates.Values)
             {
                 update(playback, writable);
@@ -153,7 +155,10 @@ internal sealed class AnimationParameterControls(IReadOnlyCollection<AnimationPa
                     change(parameter with { defaultFloat = (float)value });
                 }
             };
-            observe?.Invoke((playback, writable) =>
+            observe?.Invoke((
+                playback,
+                writable
+            ) =>
             {
                 float value = 0f;
                 bool available = playback?.TryGetFloat(parameter.id, out value) == true;
@@ -179,7 +184,10 @@ internal sealed class AnimationParameterControls(IReadOnlyCollection<AnimationPa
                 change(parameter with { defaultBool = toggle.IsChecked == true });
             }
         };
-        observe?.Invoke((playback, writable) =>
+        observe?.Invoke((
+            playback,
+            writable
+        ) =>
         {
             bool value = false;
             bool available = playback?.TryGetBool(parameter.id, out value) == true;

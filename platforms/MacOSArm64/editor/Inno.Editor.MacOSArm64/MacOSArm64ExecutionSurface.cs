@@ -203,8 +203,7 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
     private bool Submit(
         Slot? slot = null,
         bool startReadback = false
-    )
-    {
+    ) {
         m_device.BeginFrame();
         try
         {

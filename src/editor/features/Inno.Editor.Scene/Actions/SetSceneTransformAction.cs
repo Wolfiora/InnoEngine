@@ -7,7 +7,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Assigns position, rotation or scale on the target game object transform."
 )]
-internal sealed class SetSceneTransformAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<SceneTransformAssignment>(queries)
+internal sealed class SetSceneTransformAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<SceneTransformAssignment>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, SceneTransformAssignment> context)

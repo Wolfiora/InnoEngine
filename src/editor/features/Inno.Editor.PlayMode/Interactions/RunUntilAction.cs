@@ -46,8 +46,8 @@ internal sealed class RunUntilAction(
         bool play;
         EditorObjectReference subject;
         if (context.target is EditorObjectReference projected
-            && generation.HasValue && queries.IsCurrentPlayReference(projected) && queries.FindHierarchyTarget(projected) is not null)
-        {
+            && generation.HasValue && queries.IsCurrentPlayReference(projected) && queries.FindHierarchyTarget(projected) is not null
+        ) {
             subject = projected;
             play = true;
         }
@@ -86,7 +86,8 @@ internal sealed class RunUntilAction(
             if (play && execution is not null && generation is { } identity)
             {
                 ScriptExecutionInspection? snapshot = execution.ReadSceneInspection(
-                    identity, new(subject.persistentID, subject.runtimeIdentity.runtimeID)
+                    identity,
+                    new(subject.persistentID, subject.runtimeIdentity.runtimeID)
                 );
                 if (snapshot is null)
                 {

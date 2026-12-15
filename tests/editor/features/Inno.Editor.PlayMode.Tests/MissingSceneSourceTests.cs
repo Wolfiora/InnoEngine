@@ -54,7 +54,9 @@ public sealed class MissingSceneSourceTests
         Assert.Equal("Recovered.iscene", renamed);
         Assert.Equal("Recovered.iscene", host.workspace.Save(scene, string.Empty));
         SceneQueries queries = host.runtime.context.modules.Get<SceneQueries>();
-        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(scene)));
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))
+        );
         Assert.Equal(SceneEditStatus.Applied, (await host.edits.CloseSceneAsync(snapshot)).status);
         GameScene reopened = host.workspace.Open("Recovered.iscene");
         Assert.Equal(edited ? "Unsaved edit" : "Retained object", Assert.Single(reopened.GetObjects()).name);
@@ -85,7 +87,9 @@ public sealed class MissingSceneSourceTests
         Assert.NotEqual(originalID, host.assets.Load<SceneAsset>(AssetPath.Project(replacement)).identity.persistentID);
         Assert.False(host.workspace.IsDirty(scene));
         SceneQueries queries = host.runtime.context.modules.Get<SceneQueries>();
-        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(scene)));
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))
+        );
         Assert.Equal(SceneEditStatus.Applied, (await host.edits.CloseSceneAsync(snapshot)).status);
         GameScene reopened = host.workspace.Open(replacement);
         Assert.Equal("Saved elsewhere", Assert.Single(reopened.GetObjects()).name);

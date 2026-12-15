@@ -91,15 +91,30 @@ internal sealed class MacOSArm64CompositionFence : IAsyncDisposable
     private static extern nint GetSelector([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern nint Send(nint receiver, nint selector);
+    private static extern nint Send(
+        nint receiver,
+        nint selector
+    );
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void SendVoid(nint receiver, nint selector);
+    private static extern void SendVoid(
+        nint receiver,
+        nint selector
+    );
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void SetValue(nint receiver, nint selector, ulong value);
+    private static extern void SetValue(
+        nint receiver,
+        nint selector,
+        ulong value
+    );
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
     [return: MarshalAs(UnmanagedType.I1)]
-    private static extern bool Wait(nint receiver, nint selector, ulong value, ulong milliseconds);
+    private static extern bool Wait(
+        nint receiver,
+        nint selector,
+        ulong value,
+        ulong milliseconds
+    );
 }

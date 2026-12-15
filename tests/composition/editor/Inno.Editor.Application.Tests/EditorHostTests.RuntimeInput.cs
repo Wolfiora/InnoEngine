@@ -94,8 +94,10 @@ public sealed partial class EditorHostTests
         }
         EditorActionRequest PlayInput(EditorRuntimeInput input)
             => host.interactions.CreateRequest("runtime/input", input, [playScene]);
-        void AssertPlayInput(string property, bool expected)
-        {
+        void AssertPlayInput(
+            string property,
+            bool expected
+        ) {
             EditorActionRequest read = host.interactions.CreateRequest(
                 "runtime/run-until",
                 new EditorRunUntil

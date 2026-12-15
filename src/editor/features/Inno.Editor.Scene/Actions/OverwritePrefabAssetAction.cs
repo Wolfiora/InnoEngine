@@ -13,11 +13,13 @@ internal sealed class OverwritePrefabAssetAction(
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, string> context)
-        => Availability(edits.CheckSaveAsset(
-            context.targets.Count == 1 ? Find(context.target) : null,
-            SceneObjectKind.Object,
-            context.argument
-        ));
+        => Availability(
+            edits.CheckSaveAsset(
+                context.targets.Count == 1 ? Find(context.target) : null,
+                SceneObjectKind.Object,
+                context.argument
+            )
+        );
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, string> context)

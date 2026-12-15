@@ -35,20 +35,19 @@ internal sealed class ProjectWorkerHost
     internal static EditorExecutionWorkerLaunch CreateLaunch(
         string dotnetHost,
         string? audioRetirementLog = null
-    )
-        => new(typeof(ProjectWorkerHost).Module.ModuleVersionId, directory =>
+    ) => new(typeof(ProjectWorkerHost).Module.ModuleVersionId, directory =>
+    {
+        var start = new ProcessStartInfo(dotnetHost);
+        start.ArgumentList.Add(typeof(ProjectWorkerHost).Assembly.Location);
+        start.ArgumentList.Add("--script-execution-project");
+        start.ArgumentList.Add(directory);
+        if (audioRetirementLog is not null)
         {
-            var start = new ProcessStartInfo(dotnetHost);
-            start.ArgumentList.Add(typeof(ProjectWorkerHost).Assembly.Location);
-            start.ArgumentList.Add("--script-execution-project");
-            start.ArgumentList.Add(directory);
-            if (audioRetirementLog is not null)
-            {
-                start.ArgumentList.Add("--audio-retirement-log");
-                start.ArgumentList.Add(audioRetirementLog);
-            }
-            return start;
-        });
+            start.ArgumentList.Add("--audio-retirement-log");
+            start.ArgumentList.Add(audioRetirementLog);
+        }
+        return start;
+    });
 
     private int RunExecution(
         string directory,

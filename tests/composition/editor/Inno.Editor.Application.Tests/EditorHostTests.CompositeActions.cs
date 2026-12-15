@@ -73,10 +73,12 @@ public sealed partial class EditorHostTests
         Assert.Equal(5, destination.amount);
         Assert.Same(first, destination.linked);
         Assert.Equal(before + 1, host.interactions.GetHistory().undoCount);
-        EditorActionResult unchanged = host.interactions.Execute(new EditorActionRequest(
-            SceneActionIDs.COPY_COMPONENT_VALUES,
-            [EditorObjectReference.Capture(source), EditorObjectReference.Capture(destination)]
-        ));
+        EditorActionResult unchanged = host.interactions.Execute(
+            new EditorActionRequest(
+                SceneActionIDs.COPY_COMPONENT_VALUES,
+                [EditorObjectReference.Capture(source), EditorObjectReference.Capture(destination)]
+            )
+        );
         Assert.True(unchanged.succeeded, unchanged.message);
         Assert.Equal("0", unchanged.values["changed"]);
         Assert.Equal(before + 1, host.interactions.GetHistory().undoCount);

@@ -110,8 +110,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         long frame = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(8));
         if (frame < 0 || (flags & ~(CHANGED | PRESENTATION_PENDING)) != 0
             || presentationPending && (operation != ScriptExecutionOperation.Present || viewports == default)
-        )
-        {
+        ) {
             throw new InvalidDataException("The worker acknowledged an invalid frame or surface.");
         }
         return new ScriptExecutionReceipt(
@@ -220,7 +219,7 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
             || !viewports.isValid
             || !sceneNavigation.isValid
             || sceneNavigation != default && (viewports.scene is null
-                || operation is not (ScriptExecutionOperation.Sample or ScriptExecutionOperation.Present))
+                                              || operation is not (ScriptExecutionOperation.Sample or ScriptExecutionOperation.Present))
             || operation is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause && (length != 0 || viewports != default)
             || operation == ScriptExecutionOperation.Present && length != 0
         ) {

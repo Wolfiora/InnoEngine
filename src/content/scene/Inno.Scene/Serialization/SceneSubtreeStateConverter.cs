@@ -96,8 +96,8 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
             .Select(static entry => entry.Read<Guid>(SceneGraphSerialization.OBJECT_ID_KEY))
             .ToHashSet();
         if (rootIDs.Length == 0 || rootIDs.Length != graphRoots.Count
-            || rootIDs.Any(rootID => !graphRoots.Remove(rootID)))
-        {
+            || rootIDs.Any(rootID => !graphRoots.Remove(rootID))
+        ) {
             throw new InvalidDataException("The scene subtree roots do not match the serialized graph.");
         }
         var existing = new HashSet<GameObject>(scene.GetObjects(), ReferenceEqualityComparer.Instance);

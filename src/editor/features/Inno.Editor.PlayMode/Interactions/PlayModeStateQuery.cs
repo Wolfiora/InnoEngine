@@ -10,7 +10,10 @@ namespace Inno.Editor.PlayMode;
     description = "Reports the Play Mode state, pause, frame count, last failure, random seed, "
                   + "current output generation and exact references of the Play scenes."
 )]
-internal sealed class PlayModeStateQuery(EditorPlayModeModule playMode, SceneQueries queries) : EditorQuery<EditorPlayModeSnapshot>
+internal sealed class PlayModeStateQuery(
+    EditorPlayModeModule playMode,
+    SceneQueries queries
+) : EditorQuery<EditorPlayModeSnapshot>
 {
     /// <inheritdoc/>
     protected override EditorPlayModeSnapshot Capture(EditorQueryContext context)
@@ -23,8 +26,8 @@ internal sealed class PlayModeStateQuery(EditorPlayModeModule playMode, SceneQue
             playMode.lastFailure,
             state?.randomSeed,
             state is not null
-                ? queries.GetScenes(count: 1000).Select(static scene => scene.reference).ToArray()
-                : [],
+            ? queries.GetScenes(count: 1000).Select(static scene => scene.reference).ToArray()
+            : [],
             playMode.outputGeneration
         );
     }

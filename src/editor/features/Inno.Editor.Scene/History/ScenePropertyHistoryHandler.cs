@@ -68,8 +68,11 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                     $"Scene object '{data.targetID}' is not serializable in the current generation."
                 );
             }
-            IReadOnlyList<SerializationPropertySnapshot> snapshots
-                = m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_scenePropertySerialization.CapturePropertySnapshots(
+                target,
+                m_workspace.serialization,
+                m_workspace.assets
+            );
             HashSet<string> currentProperties = snapshots
                 .Select(static property => property.name)
                 .ToHashSet(StringComparer.Ordinal);

@@ -39,8 +39,8 @@ internal sealed class EditorTargetReference
     internal EditorTargetReference Rebind(EditorInteractions interactions)
     {
         if (m_value is EditorObjectReference || runtimeIdentity is not RuntimeIdentity runtime
-            || interactions.TryResolveIdentity(runtime, out _))
-        {
+            || interactions.TryResolveIdentity(runtime, out _)
+        ) {
             return this;
         }
         if (interactions.TryResolveIdentity(runtime.domainID, persistentID, out IdentityObject? replacement) && replacement is not null)

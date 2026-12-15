@@ -27,9 +27,12 @@ public sealed class SceneDirtyCaptureTests
         byte[] saved = Hash(host, scene);
         Check(false);
         Assert.True(host.runtime.interactions.TryGetModule(out SceneQueries? queries));
-        Assert.True((await host.edits.RenameGameObjectAsync(
-            queries!.FindHierarchyTarget(EditorObjectReference.Capture(value))!, "Changed"
-        )).succeeded);
+        Assert.True(
+            (await host.edits.RenameGameObjectAsync(
+                queries!.FindHierarchyTarget(EditorObjectReference.Capture(value))!,
+                "Changed"
+            )).succeeded
+        );
         Check(true);
         Assert.True(host.runtime.interactions.history.Undo().succeeded);
         Check(false);
@@ -37,10 +40,12 @@ public sealed class SceneDirtyCaptureTests
         Check(true);
         Assert.True(host.runtime.interactions.history.Undo().succeeded);
         Check(false);
-        Assert.True((await host.edits.SetTransformAsync(
-            queries.FindHierarchyTarget(EditorObjectReference.Capture(value.transform))!,
-            new SceneTransformAssignment { position = new Vector3(3, 4, 5) }
-        )).succeeded);
+        Assert.True(
+            (await host.edits.SetTransformAsync(
+                queries.FindHierarchyTarget(EditorObjectReference.Capture(value.transform))!,
+                new SceneTransformAssignment { position = new Vector3(3, 4, 5) }
+            )).succeeded
+        );
         Check(true);
         Assert.True(host.runtime.interactions.history.Undo().succeeded);
         Check(false);

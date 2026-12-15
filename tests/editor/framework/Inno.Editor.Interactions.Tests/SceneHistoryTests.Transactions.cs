@@ -101,9 +101,13 @@ public sealed partial class SceneHistoryTests
             HistoryComponent component = AddTrackedElement<HistoryComponent>(created, SceneActionIDs.ADD_COMPONENT);
             componentID = component.identity.persistentID;
             Assert.True((await SetProperty(component, nameof(HistoryComponent.value), "42")).succeeded);
-            Assert.True((await SetProperty(
-                references, nameof(HistoryReferenceComponent.targetComponent), ReferenceJson(EditorObjectReference.Capture(component))
-            )).succeeded);
+            Assert.True(
+                (await SetProperty(
+                    references,
+                    nameof(HistoryReferenceComponent.targetComponent),
+                    ReferenceJson(EditorObjectReference.Capture(component))
+                )).succeeded
+            );
             inner?.Commit();
             outer.Commit();
         }
@@ -132,8 +136,10 @@ public sealed partial class SceneHistoryTests
         return Assert.IsType<GameObject>(m_session.identities.Get<GameObject>(Assert.Single(result.objects).persistentID));
     }
 
-    private TElement AddTrackedElement<TElement>(EngineObject owner, string action)
-        where TElement : EngineObject
+    private TElement AddTrackedElement<TElement>(
+        EngineObject owner,
+        string action
+    ) where TElement : EngineObject
     {
         EditorActionRequest request = m_runtime.interactions.CreateRequest(
             action,
@@ -145,8 +151,10 @@ public sealed partial class SceneHistoryTests
         return Assert.IsType<TElement>(m_session.identities.Get<TElement>(Assert.Single(result.objects).persistentID));
     }
 
-    private void RemoveTrackedElement(EngineObject target, string action)
-    {
+    private void RemoveTrackedElement(
+        EngineObject target,
+        string action
+    ) {
         var request = new EditorActionRequest(action, [EditorObjectReference.Capture(target)]);
         EditorActionResult result = m_runtime.interactions.Execute(request);
         Assert.True(result.succeeded, result.message);

@@ -73,8 +73,10 @@ public sealed class EditorPlayModeTests
             new ReflectionSerializationMetadataSource()
         ).Build();
 
-    private static EditorPlayModeController CreateController(EngineHost host, ScriptCompilationTicketState state)
-        => new(host, new UnusedScenes(), new Compilation(state), new UnusedHistory(), host.logs);
+    private static EditorPlayModeController CreateController(
+        EngineHost host,
+        ScriptCompilationTicketState state
+    ) => new(host, new UnusedScenes(), new Compilation(state), new UnusedHistory(), host.logs);
 
     private sealed class Compilation(ScriptCompilationTicketState completion) : IEditorScriptCompilation
     {

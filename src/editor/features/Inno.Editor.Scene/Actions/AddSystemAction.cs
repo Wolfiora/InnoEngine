@@ -8,7 +8,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Adds a game system of the requested type to the target scene."
 )]
-internal sealed class AddSystemAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<TypeRef>(queries)
+internal sealed class AddSystemAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<TypeRef>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, TypeRef> context)

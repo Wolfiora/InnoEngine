@@ -25,9 +25,9 @@ public sealed partial class EditorHostTests
         target.details = new ActionPropertyValue { labels = ["original"], linked = owner };
         int before = host.interactions.GetHistory().undoCount;
         EditorObjectReference reference = EditorObjectReference.Capture(target);
-        JsonObject candidate = Assert.IsType<JsonObject>(JsonNode.Parse(
-            queries!.GetProperties(reference).Single(item => item.inspection.name == "details").json!
-        ));
+        JsonObject candidate = Assert.IsType<JsonObject>(
+            JsonNode.Parse(queries!.GetProperties(reference).Single(item => item.inspection.name == "details").json!)
+        );
         JsonArray labels = Assert.IsType<JsonArray>(candidate["labels"]);
         labels.Add("proposed");
         Assert.Equal(["original"], target.details.labels);
@@ -48,9 +48,15 @@ public sealed partial class EditorHostTests
         Assert.Equal(["original"], target.details!.labels);
         Assert.Same(owner, target.details.linked);
         Assert.Equal("0", queries.GetProperties(reference).Single(item => item.inspection.name == "locked").json);
-        Assert.False(host.interactions.Execute(host.interactions.CreateRequest(
-            SceneActionIDs.SET_PROPERTY, PropertyAssignment(queries, reference, "locked", "1"), [reference]
-        )).succeeded);
+        Assert.False(
+            host.interactions.Execute(
+                host.interactions.CreateRequest(
+                    SceneActionIDs.SET_PROPERTY,
+                    PropertyAssignment(queries, reference, "locked", "1"),
+                    [reference]
+                )
+            ).succeeded
+        );
     }
 
     [Fact]
@@ -66,7 +72,11 @@ public sealed partial class EditorHostTests
         int before = host.interactions.GetHistory().undoCount;
         // The supplied Y/Z deliberately differ even from the primary target: only X is authorized.
         ScenePropertyAssignment assignment = PropertyAssignment(
-            queries!, EditorObjectReference.Capture(first), "localPosition", """{"x":9,"y":80,"z":90}""", "x"
+            queries!,
+            EditorObjectReference.Capture(first),
+            "localPosition",
+            """{"x":9,"y":80,"z":90}""",
+            "x"
         );
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
@@ -126,7 +136,10 @@ public sealed partial class EditorHostTests
         ActionWorkflowComponent second = host.AddElement<ActionWorkflowComponent>(secondOwner, SceneActionIDs.ADD_COMPONENT);
         int before = host.interactions.GetHistory().undoCount;
         ScenePropertyAssignment assignment = PropertyAssignment(
-            queries!, EditorObjectReference.Capture(first), "linked", ReferenceJson(EditorObjectReference.Capture(firstOwner))
+            queries!,
+            EditorObjectReference.Capture(first),
+            "linked",
+            ReferenceJson(EditorObjectReference.Capture(firstOwner))
         );
         EditorActionRequest request = host.interactions.CreateRequest(
             SceneActionIDs.SET_PROPERTY,
@@ -155,7 +168,9 @@ public sealed partial class EditorHostTests
     };
 
     private static string ReferenceJson(EditorObjectReference reference)
-        => JsonSerializer.Serialize(FormattableString.Invariant(
-            $"scene/{reference.runtimeIdentity.domainID.value}/{reference.runtimeIdentity.runtimeID}/{reference.persistentID:D}"
-        ));
+        => JsonSerializer.Serialize(
+            FormattableString.Invariant(
+                $"scene/{reference.runtimeIdentity.domainID.value}/{reference.runtimeIdentity.runtimeID}/{reference.persistentID:D}"
+            )
+        );
 }

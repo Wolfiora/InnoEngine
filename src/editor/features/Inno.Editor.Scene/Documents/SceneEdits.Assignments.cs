@@ -56,8 +56,8 @@ public sealed partial class SceneEdits
         try
         {
             using EditorHistoryTransaction? transaction = assignments.Count > 1
-                ? m_interactions.history.BeginTransaction("Change Properties")
-                : null;
+                                                          ? m_interactions.history.BeginTransaction("Change Properties")
+                                                          : null;
             bool changed = false;
             foreach (ScenePropertyAssignment assignment in assignments)
             {
@@ -66,8 +66,8 @@ public sealed partial class SceneEdits
                     foreach (EngineObject target in targets)
                     {
                         if (!m_queries.GetProperties(EditorObjectReference.Capture(target), count: 1000)
-                                      .Any(row => row.inspection.name == assignment.property && row.json == expected))
-                        {
+                            .Any(row => row.inspection.name == assignment.property && row.json == expected)
+                        ) {
                             return new(SceneEditStatus.Conflict, "The captured property value has changed.");
                         }
                     }

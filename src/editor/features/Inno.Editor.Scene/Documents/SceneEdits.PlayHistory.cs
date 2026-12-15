@@ -50,8 +50,8 @@ public sealed partial class SceneEdits
     ) {
         remote = m_workspace.playHierarchy;
         if (remote?.session.active is not { } identity
-            || identity.sessionID != data.sessionID || identity.generation != data.generation)
-        {
+            || identity.sessionID != data.sessionID || identity.generation != data.generation
+        ) {
             return EditorHistoryAvailability.Unavailable("The worker generation that applied this edit has retired.");
         }
         if (!remote.session.canSubmitSceneEdit)
@@ -67,16 +67,16 @@ public sealed partial class SceneEdits
             SceneObjectKind kind = component ? SceneObjectKind.Component : SceneObjectKind.System;
             if (remote.FindPersistent(element.ownerID) is not { } owner || owner.kind != ownerKind
                 || owner.scene.persistentID != element.sceneID || !owner.elementRevision.HasValue
-                || remote.GetMembers(owner.reference, ownerKind) is not { } members)
-            {
+                || remote.GetMembers(owner.reference, ownerKind) is not { } members
+            ) {
                 return EditorHistoryAvailability.Unavailable("The recorded element owner no longer matches.");
             }
             SceneObjectSnapshot? member = remote.FindPersistent(element.edit.replay!.persistentID);
             if (remove
                 ? member is null || member.kind != kind || member.typeID != element.edit.typeID
                   || member.collectionIndex != element.edit.index || member.parent != owner.reference
-                : member is not null || element.edit.index > members.Count)
-            {
+                : member is not null || element.edit.index > members.Count
+            ) {
                 return EditorHistoryAvailability.Unavailable("The recorded element or its placement no longer matches.");
             }
         }
@@ -89,8 +89,8 @@ public sealed partial class SceneEdits
                 PlaySceneHistoryData.Placement placement = subtree.placements[i];
                 if (remove
                     ? !MatchesPlacement(remote, rootID, placement)
-                    : !IsEditablePlacement(remote, placement) || remote.FindPersistent(rootID) is not null)
-                {
+                    : !IsEditablePlacement(remote, placement) || remote.FindPersistent(rootID) is not null
+                ) {
                     return EditorHistoryAvailability.Unavailable("A recorded subtree or its placement no longer matches.");
                 }
             }
@@ -119,8 +119,8 @@ public sealed partial class SceneEdits
                 string? expectedName = undo ? change.afterName : change.beforeName;
                 if (expectedTag is not null && snapshot.tag != expectedTag
                     || expectedLayer.HasValue && snapshot.layerIndex != expectedLayer
-                    || expectedName is not null && snapshot.name != expectedName)
-                {
+                    || expectedName is not null && snapshot.name != expectedName
+                ) {
                     return EditorHistoryAvailability.Unavailable("The projected metadata no longer matches.");
                 }
             }
@@ -141,8 +141,8 @@ public sealed partial class SceneEdits
             foreach (PlaySceneHistoryData.PlacementChange change in data.placements)
             {
                 if (!MatchesPlacement(remote, change.targetID, undo ? change.after : change.before)
-                    || !IsEditablePlacement(remote, undo ? change.before : change.after))
-                {
+                    || !IsEditablePlacement(remote, undo ? change.before : change.after)
+                ) {
                     return EditorHistoryAvailability.Unavailable("A projected object or parent no longer matches the recorded placement.");
                 }
             }
@@ -160,8 +160,8 @@ public sealed partial class SceneEdits
             return new(SceneEditStatus.Rejected, availability.message);
         }
         if (remote?.session.active is not { } identity
-            || identity.sessionID != data.sessionID || identity.generation != data.generation)
-        {
+            || identity.sessionID != data.sessionID || identity.generation != data.generation
+        ) {
             return new(SceneEditStatus.TargetUnavailable, "The worker generation that applied this edit has retired.");
         }
         long sequence = remote.NextEditSequence();
@@ -207,14 +207,21 @@ public sealed partial class SceneEdits
             {
                 PlaySceneHistoryData.PropertyChange entry = data.properties[undo ? data.properties.Length - index - 1 : index];
                 ScriptExecutionPropertyChange change = entry.change;
-                properties.Add(new(
-                    Resolve(entry.targetID),
-                    undo ? change with { expectedJson = change.json, json = change.expectedJson } : change
-                ));
+                properties.Add(
+                    new(
+                        Resolve(entry.targetID),
+                        undo ? change with { expectedJson = change.json, json = change.expectedJson } : change
+                    )
+                );
             }
             var propertyEdit = new ScriptExecutionSceneEdit(
-                requestID, sequence, ScriptExecutionSceneEditOperation.SetProperties, [], [],
-                properties: properties.MoveToImmutable(), requireExactProperties: true
+                requestID,
+                sequence,
+                ScriptExecutionSceneEditOperation.SetProperties,
+                [],
+                [],
+                properties: properties.MoveToImmutable(),
+                requireExactProperties: true
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, propertyEdit).ConfigureAwait(false));
         }
@@ -224,15 +231,22 @@ public sealed partial class SceneEdits
             foreach (PlaySceneHistoryData.MetadataChange entry in data.metadata)
             {
                 ScriptExecutionSceneMetadataChange change = entry.change;
-                requestMetadata.Add(new(
-                    Resolve(entry.targetID),
-                    undo
-                    ? new(change.afterTag, change.beforeTag, change.afterLayer, change.beforeLayer, change.afterName, change.beforeName)
-                    : change
-                ));
+                requestMetadata.Add(
+                    new(
+                        Resolve(entry.targetID),
+                        undo
+                        ? new(change.afterTag, change.beforeTag, change.afterLayer, change.beforeLayer, change.afterName, change.beforeName)
+                        : change
+                    )
+                );
             }
             var metadataEdit = new ScriptExecutionSceneEdit(
-                requestID, sequence, ScriptExecutionSceneEditOperation.SetMetadata, [], [], metadata: requestMetadata.MoveToImmutable()
+                requestID,
+                sequence,
+                ScriptExecutionSceneEditOperation.SetMetadata,
+                [],
+                [],
+                metadata: requestMetadata.MoveToImmutable()
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, metadataEdit).ConfigureAwait(false));
         }
@@ -243,10 +257,14 @@ public sealed partial class SceneEdits
             var valueEdit = new ScriptExecutionSceneEdit(
                 requestID,
                 sequence,
-                parameter is not null ? ScriptExecutionSceneEditOperation.SetAnimationParameter : ScriptExecutionSceneEditOperation.SetEnabled,
+                parameter is not null
+                ? ScriptExecutionSceneEditOperation.SetAnimationParameter
+                : ScriptExecutionSceneEditOperation.SetEnabled,
                 [Resolve(valueTarget)],
                 [],
-                animationParameter: undo && parameter is not null ? parameter with { before = parameter.after, after = parameter.before } : parameter,
+                animationParameter: undo && parameter is not null
+                                    ? parameter with { before = parameter.after, after = parameter.before }
+                                    : parameter,
                 enabled: undo && enabled is { } change ? new(change.after, change.before) : enabled
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, valueEdit).ConfigureAwait(false));
@@ -284,14 +302,17 @@ public sealed partial class SceneEdits
         IDisposable lease = m_interactions.history.ReserveIndependentChange();
         try
         {
-            Task<ScriptExecutionSceneEditReceipt> exchange = remote.session.ExchangeSceneEditAsync(identity, request, cancellationToken).AsTask();
+            Task<ScriptExecutionSceneEditReceipt> exchange = remote.session
+                .ExchangeSceneEditAsync(identity, request, cancellationToken)
+                .AsTask();
             var completion = new TaskCompletionSource<SceneEditResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             var pending = new PendingPlayEdit(
                 remote,
                 identity,
                 remote.domain,
                 request.operation is ScriptExecutionSceneEditOperation.SetAnimationParameter or ScriptExecutionSceneEditOperation.SetEnabled
-                ? request.targets[0] : null,
+                ? request.targets[0]
+                : null,
                 historyName,
                 lease,
                 exchange,
@@ -319,8 +340,8 @@ public sealed partial class SceneEdits
         {
             ScriptExecutionSceneEditReceipt receipt = pending.exchange.GetAwaiter().GetResult();
             if (receipt.state == ScriptExecutionSceneEditState.Applied
-                && ReferenceEquals(m_workspace.playHierarchy, pending.remote) && pending.remote.session.active == pending.identity)
-            {
+                && ReferenceEquals(m_workspace.playHierarchy, pending.remote) && pending.remote.session.active == pending.identity
+            ) {
                 PlaySceneHistoryData data = PlaySceneHistoryData.Capture(pending.identity, pending.valueTarget, receipt);
                 m_interactions.history.RecordApplied(
                     pending.historyName,
@@ -385,7 +406,7 @@ public sealed partial class SceneEdits
     ) => remote.FindPersistent(placement.sceneID) is { kind: SceneObjectKind.Scene, isEditable: true }
          && (placement.parentID is not { } parent
              || remote.FindPersistent(parent) is { kind: SceneObjectKind.Object, isEditable: true } owner
-             && owner.scene.persistentID == placement.sceneID);
+                && owner.scene.persistentID == placement.sceneID);
 
     private sealed record PendingPlayEdit(
         PlaySceneHierarchy remote,

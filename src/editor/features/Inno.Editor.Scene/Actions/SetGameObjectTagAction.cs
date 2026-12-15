@@ -7,7 +7,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Assigns a tag to the target game objects."
 )]
-internal sealed class SetGameObjectTagAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<string>(queries)
+internal sealed class SetGameObjectTagAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<string>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, string> context)

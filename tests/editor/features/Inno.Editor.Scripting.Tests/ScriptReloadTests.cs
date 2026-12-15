@@ -271,7 +271,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(file, workspace.Save(scene, string.Empty));
         Assert.Equal(assetID, m_fixture.assets.Load<SceneAsset>(path).identity.persistentID);
         SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
-        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(scene)));
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))
+        );
         Assert.Equal(SceneEditStatus.Applied, (await edits.CloseSceneAsync(snapshot)).status);
         GameScene reopened = workspace.Open(asset.assetPath.ToString());
         Assert.Equal(sceneID, reopened.identity.persistentID);
@@ -421,7 +423,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.False(retiring.HasExited);
         Assert.False(session.retirement.IsCompleted);
         Assert.Equal(2, session.workerCount);
-        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(scene)));
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))
+        );
         Assert.Equal(SceneEditStatus.Applied, (await runtime.context.modules.Get<SceneEdits>().CloseSceneAsync(snapshot)).status);
         SceneAsset source = m_fixture.assets.Load<SceneAsset>(AssetPath.Project(file));
         var openRequest = new EditorActionRequest("editor/open", [EditorObjectReference.Capture(source)]);

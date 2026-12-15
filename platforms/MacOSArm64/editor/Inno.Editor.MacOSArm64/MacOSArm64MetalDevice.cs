@@ -9,8 +9,7 @@ internal static class MacOSArm64MetalDevice
 {
     private const string OBJC = "/usr/lib/libobjc.A.dylib";
 
-    internal static ulong GetRegistryID(nint device)
-        => device == 0 ? 0 : SendUInt64(device, Select("registryID"));
+    internal static ulong GetRegistryID(nint device) => device == 0 ? 0 : SendUInt64(device, Select("registryID"));
 
     internal static void RequireCompositorDevice(
         ICompositionGpuInterop interop,
@@ -28,5 +27,8 @@ internal static class MacOSArm64MetalDevice
     private static extern nint Select([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern ulong SendUInt64(nint receiver, nint selector);
+    private static extern ulong SendUInt64(
+        nint receiver,
+        nint selector
+    );
 }

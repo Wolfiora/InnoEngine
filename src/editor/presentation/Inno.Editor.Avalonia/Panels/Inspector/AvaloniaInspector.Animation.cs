@@ -284,8 +284,8 @@ internal sealed partial class AvaloniaInspector
                 }
                 playback = null;
                 if (play && m_animationAssetInspector.IsEffectivelyVisible
-                    && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null)
-                {
+                    && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
+                ) {
                     m_animationPlaybackInterest ??= queries.TrackPropertyProjection();
                     playback = documents.FindSelectedPlayback(m_context, snapshot.assetID, m_animationPlaybackInterest);
                 }

@@ -51,12 +51,12 @@ internal sealed class SceneEditActionOutcome
 
     private static EditorActionStatus MapStatus(SceneEditStatus status)
         => status switch
-        {
-            SceneEditStatus.Rejected => EditorActionStatus.Rejected,
-            SceneEditStatus.Conflict => EditorActionStatus.Conflict,
-            SceneEditStatus.TargetUnavailable => EditorActionStatus.TargetUnavailable,
-            SceneEditStatus.Canceled => EditorActionStatus.Canceled,
-            SceneEditStatus.OutcomeUnknown => EditorActionStatus.OutcomeUnknown,
-            _ => EditorActionStatus.Fault
-        };
+    {
+        SceneEditStatus.Rejected => EditorActionStatus.Rejected,
+        SceneEditStatus.Conflict => EditorActionStatus.Conflict,
+        SceneEditStatus.TargetUnavailable => EditorActionStatus.TargetUnavailable,
+        SceneEditStatus.Canceled => EditorActionStatus.Canceled,
+        SceneEditStatus.OutcomeUnknown => EditorActionStatus.OutcomeUnknown,
+        _ => EditorActionStatus.Fault
+    };
 }

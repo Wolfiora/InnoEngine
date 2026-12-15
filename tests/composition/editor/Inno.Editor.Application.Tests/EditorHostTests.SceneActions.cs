@@ -127,7 +127,12 @@ public sealed partial class EditorHostTests
             component = Assert.Single(componentResult.objects);
             ScenePropertyAssignment amount = PropertyAssignment(queries!, component, nameof(ActionWorkflowComponent.amount), "42");
             Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.SET_PROPERTY, amount, [component])).succeeded);
-            ScenePropertyAssignment link = PropertyAssignment(queries!, component, nameof(ActionWorkflowComponent.linked), ReferenceJson(created));
+            ScenePropertyAssignment link = PropertyAssignment(
+                queries!,
+                component,
+                nameof(ActionWorkflowComponent.linked),
+                ReferenceJson(created)
+            );
             Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.SET_PROPERTY, link, [component])).succeeded);
             Assert.True(client.Commit(operation).succeeded);
         }
@@ -174,9 +179,13 @@ public sealed partial class EditorHostTests
             EditorObjectReference component = Assert.Single(componentResult.objects);
             ActionWorkflowComponent live = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
             ScenePropertyAssignment locked = PropertyAssignment(queries!, component, nameof(live.locked), "3");
-            Assert.False(host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, locked, [component])).succeeded);
+            Assert.False(
+                host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, locked, [component])).succeeded
+            );
             ScenePropertyAssignment outOfRange = PropertyAssignment(queries!, component, nameof(live.amount), "101");
-            Assert.False(host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, outOfRange, [component])).succeeded);
+            Assert.False(
+                host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, outOfRange, [component])).succeeded
+            );
             ScenePropertyAssignment invalid = PropertyAssignment(queries!, component, nameof(live.amount), "[");
             EditorActionRequest assignment = host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, invalid, [component]);
             EditorActionResult rejected = host.interactions.Execute(assignment);

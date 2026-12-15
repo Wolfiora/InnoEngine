@@ -13,21 +13,27 @@ internal sealed partial class WorkerSceneEdits
             return Reply(ScriptExecutionSceneEditState.TargetUnavailable);
         }
         if (animator.controller is not { isMissing: false } controller || controller.identity.persistentID != change.controllerID
-            || animator.playbackStatus.playbackID != change.playbackID || !TryRead(out float before) || before != change.before)
-        {
+            || animator.playbackStatus.playbackID != change.playbackID || !TryRead(out float before) || before != change.before
+        ) {
             return Reply(ScriptExecutionSceneEditState.Conflict);
         }
         if (before == change.after)
         {
             return Reply(ScriptExecutionSceneEditState.NoChange);
         }
-        bool applied = change.isFloat ? animator.SetFloat(change.parameterID, change.after)
+        bool applied = change.isFloat
+                       ? animator.SetFloat(change.parameterID, change.after)
                        : animator.SetBool(change.parameterID, change.after != 0f);
         if (!applied || !TryRead(out float after))
         {
             return Reply(ScriptExecutionSceneEditState.Fault);
         }
-        return new(edit.requestID, ScriptExecutionSceneEditState.Applied, [], animationParameter: change with { before = before, after = after });
+        return new(
+            edit.requestID,
+            ScriptExecutionSceneEditState.Applied,
+            [],
+            animationParameter: change with { before = before, after = after }
+        );
 
         bool TryRead(out float value)
         {

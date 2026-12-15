@@ -233,6 +233,7 @@ internal sealed class AvaloniaViewportPresenter(
         internal PersistentTextureHandle requestedSource;
         internal PersistentTextureHandle source;
         internal RenderTextureDescriptor? descriptor;
+
         internal View(
             AvaloniaViewport viewport,
             CompositionVisual root

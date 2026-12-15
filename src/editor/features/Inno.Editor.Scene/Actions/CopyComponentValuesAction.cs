@@ -20,7 +20,10 @@ internal sealed class CopyComponentValuesAction(
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference> context)
         => queries.FindActionTargets(context.targets) is [SceneObjectSnapshot source, .. var destinations]
            ? m_outcome.Availability(edits.CheckCopyComponentValues(source, destinations))
-           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose the current source and destination components.");
+           : EditorActionAvailability.Refused(
+               EditorActionStatus.TargetUnavailable,
+               "Choose the current source and destination components."
+           );
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference> context)

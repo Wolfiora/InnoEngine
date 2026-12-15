@@ -7,7 +7,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Assigns a layer to the target game objects."
 )]
-internal sealed class SetGameObjectLayerAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<int>(queries)
+internal sealed class SetGameObjectLayerAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<int>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, int> context)

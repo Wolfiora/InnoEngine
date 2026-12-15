@@ -21,8 +21,20 @@ public sealed class PresentationViewportSlotTests
         Assert.Equal(first, slot.current);
         Assert.True(slot.Present(next, 0, _ => true));
         Assert.False(slot.Present(first, 32, _ => throw new InvalidOperationException("Retired surface was reattached.")));
-        Assert.False(slot.Present(next with { output = output with { sessionID = Guid.NewGuid() } }, 10, _ => throw new InvalidOperationException("Wrong session.")));
-        Assert.False(slot.Present(next with { output = output with { viewportID = "scene-view" } }, 10, _ => throw new InvalidOperationException("Wrong output.")));
+        Assert.False(
+            slot.Present(
+                next with { output = output with { sessionID = Guid.NewGuid() } },
+                10,
+                _ => throw new InvalidOperationException("Wrong session.")
+            )
+        );
+        Assert.False(
+            slot.Present(
+                next with { output = output with { viewportID = "scene-view" } },
+                10,
+                _ => throw new InvalidOperationException("Wrong output.")
+            )
+        );
         Assert.Equal(next, slot.current);
     }
 

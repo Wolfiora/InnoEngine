@@ -214,8 +214,9 @@ internal sealed partial class EditorSceneWorkspace :
 
     internal SceneHistoryCompensation compensation { get; }
 
-    internal SceneWorld world => localWorld
-        ?? throw new InvalidOperationException("The Play worker is the only owner of the runtime scene world.");
+    internal SceneWorld world
+        => localWorld
+           ?? throw new InvalidOperationException("The Play worker is the only owner of the runtime scene world.");
 
     internal RuntimeSession authoringSession => m_runtimeSession;
 

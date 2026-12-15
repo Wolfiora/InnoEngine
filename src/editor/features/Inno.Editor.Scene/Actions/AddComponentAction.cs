@@ -8,7 +8,10 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Adds a component of the requested type to the target game objects."
 )]
-internal sealed class AddComponentAction(SceneEdits edits, SceneQueries queries) : SceneEditAction<TypeRef>(queries)
+internal sealed class AddComponentAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<TypeRef>(queries)
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, TypeRef> context)
