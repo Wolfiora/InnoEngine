@@ -904,6 +904,38 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(2, playQueries.FindHierarchyTarget(root)?.siblingIndex);
                 EditorObjectReference transform = Assert.Single(playQueries.GetComponents(root)).reference;
                 SceneObjectSnapshot transformSnapshot = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(transform));
+                ScenePropertySnapshot position = ReadProjectedProperty(transform, "localPosition", DEFAULT_POSITION);
+                Assert.False(actions.TryResolveIdentity(transform.runtimeIdentity, out _));
+                Assert.Equal(typeof(Transform), actions.ResolveDeclaredType(transformSnapshot.typeID));
+                EditorActionRequest? drawerRequest = null;
+                EditorPanelContent drawer = Assert.IsType<EditorPanelContent>(
+                    actions.OpenPropertyDrawer(
+                        actions.ResolveDeclaredType(transformSnapshot.typeID)!,
+                        new EditorInspectorTarget(reference: transform),
+                        position.inspection.name,
+                        position.json!,
+                        json => drawerRequest = PropertyEdit(position, json),
+                        () => State().paused && playQueries.FindHierarchyTarget(transform) is not null
+                    )
+                );
+                Action? click = null;
+                drawer.Present(
+                    _ => throw new InvalidOperationException(),
+                    (
+                        _,
+                        activate
+                    ) => click = activate
+                );
+                Assert.NotNull(click);
+                int beforeDrawer = actions.GetHistory().undoCount;
+                click();
+                Assert.Null(drawerRequest);
+                Assert.True(actions.AdvancePropertyDrawer(drawer));
+                FinishEdit(Assert.IsType<EditorActionRequest>(drawerRequest));
+                Assert.Equal("""{"x":3,"y":0,"z":0}""", world.ReadProperty(transform.persistentID, "localPosition"));
+                Assert.Equal(beforeDrawer + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                Assert.Equal(DEFAULT_POSITION, world.ReadProperty(transform.persistentID, "localPosition"));
                 _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
                 int transformHistory = actions.GetHistory().undoCount;
                 Assert.Equal(
@@ -951,8 +983,12 @@ public sealed class EditorPlayExecutionTests
                 FinishEdit(new EditorActionRequest("editor/redo", []));
                 _ = ReadProjectedProperty(transform, "localRotation", ROTATED);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
+                drawerRequest = null;
+                click();
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 PumpUntil(() => playQueries.FindHierarchyTarget(root) is null);
+                Assert.False(actions.AdvancePropertyDrawer(drawer));
+                Assert.Null(drawerRequest);
                 Assert.Equal(
                     SceneEditStatus.TargetUnavailable,
                     edits.SetTransformAsync(
@@ -1728,6 +1764,20 @@ public sealed class EditorPlayExecutionTests
     {
         protected override void BuildContent(EditorContext context)
             => ui.AddLabel(context.modules.Get<SceneQueries>().GetAuthoringScenes().Count.ToString());
+    }
+
+    [EditorPropertyDrawer(typeof(Transform), "localPosition")]
+    internal sealed class PositionDrawer : EditorPropertyDrawer
+    {
+        protected override bool BuildContent(
+            EditorPanelContent content,
+            EditorInspectorTarget target,
+            string valueJson,
+            Action<string> setValue
+        ) {
+            content.AddButton("Set position", () => setValue("""{"x":3,"y":0,"z":0}"""));
+            return true;
+        }
     }
 
     private static EditorHostOptions CreateOptions(string project)

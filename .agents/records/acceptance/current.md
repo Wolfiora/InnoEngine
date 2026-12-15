@@ -91,6 +91,17 @@ Two native Editor journeys loaded the produced Avalonia assembly (SHA-256 `dfe59
 
 These routes submit the existing action with the sampled expected value; Edit still uses its local gesture. The native journeys did not exercise selection, mode or generation changes mid-gesture, multi-selection, the standalone text box path, or a custom Drawer. During the transition between fixtures, Metal shutdown still reported reference counts of 1, 1 and 20. No full hosted or warning-free retirement result is claimed.
 
+### Paused Play property Drawer contract
+
+On `12a98863e` plus integration test blob `f243ea35129b3c6cff30e6e20f48493bc4f1b5b0`, macOS ARM64 Debug passed the existing real-worker journey with the added host Drawer. The first build used an unavailable loop property; the corrected test uses the public Play state query.
+
+```sh
+dotnet test tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests -c Debug -m:1 -nr:false \
+  --filter FullyQualifiedName~PlayActionsKeepTheCurrentGameAcrossCompilerFailureAndRepair
+```
+
+The host resolved the projected Transform type ID but could not resolve the Play instance through its identity registry. The registered Drawer queued one `scene/set-property` action; the worker reported the new position, one Undo restored it, and a callback queued before object removal was dropped after retirement. The file style report had the same 50 findings as the baseline, with none on the added lines. This uses the public interaction host and a real worker, not the native Avalonia presentation path. Drawer presentation and selection, mode and generation transitions mid-draft still need native evidence.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)
