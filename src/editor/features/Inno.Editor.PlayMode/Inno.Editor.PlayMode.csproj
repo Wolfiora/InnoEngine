@@ -27,7 +27,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Execution.Contracts/Inno.Scripting.Execution.Contracts.csproj" />
     <ProjectReference Include="../../../services/input/Inno.Input/Inno.Input.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
     <ProjectReference Include="../Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" />

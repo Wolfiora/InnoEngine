@@ -27,8 +27,7 @@ internal sealed class AvaloniaViewportSession(
 
     internal long acknowledgedFrame => loop.acknowledgedFrame;
 
-    internal (int width, int height)? PresentedSize(string viewportID)
-        => viewportID == AvaloniaViewport.SCENE_VIEW_ID ? loop.presentedViewports.scene : loop.presentedViewports.game;
+    internal (int width, int height)? PresentedSize(string viewportID) => loop.GetPresentedSize(viewportID);
 
     internal void RequestOutput(
         string viewportID,

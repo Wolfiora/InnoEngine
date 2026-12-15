@@ -37,9 +37,21 @@ public sealed class EditorPlayModeLoop
     public long acknowledgedFrame => m_owner?.world?.acknowledgedFrame ?? 0;
 
     /// <summary>
-    /// Gets the ready extents of the worker's visible viewports.
+    /// Gets the last ready size of a Play viewport in device pixels.
     /// </summary>
-    public ScriptExecutionViewports presentedViewports => m_owner?.world?.presentedViewports ?? default;
+    /// <param name="viewportID">
+    /// The logical viewport ID used to request output.
+    /// </param>
+    /// <returns>
+    /// The presented width and height, or null when the viewport has no ready output.
+    /// </returns>
+    public (int width, int height)? GetPresentedSize(string viewportID)
+        => viewportID switch
+    {
+        ScriptExecutionViewports.SCENE => m_owner?.world?.presentedViewports.scene,
+        ScriptExecutionViewports.GAME => m_owner?.world?.presentedViewports.game,
+        _ => null
+    };
 
     /// <summary>
     /// Requests a worker surface at the visible viewport size. Zero hides the surface.
