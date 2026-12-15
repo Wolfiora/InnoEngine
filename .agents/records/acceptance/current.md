@@ -4,6 +4,8 @@
 
 ## Scene/Play authoring boundary
 
+H02 at `d333d0943`. macOS ARM64 Debug passed reload integration (13/13) and Avalonia (3/3). A paused Play edit paired two Transform replacements in reverse selection order. One Undo restored both distinct positions. Duplicate IDs and a stale second value were rejected before mutation. Seven-file source validation still reports 50 findings. Stock macOS ARM64 Debug at d333d0943 passed native multi-selection with default project settings. Release applied one paired edit at paused frame 186 and one Undo restored both positions. Escape, selection change, watcher replacement and Stop discarded focused drafts. Enter after Stop left authoring History empty and the next worker loaded both original positions. This fixture produced no viewport output. Metal still reported reference counts 1, 1 and 10.
+
 [Draft PR #138](https://github.com/Wolfiora/InnoEngine/pull/138) · [Tracking issue #131](https://github.com/Wolfiora/InnoEngine/issues/131) · [Roadmap](https://docs.google.com/spreadsheets/d/1YZ6k3EMoxJy5tR0L54MsSioiwzU-C3ryv1GCIAmm5to/edit#gid=0)
 
 Checkpoint `8ce57a7121aaf6036e73014fe15808770a49b386`, macOS ARM64, .NET 10.0.402, Debug. The real-worker Editor and Animation tests passed (2/2). In Play, component/system ordering and Reset plus the three authoring save actions are unavailable and reject execution without adding Undo. Save and active scene changes remain blocked. After Stop, both fixture assets are byte-identical and no extra Scene or Prefab exists in the tested Assets directory. The existing worker scenario also checks persistent IDs across Undo/Redo and distinct runtime registrations. The focused Edit ordering and save tests (3/3) and Prefab override/Missing round trips (2/2) passed.
