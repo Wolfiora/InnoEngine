@@ -953,11 +953,10 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(appliedReceipt, Exchange(first, placedCopy).Encode());
                 Assert.Equal(appliedReceipt, Exchange(first, lookup).Encode());
                 PumpUntil(() => world.canSubmitSceneEdit);
-                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, placedCopy with
-                {
-                    revisions = [afterCopy.scene]
-                }).state);
-                ScriptExecutionHierarchyScene afterReplay = ReadHierarchy(first).scenes.Single(item => item.scene.scene == afterCopy.scene.scene);
+                ScriptExecutionSceneEdit conflictingReplay = placedCopy with { revisions = [afterCopy.scene] };
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, conflictingReplay).state);
+                ScriptExecutionHierarchyScene afterReplay = ReadHierarchy(first)
+                    .scenes.Single(item => item.scene.scene == afterCopy.scene.scene);
                 Assert.Equal(beforeCopyVersion + 1, world.sceneEditVersion);
                 Assert.Equal(afterCopy.scene, afterReplay.scene);
                 Assert.Equal(afterCopy.objects.Select(static item => item.target), afterReplay.objects.Select(static item => item.target));

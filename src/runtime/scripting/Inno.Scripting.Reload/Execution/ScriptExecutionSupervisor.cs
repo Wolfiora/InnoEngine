@@ -641,15 +641,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         byte[] bytes = request.Encode();
         ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length, ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT);
         _ = ScriptExecutionSceneEdit.Decode(bytes);
-        (ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged) =
-            await ReadReceiptAsync(request, bytes, cancellationToken).ConfigureAwait(false);
+        (ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged) = await ReadReceiptAsync(
+            request,
+            bytes,
+            cancellationToken
+        ).ConfigureAwait(false);
         if (receipt.state != ScriptExecutionSceneEditState.OutcomeUnknown || request.operation == ScriptExecutionSceneEditOperation.Lookup)
         {
             return (receipt, mayHaveChanged);
         }
         var lookup = new ScriptExecutionSceneEdit(request.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
-        (ScriptExecutionSceneEditReceipt recovered, _) =
-            await ReadReceiptAsync(lookup, lookup.Encode(), CancellationToken.None).ConfigureAwait(false);
+        (ScriptExecutionSceneEditReceipt recovered, _) = await ReadReceiptAsync(
+            lookup,
+            lookup.Encode(),
+            CancellationToken.None
+        ).ConfigureAwait(false);
         return (recovered, mayHaveChanged);
 
         async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ReadReceiptAsync(
@@ -1111,7 +1117,19 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                                                     ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
             return new WorldReply(
-                true, checkpoint, captured, state, output, property, sceneEdit, sceneEdited, changed, textInput, receipt, hierarchy, sceneInspection
+                true,
+                checkpoint,
+                captured,
+                state,
+                output,
+                property,
+                sceneEdit,
+                sceneEdited,
+                changed,
+                textInput,
+                receipt,
+                hierarchy,
+                sceneInspection
             );
         }
         catch (Exception exchangeFailure)
