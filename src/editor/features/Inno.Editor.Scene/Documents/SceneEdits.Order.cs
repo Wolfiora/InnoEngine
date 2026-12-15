@@ -26,7 +26,7 @@ public sealed partial class SceneEdits
         SceneObjectSnapshot target,
         int index,
         CancellationToken cancellationToken = default
-    ) => SetIndexAsync(target, SceneObjectKind.Component, index, cancellationToken);
+    ) => SubmitAsync(new SceneEditBatch.Reorder(target, SceneObjectKind.Component, index), cancellationToken);
 
     /// <summary>
     /// Moves an authoring system within its scene's display order.
@@ -47,7 +47,7 @@ public sealed partial class SceneEdits
         SceneObjectSnapshot target,
         int index,
         CancellationToken cancellationToken = default
-    ) => SetIndexAsync(target, SceneObjectKind.System, index, cancellationToken);
+    ) => SubmitAsync(new SceneEditBatch.Reorder(target, SceneObjectKind.System, index), cancellationToken);
 
     /// <summary>
     /// Moves an authoring scene within the workspace without activating it.
@@ -68,7 +68,7 @@ public sealed partial class SceneEdits
         SceneObjectSnapshot target,
         int index,
         CancellationToken cancellationToken = default
-    ) => SetIndexAsync(target, SceneObjectKind.Scene, index, cancellationToken);
+    ) => SubmitAsync(new SceneEditBatch.Reorder(target, SceneObjectKind.Scene, index), cancellationToken);
 
     internal SceneEditResult? CheckIndex(
         SceneObjectSnapshot target,
@@ -104,16 +104,11 @@ public sealed partial class SceneEdits
         return index >= 0 && index < count ? null : new SceneEditResult(SceneEditStatus.Rejected, "The destination index is out of range.");
     }
 
-    private ValueTask<SceneEditResult> SetIndexAsync(
+    private ValueTask<SceneEditResult> ApplyReorderAsync(
         SceneObjectSnapshot target,
         SceneObjectKind kind,
-        int index,
-        CancellationToken cancellationToken
+        int index
     ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (CheckIndex(target, kind, index) is { } failure)
         {
             return ValueTask.FromResult(failure);

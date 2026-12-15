@@ -163,12 +163,14 @@ public sealed partial class SceneEdits
         IReadOnlyList<SceneMetadataAssignment> assignments,
         string historyName,
         CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.Metadata(assignments, historyName), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyMetadataAsync(
+        IReadOnlyList<SceneMetadataAssignment> assignments,
+        string historyName,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(assignments);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (CheckMetadata(assignments) is { } failure)
         {
             return ValueTask.FromResult(failure);

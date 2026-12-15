@@ -34,63 +34,7 @@ public sealed partial class SceneEdits
     public ValueTask<SceneEditResult> DuplicateGameObjectsAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
         CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        const string HISTORY_NAME = "Duplicate GameObject";
-        if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
-        {
-            if (CheckPlaySubtree(remote, targets) is { } remoteFailure)
-            {
-                return ValueTask.FromResult(remoteFailure);
-            }
-            return SubmitPlaySubtreeAsync(
-                remote,
-                targets,
-                ScriptExecutionSceneEditOperation.DuplicateSubtree,
-                HISTORY_NAME,
-                cancellationToken
-            );
-        }
-        if (PrepareDuplicate(targets, out GameObject[] roots) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-
-        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
-        var duplicates = new List<EditorObjectReference>(roots.Length);
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(HISTORY_NAME);
-        foreach (GameObject source in roots)
-        {
-            Guid? selectedBefore = GetSelectionID();
-            GameObject duplicate = m_sceneSubtreeSerialization.Duplicate(source, m_workspace.serialization, m_workspace.assets);
-            RecordWithRollback(
-                () => RecordSubtree(
-                    HISTORY_NAME,
-                    duplicate,
-                    existsBefore: false,
-                    existsAfter: true,
-                    m_sceneSubtreeSerialization.Capture(duplicate, m_workspace.serialization, m_workspace.assets),
-                    [],
-                    selectedBefore,
-                    duplicate.identity.persistentID
-                ),
-                () =>
-                {
-                    if (duplicate.isRuntimeValid && !duplicate.scene.DestroyObject(duplicate))
-                    {
-                        throw new InvalidOperationException("The unrecorded duplicate could not be removed.");
-                    }
-                }
-            );
-            duplicates.Add(EditorObjectReference.Capture(duplicate));
-        }
-        transaction.Commit();
-        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied) { createdObjects = duplicates.AsReadOnly() });
-    }
+    ) => SubmitAsync(new SceneEditBatch.Duplication(targets), cancellationToken);
 
     /// <summary>
     /// Copies every writable serialized value of a component onto components of the same type as one History entry.
@@ -201,13 +145,16 @@ public sealed partial class SceneEdits
         IReadOnlyList<ScenePropertyAssignment> assignments,
         string? mergeKey,
         CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.Properties(targets, assignments, mergeKey), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyPropertiesAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        IReadOnlyList<ScenePropertyAssignment> assignments,
+        string? mergeKey,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(assignments);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneHierarchy? remote, out var properties) is { } failure)
         {
             return ValueTask.FromResult(failure);
@@ -219,6 +166,63 @@ public sealed partial class SceneEdits
         SceneWorld world = m_workspace.world;
         EngineObject[] resolved = targets.Select(target => ResolveLocalTarget<EngineObject>(world, target.reference)).ToArray();
         return ValueTask.FromResult(ApplyLocalProperties(resolved, assignments, mergeKey, cancellationToken));
+    }
+
+    private ValueTask<SceneEditResult> ApplyDuplicationAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(targets);
+        const string HISTORY_NAME = "Duplicate GameObject";
+        if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
+        {
+            if (CheckPlaySubtree(remote, targets) is { } remoteFailure)
+            {
+                return ValueTask.FromResult(remoteFailure);
+            }
+            return SubmitPlaySubtreeAsync(
+                remote,
+                targets,
+                ScriptExecutionSceneEditOperation.DuplicateSubtree,
+                HISTORY_NAME,
+                cancellationToken
+            );
+        }
+        if (PrepareDuplicate(targets, out GameObject[] roots) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+
+        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
+        var duplicates = new List<EditorObjectReference>(roots.Length);
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(HISTORY_NAME);
+        foreach (GameObject source in roots)
+        {
+            Guid? selectedBefore = GetSelectionID();
+            GameObject duplicate = m_sceneSubtreeSerialization.Duplicate(source, m_workspace.serialization, m_workspace.assets);
+            RecordWithRollback(
+                () => RecordSubtree(
+                    HISTORY_NAME,
+                    duplicate,
+                    existsBefore: false,
+                    existsAfter: true,
+                    m_sceneSubtreeSerialization.Capture(duplicate, m_workspace.serialization, m_workspace.assets),
+                    [],
+                    selectedBefore,
+                    duplicate.identity.persistentID
+                ),
+                () =>
+                {
+                    if (duplicate.isRuntimeValid && !duplicate.scene.DestroyObject(duplicate))
+                    {
+                        throw new InvalidOperationException("The unrecorded duplicate could not be removed.");
+                    }
+                }
+            );
+            duplicates.Add(EditorObjectReference.Capture(duplicate));
+        }
+        transaction.Commit();
+        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied) { createdObjects = duplicates.AsReadOnly() });
     }
 
     private SceneEditResult? PrepareDuplicate(

@@ -18,7 +18,7 @@ public sealed partial class SceneEdits
     /// <returns>
     /// The current admission decision and any refusal diagnostic.
     /// </returns>
-    public SceneEditAvailability Query(SceneEditBatch batch) => new(PrepareBatch(batch, out _, out _));
+    public SceneEditAvailability Query(SceneEditBatch batch) => new(PrepareBatch(batch));
 
     /// <summary>
     /// Revalidates and submits one typed change on the Editor thread to its captured world.
@@ -37,74 +37,88 @@ public sealed partial class SceneEdits
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(batch);
+        return SubmitAsync(batch.operation, cancellationToken);
+    }
+
+    private ValueTask<SceneEditResult> SubmitAsync(
+        SceneEditBatch.Operation? operation,
+        CancellationToken cancellationToken
+    ) {
         if (cancellationToken.IsCancellationRequested)
         {
             return ValueTask.FromResult(Canceled());
         }
-        SceneEditResult? failure = PrepareBatch(batch, out ScriptExecutionSceneObjectCreation creation, out HierarchyMove? move);
-        if (failure is not null)
+        if (operation is SceneEditBatch.Creation create)
         {
-            return ValueTask.FromResult(failure);
+            SceneEditResult? failure = PrepareCreation(create, out ScriptExecutionSceneObjectCreation creation);
+            return failure is null
+                   ? CreateGameObjectCoreAsync(create.destination, creation, cancellationToken)
+                   : ValueTask.FromResult(failure);
         }
-        SceneObjectSnapshot target = batch.destination;
-        return batch.operation switch
+        if (operation is SceneEditBatch.Move move)
         {
-            SceneEditBatch.Creation => CreateGameObjectCoreAsync(target, creation, cancellationToken),
-            SceneEditBatch.Move ordered => ApplyMoveAsync(ordered.targets, target, move!, cancellationToken),
-            SceneEditBatch.Metadata metadata => SetMetadataAsync([metadata.assignment], cancellationToken),
-            SceneEditBatch.Properties properties => SetPropertiesAsync([target], properties.assignments, cancellationToken),
-            SceneEditBatch.Activation activation => SetEnabledAsync(target, activation.enabled, cancellationToken),
-            SceneEditBatch.Deletion => DeleteGameObjectsAsync([target], cancellationToken),
-            SceneEditBatch.Duplication => DuplicateGameObjectsAsync([target], cancellationToken),
-            SceneEditBatch.Addition add => AddElementsAsync([target], add.kind, new TypeRef(add.typeID), cancellationToken),
-            SceneEditBatch.Removal => RemoveElementsAsync([target], target.kind, cancellationToken),
-            SceneEditBatch.Reset => ResetElementsAsync([target], target.kind, cancellationToken),
-            SceneEditBatch.Reorder order => SetIndexAsync(target, target.kind, order.index, cancellationToken),
-            _ => throw new InvalidOperationException("The prepared scene operation is unavailable.")
+            SceneEditResult? failure = PrepareMove(move.targets, move.destination, move.placement, move.index, out HierarchyMove? plan);
+            return failure is null
+                   ? ApplyMoveAsync(move.targets, move.destination, plan!, cancellationToken)
+                   : ValueTask.FromResult(failure);
+        }
+        return operation switch
+        {
+            SceneEditBatch.Deletion deletion => ApplyDeletionAsync(deletion.targets, cancellationToken),
+            SceneEditBatch.Duplication duplication => ApplyDuplicationAsync(duplication.targets, cancellationToken),
+            SceneEditBatch.Properties properties => ApplyPropertiesAsync(
+                properties.targets,
+                properties.assignments,
+                properties.mergeKey,
+                cancellationToken
+            ),
+            SceneEditBatch.Activation activation => ApplyActivationAsync(activation.targets, activation.enabled, cancellationToken),
+            SceneEditBatch.Addition addition => ApplyAdditionAsync(
+                addition.targets,
+                addition.kind,
+                new TypeRef(addition.typeID),
+                cancellationToken
+            ),
+            SceneEditBatch.Removal removal => ApplyRemovalAsync(removal.targets, removal.kind, cancellationToken),
+            SceneEditBatch.Reset reset => ApplyResetAsync(reset.targets, reset.kind),
+            SceneEditBatch.Reorder reorder => ApplyReorderAsync(reorder.target, reorder.kind, reorder.index),
+            SceneEditBatch.Metadata metadata => ApplyMetadataAsync(metadata.assignments, metadata.historyName, cancellationToken),
+            _ => ValueTask.FromResult(InvalidOperation())
         };
     }
 
-    private SceneEditResult? PrepareBatch(
-        SceneEditBatch batch,
-        out ScriptExecutionSceneObjectCreation creation,
-        out HierarchyMove? move
-    ) {
+    private SceneEditResult? PrepareBatch(SceneEditBatch batch)
+    {
         ArgumentNullException.ThrowIfNull(batch);
-        move = null;
-        creation = default;
-        SceneObjectSnapshot target = batch.destination;
-        bool element = target.kind is SceneObjectKind.Component or SceneObjectKind.System;
-        switch (batch.operation)
+        return batch.operation switch
         {
-            case SceneEditBatch.Creation create:
-                SceneObjectDraft draft = create.draft;
-                Vector3 position = draft.localPosition;
-                creation = new ScriptExecutionSceneObjectCreation(draft.name, position.x, position.y, position.z);
-                return creation.isValid
-                       ? CheckCreationDestination(target)
-                       : new SceneEditResult(SceneEditStatus.Rejected, "Use a nonblank, bounded name and a finite local position.");
-            case SceneEditBatch.Move ordered:
-                return PrepareMove(ordered.targets, target, ordered.placement, ordered.index, out move);
-            case SceneEditBatch.Metadata metadata:
-                return CheckMetadata([metadata.assignment]);
-            case SceneEditBatch.Properties properties:
-                return CheckPropertyAssignmentSet([target], properties.assignments);
-            case SceneEditBatch.Activation:
-                return CheckEnabled([target]);
-            case SceneEditBatch.Deletion:
-                return CheckDeleteGameObjects([target]);
-            case SceneEditBatch.Duplication:
-                return CheckDuplicate([target]);
-            case SceneEditBatch.Addition add:
-                return CheckAddElements([target], add.kind, new TypeRef(add.typeID));
-            case SceneEditBatch.Removal when element:
-                return CheckRemoveElements([target], target.kind);
-            case SceneEditBatch.Reset when element:
-                return CheckResetElements([target], target.kind);
-            case SceneEditBatch.Reorder order when element || target.kind == SceneObjectKind.Scene:
-                return CheckIndex(target, target.kind, order.index);
-            default:
-                return new(SceneEditStatus.Rejected, "Choose one operation supported by the captured target.");
-        }
+            SceneEditBatch.Creation create => PrepareCreation(create, out _),
+            SceneEditBatch.Move move => PrepareMove(move.targets, move.destination, move.placement, move.index, out _),
+            SceneEditBatch.Metadata metadata => CheckMetadata(metadata.assignments),
+            SceneEditBatch.Properties properties => CheckPropertyAssignmentSet(properties.targets, properties.assignments),
+            SceneEditBatch.Activation activation => CheckEnabled(activation.targets),
+            SceneEditBatch.Deletion deletion => CheckDeleteGameObjects(deletion.targets),
+            SceneEditBatch.Duplication duplication => CheckDuplicate(duplication.targets),
+            SceneEditBatch.Addition add => CheckAddElements(add.targets, add.kind, new TypeRef(add.typeID)),
+            SceneEditBatch.Removal removal => CheckRemoveElements(removal.targets, removal.kind),
+            SceneEditBatch.Reset reset => CheckResetElements(reset.targets, reset.kind),
+            SceneEditBatch.Reorder order => CheckIndex(order.target, order.kind, order.index),
+            _ => InvalidOperation()
+        };
     }
+
+    private SceneEditResult? PrepareCreation(
+        SceneEditBatch.Creation create,
+        out ScriptExecutionSceneObjectCreation creation
+    ) {
+        SceneObjectDraft draft = create.draft;
+        Vector3 position = draft.localPosition;
+        creation = new ScriptExecutionSceneObjectCreation(draft.name, position.x, position.y, position.z);
+        return creation.isValid
+               ? CheckCreationDestination(create.destination)
+               : new SceneEditResult(SceneEditStatus.Rejected, "Use a nonblank, bounded name and a finite local position.");
+    }
+
+    private static SceneEditResult InvalidOperation()
+        => new(SceneEditStatus.Rejected, "Choose one operation supported by the captured target.");
 }

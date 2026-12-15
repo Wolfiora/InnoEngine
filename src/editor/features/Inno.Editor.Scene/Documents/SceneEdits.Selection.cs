@@ -34,12 +34,38 @@ public sealed partial class SceneEdits
     public ValueTask<SceneEditResult> DeleteGameObjectsAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
         CancellationToken cancellationToken = default
+    ) => SubmitAsync(new SceneEditBatch.Deletion(targets), cancellationToken);
+
+    internal SceneEditResult? CheckDeleteGameObjects(IReadOnlyList<SceneObjectSnapshot> targets)
+    {
+        if (targets.Count == 0)
+        {
+            return new(SceneEditStatus.Rejected, "Select at least one object to delete.");
+        }
+        if (PlayOwnerFor(targets[0].reference) is { } remote)
+        {
+            return CheckPlaySubtree(remote, targets);
+        }
+        var seen = new HashSet<EditorObjectReference>();
+        foreach (SceneObjectSnapshot target in targets)
+        {
+            if (target.kind != SceneObjectKind.Object || !seen.Add(target.reference))
+            {
+                return new(SceneEditStatus.Rejected, "Select distinct game objects to delete.");
+            }
+            if (CheckAuthoringStructure(target) is { } failure)
+            {
+                return failure;
+            }
+        }
+        return null;
+    }
+
+    private ValueTask<SceneEditResult> ApplyDeletionAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(targets);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (CheckDeleteGameObjects(targets) is { } failure)
         {
             return ValueTask.FromResult(failure);
@@ -72,31 +98,6 @@ public sealed partial class SceneEdits
         }
         transaction.Commit();
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied));
-    }
-
-    internal SceneEditResult? CheckDeleteGameObjects(IReadOnlyList<SceneObjectSnapshot> targets)
-    {
-        if (targets.Count == 0)
-        {
-            return new(SceneEditStatus.Rejected, "Select at least one object to delete.");
-        }
-        if (PlayOwnerFor(targets[0].reference) is { } remote)
-        {
-            return CheckPlaySubtree(remote, targets);
-        }
-        var seen = new HashSet<EditorObjectReference>();
-        foreach (SceneObjectSnapshot target in targets)
-        {
-            if (target.kind != SceneObjectKind.Object || !seen.Add(target.reference))
-            {
-                return new(SceneEditStatus.Rejected, "Select distinct game objects to delete.");
-            }
-            if (CheckAuthoringStructure(target) is { } failure)
-            {
-                return failure;
-            }
-        }
-        return null;
     }
 
     private SceneEditResult? CheckPlaySubtree(

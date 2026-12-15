@@ -104,7 +104,7 @@ public sealed partial class SceneEdits
     public ValueTask<SceneEditResult> ResetComponentsAsync(
         IReadOnlyList<SceneObjectSnapshot> components,
         CancellationToken cancellationToken = default
-    ) => ResetElementsAsync(components, SceneObjectKind.Component, cancellationToken);
+    ) => SubmitAsync(new SceneEditBatch.Reset(components, SceneObjectKind.Component), cancellationToken);
 
     /// <summary>
     /// Resets the captured authoring systems in one History transaction.
@@ -121,7 +121,7 @@ public sealed partial class SceneEdits
     public ValueTask<SceneEditResult> ResetSystemsAsync(
         IReadOnlyList<SceneObjectSnapshot> systems,
         CancellationToken cancellationToken = default
-    ) => ResetElementsAsync(systems, SceneObjectKind.System, cancellationToken);
+    ) => SubmitAsync(new SceneEditBatch.Reset(systems, SceneObjectKind.System), cancellationToken);
 
     internal SceneEditResult? CheckResetElements(
         IReadOnlyList<SceneObjectSnapshot> targets,
@@ -179,11 +179,55 @@ public sealed partial class SceneEdits
         SceneObjectKind kind,
         TypeRef type,
         CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.Addition(targets, kind, type.stableID), cancellationToken);
+
+    internal ValueTask<SceneEditResult> RemoveElementsAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind,
+        CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.Removal(targets, kind), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyRemovalAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind,
+        CancellationToken cancellationToken
     ) {
-        if (cancellationToken.IsCancellationRequested)
+        if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
         {
-            return ValueTask.FromResult(Canceled());
+            return SubmitPlayElementAsync(remote, targets, kind, default, remove: true, cancellationToken);
         }
+        if (CheckRemoveElements(targets, kind) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+
+        bool component = kind == SceneObjectKind.Component;
+        SceneWorld world = m_workspace.world;
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(
+            component ? "Remove Components" : "Remove Systems"
+        );
+        foreach (SceneObjectSnapshot target in targets)
+        {
+            bool removed = component
+                           ? RemoveComponent(ResolveLocalTarget<GameComponent>(world, target.reference))
+                           : RemoveSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
+            if (!removed)
+            {
+                return ValueTask.FromResult(
+                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected element retired during removal.")
+                );
+            }
+        }
+        transaction.Commit();
+        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied));
+    }
+
+    private ValueTask<SceneEditResult> ApplyAdditionAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind,
+        TypeRef type,
+        CancellationToken cancellationToken
+    ) {
         if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
         {
             return SubmitPlayElementAsync(remote, targets, kind, type, remove: false, cancellationToken);
@@ -217,55 +261,11 @@ public sealed partial class SceneEdits
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied) { createdObjects = Array.AsReadOnly(created) });
     }
 
-    internal ValueTask<SceneEditResult> RemoveElementsAsync(
+    private ValueTask<SceneEditResult> ApplyResetAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
-        SceneObjectKind kind,
-        CancellationToken cancellationToken
-    ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
-        {
-            return SubmitPlayElementAsync(remote, targets, kind, default, remove: true, cancellationToken);
-        }
-        if (CheckRemoveElements(targets, kind) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-
-        bool component = kind == SceneObjectKind.Component;
-        SceneWorld world = m_workspace.world;
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(
-            component ? "Remove Components" : "Remove Systems"
-        );
-        foreach (SceneObjectSnapshot target in targets)
-        {
-            bool removed = component
-                           ? RemoveComponent(ResolveLocalTarget<GameComponent>(world, target.reference))
-                           : RemoveSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
-            if (!removed)
-            {
-                return ValueTask.FromResult(
-                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected element retired during removal.")
-                );
-            }
-        }
-        transaction.Commit();
-        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied));
-    }
-
-    private ValueTask<SceneEditResult> ResetElementsAsync(
-        IReadOnlyList<SceneObjectSnapshot> targets,
-        SceneObjectKind kind,
-        CancellationToken cancellationToken
+        SceneObjectKind kind
     ) {
         ArgumentNullException.ThrowIfNull(targets);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (CheckResetElements(targets, kind) is { } failure)
         {
             return ValueTask.FromResult(failure);

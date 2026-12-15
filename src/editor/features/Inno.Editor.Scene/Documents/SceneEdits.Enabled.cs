@@ -77,11 +77,13 @@ public sealed partial class SceneEdits
         IReadOnlyList<SceneObjectSnapshot> targets,
         bool enabled,
         CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.Activation(targets, enabled), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyActivationAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        bool enabled,
+        CancellationToken cancellationToken
     ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (CheckEnabled(targets) is { } failure)
         {
             return ValueTask.FromResult(failure);

@@ -36,7 +36,7 @@ public sealed class SceneEditBatch
     public SceneObjectDraft CreateGameObject()
     {
         var draft = new SceneObjectDraft();
-        Add(new Creation(draft));
+        Add(new Creation(destination, draft));
         return draft;
     }
 
@@ -59,7 +59,7 @@ public sealed class SceneEditBatch
     ) {
         ArgumentNullException.ThrowIfNull(targets);
         SceneObjectSnapshot[] selected = targets.Count > ScriptExecutionSceneEdit.TARGET_LIMIT ? [] : targets.ToArray();
-        Add(new Move(selected, placement, index));
+        Add(new Move(destination, selected, placement, index));
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ public sealed class SceneEditBatch
         string? name = null,
         string? tag = null,
         GameLayer? layer = null
-    ) => Add(new Metadata(new SceneMetadataAssignment(destination, name, tag, layer)));
+    ) => Add(new Metadata([new SceneMetadataAssignment(destination, name, tag, layer)], "Set Scene Metadata"));
 
     /// <summary>
     /// Copies a set of property replacements for the captured target.
@@ -89,7 +89,8 @@ public sealed class SceneEditBatch
     public void SetProperties(IReadOnlyList<ScenePropertyAssignment> assignments)
     {
         ArgumentNullException.ThrowIfNull(assignments);
-        Add(new Properties(assignments.Count > ScenePropertyAssignments.MAX_ASSIGNMENTS ? [] : assignments.ToArray()));
+        ScenePropertyAssignment[] copy = assignments.Count > ScenePropertyAssignments.MAX_ASSIGNMENTS ? [] : assignments.ToArray();
+        Add(new Properties([destination], copy, null));
     }
 
     /// <summary>
@@ -98,17 +99,17 @@ public sealed class SceneEditBatch
     /// <param name="enabled">
     /// The desired activation state.
     /// </param>
-    public void SetEnabled(bool enabled) => Add(new Activation(enabled));
+    public void SetEnabled(bool enabled) => Add(new Activation([destination], enabled));
 
     /// <summary>
     /// Removes the captured object and its subtree.
     /// </summary>
-    public void DeleteGameObject() => Add(new Deletion());
+    public void DeleteGameObject() => Add(new Deletion([destination]));
 
     /// <summary>
     /// Duplicates the captured object and its subtree.
     /// </summary>
-    public void DuplicateGameObject() => Add(new Duplication());
+    public void DuplicateGameObject() => Add(new Duplication([destination]));
 
     /// <summary>
     /// Adds a component to an object or a system to a scene using the projected type.
@@ -119,18 +120,18 @@ public sealed class SceneEditBatch
     public void AddElement(SceneTypeSnapshot type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        Add(new Addition(type.kind, type.typeID));
+        Add(new Addition([destination], type.kind, type.typeID));
     }
 
     /// <summary>
     /// Removes the captured component or system.
     /// </summary>
-    public void RemoveElement() => Add(new Removal());
+    public void RemoveElement() => Add(isElement ? new Removal([destination], destination.kind) : new Invalid());
 
     /// <summary>
     /// Resets the captured authoring component or system.
     /// </summary>
-    public void ResetElement() => Add(new Reset());
+    public void ResetElement() => Add(isElement ? new Reset([destination], destination.kind) : new Invalid());
 
     /// <summary>
     /// Reorders the captured scene, component or system within its authoring collection.
@@ -138,43 +139,71 @@ public sealed class SceneEditBatch
     /// <param name="index">
     /// The zero-based destination index.
     /// </param>
-    public void SetIndex(int index) => Add(new Reorder(index));
+    public void SetIndex(int index) => Add(new Reorder(destination, destination.kind, index));
 
-    internal SceneObjectSnapshot destination { get; }
     internal Operation? operation { get; private set; }
 
-    private void Add(Operation next) => operation = operation is null ? next : new Mixed();
+    private SceneObjectSnapshot destination { get; }
+
+    private bool isElement => destination.kind is SceneObjectKind.Component or SceneObjectKind.System;
+
+    private void Add(Operation next) => operation = operation is null ? next : new Invalid();
 
     internal abstract record Operation;
 
-    internal sealed record Mixed : Operation;
+    internal sealed record Invalid : Operation;
 
-    internal sealed record Creation(SceneObjectDraft draft) : Operation;
+    internal sealed record Creation(
+        SceneObjectSnapshot destination,
+        SceneObjectDraft draft
+    ) : Operation;
 
     internal sealed record Move(
+        SceneObjectSnapshot destination,
         SceneObjectSnapshot[] targets,
         ScenePlacement placement,
         int? index
     ) : Operation;
 
-    internal sealed record Metadata(SceneMetadataAssignment assignment) : Operation;
+    internal sealed record Metadata(
+        IReadOnlyList<SceneMetadataAssignment> assignments,
+        string historyName
+    ) : Operation;
 
-    internal sealed record Properties(ScenePropertyAssignment[] assignments) : Operation;
+    internal sealed record Properties(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        IReadOnlyList<ScenePropertyAssignment> assignments,
+        string? mergeKey
+    ) : Operation;
 
-    internal sealed record Activation(bool enabled) : Operation;
+    internal sealed record Activation(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        bool enabled
+    ) : Operation;
 
-    internal sealed record Deletion : Operation;
+    internal sealed record Deletion(IReadOnlyList<SceneObjectSnapshot> targets) : Operation;
 
-    internal sealed record Duplication : Operation;
+    internal sealed record Duplication(IReadOnlyList<SceneObjectSnapshot> targets) : Operation;
 
     internal sealed record Addition(
+        IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectKind kind,
         Guid typeID
     ) : Operation;
 
-    internal sealed record Removal : Operation;
+    internal sealed record Removal(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind
+    ) : Operation;
 
-    internal sealed record Reset : Operation;
+    internal sealed record Reset(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind
+    ) : Operation;
 
-    internal sealed record Reorder(int index) : Operation;
+    internal sealed record Reorder(
+        SceneObjectSnapshot target,
+        SceneObjectKind kind,
+        int index
+    ) : Operation;
 }
