@@ -64,6 +64,15 @@ public sealed partial class EditorHostTests : IDisposable
         SceneObjectSnapshot childSnapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(child));
         Assert.Equal(rootReference, childSnapshot.parent);
         Assert.Equal("Initialized Child", childSnapshot.name);
+        var cycle = new SceneEditBatch(childSnapshot);
+        cycle.MoveGameObjects([parent], ScenePlacement.Inside);
+        Assert.Equal(SceneEditStatus.Conflict, (await edits.SubmitAsync(cycle)).status);
+        SceneObjectSnapshot currentParent = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(rootReference));
+        var currentCycle = new SceneEditBatch(childSnapshot);
+        currentCycle.MoveGameObjects([currentParent], ScenePlacement.Inside);
+        Assert.Equal(SceneEditStatus.Rejected, edits.Query(currentCycle).refusal?.status);
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(currentCycle)).status);
+        Assert.Equal(currentParent.hierarchyRevision, scene.hierarchyRevision);
         Assert.Equal(2, host.interactions.GetHistory().undoCount);
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.Null(host.identities.Get<GameObject>(child.persistentID));

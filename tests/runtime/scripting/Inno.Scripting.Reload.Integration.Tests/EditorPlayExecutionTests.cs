@@ -1041,6 +1041,18 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(create.succeeded, create.message);
                 EditorObjectReference created = Assert.Single(create.createdObjects);
                 PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: CHILD_NAME } child && child.parent == player);
+                SceneObjectSnapshot createdChild = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(created));
+                ulong createdVersion = world.sceneEditVersion;
+                var cycle = new SceneEditBatch(createdChild);
+                cycle.MoveGameObjects([destination], ScenePlacement.Inside);
+                Assert.Equal(SceneEditStatus.Conflict, AssertBatchRefused(cycle));
+                var currentCycle = new SceneEditBatch(createdChild);
+                currentCycle.MoveGameObjects(
+                    [Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player))],
+                    ScenePlacement.Inside
+                );
+                Assert.Equal(SceneEditStatus.Rejected, AssertBatchRefused(currentCycle));
+                Assert.Equal(createdVersion, world.sceneEditVersion);
                 EditorObjectReference createdTransform = Assert.Single(playQueries.GetComponents(created)).reference;
                 _ = ReadProjectedProperty(createdTransform, "localPosition", CHILD_POSITION);
                 Assert.False(actions.TryResolveIdentity(created.runtimeIdentity, out _));
