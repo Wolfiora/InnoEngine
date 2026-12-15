@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -583,7 +584,10 @@ public sealed class ScriptExecutionGenerationTests
             world.Prepare(Compile(2, rejectCheckpoint: true));
             InvalidDataException failure = Assert.Throws<InvalidDataException>(() => SpinWaitForPublication());
             Assert.Equal("The script execution worker did not restore the scene set.", failure.Message);
-            Assert.Contains("Cannot restore the checkpoint.", File.ReadAllText(Path.Combine(project, "worker-failure.log")));
+            string diagnostics = File.ReadAllText(Path.Combine(project, "worker-failure.log"));
+            Match rejectedCandidate = Regex.Match(diagnostics, @"Cannot restore the checkpoint\. Worker PID: ([0-9]+)\.");
+            Assert.True(int.TryParse(rejectedCandidate.Groups[1].Value, out int failedPID), diagnostics);
+            Assert.False(ScriptExecutionTestHost.IsRunning(failedPID));
             Assert.Equal(first, world.active);
             ScriptExecutionWorldState retained = world.ReadState();
             Assert.True(retained.isPaused);
@@ -658,7 +662,10 @@ public sealed class ScriptExecutionGenerationTests
                 bool rejectCheckpoint = false
             ) {
                 string restoreGuard = rejectCheckpoint
-                    ? """if (value == 1) throw new System.InvalidOperationException("Cannot restore the checkpoint.");"""
+                    ? """
+                        if (value == 1)
+                            throw new System.InvalidOperationException($"Cannot restore the checkpoint. Worker PID: {System.Environment.ProcessId}.");
+                        """
                     : "";
                 File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
                     using System.Linq;
