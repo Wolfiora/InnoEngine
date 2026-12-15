@@ -18,8 +18,7 @@ public sealed partial class InputRuntimeTests
         using var source = new EventInputSource(1);
         var events = new EventDispatcher();
         using EventHub hub = events.CreateHub();
-        using var runtime = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), events);
-        runtime.Attach();
+        using var runtime = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), events);
         int observed = 0;
         using IDisposable listener = hub.Listen<InputDeviceEvent>(evnt =>
         {
@@ -45,8 +44,7 @@ public sealed partial class InputRuntimeTests
         Guid first = Guid.NewGuid();
         Guid second = Guid.NewGuid();
         source.ProcessEvent(new GamepadEvent(first, GamepadEventKind.Connected));
-        using var runtime = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
-        runtime.Attach();
+        using var runtime = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
         source.ProcessEvent(new GamepadEvent(second, GamepadEventKind.Connected));
         source.ProcessEvent(new GamepadEvent(first, GamepadEventKind.ValueChanged, GamepadControl.South, 1));
         source.ProcessEvent(new GamepadEvent(first, GamepadEventKind.ValueChanged, GamepadControl.South, 0));
@@ -75,10 +73,8 @@ public sealed partial class InputRuntimeTests
     public void FocusLossClearsGamepadsAndSourceRetirementDisconnectsThem()
     {
         using var source = new EventInputSource(1);
-        using var first = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
-        using var second = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
-        first.Attach();
-        second.Attach();
+        using var first = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+        using var second = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
         Guid connection = Guid.NewGuid();
         source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
         source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.ValueChanged, GamepadControl.South, 1));

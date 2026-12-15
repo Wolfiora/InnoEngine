@@ -69,14 +69,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
         var events = new EventDispatcher(queueCapacity: 1);
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.admission", "Admission"));
-        using var runtime = new AudioRuntime(
-            m_types,
-            device,
-            m_artifacts,
-            events,
-            reporter,
-            new AudioRuntimeOptions { maxVoices = 1 }
-        );
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter, options: new AudioRuntimeOptions { maxVoices = 1 }));
         using EventHub hub = events.CreateHub();
         List<AudioVoiceCompletedEvent> completions = [];
         hub.Listen<AudioVoiceCompletedEvent>(completions.Add);
@@ -167,7 +160,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     {
         var events = new EventDispatcher(queueCapacity: 1);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.completion", "Completion"));
-        using var runtime = new AudioRuntime(m_types, new ReadyAudioDevice(), m_artifacts, events, reporter);
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => new ReadyAudioDevice(), reporter: reporter));
         using EventHub hub = events.CreateHub();
         List<AudioVoiceCompletedEvent> completed = [];
         hub.Listen<AudioVoiceCompletedEvent>(completed.Add);
@@ -262,7 +255,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.reuse", "Reuse"));
-        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
         AudioClipAsset clip = CreateClip(4800);
         await runtime.PreloadAsync(clip);
         m_artifacts.pendingReleaseID = clip.identity.persistentID;

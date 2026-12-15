@@ -210,12 +210,7 @@ public sealed class EditorViewportInputsTests
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
-        using var fresh = new InputRuntime(
-            endpoint.source.CreateBackend(),
-            new IdentityAllocator(),
-            new EventDispatcher()
-        );
-        fresh.Attach();
+        using var fresh = ModuleFixture.Start<InputRuntime>(endpoint.source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
         fresh.BeginFrame(default);
         Assert.Empty(fresh.snapshot.devices);
         fresh.EndFrame(default);
@@ -270,8 +265,7 @@ public sealed class EditorViewportInputsTests
                 () => source.textInputRequest,
                 () => source.connectedGamepads
             );
-            this.runtime = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
-            runtime.Attach();
+            this.runtime = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
         }
 
         public void Dispose()

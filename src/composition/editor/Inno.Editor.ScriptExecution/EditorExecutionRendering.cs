@@ -93,8 +93,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                                                            m_assetSerializationContext.Create(world.assets)
                                                        );
             // Rendering follows the world tick, after its frame-scoped input binding has ended.
-            m_runtime = new RenderRuntime(
-                host.types,
+            var renderBackend = new RenderBackend(
                 device,
                 m_diagnostics,
                 contributors: [this],
@@ -104,7 +103,8 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
-            m_pipeline = host.CreateHostPipeline([RuntimeModuleRegistration.For(_ => m_runtime)]);
+            m_pipeline = host.CreateHostPipeline([RuntimeModuleRegistration.Create(static () => new RenderRuntime())], [renderBackend]);
+            m_runtime = m_pipeline.Get<RenderRuntime>();
         }
         catch
         {

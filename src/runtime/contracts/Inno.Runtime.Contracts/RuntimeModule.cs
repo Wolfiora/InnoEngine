@@ -219,7 +219,7 @@ public abstract class RuntimeModule : IDisposable
                 "Module retirement is pending: tracked work must finish before domain resources can be released."
             );
         }
-        if (!m_stopCompleted)
+        if (!m_stopCompleted && m_context is not null)
         {
             TryRetire(() => OnStop(context));
             m_stopCompleted = true;

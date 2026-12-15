@@ -576,6 +576,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
                     createModules = owner => m_options.createModules(owner, preview.resources, preview.viewportID),
+                    createBackends = owner => m_options.createBackends(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,
                     referenceResolvers = [runtimeAssets]
                 })

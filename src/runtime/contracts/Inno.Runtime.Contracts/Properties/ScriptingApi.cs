@@ -10,3 +10,5 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(RuntimeContext), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RuntimeFrame), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(RuntimeFixedFrame), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IRuntimeBackends), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IRuntimeContent), ScriptingApiScope.Runtime)]

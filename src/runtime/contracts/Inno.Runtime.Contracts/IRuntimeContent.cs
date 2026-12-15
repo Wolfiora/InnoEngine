@@ -7,6 +7,7 @@ namespace Inno.Runtime.Contracts;
 public interface IRuntimeContent
 {
     /// <summary>Gets the artifact reader for this deployment.</summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
     IAssetArtifactLookup artifacts { get; }
 
     /// <summary>Captures the current content generation for a bounded read.</summary>

@@ -16,27 +16,17 @@ public sealed class StorageRuntime : RuntimeModule, IApplicationStorage
 {
     private readonly StorageExecutionContext m_storageExecutionContext = new();
 
-    private readonly IApplicationStorage m_storage;
-    private readonly LifetimeScope m_operations;
-    private readonly int m_maxWriteBytes;
+    private IApplicationStorage m_storage = null!;
+    private LifetimeScope m_operations = null!;
+    private int m_maxWriteBytes;
 
-    /// <summary>
-    /// Creates a feature whose optional disposable storage ownership transfers to this instance.
-    /// </summary>
-    /// <param name="storage">
-    /// The application-specific persistent storage sandbox.
-    /// </param>
-    /// <param name="maxPendingOperations">
-    /// Positive simultaneous asynchronous operation capacity.
-    /// </param>
-    /// <param name="maxWriteBytes">
-    /// Positive maximum value size accepted by one write.
-    /// </param>
-    public StorageRuntime(
-        IApplicationStorage storage,
-        int maxPendingOperations = 128,
-        int maxWriteBytes = 64 * 1024 * 1024
-    ) {
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        var storage = context.backends.Get<IApplicationStorage>();
+        context.backends.TryGet(out StorageRuntimeOptions? options);
+        int maxPendingOperations = options?.maxPendingOperations ?? 128;
+        int maxWriteBytes = options?.maxWriteBytes ?? 64 * 1024 * 1024;
         ArgumentNullException.ThrowIfNull(storage);
         m_storage = storage;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWriteBytes);

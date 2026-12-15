@@ -38,7 +38,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         var projectDiagnostics = new TestDiagnosticSink();
         var previewDiagnostics = new TestDiagnosticSink();
-        using var runtime = new RenderRuntime(m_types, device, projectDiagnostics, targetArtifacts: provider);
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            projectDiagnostics,
+            targetArtifacts: provider));
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle canonical = default;
         GraphicsPipelineHandle preview = default;
@@ -121,7 +123,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         var project = new TestDiagnosticSink();
         var preview = new TestDiagnosticSink();
-        using var runtime = new RenderRuntime(m_types, device, project, targetArtifacts: provider);
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            project,
+            targetArtifacts: provider));
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle lastGood = default;
         ResourceProbePipeline.action = resources =>
@@ -177,7 +181,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = shader };
         var provider = new PublicationProvider(m_serialization) { artifact = first };
         var device = new RecordingRenderDevice();
-        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), targetArtifacts: provider);
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink(),
+            targetArtifacts: provider));
         RenderMaterialPass Read()
         {
             RenderMaterialPass? pass = null;
@@ -214,7 +220,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = shader };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), targetArtifacts: provider);
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink(),
+            targetArtifacts: provider));
         List<GraphicsPipelineHandle> resolved = [];
         ResourceProbePipeline.action = resources =>
         {
@@ -254,7 +262,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), targetArtifacts: provider);
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink(),
+            targetArtifacts: provider));
         ResourceProbePipeline.action = resources =>
         {
             foreach (string role in new[] { "draw", "shadow" })
@@ -285,7 +295,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink(), targetArtifacts: provider);
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink(),
+            targetArtifacts: provider));
         ResourceProbePipeline.action = resources =>
         {
             foreach (string role in new[] { "draw", "shadow" })

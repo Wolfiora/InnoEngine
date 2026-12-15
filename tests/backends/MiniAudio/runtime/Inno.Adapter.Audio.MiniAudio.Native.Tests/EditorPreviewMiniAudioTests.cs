@@ -110,7 +110,8 @@ public sealed class EditorPreviewMiniAudioTests
         applicationID = "tests.preview.audio." + name,
         createLogSink = _ => new FileLogSink(Path.Combine(root, name, "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createModules = session => [audio.BindRuntimeModule(session)]
+        createModules = _ => [RuntimeModuleRegistration.Create(static () => new Inno.Audio.Runtime.AudioRuntime())],
+        createBackends = session => [audio.CreateBackend(session), audio.CreateContent(session)]
     };
 
     private static AudioClipAsset CreateClip(

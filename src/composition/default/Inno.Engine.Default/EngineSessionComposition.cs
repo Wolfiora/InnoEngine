@@ -4,7 +4,7 @@ using Inno.Adapter.Input;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Runtime;
-using Inno.Runtime.Contracts;
+using Inno.Audio.Runtime;
 using Inno.Storage;
 
 namespace Inno.Engine.Default;
@@ -49,7 +49,7 @@ public sealed class EngineSessionComposition
         IAssetArtifactLookup artifacts,
         Func<AudioProjectSettings> audioSettings,
         Func<IApplicationStorage> createStorage,
-        RuntimeModuleRegistration? audioOverride = null
+        AudioBackend? audioOverride = null
     ) {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(adapters);
@@ -105,5 +105,5 @@ public sealed class EngineSessionComposition
     /// <summary>
     /// Gets an optional product-specific audio owner factory.
     /// </summary>
-    public RuntimeModuleRegistration? audioOverride { get; }
+    public AudioBackend? audioOverride { get; }
 }

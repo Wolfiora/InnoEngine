@@ -105,7 +105,8 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createModules = (
+                createModules = (_, _, _) => [RuntimeModuleRegistration.Create(static () => new InputRuntime())],
+                createBackends = (
                     session,
                     lifetime,
                     viewportID
@@ -113,13 +114,16 @@ public sealed class EditorPlayExecutionTests
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    return [RuntimeModuleRegistration.For<InputRuntime>(
-                        _ => new InputRuntime(source.CreateBackend(), session.identities, session.events)
-                    )];
+                    return [source.CreateBackend()];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
-            using EditorInteractionRuntime runtime = product.CreateInteractionRuntime([loop, input, routing, audio, options, previews]);
+            using EditorInteractionRuntime runtime = product.CreateInteractionRuntime([loop, input, routing, audio, options, previews], [
+                .. Inno.Editor.Scene.SceneModuleRegistrations.modules,
+                .. Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
+                .. Inno.Editor.PlayMode.PlayModeModuleRegistrations.modules,
+                EditorModuleRegistration.Create(static () => new AnimationDocuments())
+            ]);
             runtime.Start();
             IEditorInteractionHost actions = runtime.interactions;
             Assert.True(actions.TryGetModule(out IEditorScriptCompilation? scripting));
@@ -1933,7 +1937,7 @@ public sealed class EditorPlayExecutionTests
             {
                 IScriptCompilationTicket ticket = scripting!.RequestCompilation();
                 PumpUntil(() => ticket.isCompleted);
-                Assert.True(ticket.state == expected, ticket.status);
+                Assert.True(ticket.state == expected, ticket.status + string.Join("; ", ticket.result?.diagnostics ?? []));
             }
 
             void Execute(string action)

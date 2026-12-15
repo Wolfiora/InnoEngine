@@ -239,8 +239,7 @@ public sealed class UIServiceTests : IDisposable
             loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
         );
         var artifacts = new RetainingArtifactLookup(loader);
-        using var runtime = new UIRuntime(new RmlUiBackend(), artifacts);
-        runtime.Attach();
+        using var runtime = ModuleFixture.Start<UIRuntime>(new RmlUiBackend(), new Inno.Runtime.Contracts.RuntimeContent(artifacts, () => Inno.References.ContentReadScope.empty));
         UIContextHandle context = runtime.CreateContext(new UIContextOptions("font-retirement", 320, 180));
         UIDocumentHandle loaded = runtime.LoadDocument(context, document);
         runtime.ShowDocument(context, loaded);

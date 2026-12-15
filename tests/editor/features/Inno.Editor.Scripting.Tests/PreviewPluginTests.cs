@@ -107,7 +107,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createModules = (
+            createModules = (_, _, _) => [RuntimeModuleRegistration.Create(static () => new InputRuntime()), RuntimeModuleRegistration.Create(static () => new StorageRuntime())],
+            createBackends = (
                 session,
                 resources,
                 viewportID
@@ -115,13 +116,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-                return
-                [
-                    RuntimeModuleRegistration.For<InputRuntime>(
-                        _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
-                    ),
-                    RuntimeModuleRegistration.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
-                ];
+                return [input.CreateBackend(), new TransientApplicationStorage()];
             }
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
         runtime.Start();

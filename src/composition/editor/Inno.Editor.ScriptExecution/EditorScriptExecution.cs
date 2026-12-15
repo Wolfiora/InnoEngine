@@ -1,3 +1,4 @@
+using Inno.Audio.Runtime;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -86,7 +87,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
         Func<ScriptExecutionIdentity, (int width, int height), ScriptExecutionChannel, ExecutionPresentationDevice>?
             createPresentation = null,
-        Func<RuntimeSession, AudioProjectSettings, RuntimeModuleRegistration>? createPlayAudio = null,
+        Func<RuntimeSession, AudioProjectSettings, AudioBackend>? createPlayAudio = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
@@ -168,25 +169,26 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createModules = session =>
+                createModules = _ => [
+                    RuntimeModuleRegistration.Create(static () => new InputRuntime()),
+                    RuntimeModuleRegistration.Create(static () => new AnimationRuntime()),
+                    .. kind == RuntimeSessionKind.Preview
+                        ? new[] { RuntimeModuleRegistration.Create(static () => new StorageRuntime()) }
+                        : createPlayAudio is null ? [] : [RuntimeModuleRegistration.Create(static () => new AudioRuntime())]
+                ],
+                createBackends = session =>
                 {
-                    List<RuntimeModuleRegistration> bindings =
-                    [
-                        RuntimeModuleRegistration.For(owner => new InputRuntime(backend, owner.identities, owner.events)),
-                        AnimationRuntime.CreateBinding()
-                    ];
+                    List<object> backends = [backend];
                     if (kind == RuntimeSessionKind.Preview)
                     {
-                        bindings.Add(
-                            RuntimeModuleRegistration.For(_ => new StorageRuntime(new TransientApplicationStorage()))
-                        );
+                        backends.Add(new TransientApplicationStorage());
                     }
                     else if (createPlayAudio is not null)
                     {
-                        AudioProjectSettings settings = Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID);
-                        bindings.Add(createPlayAudio(session, settings));
+                        backends.Add(new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes)));
+                        backends.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
-                    return bindings;
+                    return backends;
                 }
             });
 

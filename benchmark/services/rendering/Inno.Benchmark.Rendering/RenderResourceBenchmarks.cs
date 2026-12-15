@@ -82,14 +82,10 @@ public class RenderResourceBenchmarks
             )] = m_renderShaderArtifactCodec.Encode(artifact)
         };
         m_content = new CountingStore(new ContentTestStore(payloads));
-        m_runtime = new RenderRuntime(
-            m_services.types,
-            m_device,
+        m_runtime = ModuleFixture.Start<RenderRuntime>(m_services.types, new Inno.Rendering.Runtime.RenderBackend(m_device,
             m_reporter,
             targetArtifacts:
-                new ContentRenderTargetArtifactProvider(m_content, m_services.serialization, SerializationContext.empty)
-        );
-        m_runtime.Attach();
+                new ContentRenderTargetArtifactProvider(m_content, m_services.serialization, SerializationContext.empty)));
     }
 
     [IterationSetup(Target = nameof(RepeatTexture))]

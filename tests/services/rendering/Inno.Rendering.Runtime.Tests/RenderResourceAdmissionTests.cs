@@ -34,7 +34,8 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void ShutdownReadbackDrainRetriesAnUnsubmittedDeviceFrame()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using var runtime = new RenderRuntime(m_types, backend, new TestDiagnosticSink());
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(backend,
+            new TestDiagnosticSink()));
         device.failNextEndFrame = true;
         Assert.Throws<InvalidOperationException>(runtime.DrainPendingReadbacksForShutdown);
         Assert.True(device.frameOpen);
@@ -48,7 +49,8 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void GeometryCandidatePublishesACompletePairAndPreservesOldPairAfterPartialAllocationFailure()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using var runtime = new RenderRuntime(m_types, backend, new TestDiagnosticSink());
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(backend,
+            new TestDiagnosticSink()));
         var owner = new AssetRuntimeOwner();
         var geometry = new GeometryAsset(3, 3, 1, default, default);
         m_identities.Register(geometry);
@@ -94,12 +96,9 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void PersistentResourceAdmissionAndReplacementStayBoundedAcrossFrames()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using var runtime = new RenderRuntime(
-            m_types,
-            backend,
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(backend,
             new TestDiagnosticSink(),
-            resourceLimits: new RenderResourceLimits { resourcesPerKind = 1 }
-        );
+            resourceLimits: new RenderResourceLimits { resourcesPerKind = 1 }));
         var descriptor = new PersistentBufferDescriptor(new RenderBufferDescriptor(4, 4, RenderBufferUsage.Storage));
         int rejected = 0;
         for (int frame = 0; frame < 256; frame++)
@@ -132,12 +131,9 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public async Task ReadbackAdmissionIsRejectedBeforeAllocatingASecondNativeOperation()
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
-        using var runtime = new RenderRuntime(
-            m_types,
-            device,
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
             new TestDiagnosticSink(),
-            resourceLimits: new RenderResourceLimits { pendingReadbacks = 1 }
-        );
+            resourceLimits: new RenderResourceLimits { pendingReadbacks = 1 }));
         Task<RenderTextureReadbackResult>? readback = null;
         bool rejected = false;
         ResourceProbePipeline.action = resources =>
@@ -194,8 +190,10 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void UploadAdmissionResetsEachFrameWithoutGrowingResidentPages()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using var runtime = new RenderRuntime(m_types, backend, new TestDiagnosticSink(), resourceLimits:
-            new RenderResourceLimits { uploadPages = 1, uploadResidentBytes = 4096, uploadBytesPerFrame = 36 });
+        using var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(backend,
+            new TestDiagnosticSink(),
+            resourceLimits:
+            new RenderResourceLimits { uploadPages = 1, uploadResidentBytes = 4096, uploadBytesPerFrame = 36 }));
         for (int frame = 0; frame < 256; frame++)
         {
             runtime.Submit(CreateRequest("Upload budget", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID }));
@@ -217,7 +215,8 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Readback", asset));
 
         BeginRenderFrame(runtime, 0f);
@@ -250,7 +249,8 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Upload", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID }));
         runtime.Submit(CreateRequest("Readback", new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID }));
         BeginRenderFrame(runtime, 0f);
@@ -280,7 +280,8 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         ReadbackPipeline.texture = device.textureHandle;
         ReadbackPipeline.cancellationToken = cancellation.Token;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
-        var runtime = new RenderRuntime(m_types, device, new TestDiagnosticSink());
+        var runtime = ModuleFixture.Start<RenderRuntime>(m_types, new Inno.Rendering.Runtime.RenderBackend(device,
+            new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Canceled Readback", asset));
 
         BeginRenderFrame(runtime, 0f);

@@ -150,7 +150,17 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createModules = owner => audio is null ? [] : CreatePreviewSubsystems(owner, assets, audio)
+            createModules = _ => audio is null ? [] : [
+                RuntimeModuleRegistration.Create(static () => new AudioRuntime()),
+                .. m_createInput is null || m_createUI is null ? Array.Empty<RuntimeModuleRegistration>() : [
+                    RuntimeModuleRegistration.Create(static () => new InputRuntime()),
+                    RuntimeModuleRegistration.Create(static () => new UIRuntime())
+                ]
+            ],
+            createBackends = owner => audio is null ? [] : [
+                audio.CreateBackend(owner), audio.CreateContent(owner),
+                .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [m_createInput(), m_createUI()]
+            ]
         });
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable? audioScope = audio?.EnterExecutionScope(session);
@@ -173,22 +183,5 @@ public sealed class ProjectTestWorker
         }
         var edit = new EditorTestContext(invocation.generation, session.scenes.loadedScenes, channel.Send);
         return catalog.Execute(invocation.id, edit, null);
-    }
-
-    private RuntimeModuleRegistration[] CreatePreviewSubsystems(
-        RuntimeSession owner,
-        ProjectTestAssets assets,
-        EditorAudioHost audio
-    ) {
-        RuntimeModuleRegistration binding = audio.BindRuntimeModule(owner);
-        if (m_createInput is null || m_createUI is null)
-        {
-            return [binding];
-        }
-        return [
-            RuntimeModuleRegistration.For(context => new InputRuntime(m_createInput(), context.identities, context.events)),
-            RuntimeModuleRegistration.For(_ => new UIRuntime(m_createUI(), assets)),
-            binding
-        ];
     }
 }

@@ -15,24 +15,16 @@ public sealed class TextRuntime : RuntimeModule, ITextService
 {
     private readonly TextExecutionContext m_textExecutionContext = new();
 
-    private readonly ITextBackend m_backend;
-    private readonly IAssetArtifactLookup m_artifacts;
+    private ITextBackend m_backend = null!;
+    private IAssetArtifactLookup m_artifacts = null!;
     private readonly Dictionary<FontKey, LoadedFont> m_fonts = [];
     private bool m_disposed;
 
-    /// <summary>
-    /// Creates a text runtime and assumes ownership of its backend.
-    /// </summary>
-    /// <param name="backend">
-    /// The native shaping backend.
-    /// </param>
-    /// <param name="artifacts">
-    /// The immutable asset artifact lookup.
-    /// </param>
-    public TextRuntime(
-        ITextBackend backend,
-        IAssetArtifactLookup artifacts
-    ) {
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        var backend = context.backends.Get<ITextBackend>();
+        var artifacts = context.content.artifacts;
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(artifacts);
         m_backend = backend;

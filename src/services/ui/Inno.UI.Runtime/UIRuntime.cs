@@ -20,26 +20,18 @@ public sealed class UIRuntime : RuntimeModule, IUIService
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
 
-    private readonly IUIBackend m_backend;
-    private readonly IAssetArtifactLookup m_artifacts;
+    private IUIBackend m_backend = null!;
+    private IAssetArtifactLookup m_artifacts = null!;
     private readonly Dictionary<FontRegistration, FontResidency> m_fonts = [];
     private readonly Dictionary<DocumentKey, FontRegistration[]> m_documentFonts = [];
     private InputSnapshot m_input = InputSnapshot.empty;
     private bool m_disposed;
 
-    /// <summary>
-    /// Creates a UI runtime and assumes ownership of its backend.
-    /// </summary>
-    /// <param name="backend">
-    /// The retained-mode UI backend.
-    /// </param>
-    /// <param name="artifacts">
-    /// The immutable asset artifact lookup.
-    /// </param>
-    public UIRuntime(
-        IUIBackend backend,
-        IAssetArtifactLookup artifacts
-    ) {
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        var backend = context.backends.Get<IUIBackend>();
+        var artifacts = context.content.artifacts;
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(artifacts);
         m_backend = backend;

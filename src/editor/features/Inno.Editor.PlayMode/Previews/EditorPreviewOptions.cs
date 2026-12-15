@@ -26,6 +26,9 @@ public sealed class EditorPreviewOptions
     /// </summary>
     public required Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; }
 
+    /// <summary>Creates the fixed platform objects for each local session.</summary>
+    public Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<object>> createBackends { get; init; } = static (_, _, _) => [];
+
     /// <summary>
     /// Gets the borrowed product input owner, or null for a host without interactive preview surfaces.
     /// </summary>

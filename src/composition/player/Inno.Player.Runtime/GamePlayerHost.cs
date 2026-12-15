@@ -283,7 +283,8 @@ internal sealed class GamePlayerHost : ShellHost
             applicationID = manifest.applicationId,
             contentStore = m_content,
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
-            createModules = owner =>
+            createModules = _ => m_composition.CreateSessionModules(),
+            createBackends = owner =>
             {
                 m_settings = new RuntimeProjectSettings().Open(
                     m_content!,
@@ -296,7 +297,7 @@ internal sealed class GamePlayerHost : ShellHost
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");
                 }
-                return m_composition.CreateSessionModules(
+                return m_composition.CreateSessionBackends(
                     new EngineSessionComposition(
                         owner,
                         adapters,
@@ -316,8 +317,7 @@ internal sealed class GamePlayerHost : ShellHost
             .Get<AnimationRuntime>();
         InputRuntime inputRuntime = session.modules
             .Get<InputRuntime>();
-        m_rendering = new RenderRuntime(
-            m_engine.types,
+        var renderBackend = new RenderBackend(
             renderDevice,
             m_renderDiagnostics,
             targetArtifacts: new ContentRenderTargetArtifactProvider(
@@ -335,7 +335,9 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        UseHostPipeline(m_engine.CreateHostPipeline(m_composition.CreateHostSubsystems(m_rendering)));
+        var hostPipeline = m_engine.CreateHostPipeline(m_composition.CreateHostModules(), [renderBackend]);
+        m_rendering = hostPipeline.Get<RenderRuntime>();
+        UseHostPipeline(hostPipeline);
         using (settings.EnterExecutionScope())
         using (m_animationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())

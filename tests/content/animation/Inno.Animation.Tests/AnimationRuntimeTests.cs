@@ -24,7 +24,7 @@ public sealed class AnimationRuntimeTests
     [Fact]
     public void PlaybackAdmissionReusesRetiredSlotsWithoutReusingHandles()
     {
-        using var runtime = new AnimationRuntime(new EventDispatcher(), new RecordingSink(), maxPlaybacks: 1);
+        using var runtime = ModuleFixture.Start<AnimationRuntime>(new EventDispatcher(), new RecordingSink(), new AnimationRuntimeOptions(maxPlaybacks: 1));
         AnimationPlaybackHandle previous = default;
         for (int frame = 0; frame < 256; frame++)
         {
@@ -45,7 +45,7 @@ public sealed class AnimationRuntimeTests
     {
         var events = new EventDispatcher();
         var sink = new RecordingSink();
-        using var runtime = new AnimationRuntime(events, sink);
+        using var runtime = ModuleFixture.Start<AnimationRuntime>(events, sink);
         AnimationPlaybackHandle handle = runtime.Play(CreateClip(), AnimationTarget.samplingOnly);
 
         runtime.Update(0.5f, 0.5f);
@@ -68,7 +68,7 @@ public sealed class AnimationRuntimeTests
     public void HighestLayerWinsAndEqualLayerValuesBlendByWeight()
     {
         var sink = new RecordingSink();
-        using var runtime = new AnimationRuntime(new EventDispatcher(), sink);
+        using var runtime = ModuleFixture.Start<AnimationRuntime>(new EventDispatcher(), sink);
         _ = runtime.Play(CreateConstantClip(0f), AnimationTarget.samplingOnly, new AnimationPlayOptions
         {
             speed = 1f,
@@ -104,7 +104,7 @@ public sealed class AnimationRuntimeTests
         using EventHub hub = dispatcher.CreateHub();
         List<AnimationMarkerEvent> markers = [];
         using IDisposable subscription = hub.Listen<AnimationMarkerEvent>(markers.Add);
-        using var runtime = new AnimationRuntime(dispatcher, new RecordingSink());
+        using var runtime = ModuleFixture.Start<AnimationRuntime>(dispatcher, new RecordingSink());
         AnimationPlaybackHandle handle = runtime.Play(CreateClip(), AnimationTarget.samplingOnly);
 
         runtime.Update(1f, 1f);
@@ -139,7 +139,7 @@ public sealed class AnimationRuntimeTests
         var firstTarget = new AnimationTarget(first.identity);
         var secondTarget = new AnimationTarget(second.identity);
         var sink = new RecordingSink();
-        using var runtime = new AnimationRuntime(new EventDispatcher(), sink);
+        using var runtime = ModuleFixture.Start<AnimationRuntime>(new EventDispatcher(), sink);
         AnimationClipAsset clip = CreateConstantClip(0.25f);
         runtime.Play(clip, firstTarget);
         runtime.Play(CreateConstantClip(0.75f), secondTarget);

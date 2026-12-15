@@ -24,8 +24,7 @@ public sealed partial class InputRuntimeTests
     [Fact]
     public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
     {
-        using var runtime = new InputRuntime(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
-        runtime.Attach();
+        using var runtime = ModuleFixture.Start<InputRuntime>(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
         runtime.BeginFrame(default);
         Assert.Same(runtime, InputExecutionContext.current);
         ExecutionContext previous = ExecutionContext.Capture()!;
@@ -123,8 +122,7 @@ public sealed partial class InputRuntimeTests
     {
         using var source = new EventInputSource(windowID: 0);
         using IInputBackend retired = source.CreateBackend();
-        using var previous = new InputRuntime(retired, new IdentityAllocator(), new EventDispatcher());
-        previous.Attach();
+        using var previous = ModuleFixture.Start<InputRuntime>(retired, new IdentityAllocator(), new EventDispatcher());
         Assert.Throws<InvalidOperationException>(() => previous.Attach());
         source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Space));
         previous.BeginFrame(default);
@@ -133,8 +131,7 @@ public sealed partial class InputRuntimeTests
         previous.EndFrame(default);
         previous.Detach();
 
-        using var reopened = new InputRuntime(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
-        reopened.Attach();
+        using var reopened = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
         source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Enter));
         reopened.BeginFrame(default);
         Assert.Throws<ObjectDisposedException>(() => retired.Capture(1));
@@ -217,9 +214,8 @@ public sealed partial class InputRuntimeTests
             applicationID = "tests.input",
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.input"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createModules = owner =>
-            [
-                RuntimeModuleRegistration.For(owner => new InputRuntime(source.CreateBackend(), owner.identities, owner.events)),
+            createBackends = _ => [source.CreateBackend()],
+            createModules = owner => [RuntimeModuleRegistration.Create(static () => new InputRuntime()),
                 RuntimeModuleRegistration.For(_ => new InputProbe(observations))
             ]
         };
@@ -245,8 +241,7 @@ public sealed partial class InputRuntimeTests
         using EventHub hub = events.CreateHub();
         List<InputDeviceChange> observed = [];
         using IDisposable subscription = hub.Listen<InputDeviceEvent>(evnt => observed.Add(evnt.change));
-        using var runtime = new InputRuntime(new EventInputBackend(0), new IdentityAllocator(), events);
-        runtime.Attach();
+        using var runtime = ModuleFixture.Start<InputRuntime>(new EventInputBackend(0), new IdentityAllocator(), events);
 
         using InputDeviceConnection first = runtime.ConnectDevice("fixture.dial");
         using InputDeviceConnection second = runtime.ConnectDevice("fixture.dial");
@@ -274,10 +269,8 @@ public sealed partial class InputRuntimeTests
     [Fact]
     public void ReconnectingADeviceOnlyChangesItsOwningSession()
     {
-        using var first = new InputRuntime(new EventInputBackend(1), new IdentityAllocator(), new EventDispatcher());
-        using var second = new InputRuntime(new EventInputBackend(1), new IdentityAllocator(), new EventDispatcher());
-        first.Attach();
-        second.Attach();
+        using var first = ModuleFixture.Start<InputRuntime>(new EventInputBackend(1), new IdentityAllocator(), new EventDispatcher());
+        using var second = ModuleFixture.Start<InputRuntime>(new EventInputBackend(1), new IdentityAllocator(), new EventDispatcher());
         using InputDeviceConnection original = first.ConnectDevice("fixture.dial");
         using InputDeviceConnection other = second.ConnectDevice("fixture.dial");
         original.SetValue("position", 1);

@@ -53,13 +53,7 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     public async Task PreloadCompletesOnlyAfterPreparationAndCancellationReleasesReservation()
     {
         var device = new ReadyAudioDevice { clipState = AudioClipState.Preparing };
-        using var runtime = new AudioRuntime(
-            m_types,
-            device,
-            m_artifacts,
-            m_events,
-            new DiagnosticHub().CreateReporter(new DiagnosticSource("test.preload", "Preload"))
-        );
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: new DiagnosticHub().CreateReporter(new DiagnosticSource("test.preload", "Preload"))));
         AudioClipAsset clip = CreateClip(4800);
         ValueTask ready = runtime.PreloadAsync(clip);
         Assert.False(ready.IsCompleted);
@@ -84,7 +78,7 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.artifact", "Artifact"));
-        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
         AudioClipAsset clip = CreateClip(4800);
         await runtime.PreloadAsync(clip);
         m_artifacts.pendingReleaseID = clip.identity.persistentID;
@@ -115,7 +109,7 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice { clipState = AudioClipState.Preparing };
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.cancel", "Cancel"));
-        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
         AudioClipAsset clip = CreateClip(4800);
         using var cancellation = new CancellationTokenSource();
         Task pending = runtime.PreloadAsync(clip, cancellationToken: cancellation.Token).AsTask();
@@ -178,7 +172,7 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     ) {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.query", "Query"));
-        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
         AudioClipAsset clip = CreateClip(4800);
         if (cached)
         {
@@ -222,7 +216,7 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
             failClipRetirement = true
         };
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.rollback", "Rollback"));
-        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        using var runtime = ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter));
         AudioClipAsset clip = CreateClip(4800);
         AggregateException failure = Assert.Throws<AggregateException>(() => runtime.PreloadAsync(clip));
         Assert.Contains(failure.Flatten().InnerExceptions, error => error.Message == "Expected clip query failure.");

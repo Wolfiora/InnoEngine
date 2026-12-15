@@ -19,30 +19,25 @@ public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
     private readonly List<Playback?> m_playbacks = [];
     private readonly List<uint> m_slotGenerations = [];
     private readonly Stack<int> m_freeSlots = [];
-    private readonly IAnimationBindingSink m_bindings;
-    private readonly EventDispatcher m_events;
-    private readonly int m_maxPlaybacks;
+    private IAnimationBindingSink m_bindings = null!;
+    private EventDispatcher m_events = null!;
+    private int m_maxPlaybacks;
     private AnimationPlaybackAllocator m_handles = new();
     private bool m_disposed;
     private long m_rejectedPlaybacks;
 
-    /// <summary>
-    /// Creates one isolated animation runtime generation.
-    /// </summary>
-    /// <param name="events">
-    /// Session event dispatcher that receives marker events.
-    /// </param>
-    /// <param name="bindings">
-    /// Required output boundary; sampling-only playback must use an explicit sampling target.
-    /// </param>
-    /// <param name="maxPlaybacks">
-    /// Positive active playback capacity; rejection occurs before allocating a handle.
-    /// </param>
-    public AnimationRuntime(
-        EventDispatcher events,
-        IAnimationBindingSink bindings,
-        int maxPlaybacks = 16_384
-    ) {
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        var events = context.events;
+        if (!context.backends.TryGet(out IAnimationBindingSink? bindings))
+        {
+            DiagnosticReporter reporter = context.resources.Own(context.diagnostics.CreateReporter(
+                new DiagnosticSource($"inno.animation.bindings.{context.identities.domainID}", "Animation")
+            ));
+            bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter));
+        }
+        int maxPlaybacks = context.backends.TryGet(out AnimationRuntimeOptions? options) ? options.maxPlaybacks : 16_384;
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(bindings);
         m_events = events;
@@ -332,24 +327,6 @@ public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
             .ToArray();
         m_bindings.Apply(output);
     }
-
-    /// <summary>
-    /// Binds playback and its type-catalog-driven output to the receiving runtime session.
-    /// </summary>
-    /// <returns>
-    /// A binding whose playback, providers and diagnostics retire with the session.
-    /// </returns>
-    public static RuntimeModuleRegistration CreateBinding()
-        => RuntimeModuleRegistration.For(static owner =>
-        {
-            DiagnosticReporter reporter = owner.resources.Own(
-                owner.diagnostics.CreateReporter(
-                    new DiagnosticSource($"inno.animation.bindings.{owner.identities.domainID}", "Animation")
-                )
-            );
-            AnimationBindingRuntime bindings = owner.resources.Own(new AnimationBindingRuntime(owner.types, reporter));
-            return new AnimationRuntime(owner.events, bindings);
-        });
 
     /// <summary>
     /// Captures snapshots and binds service façades.

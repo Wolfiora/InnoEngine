@@ -14,6 +14,7 @@ using Inno.Extensibility.Reload;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
@@ -53,6 +54,7 @@ public sealed class EditorPlayModeController :
     private IdentityAllocator? m_inputIdentities;
     private EventDispatcher? m_inputEvents;
     private InputRuntime? m_inputRuntime;
+    private LifetimeScope? m_inputResources;
     private ScriptExecutionViewports m_requestedViewports;
     private ScriptExecutionIdentity? m_navigationIdentity;
     private ScriptExecutionSceneNavigation m_sceneNavigation;
@@ -628,8 +630,12 @@ public sealed class EditorPlayModeController :
             m_sceneLease = m_scenes.BeginPlayMode(m_execution);
             m_inputIdentities = new();
             m_inputEvents = new();
-            m_inputRuntime = new(services.createInput(), m_inputIdentities, m_inputEvents);
-            m_inputRuntime.Attach();
+            m_inputResources = new();
+            m_inputRuntime = new();
+            m_inputRuntime.Attach(new RuntimeContext(
+                m_inputEvents, m_engineHost.diagnostics, m_inputIdentities, m_engineHost.types,
+                m_inputResources, RuntimeModuleLifetime.Session, backends: new RuntimeBackendSet([services.createInput()])
+            ));
             m_input = new EditorExecutionInputBridge(m_inputRuntime);
             m_liveCompilation = liveCompilation.BindExecution(m_execution);
             if (services.beginPublishedPlay is { } beginPublishedPlay)
@@ -722,6 +728,7 @@ public sealed class EditorPlayModeController :
             execution!.releaseOutput();
             DisposeResource(ref m_input, ref m_retirementFailures);
             DisposeResource(ref m_inputRuntime, ref m_retirementFailures);
+            DisposeResource(ref m_inputResources, ref m_retirementFailures);
             DisposeResource(ref m_inputEvents, ref m_retirementFailures);
             DisposeResource(ref m_inputIdentities, ref m_retirementFailures);
             m_requestedViewports = default;

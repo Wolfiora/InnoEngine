@@ -137,12 +137,8 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             kind = RuntimeSessionKind.Play,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             referenceResolvers = [m_assets],
-            createModules = _ =>
-            [
-                RuntimeModuleRegistration.For<StorageRuntime>(_ => new StorageRuntime(
-                    new FileSystemApplicationStorage(Path.Combine(m_root, storage))
-                ))
-            ]
+            createModules = _ => [RuntimeModuleRegistration.Create(static () => new StorageRuntime())],
+            createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(m_root, storage))]
         });
 
     private static byte[] Capture(

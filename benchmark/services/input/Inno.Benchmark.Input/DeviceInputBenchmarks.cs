@@ -21,8 +21,7 @@ public class DeviceInputBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        m_runtime = new InputRuntime(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
-        m_runtime.Attach();
+        m_runtime = ModuleFixture.Start<InputRuntime>(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
         m_left = m_runtime.ConnectDevice("benchmark.dial");
         m_right = m_runtime.ConnectDevice("benchmark.dial");
         m_snapshot = CaptureTwoDevices();

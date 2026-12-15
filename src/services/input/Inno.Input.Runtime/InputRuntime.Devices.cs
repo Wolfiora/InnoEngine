@@ -9,8 +9,8 @@ public sealed partial class InputRuntime
 {
     private readonly List<Connection> m_connections = [];
     private readonly List<InputDeviceChange> m_changes = [];
-    private readonly IdentityAllocator m_identities;
-    private readonly EventDispatcher m_events;
+    private IdentityAllocator m_identities = null!;
+    private EventDispatcher m_events = null!;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_accepting = true;
 

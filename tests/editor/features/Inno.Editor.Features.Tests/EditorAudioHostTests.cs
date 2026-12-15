@@ -110,7 +110,7 @@ public sealed class EditorAudioHostTests : IDisposable
         using RuntimeSession play = m_engine.CreateSession(
             CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with { createModules = static _ => [] }
         );
-        Assert.Throws<ArgumentException>(() => host.BindRuntimeModule(play));
+        Assert.Throws<ArgumentException>(() => host.CreateBackend(play));
         AudioClipAsset clip = CreateClip();
 
         AudioVoiceHandle voice = host.PlayPreview(edit, clip);
@@ -130,7 +130,8 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createModules = owner => [host.BindRuntimeModule(owner)]
+        createModules = _ => [RuntimeModuleRegistration.Create(static () => new Inno.Audio.Runtime.AudioRuntime())],
+        createBackends = owner => [host.CreateBackend(owner), host.CreateContent(owner)]
     };
 
     private AudioClipAsset CreateClip()

@@ -410,7 +410,8 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createModules = owner => CreateLocalEditorSubsystems(
+            createModules = _ => m_composition.CreateSessionModules(),
+            createBackends = owner => CreateLocalEditorBackends(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
                 owner,
@@ -584,16 +585,16 @@ internal sealed class EditorHost : ShellHost
         );
         m_resources.Register(gameInputRegistration.Dispose);
         m_resources.Register(activeProduct.SubscribeEvents(viewportInputs.ProcessEvent).Dispose);
-        var renderingLayer = new RenderRuntime(
-            engineHost.types,
+        var renderBackend = new RenderBackend(
             renderDevice,
             renderDiagnostics,
             contributors: [presentation],
             targetArtifacts: renderArtifacts,
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
+        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostModules(), [renderBackend]);
+        var renderingLayer = hostPipeline.Get<RenderRuntime>();
         m_rendering = renderingLayer;
-        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostSubsystems(renderingLayer));
         m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
@@ -639,7 +640,8 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
-                    createModules = (
+                    createModules = (_, _, _) => m_composition.CreateSessionModules(),
+                    createBackends = (
                         owner,
                         resources,
                         viewportID
@@ -660,7 +662,7 @@ internal sealed class EditorHost : ShellHost
                                 () => source.connectedGamepads
                             )
                         );
-                        return CreateLocalEditorSubsystems(activeAudio, source, owner, activeAuthoring);
+                        return CreateLocalEditorBackends(activeAudio, source, owner, activeAuthoring);
                     }
                 },
                 new EditorAutomationServerOptions
@@ -715,7 +717,7 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
-    private IReadOnlyList<RuntimeModuleRegistration> CreateLocalEditorSubsystems(
+    private IReadOnlyList<object> CreateLocalEditorBackends(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner,
@@ -727,7 +729,7 @@ internal sealed class EditorHost : ShellHost
         {
             throw new ArgumentException("Interactive Editor subsystems require an Edit or local Preview session.", nameof(owner));
         }
-        return m_composition.CreateSessionModules(
+        return m_composition.CreateSessionBackends(
             new EngineSessionComposition(
                 owner,
                 adapters,
@@ -750,7 +752,7 @@ internal sealed class EditorHost : ShellHost
                         new StorageScope(owner.options.applicationID)
                     )
                 ),
-                activeAudio.BindRuntimeModule(owner)
+                activeAudio.CreateBackend(owner)
             )
         );
     }

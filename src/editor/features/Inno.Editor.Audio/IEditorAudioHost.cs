@@ -1,5 +1,6 @@
 using System;
 using Inno.Audio;
+using Inno.Audio.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
@@ -19,7 +20,12 @@ public interface IEditorAudioHost : IDisposable
     /// <returns>
     /// A factory whose features are owned and released by their runtime sessions.
     /// </returns>
-    RuntimeModuleRegistration BindRuntimeModule(RuntimeSession session);
+    AudioBackend CreateBackend(RuntimeSession session);
+
+    /// <summary>Captures the authoring content source for the supplied session.</summary>
+    /// <param name="session">The local session whose scenes provide the read scope.</param>
+    /// <returns>The bounded authoring content source.</returns>
+    IRuntimeContent CreateContent(RuntimeSession session);
 
     /// <summary>
     /// Binds the script-facing <see cref="Audio"/> façade to one session's audio runtime.

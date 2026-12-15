@@ -16,33 +16,23 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
-    private readonly IInputBackend m_backend;
+    private IInputBackend m_backend = null!;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
 
-    /// <summary>
-    /// Creates a feature whose backend ownership transfers to this instance.
-    /// </summary>
-    /// <param name="backend">
-    /// The platform backend captured at frame boundaries.
-    /// </param>
-    /// <param name="identities">
-    /// The session allocator for live device connections.
-    /// </param>
-    /// <param name="events">
-    /// The dispatcher receiving committed transitions in this session.
-    /// </param>
-    public InputRuntime(
-        IInputBackend backend,
-        IdentityAllocator identities,
-        EventDispatcher events
-    ) {
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        var backend = context.backends.Get<IInputBackend>();
+        var identities = context.identities;
+        var events = context.events;
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(events);
         m_backend = backend;
         m_identities = identities;
         m_events = events;
+        m_backend.AttachDevices(this);
     }
 
     /// <summary>
@@ -50,8 +40,6 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
     /// </summary>
     public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
 
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context) => m_backend.AttachDevices(this);
 
     /// <summary>
     /// Captures pending backend input and binds the resulting snapshot to the runtime frame.

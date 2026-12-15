@@ -19,7 +19,7 @@ public sealed class UIRuntimeTests
     public void FrameScopeCapturesInputAndBindsTheScriptFacade()
     {
         var backend = new CapturingBackend();
-        using var runtime = new UIRuntime(backend, new RejectingArtifacts());
+        using var runtime = ModuleFixture.Start<UIRuntime>(backend, new Inno.Runtime.Contracts.RuntimeContent(new RejectingArtifacts(), () => Inno.References.ContentReadScope.empty));
         var snapshot = new InputSnapshot(
             7,
             keysPressed: [KeyCode.Enter],
@@ -31,7 +31,6 @@ public sealed class UIRuntimeTests
         );
         using IDisposable input = m_inputExecutionContext.EnterScope(new FixedInput(snapshot));
         var frame = new RuntimeFrame(7, 1f, 1f, 0.016f, 0.016f, 1f, false);
-        runtime.Attach();
 
         runtime.BeginFrame(frame);
         UI.Update(new UIContextHandle(10));

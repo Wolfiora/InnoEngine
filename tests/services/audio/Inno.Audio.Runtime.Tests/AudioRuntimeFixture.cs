@@ -53,19 +53,12 @@ public abstract class AudioRuntimeFixture : IDisposable
         int maxVoices = 128,
         long decodedCacheBudgetBytes = 128L * 1024 * 1024,
         long automaticStreamingThresholdBytes = 1024
-    ) => new(
-        m_types,
-        new MutedAudioDevice(),
-        m_artifacts,
-        m_events,
-        new DiagnosticHub().CreateReporter(new DiagnosticSource("tests.audio", "Audio")),
-        options: new AudioRuntimeOptions
+    ) => ModuleFixture.Start<AudioRuntime>(m_types, m_events, new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty), new Inno.Audio.Runtime.AudioBackend(_ => new MutedAudioDevice(), reporter: new DiagnosticHub().CreateReporter(new DiagnosticSource("tests.audio", "Audio")), options: new AudioRuntimeOptions
         {
             maxVoices = maxVoices,
             decodedCacheBudgetBytes = decodedCacheBudgetBytes,
             automaticStreamingThresholdBytes = automaticStreamingThresholdBytes
-        }
-    );
+        }));
 
     protected AudioClipAsset CreateClip(long frameCount)
     {

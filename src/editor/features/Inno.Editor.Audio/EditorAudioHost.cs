@@ -83,7 +83,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <exception cref="ArgumentException">
     /// The session is not an Edit or local Preview session.
     /// </exception>
-    public RuntimeModuleRegistration BindRuntimeModule(RuntimeSession session)
+    public AudioBackend CreateBackend(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(session);
@@ -91,13 +91,27 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Editor audio can only bind Edit and local Preview sessions.", nameof(session));
         }
-        return RuntimeModuleRegistration.For(context =>
+        AudioProjectSettings settings = m_settingsProvider();
+        return new AudioBackend(CreateDevice, m_deviceFactory, new AudioRuntimeOptions
         {
-            AudioRuntime runtime = CreateRuntime(session, context);
+            maxVoices = settings.maxVoices,
+            decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
+            automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
+        }, (runtime, context) =>
+        {
+            if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
+                || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
+            {
+                throw new InvalidOperationException("The configured Editor mixer or master volume could not be applied.");
+            }
+            m_sessions.Add(session, runtime);
             context.resources.Own(new SessionAudioRegistration(this, session, runtime));
-            return runtime;
         });
     }
+
+    /// <inheritdoc/>
+    public IRuntimeContent CreateContent(RuntimeSession session)
+        => new RuntimeContent(m_artifacts, () => m_sceneContentSource.CreateScope(session.scenes));
 
     /// <summary>
     /// Binds the script-facing audio façade to one session's runtime.
@@ -229,85 +243,6 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 "One or more Editor audio generations remain owned and could not be released.",
                 new AggregateException("Editor audio retirement failed.", failures)
             );
-        }
-    }
-
-    private AudioRuntime CreateRuntime(
-        RuntimeSession session,
-        RuntimeContext context
-    ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        ArgumentNullException.ThrowIfNull(session);
-        if (m_sessions.ContainsKey(session))
-        {
-            throw new InvalidOperationException("The runtime session already owns an Editor audio generation.");
-        }
-        AudioProjectSettings settings = m_settingsProvider()
-                                        ?? throw new InvalidOperationException("The audio settings provider returned null.");
-        DiagnosticReporter diagnostics = context.resources.Own(
-            m_diagnostics.CreateReporter(
-                new DiagnosticSource($"inno.editor.audio.{session.sessionID}", $"Audio ({session.options.kind})")
-            )
-        );
-        IAudioDevice device = CreateDevice(diagnostics);
-        AudioRuntime? runtime = null;
-        try
-        {
-            runtime = new AudioRuntime(
-                m_types,
-                device,
-                m_artifacts,
-                session.events,
-                diagnostics,
-                new AudioRuntimeOptions
-                {
-                    maxVoices = settings.maxVoices,
-                    decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
-                    automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
-                },
-                contentScopeProvider: () => m_sceneContentSource.CreateScope(session.scenes),
-                deviceRecoveryFactory: m_deviceFactory
-            );
-            if (settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-            {
-                throw new InvalidOperationException("The configured default Editor audio mixer could not be activated.");
-            }
-            if (!runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
-            {
-                throw new InvalidOperationException("The configured Editor master audio volume could not be applied.");
-            }
-            m_sessions.Add(session, runtime);
-            return runtime;
-        }
-        catch (Exception failure)
-        {
-            try
-            {
-                if (runtime is not null)
-                {
-                    runtime.Dispose();
-                }
-                else
-                {
-                    device.Dispose();
-                }
-            }
-            catch (Exception cleanup)
-            {
-                if (runtime is not null)
-                {
-                    if (!m_sessions.ContainsKey(session))
-                    {
-                        m_sessions.Add(session, runtime);
-                    }
-                }
-                else
-                {
-                    m_pendingDevices.Add(device);
-                }
-                throw new AggregateException("Editor audio startup and rollback failed.", failure, cleanup);
-            }
-            throw;
         }
     }
 

@@ -60,6 +60,9 @@ public sealed class EditorHostOptions
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; } = static _ => [];
 
+    /// <summary>Creates the fixed platform objects for each local session.</summary>
+    public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];
+
     /// <summary>
     /// Gets a policy transform for the common Edit session before product-owned subsystem bindings are applied.
     /// The default leaves the supplied options unchanged.

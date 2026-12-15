@@ -21,19 +21,19 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
 {
     private readonly AudioExecutionContext m_audioExecutionContext = new();
 
-    private readonly IAssetArtifactLookup m_artifacts;
-    private readonly Func<ContentReadScope>? m_contentScopeProvider;
-    private readonly Func<IAudioDevice>? m_deviceRecoveryFactory;
-    private readonly IDiagnosticReporter m_diagnostics;
-    private readonly EventDispatcher m_events;
-    private readonly AudioExtensionRegistry m_extensions;
-    private readonly AudioRuntimeOptions m_options;
+    private IAssetArtifactLookup m_artifacts = null!;
+    private Func<ContentReadScope>? m_contentScopeProvider;
+    private Func<IAudioDevice>? m_deviceRecoveryFactory;
+    private IDiagnosticReporter m_diagnostics = null!;
+    private EventDispatcher m_events = null!;
+    private AudioExtensionRegistry m_extensions = null!;
+    private AudioRuntimeOptions m_options = null!;
     private readonly List<Exception> m_retirementFailures = [];
-    private AudioClipCache m_clipCache;
-    private AudioVoiceOwner m_voices;
-    private AudioContentOwner m_content;
-    private IAudioDevice m_device;
-    private AudioMixerOwner m_mixer;
+    private AudioClipCache m_clipCache = null!;
+    private AudioVoiceOwner m_voices = null!;
+    private AudioContentOwner m_content = null!;
+    private IAudioDevice m_device = null!;
+    private AudioMixerOwner m_mixer = null!;
     private string? m_mixerDiagnosticSource;
     private long m_stolenVoiceCount;
     private float m_deviceRecoveryElapsed;
@@ -46,49 +46,20 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     private int m_retirementStage;
     private AudioDeviceCandidate? m_candidateRetirement;
 
-    /// <summary>
-    /// Creates an audio runtime over one backend device generation.
-    /// </summary>
-    /// <param name="types">
-    /// Type catalog used for mixer and content-provider discovery.
-    /// </param>
-    /// <param name="device">
-    /// Backend device whose ownership transfers to this runtime.
-    /// </param>
-    /// <param name="artifacts">
-    /// Lookup for verified immutable <c>audio-data</c> artifacts.
-    /// </param>
-    /// <param name="events">
-    /// Main-thread event dispatcher that receives voice completion events.
-    /// </param>
-    /// <param name="diagnostics">
-    /// Required owner-bound diagnostic producer.
-    /// </param>
-    /// <param name="options">
-    /// Optional bounded runtime resource policies.
-    /// </param>
-    /// <param name="contentScopeProvider">
-    /// Optional callback that supplies update-scoped host content without coupling Runtime to Scene.
-    /// </param>
-    /// <param name="deviceRecoveryFactory">
-    /// Optional host factory used to retry a real output device at main-thread update safety points.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// A required device, catalog, artifact lookup, event dispatcher, or diagnostic reporter is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// A voice, preload, or content limit is not positive, a byte budget is negative, or the recovery delay is invalid.
-    /// </exception>
-    public AudioRuntime(
-        TypeCatalog types,
-        IAudioDevice device,
-        IAssetArtifactLookup artifacts,
-        EventDispatcher events,
-        IDiagnosticReporter diagnostics,
-        AudioRuntimeOptions? options = null,
-        Func<ContentReadScope>? contentScopeProvider = null,
-        Func<IAudioDevice>? deviceRecoveryFactory = null
-    ) {
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        var backend = context.backends.Get<AudioBackend>();
+        var types = context.types;
+        var events = context.events;
+        var artifacts = context.content.artifacts;
+        var diagnostics = backend.reporter ?? context.resources.Own(context.diagnostics.CreateReporter(
+            new DiagnosticSource($"inno.audio.{context.identities.domainID}", "Audio")
+        ));
+        var device = backend.createDevice(diagnostics);
+        var options = backend.options;
+        Func<ContentReadScope> contentScopeProvider = context.content.OpenReadScope;
+        var deviceRecoveryFactory = backend.recover;
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(artifacts);
@@ -136,6 +107,8 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
                 m_device.GetType().FullName
             );
         }
+        m_events.dispatched += OnEventDispatched;
+        backend.configure?.Invoke(this, context);
     }
 
     /// <summary>
@@ -762,8 +735,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         AdvanceDeviceRecovery(deltaTime);
     }
 
-    /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context) => m_events.dispatched += OnEventDispatched;
 
     /// <summary>
     /// Captures snapshots and binds service façades.

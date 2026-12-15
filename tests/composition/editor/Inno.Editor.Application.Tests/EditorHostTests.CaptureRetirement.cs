@@ -142,12 +142,9 @@ public sealed partial class EditorHostTests
                 );
                 EditorViewportInputs inputs = viewportInputs;
                 IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
-                var renderRuntime = new RenderRuntime(
-                    composition.engine.types,
-                    composition.resources.Own(device),
-                    diagnostics,
-                    targetArtifacts: runtimeArtifacts
-                );
+                var renderRuntime = ModuleFixture.Start<RenderRuntime>(composition.engine.types, new Inno.Rendering.Runtime.RenderBackend(composition.resources.Own(device),
+            diagnostics,
+            targetArtifacts: runtimeArtifacts));
                 RenderRuntime rendering = composition.resources.Own(renderRuntime);
                 runtime = rendering;
                 if (failFirstPresentationRegistration)
@@ -176,7 +173,6 @@ public sealed partial class EditorHostTests
             RenderRuntime rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
             if (!rendering.isStarted)
             {
-                rendering.Attach();
             }
             var frame = new RuntimeFrame(frameIndex++, 0f, 0f, 0f, 0f, 1f, false);
             rendering.BeginFrame(frame);

@@ -29,13 +29,13 @@ public sealed class AnimationRestoreTests
         var destination = new Destination();
         sourceObjects.Register(source);
         destinationObjects.Register(destination, source.identity.persistentID);
-        using var original = new AnimationRuntime(new EventDispatcher(), new Sink());
+        using var original = ModuleFixture.Start<AnimationRuntime>(new EventDispatcher(), new Sink());
         var events = new EventDispatcher();
         using EventHub hub = events.CreateHub();
         AnimationMarkerEvent? marker = null;
         using IDisposable listener = hub.Listen<AnimationMarkerEvent>(value => marker = value);
         var sink = new Sink();
-        using var candidate = new AnimationRuntime(events, sink);
+        using var candidate = ModuleFixture.Start<AnimationRuntime>(events, sink);
         var clip = new AnimationClipAsset
         {
             duration = 1f,

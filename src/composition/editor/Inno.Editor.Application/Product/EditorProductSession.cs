@@ -117,6 +117,7 @@ public sealed class EditorProductSession : IDisposable
             applicationID = "inno.editor",
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             createModules = options.createModules,
+            createBackends = options.createBackends,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
             referenceResolvers = [project.assets]
@@ -127,6 +128,7 @@ public sealed class EditorProductSession : IDisposable
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
             createModules = options.createModules,
+            createBackends = options.createBackends,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
             referenceResolvers = [project.assets]
@@ -191,7 +193,11 @@ public sealed class EditorProductSession : IDisposable
     /// <returns>
     /// The interaction runtime. The caller owns it and must dispose it before this product session.
     /// </returns>
-    public EditorInteractionRuntime CreateInteractionRuntime(IEnumerable<object> presentationServices)
+    /// <param name="builtIns">Feature registrations selected by the host.</param>
+    public EditorInteractionRuntime CreateInteractionRuntime(
+        IEnumerable<object> presentationServices,
+        IEnumerable<EditorModuleRegistration>? builtIns = null
+    )
     {
         ArgumentNullException.ThrowIfNull(presentationServices);
         EnsureOwner();
@@ -236,7 +242,7 @@ public sealed class EditorProductSession : IDisposable
             ArgumentNullException.ThrowIfNull(service);
             services.Add(service);
         }
-        var runtime = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, services, EnterExecutionScope);
+        var runtime = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, services, EnterExecutionScope, builtIns);
         m_interactionRuntimeCreated = true;
         return runtime;
     }

@@ -1,3 +1,10 @@
+using Inno.Audio.Runtime;
+using Inno.Core.Diagnostics;
+using Inno.Input.Runtime;
+using Inno.Scene;
+using Inno.Storage.Runtime;
+using Inno.Text.Runtime;
+using Inno.UI.Runtime;
 using System;
 using System.Collections.Generic;
 using Inno.Animation.Runtime;
@@ -13,62 +20,73 @@ namespace Inno.Engine.Default;
 /// </summary>
 public sealed class DefaultEngine
 {
-    private readonly InputSubsystem m_input = new();
-    private readonly StorageSubsystem m_storage = new();
-    private readonly TextSubsystem m_text = new();
-    private readonly UISubsystem m_ui = new();
-    private readonly AudioSubsystem m_audio = new();
-    private readonly RenderingSubsystem m_rendering = new();
+    /// <summary>Registers the built-in session modules without capturing owner resources.</summary>
+    /// <returns>Factories that construct fresh modules for each session.</returns>
+    public IReadOnlyList<RuntimeModuleRegistration> CreateSessionModules() => [
+        RuntimeModuleRegistration.Create(static () => new InputRuntime()),
+        RuntimeModuleRegistration.Create(static () => new StorageRuntime()),
+        RuntimeModuleRegistration.Create(static () => new TextRuntime()),
+        RuntimeModuleRegistration.Create(static () => new UIRuntime()),
+        RuntimeModuleRegistration.Create(static () => new AnimationRuntime()),
+        RuntimeModuleRegistration.Create(static () => new AudioRuntime())
+    ];
 
-    /// <summary>
-    /// Creates the complete default session bindings from local subsystem declarations.
-    /// </summary>
-    /// <param name="context">
-    /// The strongly typed composition inputs borrowed during composition.
-    /// </param>
-    /// <returns>
-    /// The bindings whose instances the receiving session owns.
-    /// </returns>
-    public IReadOnlyList<RuntimeModuleRegistration> CreateSessionModules(EngineSessionComposition context)
-        => [
-            m_input.Create(context),
-            m_storage.Create(context),
-            m_text.Create(context),
-            m_ui.Create(context),
-            AnimationRuntime.CreateBinding(),
-            m_audio.Create(context)
-        ];
+    /// <summary>Creates the platform objects consumed by the default session modules.</summary>
+    /// <param name="context">The selected platform adapters and session resources.</param>
+    /// <returns>The fixed backend set for the session.</returns>
+    public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context) => [
+        context.inputSource.CreateBackend(),
+        context.createStorage(),
+        context.adapters.text.CreateBackend(context.selection.text),
+        context.adapters.ui.CreateBackend(context.selection.ui),
+        new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes)),
+        context.audioOverride ?? CreateAudioBackend(
+            () => context.adapters.audio.CreateDevice(context.selection.audio), context.audioSettings
+        )
+    ];
 
-    /// <summary>
-    /// Creates the default host bindings over the product-configured rendering runtime.
-    /// </summary>
-    /// <param name="context">
-    /// The rendering runtime whose domain resources are owned by this host.
-    /// </param>
-    /// <returns>
-    /// The bindings owned by the host pipeline.
-    /// </returns>
-    public IReadOnlyList<RuntimeModuleRegistration> CreateHostSubsystems(RenderRuntime context)
-        => [m_rendering.Create(context)];
+    /// <summary>Registers rendering for the lifetime of a desktop host.</summary>
+    /// <returns>The host's rendering module factory.</returns>
+    public IReadOnlyList<RuntimeModuleRegistration> CreateHostModules()
+        => [RuntimeModuleRegistration.Create(static () => new RenderRuntime())];
 
-    /// <summary>
-    /// Creates only the audio binding for a session backed by deployed content.
-    /// </summary>
-    /// <param name="session">
-    /// The receiving runtime session and its deployed asset database.
-    /// </param>
-    /// <param name="createDevice">
-    /// The product factory for audio devices owned by this session.
-    /// </param>
-    /// <param name="audioSettings">
-    /// The effective audio settings captured during composition.
-    /// </param>
-    /// <returns>
-    /// The binding owned by the receiving session's subsystem pipeline.
-    /// </returns>
-    public static RuntimeModuleRegistration CreateDeployedAudioSubsystem(
-        RuntimeSession session,
-        Func<IAudioDevice> createDevice,
-        Func<AudioProjectSettings> audioSettings
-    ) => AudioSubsystem.CreateBinding(session, session.assets, createDevice, audioSettings);
+    /// <summary>Configures audio with explicit muted fallback when device opening fails.</summary>
+    /// <param name="createDevice">Acquires a device, also used after device loss.</param>
+    /// <param name="audioSettings">Reads the active project settings.</param>
+    /// <returns>The session audio backend.</returns>
+    public static AudioBackend CreateAudioBackend(Func<IAudioDevice> createDevice, Func<AudioProjectSettings> audioSettings)
+    {
+        AudioProjectSettings settings = audioSettings();
+        return new AudioBackend(Open, createDevice, new AudioRuntimeOptions
+        {
+            maxVoices = settings.maxVoices,
+            decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
+            automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
+        }, (runtime, _) =>
+        {
+            if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
+                || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume))
+            {
+                throw new InvalidOperationException("The configured audio mixer or volume could not be applied.");
+            }
+        });
+
+        IAudioDevice Open(IDiagnosticReporter diagnostics)
+        {
+            try
+            {
+                return createDevice();
+            }
+            catch (Exception exception)
+            {
+                diagnostics.Publish(new Diagnostic(
+                    "AUDIO_DEVICE_INIT_FAILED",
+                    $"Audio output could not start; this session is explicitly muted: {exception.Message}",
+                    DiagnosticSeverity.Warning,
+                    "AudioAdapter"
+                ));
+                return new MutedAudioDevice();
+            }
+        }
+    }
 }

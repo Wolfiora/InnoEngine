@@ -41,7 +41,7 @@ public sealed class StorageTests
     public async Task AdmissionRejectsBeforeBackendAndAcceptedWriteOwnsItsBytes()
     {
         var backend = new PendingStorage();
-        using var runtime = new StorageRuntime(backend, maxPendingOperations: 1, maxWriteBytes: 4);
+        using var runtime = ModuleFixture.Start<StorageRuntime>(backend, new StorageRuntimeOptions(maxPendingOperations: 1, maxWriteBytes: 4));
         byte[] source = [1, 2, 3];
         Task write = runtime.WriteAsync(new StorageKey("save"), source).AsTask();
         source[0] = 99;
@@ -59,7 +59,7 @@ public sealed class StorageTests
     public async Task RuntimeCancellationRetainsBackendUntilAcceptedWriteCompletes()
     {
         var backend = new PendingStorage();
-        using var runtime = new StorageRuntime(backend);
+        using var runtime = ModuleFixture.Start<StorageRuntime>(backend);
         Task write = runtime.WriteAsync(new StorageKey("save"), new byte[] { 1 }).AsTask();
         Assert.Throws<RetirementPendingException>(runtime.Dispose);
         Assert.True(backend.token.IsCancellationRequested);
@@ -177,12 +177,8 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createModules = owner =>
-                [
-                    RuntimeModuleRegistration.For(_ => new StorageRuntime(
-                        new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
-                    ))
-                ]
+                createModules = _ => [RuntimeModuleRegistration.Create(static () => new StorageRuntime())],
+            createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))]
             };
 
             using (RuntimeSession session = host.CreateSession(options))
