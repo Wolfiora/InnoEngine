@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Editor.Interactions;
 using Inno.Scene.Layers;
 using Inno.Scripting.Execution;
 
@@ -94,6 +95,25 @@ public sealed class SceneEditBatch
     }
 
     /// <summary>
+    /// Copies transform channels to apply together against the captured hierarchy revision.
+    /// </summary>
+    /// <param name="assignment">
+    /// The replacement channels. Paused Play supports local coordinates only.
+    /// </param>
+    public void SetTransform(SceneTransformAssignment assignment)
+    {
+        ArgumentNullException.ThrowIfNull(assignment);
+        var channels = new SceneTransformAssignment
+        {
+            position = assignment.position,
+            rotation = assignment.rotation,
+            scale = assignment.scale,
+            worldSpace = assignment.worldSpace
+        };
+        Add(new TransformChange(destination, channels, Guid.Empty));
+    }
+
+    /// <summary>
     /// Sets the captured object's, component's or system's activation flag.
     /// </summary>
     /// <param name="enabled">
@@ -174,6 +194,28 @@ public sealed class SceneEditBatch
         IReadOnlyList<SceneObjectSnapshot> targets,
         IReadOnlyList<ScenePropertyAssignment> assignments,
         string? mergeKey
+    ) : Operation;
+
+    internal sealed record TransformChange(
+        SceneObjectSnapshot target,
+        SceneTransformAssignment assignment,
+        Guid operationID
+    ) : Operation;
+
+    internal sealed record SingleProperty(
+        IReadOnlyList<EditorObjectReference> targets,
+        ScenePropertyAssignment assignment,
+        string? mergeKey
+    ) : Operation;
+
+    internal sealed record AnimationParameter(
+        EditorObjectReference reference,
+        AnimationPlaybackParameterEdit change
+    ) : Operation;
+
+    internal sealed record ComponentCopy(
+        SceneObjectSnapshot source,
+        IReadOnlyList<SceneObjectSnapshot> destinations
     ) : Operation;
 
     internal sealed record Activation(

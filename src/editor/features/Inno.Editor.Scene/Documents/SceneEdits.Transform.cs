@@ -49,11 +49,14 @@ public sealed partial class SceneEdits
         SceneTransformAssignment assignment,
         Guid operationID,
         CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.TransformChange(target, assignment, operationID), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyTransformChangeAsync(
+        SceneObjectSnapshot target,
+        SceneTransformAssignment assignment,
+        Guid operationID,
+        CancellationToken cancellationToken
     ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (ValidateTransform(target, assignment) is { } invalid)
         {
             return ValueTask.FromResult(invalid);

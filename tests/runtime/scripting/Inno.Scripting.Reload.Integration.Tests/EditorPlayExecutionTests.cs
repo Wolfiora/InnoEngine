@@ -1196,6 +1196,11 @@ public sealed class EditorPlayExecutionTests
                         new SceneTransformAssignment { worldSpace = true, position = Vector3.ZERO }
                     ).Result.status
                 );
+                var invalidChannels = new SceneTransformAssignment { worldSpace = true, position = Vector3.ZERO };
+                var transformBatch = new SceneEditBatch(transformSnapshot);
+                transformBatch.SetTransform(invalidChannels);
+                invalidChannels.worldSpace = false;
+                Assert.Equal(SceneEditStatus.Rejected, AssertBatchRefused(transformBatch));
                 Assert.Equal(transformHistory, actions.GetHistory().undoCount);
                 FinishEdit(
                     actions.CreateRequest(

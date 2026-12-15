@@ -55,30 +55,7 @@ public sealed partial class SceneEdits
         SceneObjectSnapshot source,
         IReadOnlyList<SceneObjectSnapshot> destinations,
         CancellationToken cancellationToken = default
-    ) {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(destinations);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        if (CheckCopyComponentValues(source, destinations) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-        SceneWorld world = m_workspace.world;
-        GameComponent from = ResolveLocalTarget<GameComponent>(world, source.reference);
-        GameComponent[] targets = destinations.Select(target => ResolveLocalTarget<GameComponent>(world, target.reference)).ToArray();
-        if (from is not ISerializable serializable || targets.Any(static target => target is not ISerializable))
-        {
-            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "Every component must be serializable."));
-        }
-        int changed = CopyLocalComponentValues(from, serializable, targets);
-        return ValueTask.FromResult(new SceneEditResult(changed == 0 ? SceneEditStatus.NoChange : SceneEditStatus.Applied)
-        {
-            changedObjectCount = changed
-        });
-    }
+    ) => SubmitAsync(new SceneEditBatch.ComponentCopy(source, destinations), cancellationToken);
 
     /// <summary>
     /// Applies ordered property assignments to the exact targets as one History entry.
@@ -146,6 +123,30 @@ public sealed partial class SceneEdits
         string? mergeKey,
         CancellationToken cancellationToken
     ) => SubmitAsync(new SceneEditBatch.Properties(targets, assignments, mergeKey), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyComponentCopyAsync(
+        SceneObjectSnapshot source,
+        IReadOnlyList<SceneObjectSnapshot> destinations
+    ) {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(destinations);
+        if (CheckCopyComponentValues(source, destinations) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+        SceneWorld world = m_workspace.world;
+        GameComponent from = ResolveLocalTarget<GameComponent>(world, source.reference);
+        GameComponent[] targets = destinations.Select(target => ResolveLocalTarget<GameComponent>(world, target.reference)).ToArray();
+        if (from is not ISerializable serializable || targets.Any(static target => target is not ISerializable))
+        {
+            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "Every component must be serializable."));
+        }
+        int changed = CopyLocalComponentValues(from, serializable, targets);
+        return ValueTask.FromResult(new SceneEditResult(changed == 0 ? SceneEditStatus.NoChange : SceneEditStatus.Applied)
+        {
+            changedObjectCount = changed
+        });
+    }
 
     private ValueTask<SceneEditResult> ApplyPropertiesAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,

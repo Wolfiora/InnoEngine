@@ -79,9 +79,9 @@ public sealed partial class SceneEdits
         IReadOnlyList<EditorObjectReference> targets,
         ScenePropertyAssignment assignment
     ) {
-        if (targets.Count == 0)
+        if (targets.Count == 0 || targets.Distinct().Count() != targets.Count)
         {
-            return new(SceneEditStatus.Rejected, "Select at least one current scene object.");
+            return new(SceneEditStatus.Rejected, "Select distinct current scene objects.");
         }
         EditorObjectReference first = targets[0];
         if (PlayOwnerFor(first) is { } remote)
@@ -107,11 +107,14 @@ public sealed partial class SceneEdits
         ScenePropertyAssignment assignment,
         string? mergeKey,
         CancellationToken cancellationToken
+    ) => SubmitAsync(new SceneEditBatch.SingleProperty(targets, assignment, mergeKey), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplySinglePropertyAsync(
+        IReadOnlyList<EditorObjectReference> targets,
+        ScenePropertyAssignment assignment,
+        string? mergeKey,
+        CancellationToken cancellationToken
     ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         if (targets.Count != 0 && PlayOwnerFor(targets[0]) is { } remote)
         {
             if (PreparePlayProperties(remote, targets, [assignment], out var properties) is { } rejected)

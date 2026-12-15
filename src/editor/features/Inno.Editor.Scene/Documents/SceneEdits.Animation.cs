@@ -46,11 +46,13 @@ public sealed partial class SceneEdits
         EditorObjectReference reference,
         AnimationPlaybackParameterEdit change,
         CancellationToken cancellationToken = default
+    ) => SubmitAsync(new SceneEditBatch.AnimationParameter(reference, change), cancellationToken);
+
+    private ValueTask<SceneEditResult> ApplyAnimationParameterAsync(
+        EditorObjectReference reference,
+        AnimationPlaybackParameterEdit change,
+        CancellationToken cancellationToken
     ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
         ScriptExecutionAnimationParameterChange workerChange = ToWorkerAnimationParameter(change);
         if (CheckAnimationParameter(reference, workerChange) is { } rejection)
         {

@@ -83,6 +83,24 @@ public sealed partial class SceneEdits
             SceneEditBatch.Reset reset => ApplyResetAsync(reset.targets, reset.kind),
             SceneEditBatch.Reorder reorder => ApplyReorderAsync(reorder.target, reorder.kind, reorder.index),
             SceneEditBatch.Metadata metadata => ApplyMetadataAsync(metadata.assignments, metadata.historyName, cancellationToken),
+            SceneEditBatch.SingleProperty single => ApplySinglePropertyAsync(
+                single.targets,
+                single.assignment,
+                single.mergeKey,
+                cancellationToken
+            ),
+            SceneEditBatch.TransformChange change => ApplyTransformChangeAsync(
+                change.target,
+                change.assignment,
+                change.operationID,
+                cancellationToken
+            ),
+            SceneEditBatch.AnimationParameter animation => ApplyAnimationParameterAsync(
+                animation.reference,
+                animation.change,
+                cancellationToken
+            ),
+            SceneEditBatch.ComponentCopy copy => ApplyComponentCopyAsync(copy.source, copy.destinations),
             _ => ValueTask.FromResult(InvalidOperation())
         };
     }
@@ -103,6 +121,7 @@ public sealed partial class SceneEdits
             SceneEditBatch.Removal removal => CheckRemoveElements(removal.targets, removal.kind),
             SceneEditBatch.Reset reset => CheckResetElements(reset.targets, reset.kind),
             SceneEditBatch.Reorder order => CheckIndex(order.target, order.kind, order.index),
+            SceneEditBatch.TransformChange change => CheckTransform(change.target, change.assignment),
             _ => InvalidOperation()
         };
     }

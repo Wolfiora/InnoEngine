@@ -4,6 +4,8 @@
 
 ## Scene/Play authoring boundary
 
+A01 on macOS ARM64 Debug. The typed operations introduced in `efa1f7c95` and the selection dispatcher in `a57d1a41e` now also cover Transform, single properties, component copying and animation parameters. The Edit host verified rename, stale input and Undo. Paused Play retained the captured coordinate space after the caller changed the assignment and rejected the unsupported request in both Query and SubmitAsync. Input array replacement did not redirect a property write. The paired edit still detected stale input after Undo. All 13 reload tests, 68 interaction tests, the focused host test, 302-source validation and selected compiled API validation passed. Mixed operations remain unavailable.
+
 C03 at `76911792e` on macOS ARM64 Debug. The worker exited inside the setter after one write and before acknowledgement. The original request retained its ID. Both delivery and receipt lookup reported OutcomeUnknown, and recovery refused the invalidated checkpoint. The focused integration test and 298-source validation passed after formatting. The preceding full reload run passed 13 tests.
 
 Cross-scene drag at `7e8ac3a1d` passed 67 interaction and three Avalonia tests. A changed source revision rejected the move without Undo. A refreshed move appended at the destination root and Undo restored the source. The host then exposed a missing SDK export. `d3fa199bd` exported SceneMoveSource and `1c9d7d748` removed the unused live SceneHierarchyEdit API. Four host tests, projected plugin compilation, 297-source validation and 24-project compiled API validation passed after removal on macOS ARM64 Debug. Batch-local references remain open.
