@@ -21,8 +21,12 @@ public sealed partial class SceneEdits
     /// <param name="targets">
     /// Distinct object snapshots; every owner is validated before the first mutation.
     /// </param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The deletion outcome. An unavailable or stale target prevents every deletion.</returns>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The deletion outcome. An unavailable or stale target prevents every deletion.
+    /// </returns>
     /// <remarks>
     /// Submit on the Editor owner thread. A paused Play selection must contain nonoverlapping roots in one scene.
     /// In Edit Mode, descendants covered by a selected ancestor are omitted.

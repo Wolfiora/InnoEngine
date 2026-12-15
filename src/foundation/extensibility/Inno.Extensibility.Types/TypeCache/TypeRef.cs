@@ -108,10 +108,18 @@ public readonly struct TypeRef : IEquatable<TypeRef>
     /// <summary>
     /// Tries to resolve this reference against a specific immutable type-cache snapshot.
     /// </summary>
-    /// <param name="snapshot">The snapshot that defines the required assembly generation.</param>
-    /// <param name="type">Receives the CLR type when resolved, or null when it is absent.</param>
-    /// <returns>Whether the non-empty reference resolves in the supplied snapshot.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="snapshot"/> is null.</exception>
+    /// <param name="snapshot">
+    /// The snapshot that defines the required assembly generation.
+    /// </param>
+    /// <param name="type">
+    /// Receives the CLR type when resolved, or null when it is absent.
+    /// </param>
+    /// <returns>
+    /// Whether the non-empty reference resolves in the supplied snapshot.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="snapshot"/> is null.
+    /// </exception>
     public bool TryResolve(
         TypeCacheSnapshot snapshot,
         [NotNullWhen(true)] out Type? type

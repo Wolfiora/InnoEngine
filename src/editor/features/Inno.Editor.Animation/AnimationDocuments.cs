@@ -141,7 +141,9 @@ public sealed partial class AnimationDocuments : EditorModule
     /// <param name="assetID">
     /// The persistent identity of the open animation.
     /// </param>
-    /// <param name="interest">The playback consumer's property projection interest.</param>
+    /// <param name="interest">
+    /// The playback consumer's property projection interest.
+    /// </param>
     /// <returns>
     /// The latest matching sample, or null while unavailable.
     /// </returns>
@@ -170,11 +172,21 @@ public sealed partial class AnimationDocuments : EditorModule
         return animators.Select(reference => GetPlayback(queries, reference, assetID)).FirstOrDefault(static sample => sample is not null);
     }
 
-    /// <summary>Reads sampled playback for an exact animator without waiting for the worker.</summary>
-    /// <param name="queries">The current scene projection.</param>
-    /// <param name="reference">The exact animator reference.</param>
-    /// <param name="assetID">The required controller asset.</param>
-    /// <returns>A detached playback sample, or null until a compatible sample is available.</returns>
+    /// <summary>
+    /// Reads sampled playback for an exact animator without waiting for the worker.
+    /// </summary>
+    /// <param name="queries">
+    /// The current scene projection.
+    /// </param>
+    /// <param name="reference">
+    /// The exact animator reference.
+    /// </param>
+    /// <param name="assetID">
+    /// The required controller asset.
+    /// </param>
+    /// <returns>
+    /// A detached playback sample, or null until a compatible sample is available.
+    /// </returns>
     [ScriptingApiIgnore]
     public AnimationPlaybackView? GetPlayback(SceneQueries queries, EditorObjectReference reference, Guid assetID)
     {

@@ -2,21 +2,41 @@ using System.Text.Json.Serialization;
 
 namespace Inno.Scripting.Execution;
 
-/// <summary>One replacement of an exact target's built-in metadata.</summary>
-/// <param name="target">The exact scene or GameObject in the addressed generation.</param>
-/// <param name="change">The expected and replacement metadata.</param>
+/// <summary>
+/// One replacement of an exact target's built-in metadata.
+/// </summary>
+/// <param name="target">
+/// The exact scene or GameObject in the addressed generation.
+/// </param>
+/// <param name="change">
+/// The expected and replacement metadata.
+/// </param>
 public readonly record struct ScriptExecutionSceneMetadataEdit(
     ScriptExecutionSceneTarget target,
     ScriptExecutionSceneMetadataChange change
 );
 
-/// <summary>The expected and replacement values of the addressed built-in metadata fields.</summary>
-/// <param name="beforeTag">The expected tag, or null if the tag is not addressed.</param>
-/// <param name="afterTag">The replacement tag, or null if the tag is not addressed.</param>
-/// <param name="beforeLayer">The expected layer slot, or null if the layer is not addressed.</param>
-/// <param name="afterLayer">The replacement layer slot, or null if the layer is not addressed.</param>
-/// <param name="beforeName">The expected display name, or null if the name is not addressed.</param>
-/// <param name="afterName">The replacement display name, or null if the name is not addressed.</param>
+/// <summary>
+/// The expected and replacement values of the addressed built-in metadata fields.
+/// </summary>
+/// <param name="beforeTag">
+/// The expected tag, or null if the tag is not addressed.
+/// </param>
+/// <param name="afterTag">
+/// The replacement tag, or null if the tag is not addressed.
+/// </param>
+/// <param name="beforeLayer">
+/// The expected layer slot, or null if the layer is not addressed.
+/// </param>
+/// <param name="afterLayer">
+/// The replacement layer slot, or null if the layer is not addressed.
+/// </param>
+/// <param name="beforeName">
+/// The expected display name, or null if the name is not addressed.
+/// </param>
+/// <param name="afterName">
+/// The replacement display name, or null if the name is not addressed.
+/// </param>
 public readonly record struct ScriptExecutionSceneMetadataChange(
     string? beforeTag,
     string? afterTag,
@@ -25,13 +45,19 @@ public readonly record struct ScriptExecutionSceneMetadataChange(
     string? beforeName = null,
     string? afterName = null
 ) {
-    /// <summary>Limits the size of a Play metadata assignment.</summary>
+    /// <summary>
+    /// Limits the size of a Play metadata assignment.
+    /// </summary>
     public const int TAG_LIMIT = 4 * 1024;
 
-    /// <summary>Limits the size of a Play display name.</summary>
+    /// <summary>
+    /// Limits the size of a Play display name.
+    /// </summary>
     public const int NAME_LIMIT = 512;
 
-    /// <summary>Gets whether at least one field is addressed and each included field has bounded values.</summary>
+    /// <summary>
+    /// Gets whether at least one field is addressed and each included field has bounded values.
+    /// </summary>
     [JsonIgnore]
     public bool isValid
         => (beforeTag is not null || beforeLayer.HasValue || beforeName is not null)

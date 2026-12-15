@@ -37,7 +37,11 @@ public interface IEditorScenePlayMode
     /// <summary>
     /// Presents the detached projections of the published worker generation without creating a local scene world.
     /// </summary>
-    /// <param name="execution">The Play execution session whose published worker owns the runtime world.</param>
-    /// <returns>A lease that restores the Edit presentation when disposed.</returns>
+    /// <param name="execution">
+    /// The Play execution session whose published worker owns the runtime world.
+    /// </param>
+    /// <returns>
+    /// A lease that restores the Edit presentation when disposed.
+    /// </returns>
     IDisposable BeginPlayMode(ScriptExecutionSession execution);
 }

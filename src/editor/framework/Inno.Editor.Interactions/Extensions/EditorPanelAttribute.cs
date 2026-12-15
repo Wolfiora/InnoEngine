@@ -29,12 +29,16 @@ public sealed class EditorPanelAttribute : Attribute
     /// <param name="separatorBefore">
     /// Whether the generated toggle is preceded by a separator within its final menu category.
     /// </param>
-    /// <param name="modes">The modes in which the host opens the panel's interactive content.</param>
+    /// <param name="modes">
+    /// The modes in which the host opens the panel's interactive content.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="id"/> or <paramref name="title"/> is empty, or when
     /// <paramref name="menuPath"/> contains an empty segment.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="modes"/> is empty or contains undefined modes.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="modes"/> is empty or contains undefined modes.
+    /// </exception>
     public EditorPanelAttribute(
         string id,
         string title,

@@ -29,13 +29,19 @@ public sealed class ScenePropertySnapshot
         this.requiresPausedPlay = requiresPausedPlay;
     }
 
-    /// <summary>Gets the exact owner of the captured value.</summary>
+    /// <summary>
+    /// Gets the exact owner of the captured value.
+    /// </summary>
     public EditorObjectReference target { get; }
 
-    /// <summary>Gets the declaration's reason for not allowing changes, if applicable.</summary>
+    /// <summary>
+    /// Gets the declaration's reason for not allowing changes, if applicable.
+    /// </summary>
     public string readOnlyReason { get; }
 
-    /// <summary>Gets whether an otherwise writable value can only be edited while Play is paused.</summary>
+    /// <summary>
+    /// Gets whether an otherwise writable value can only be edited while Play is paused.
+    /// </summary>
     public bool requiresPausedPlay { get; }
 
     /// <summary>

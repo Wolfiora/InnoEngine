@@ -13,32 +13,62 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
-    /// <summary>Replaces built-in metadata across exact targets owned by one Scene world.</summary>
-    /// <param name="assignments">One assignment per distinct scene or object.</param>
-    /// <param name="cancellationToken">Cancels before admission; the owner finishes an admitted edit.</param>
-    /// <returns>The authoritative outcome. An applied batch records one History entry.</returns>
-    /// <remarks>Call on the Editor owner thread. Only names can be assigned on scenes. Play requires a paused worker.</remarks>
+    /// <summary>
+    /// Replaces built-in metadata across exact targets owned by one Scene world.
+    /// </summary>
+    /// <param name="assignments">
+    /// One assignment per distinct scene or object.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission; the owner finishes an admitted edit.
+    /// </param>
+    /// <returns>
+    /// The authoritative outcome. An applied batch records one History entry.
+    /// </returns>
+    /// <remarks>
+    /// Call on the Editor owner thread. Only names can be assigned on scenes. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> SetMetadataAsync(
         IReadOnlyList<SceneMetadataAssignment> assignments,
         CancellationToken cancellationToken = default
     ) => SubmitMetadata(assignments, "Set Scene Metadata", cancellationToken);
 
-    /// <summary>Assigns an object's tag if its captured tag is still current.</summary>
-    /// <param name="target">The exact object snapshot returned by SceneQueries.</param>
-    /// <param name="tag">The nonblank tag, trimmed before assignment.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The owner outcome; an identical tag does not record History.</returns>
+    /// <summary>
+    /// Assigns an object's tag if its captured tag is still current.
+    /// </summary>
+    /// <param name="target">
+    /// The exact object snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="tag">
+    /// The nonblank tag, trimmed before assignment.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The owner outcome; an identical tag does not record History.
+    /// </returns>
     public ValueTask<SceneEditResult> SetGameObjectTagAsync(
         SceneObjectSnapshot target,
         string tag,
         CancellationToken cancellationToken = default
     ) => SetGameObjectTagsAsync([target], tag, cancellationToken);
 
-    /// <summary>Assigns an object's layer if its captured layer is still current.</summary>
-    /// <param name="target">The exact object snapshot returned by SceneQueries.</param>
-    /// <param name="layer">The project layer slot to assign.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The owner outcome; an identical layer does not record History.</returns>
+    /// <summary>
+    /// Assigns an object's layer if its captured layer is still current.
+    /// </summary>
+    /// <param name="target">
+    /// The exact object snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="layer">
+    /// The project layer slot to assign.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The owner outcome; an identical layer does not record History.
+    /// </returns>
     public ValueTask<SceneEditResult> SetGameObjectLayerAsync(
         SceneObjectSnapshot target,
         GameLayer layer,

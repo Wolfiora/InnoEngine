@@ -5,7 +5,9 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Animation;
 
-/// <summary>Read-only, detached view of one worker animator's playback.</summary>
+/// <summary>
+/// Read-only, detached view of one worker animator's playback.
+/// </summary>
 public sealed class AnimationPlaybackView
 {
     private readonly AnimationPlaybackProjection m_sample;
@@ -19,39 +21,75 @@ public sealed class AnimationPlaybackView
         parameters = sample.parameters;
     }
 
-    /// <summary>Gets the exact component reference in the sampled worker generation.</summary>
+    /// <summary>
+    /// Gets the exact component reference in the sampled worker generation.
+    /// </summary>
     public EditorObjectReference reference { get; }
 
-    /// <summary>Gets the controller asset identity.</summary>
+    /// <summary>
+    /// Gets the controller asset identity.
+    /// </summary>
     public Guid assetID => m_sample.assetID;
 
-    /// <summary>Gets the current projected graph state.</summary>
+    /// <summary>
+    /// Gets the current projected graph state.
+    /// </summary>
     public AnimationControllerStatus status => m_sample.status;
 
-    /// <summary>Gets the input declarations used by the sample.</summary>
+    /// <summary>
+    /// Gets the input declarations used by the sample.
+    /// </summary>
     public IReadOnlyList<AnimationParameter> parameters { get; }
 
-    /// <summary>Samples a track at the captured playback clocks without advancing them.</summary>
-    /// <param name="binding">The exact animation track binding.</param>
-    /// <returns>The sampled segment, or the default segment when the track is unavailable.</returns>
+    /// <summary>
+    /// Samples a track at the captured playback clocks without advancing them.
+    /// </summary>
+    /// <param name="binding">
+    /// The exact animation track binding.
+    /// </param>
+    /// <returns>
+    /// The sampled segment, or the default segment when the track is unavailable.
+    /// </returns>
     public AnimationExtensionSegment Sample(string binding)
         => m_sample.GetSegment(binding);
 
-    /// <summary>Reads a Boolean parameter from the sample.</summary>
-    /// <param name="id">The stable input identity.</param>
-    /// <param name="value">Receives the sampled value.</param>
-    /// <returns>Whether the sample contains the input.</returns>
+    /// <summary>
+    /// Reads a Boolean parameter from the sample.
+    /// </summary>
+    /// <param name="id">
+    /// The stable input identity.
+    /// </param>
+    /// <param name="value">
+    /// Receives the sampled value.
+    /// </param>
+    /// <returns>
+    /// Whether the sample contains the input.
+    /// </returns>
     public bool TryGetBool(Guid id, out bool value) => m_sample.TryGetBool(id, out value);
 
-    /// <summary>Reads a floating-point parameter from the sample.</summary>
-    /// <param name="id">The stable input identity.</param>
-    /// <param name="value">Receives the sampled value.</param>
-    /// <returns>Whether the sample contains the input.</returns>
+    /// <summary>
+    /// Reads a floating-point parameter from the sample.
+    /// </summary>
+    /// <param name="id">
+    /// The stable input identity.
+    /// </param>
+    /// <param name="value">
+    /// Receives the sampled value.
+    /// </param>
+    /// <returns>
+    /// Whether the sample contains the input.
+    /// </returns>
     public bool TryGetFloat(Guid id, out float value) => m_sample.TryGetFloat(id, out value);
 
-    /// <summary>Captures the exact playback and observed value for the shared input action.</summary>
-    /// <param name="parameter">The input declaration with its proposed value.</param>
-    /// <returns>The detached action argument, or null when the input is unavailable.</returns>
+    /// <summary>
+    /// Captures the exact playback and observed value for the shared input action.
+    /// </summary>
+    /// <param name="parameter">
+    /// The input declaration with its proposed value.
+    /// </param>
+    /// <returns>
+    /// The detached action argument, or null when the input is unavailable.
+    /// </returns>
     public AnimationPlaybackParameterEdit? CreateEdit(AnimationParameter parameter)
     {
         float before;

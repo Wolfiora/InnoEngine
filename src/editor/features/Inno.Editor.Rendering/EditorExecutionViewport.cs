@@ -41,15 +41,23 @@ public sealed class EditorExecutionViewport : IDisposable
     /// <summary>
     /// Checks whether the generation declares a contributor for the requested viewport.
     /// </summary>
-    /// <param name="scene">Whether the viewport is the Scene view rather than Game.</param>
-    /// <returns>Whether at least one matching contributor is registered.</returns>
+    /// <param name="scene">
+    /// Whether the viewport is the Scene view rather than Game.
+    /// </param>
+    /// <returns>
+    /// Whether at least one matching contributor is registered.
+    /// </returns>
     public bool HasContributors(bool scene) => m_registry.contributors.byKind.ContainsKey(scene ? SCENE : GAME);
 
     /// <summary>
     /// Applies a camera gesture to the initialized worker Scene view only.
     /// </summary>
-    /// <param name="pan">Drag relative to viewport height.</param>
-    /// <param name="zoom">Logical wheel steps centered at the viewport midpoint.</param>
+    /// <param name="pan">
+    /// Drag relative to viewport height.
+    /// </param>
+    /// <param name="zoom">
+    /// Logical wheel steps centered at the viewport midpoint.
+    /// </param>
     public void NavigateScene(
         Vector2 pan,
         float zoom

@@ -16,8 +16,12 @@ public interface IEditorHistory
     /// <summary>
     /// Reserves the history branch while an already validated independent edit awaits its owner.
     /// </summary>
-    /// <returns>A lease to release on the owner thread before recording the result.</returns>
-    /// <exception cref="InvalidOperationException">The branch cannot accept an independent change.</exception>
+    /// <returns>
+    /// A lease to release on the owner thread before recording the result.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The branch cannot accept an independent change.
+    /// </exception>
     IDisposable ReserveIndependentChange();
 
     /// <summary>
@@ -131,12 +135,16 @@ public interface IEditorHistory
     /// <summary>
     /// Attempts Undo on the history owner thread, allowing the addressed world to reply asynchronously.
     /// </summary>
-    /// <returns>The transition result after the owner has processed the outcome.</returns>
+    /// <returns>
+    /// The transition result after the owner has processed the outcome.
+    /// </returns>
     ValueTask<EditorHistoryResult> UndoAsync();
 
     /// <summary>
     /// Attempts Redo on the history owner thread, allowing the addressed world to reply asynchronously.
     /// </summary>
-    /// <returns>The transition result after the owner has processed the outcome.</returns>
+    /// <returns>
+    /// The transition result after the owner has processed the outcome.
+    /// </returns>
     ValueTask<EditorHistoryResult> RedoAsync();
 }

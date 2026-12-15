@@ -12,16 +12,26 @@ namespace Inno.Scripting.Execution;
 /// <summary>
 /// A transient edit target interpreted only by the main world of the addressed worker generation.
 /// </summary>
-/// <param name="persistentID">The scene object's durable identity, used to verify the addressed registration.</param>
-/// <param name="runtimeID">The exact slot in the addressed world's local allocator; never a persistence value.</param>
+/// <param name="persistentID">
+/// The scene object's durable identity, used to verify the addressed registration.
+/// </param>
+/// <param name="runtimeID">
+/// The exact slot in the addressed world's local allocator; never a persistence value.
+/// </param>
 public readonly record struct ScriptExecutionSceneTarget(Guid persistentID, int runtimeID);
 
 /// <summary>
 /// Requires a scene to retain its observed revisions until the edit takes effect.
 /// </summary>
-/// <param name="scene">The exact scene registration.</param>
-/// <param name="revision">The observed hierarchy revision.</param>
-/// <param name="elementRevision">The observed collection revision, required for component and system edits.</param>
+/// <param name="scene">
+/// The exact scene registration.
+/// </param>
+/// <param name="revision">
+/// The observed hierarchy revision.
+/// </param>
+/// <param name="elementRevision">
+/// The observed collection revision, required for component and system edits.
+/// </param>
 public readonly record struct ScriptExecutionSceneRevision(
     ScriptExecutionSceneTarget scene,
     ulong revision,
@@ -33,49 +43,95 @@ public readonly record struct ScriptExecutionSceneRevision(
 /// </summary>
 public enum ScriptExecutionSceneEditOperation
 {
-    /// <summary>Read the retained outcome without executing or repeating an edit.</summary>
+    /// <summary>
+    /// Read the retained outcome without executing or repeating an edit.
+    /// </summary>
     Lookup,
-    /// <summary>Move the minimal selected hierarchy roots as a single operation.</summary>
+    /// <summary>
+    /// Move the minimal selected hierarchy roots as a single operation.
+    /// </summary>
     Move,
-    /// <summary>Atomically replace the exact placements captured by a previous move.</summary>
+    /// <summary>
+    /// Atomically replace the exact placements captured by a previous move.
+    /// </summary>
     Place,
-    /// <summary>Assign serialized properties with exact value preconditions and an optional Transform scene revision.</summary>
+    /// <summary>
+    /// Assign serialized properties with exact value preconditions and an optional Transform scene revision.
+    /// </summary>
     SetProperties,
-    /// <summary>Assign one parameter of an exact controller playback.</summary>
+    /// <summary>
+    /// Assign one parameter of an exact controller playback.
+    /// </summary>
     SetAnimationParameter,
-    /// <summary>Set the explicit activation flag of an object, behavior or system.</summary>
+    /// <summary>
+    /// Set the explicit activation flag of an object, behavior or system.
+    /// </summary>
     SetEnabled,
-    /// <summary>Create a GameObject at the exact scene or parent, optionally with initial built-in values.</summary>
+    /// <summary>
+    /// Create a GameObject at the exact scene or parent, optionally with initial built-in values.
+    /// </summary>
     CreateObject,
-    /// <summary>Restore one captured graph at the roots' recorded placements.</summary>
+    /// <summary>
+    /// Restore one captured graph at the roots' recorded placements.
+    /// </summary>
     RestoreSubtree,
-    /// <summary>Remove selected subtrees when their exact registrations, placements and any replay contents match.</summary>
+    /// <summary>
+    /// Remove selected subtrees when their exact registrations, placements and any replay contents match.
+    /// </summary>
     RemoveSubtree,
-    /// <summary>Duplicate selected subtrees in one scene at explicit placements with fresh persistent identities.</summary>
+    /// <summary>
+    /// Duplicate selected subtrees in one scene at explicit placements with fresh persistent identities.
+    /// </summary>
     DuplicateSubtree,
-    /// <summary>Add a component or system to an exact owner.</summary>
+    /// <summary>
+    /// Add a component or system to an exact owner.
+    /// </summary>
     AddElement,
-    /// <summary>Remove the exact component or system from its owner.</summary>
+    /// <summary>
+    /// Remove the exact component or system from its owner.
+    /// </summary>
     RemoveElement,
-    /// <summary>Restore a recorded component or system to its exact owner.</summary>
+    /// <summary>
+    /// Restore a recorded component or system to its exact owner.
+    /// </summary>
     RestoreElement,
-    /// <summary>Assign built-in scene or object metadata after validating the entire exact selection.</summary>
+    /// <summary>
+    /// Assign built-in scene or object metadata after validating the entire exact selection.
+    /// </summary>
     SetMetadata
 }
 
-/// <summary>Captures an activation flag before and after a requested edit.</summary>
-/// <param name="before">The expected or previous flag.</param>
-/// <param name="after">The proposed or resulting flag.</param>
+/// <summary>
+/// Captures an activation flag before and after a requested edit.
+/// </summary>
+/// <param name="before">
+/// The expected or previous flag.
+/// </param>
+/// <param name="after">
+/// The proposed or resulting flag.
+/// </param>
 public readonly record struct ScriptExecutionSceneEnabledChange(bool before, bool after);
 
-/// <summary>A bounded JSON property replacement, interpreted against an exact target and declaration.</summary>
-/// <param name="name">The serialized member name.</param>
-/// <param name="contract">The current declared value contract.</param>
-/// <param name="expectedJson">The latest observed value, encoded by the worker.</param>
-/// <param name="json">The requested replacement.</param>
+/// <summary>
+/// A bounded JSON property replacement, interpreted against an exact target and declaration.
+/// </summary>
+/// <param name="name">
+/// The serialized member name.
+/// </param>
+/// <param name="contract">
+/// The current declared value contract.
+/// </param>
+/// <param name="expectedJson">
+/// The latest observed value, encoded by the worker.
+/// </param>
+/// <param name="json">
+/// The requested replacement.
+/// </param>
 public sealed record ScriptExecutionPropertyChange(string name, string contract, string expectedJson, string json)
 {
-    /// <summary>Maximum characters per editable value.</summary>
+    /// <summary>
+    /// Maximum characters per editable value.
+    /// </summary>
     public const int VALUE_LIMIT = 4 * 1024;
 
     internal bool IsValid()
@@ -88,28 +144,64 @@ public sealed record ScriptExecutionPropertyChange(string name, string contract,
 /// <summary>
 /// Describes one scene mutation or result lookup. Generation admission is part of the enclosing execution message.
 /// </summary>
-/// <param name="requestID">The immutable identity also used to request the resulting receipt.</param>
-/// <param name="sequence">A positive, strictly increasing edit number in this generation, or zero for lookup by request identity.</param>
-/// <param name="operation">The operation to apply.</param>
-/// <param name="targets">The ordered targets, or an empty array for receipt lookup.</param>
-/// <param name="revisions">The scene revisions needed by the operation.</param>
-/// <param name="destination">The addressed scene for placement or structural changes, otherwise null.</param>
-/// <param name="parent">The addressed parent, or null for scene roots.</param>
+/// <param name="requestID">
+/// The immutable identity also used to request the resulting receipt.
+/// </param>
+/// <param name="sequence">
+/// A positive, strictly increasing edit number in this generation, or zero for lookup by request identity.
+/// </param>
+/// <param name="operation">
+/// The operation to apply.
+/// </param>
+/// <param name="targets">
+/// The ordered targets, or an empty array for receipt lookup.
+/// </param>
+/// <param name="revisions">
+/// The scene revisions needed by the operation.
+/// </param>
+/// <param name="destination">
+/// The addressed scene for placement or structural changes, otherwise null.
+/// </param>
+/// <param name="parent">
+/// The addressed parent, or null for scene roots.
+/// </param>
 /// <param name="index">
 /// The final sibling index for a move.
 /// Null means append where supported.
 /// </param>
-/// <param name="placements">The exact roots and their expected and replacement placements.</param>
-/// <param name="properties">The exact property replacements for a serialized assignment.</param>
-/// <param name="animationParameter">The input change for an exact animation playback.</param>
-/// <param name="enabled">The activation change for an exact scene member.</param>
-/// <param name="requireExactProperties">Whether a property replay must restore the recorded results without normalization.</param>
-/// <param name="subtree">The persistent subtree data required for exact structural replay.</param>
-/// <param name="subtreePlacements">The final placement of each duplicate or restored root, or the expected placement for removal.</param>
-/// <param name="sourcePlacements">The expected placement of each source root when duplicating a selection.</param>
-/// <param name="element">An element edit; targets contain the owner first, then the removed member if applicable.</param>
-/// <param name="metadata">The bounded set of exact scene or object metadata replacements.</param>
-/// <param name="creation">The initial state of a newly created GameObject, or null for the defaults.</param>
+/// <param name="placements">
+/// The exact roots and their expected and replacement placements.
+/// </param>
+/// <param name="properties">
+/// The exact property replacements for a serialized assignment.
+/// </param>
+/// <param name="animationParameter">
+/// The input change for an exact animation playback.
+/// </param>
+/// <param name="enabled">
+/// The activation change for an exact scene member.
+/// </param>
+/// <param name="requireExactProperties">
+/// Whether a property replay must restore the recorded results without normalization.
+/// </param>
+/// <param name="subtree">
+/// The persistent subtree data required for exact structural replay.
+/// </param>
+/// <param name="subtreePlacements">
+/// The final placement of each duplicate or restored root, or the expected placement for removal.
+/// </param>
+/// <param name="sourcePlacements">
+/// The expected placement of each source root when duplicating a selection.
+/// </param>
+/// <param name="element">
+/// An element edit; targets contain the owner first, then the removed member if applicable.
+/// </param>
+/// <param name="metadata">
+/// The bounded set of exact scene or object metadata replacements.
+/// </param>
+/// <param name="creation">
+/// The initial state of a newly created GameObject, or null for the defaults.
+/// </param>
 public sealed record ScriptExecutionSceneEdit(
     Guid requestID,
     long sequence,
@@ -140,15 +232,25 @@ public sealed record ScriptExecutionSceneEdit(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     ScriptExecutionSceneObjectCreation? creation = null
 ) {
-    /// <summary>Limits a single operation's target count so receipts always fit on the channel.</summary>
+    /// <summary>
+    /// Limits a single operation's target count so receipts always fit on the channel.
+    /// </summary>
     public const int TARGET_LIMIT = 64;
 
-    /// <summary>Limits the number of distinct property replacements in one operation.</summary>
+    /// <summary>
+    /// Limits the number of distinct property replacements in one operation.
+    /// </summary>
     public const int PROPERTY_LIMIT = 64;
 
-    /// <summary>Creates a request identity bound to its immutable generation-local number.</summary>
-    /// <param name="sequence">The caller's next positive scene edit number.</param>
-    /// <returns>An identity to reuse only for this request and its receipt lookup.</returns>
+    /// <summary>
+    /// Creates a request identity bound to its immutable generation-local number.
+    /// </summary>
+    /// <param name="sequence">
+    /// The caller's next positive scene edit number.
+    /// </param>
+    /// <returns>
+    /// An identity to reuse only for this request and its receipt lookup.
+    /// </returns>
     public static Guid CreateRequestID(long sequence)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
@@ -158,13 +260,23 @@ public sealed record ScriptExecutionSceneEdit(
         return new Guid(bytes);
     }
 
-    /// <summary>Encodes this detached request for the existing execution connection.</summary>
-    /// <returns>The encoded request.</returns>
+    /// <summary>
+    /// Encodes this detached request for the existing execution connection.
+    /// </summary>
+    /// <returns>
+    /// The encoded request.
+    /// </returns>
     public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionSceneEdit);
 
-    /// <summary>Decodes a request and validates the shape and bounds of its operation.</summary>
-    /// <param name="payload">The bounded execution payload.</param>
-    /// <returns>The validated request.</returns>
+    /// <summary>
+    /// Decodes a request and validates the shape and bounds of its operation.
+    /// </summary>
+    /// <param name="payload">
+    /// The bounded execution payload.
+    /// </param>
+    /// <returns>
+    /// The validated request.
+    /// </returns>
     public static ScriptExecutionSceneEdit Decode(ReadOnlySpan<byte> payload)
     {
         ScriptExecutionSceneEdit? edit = JsonSerializer.Deserialize(payload, SceneEditJsonContext.Default.ScriptExecutionSceneEdit);
@@ -392,30 +504,52 @@ public sealed record ScriptExecutionSceneEdit(
 /// </summary>
 public enum ScriptExecutionSceneEditState
 {
-    /// <summary>The outcome is not retained by this generation.</summary>
+    /// <summary>
+    /// The outcome is not retained by this generation.
+    /// </summary>
     OutcomeUnknown,
-    /// <summary>The operation completed and changed the world.</summary>
+    /// <summary>
+    /// The operation completed and changed the world.
+    /// </summary>
     Applied,
-    /// <summary>The request was valid but already matched the requested state.</summary>
+    /// <summary>
+    /// The request was valid but already matched the requested state.
+    /// </summary>
     NoChange,
-    /// <summary>The owner prohibited the operation.</summary>
+    /// <summary>
+    /// The owner prohibited the operation.
+    /// </summary>
     Rejected,
-    /// <summary>The edit's preconditions or request identity did not match.</summary>
+    /// <summary>
+    /// The edit's preconditions or request identity did not match.
+    /// </summary>
     Conflict,
-    /// <summary>An exact object registration no longer exists.</summary>
+    /// <summary>
+    /// An exact object registration no longer exists.
+    /// </summary>
     TargetUnavailable,
-    /// <summary>The caller canceled before admission.</summary>
+    /// <summary>
+    /// The caller canceled before admission.
+    /// </summary>
     Canceled,
-    /// <summary>The owner reported a failure and did not acknowledge a completed edit.</summary>
+    /// <summary>
+    /// The owner reported a failure and did not acknowledge a completed edit.
+    /// </summary>
     Fault
 }
 
 /// <summary>
 /// An exact placement within the addressed generation.
 /// </summary>
-/// <param name="scene">The exact containing scene.</param>
-/// <param name="parent">The exact parent, if any.</param>
-/// <param name="index">The object's index among its siblings.</param>
+/// <param name="scene">
+/// The exact containing scene.
+/// </param>
+/// <param name="parent">
+/// The exact parent, if any.
+/// </param>
+/// <param name="index">
+/// The object's index among its siblings.
+/// </param>
 public readonly record struct ScriptExecutionScenePlacement(
     ScriptExecutionSceneTarget scene,
     ScriptExecutionSceneTarget? parent,
@@ -425,9 +559,15 @@ public readonly record struct ScriptExecutionScenePlacement(
 /// <summary>
 /// The previous and resulting placement of one moved root.
 /// </summary>
-/// <param name="target">The exact moved object.</param>
-/// <param name="before">The placement before the operation.</param>
-/// <param name="after">The placement after the operation.</param>
+/// <param name="target">
+/// The exact moved object.
+/// </param>
+/// <param name="before">
+/// The placement before the operation.
+/// </param>
+/// <param name="after">
+/// The placement after the operation.
+/// </param>
 public readonly record struct ScriptExecutionScenePlacementChange(
     ScriptExecutionSceneTarget target,
     ScriptExecutionScenePlacement before,
@@ -437,15 +577,33 @@ public readonly record struct ScriptExecutionScenePlacementChange(
 /// <summary>
 /// The result from the addressed scene owner, with detached values for presentation and history.
 /// </summary>
-/// <param name="requestID">The request whose outcome this describes.</param>
-/// <param name="state">The authoritative disposition.</param>
-/// <param name="placements">The roots whose placements changed.</param>
-/// <param name="properties">The exact property owners, keys, and actual before and after values for history.</param>
-/// <param name="animationParameter">The exact animation parameter and actual before and after values for history.</param>
-/// <param name="enabled">The actual before and after activation flags for history.</param>
-/// <param name="subtreeChange">The exact registration and persistent data of an inserted or removed subtree.</param>
-/// <param name="elementChange">The exact registration and persistent data of an inserted or removed scene element.</param>
-/// <param name="metadata">The exact scenes or objects and actual metadata changes for history.</param>
+/// <param name="requestID">
+/// The request whose outcome this describes.
+/// </param>
+/// <param name="state">
+/// The authoritative disposition.
+/// </param>
+/// <param name="placements">
+/// The roots whose placements changed.
+/// </param>
+/// <param name="properties">
+/// The exact property owners, keys, and actual before and after values for history.
+/// </param>
+/// <param name="animationParameter">
+/// The exact animation parameter and actual before and after values for history.
+/// </param>
+/// <param name="enabled">
+/// The actual before and after activation flags for history.
+/// </param>
+/// <param name="subtreeChange">
+/// The exact registration and persistent data of an inserted or removed subtree.
+/// </param>
+/// <param name="elementChange">
+/// The exact registration and persistent data of an inserted or removed scene element.
+/// </param>
+/// <param name="metadata">
+/// The exact scenes or objects and actual metadata changes for history.
+/// </param>
 public sealed record ScriptExecutionSceneEditReceipt(
     Guid requestID,
     ScriptExecutionSceneEditState state,
@@ -461,14 +619,26 @@ public sealed record ScriptExecutionSceneEditReceipt(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     ImmutableArray<ScriptExecutionSceneMetadataEdit> metadata = default
 ) {
-    /// <summary>Encodes this detached receipt for the existing execution connection.</summary>
-    /// <returns>The encoded receipt.</returns>
+    /// <summary>
+    /// Encodes this detached receipt for the existing execution connection.
+    /// </summary>
+    /// <returns>
+    /// The encoded receipt.
+    /// </returns>
     public byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionSceneEditReceipt);
 
-    /// <summary>Decodes the bounded receipt for a particular scene request.</summary>
-    /// <param name="payload">The detached execution response.</param>
-    /// <param name="request">The validated original request, or the lookup request if the mutation is not available.</param>
-    /// <returns>The verified receipt.</returns>
+    /// <summary>
+    /// Decodes the bounded receipt for a particular scene request.
+    /// </summary>
+    /// <param name="payload">
+    /// The detached execution response.
+    /// </param>
+    /// <param name="request">
+    /// The validated original request, or the lookup request if the mutation is not available.
+    /// </param>
+    /// <returns>
+    /// The verified receipt.
+    /// </returns>
     public static ScriptExecutionSceneEditReceipt Decode(
         ReadOnlySpan<byte> payload,
         ScriptExecutionSceneEdit request

@@ -392,17 +392,33 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
         out IdentityObject? target
     );
 
-    /// <summary>Registers exact addresses published by a live projection, without registering live objects.</summary>
-    /// <param name="domain">The domain reserved for the projected generation.</param>
-    /// <param name="contains">Tests whether an exact reference still exists in the projection.</param>
-    /// <returns>The owner-thread lease that retires routing for this domain.</returns>
+    /// <summary>
+    /// Registers exact addresses published by a live projection, without registering live objects.
+    /// </summary>
+    /// <param name="domain">
+    /// The domain reserved for the projected generation.
+    /// </param>
+    /// <param name="contains">
+    /// Tests whether an exact reference still exists in the projection.
+    /// </param>
+    /// <returns>
+    /// The owner-thread lease that retires routing for this domain.
+    /// </returns>
     [ScriptingApiIgnore]
     IDisposable RegisterProjectedDomain(IdentityDomainID domain, Func<EditorObjectReference, bool> contains);
 
-    /// <summary>Replaces the selection with an ordered set of exact local or projected references.</summary>
-    /// <param name="references">The targets in selection order.</param>
-    /// <param name="anchor">The range anchor, or null to use the first target.</param>
-    /// <returns>False if any reference retired; the existing selection is unchanged in that case.</returns>
+    /// <summary>
+    /// Replaces the selection with an ordered set of exact local or projected references.
+    /// </summary>
+    /// <param name="references">
+    /// The targets in selection order.
+    /// </param>
+    /// <param name="anchor">
+    /// The range anchor, or null to use the first target.
+    /// </param>
+    /// <returns>
+    /// False if any reference retired; the existing selection is unchanged in that case.
+    /// </returns>
     bool TrySetSelection(IReadOnlyList<EditorObjectReference> references, EditorObjectReference? anchor);
 
     /// <summary>
@@ -429,8 +445,12 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// <summary>
     /// Resolves a stable type declaration in the active Editor catalog without resolving an object.
     /// </summary>
-    /// <param name="typeID">The stable type ID captured by a query.</param>
-    /// <returns>The active declaration, or null when it is unavailable to the Editor.</returns>
+    /// <param name="typeID">
+    /// The stable type ID captured by a query.
+    /// </param>
+    /// <returns>
+    /// The active declaration, or null when it is unavailable to the Editor.
+    /// </returns>
     Type? ResolveDeclaredType(Guid typeID);
 
     /// <summary>

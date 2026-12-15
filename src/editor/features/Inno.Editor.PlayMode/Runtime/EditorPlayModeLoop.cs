@@ -62,9 +62,15 @@ public sealed class EditorPlayModeLoop
     /// <summary>
     /// Queues a gesture for the current worker's Scene camera, not its gameplay input.
     /// </summary>
-    /// <param name="panX">Horizontal drag relative to viewport height.</param>
-    /// <param name="panY">Vertical drag relative to viewport height.</param>
-    /// <param name="zoom">Logical wheel steps.</param>
+    /// <param name="panX">
+    /// Horizontal drag relative to viewport height.
+    /// </param>
+    /// <param name="panY">
+    /// Vertical drag relative to viewport height.
+    /// </param>
+    /// <param name="zoom">
+    /// Logical wheel steps.
+    /// </param>
     public void NavigateScene(
         float panX,
         float panY,

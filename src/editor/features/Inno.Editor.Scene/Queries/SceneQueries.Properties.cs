@@ -18,9 +18,15 @@ public sealed partial class SceneQueries
 {
     private readonly ScenePropertySerialization m_scenePropertySerialization = new();
 
-    /// <summary>Creates a consumer of detached Play property samples.</summary>
-    /// <returns>An interest to update while displaying targets and dispose when the consumer closes.</returns>
-    /// <remarks>Use on the Editor owner thread. Changing the interest never waits for the worker.</remarks>
+    /// <summary>
+    /// Creates a consumer of detached Play property samples.
+    /// </summary>
+    /// <returns>
+    /// An interest to update while displaying targets and dispose when the consumer closes.
+    /// </returns>
+    /// <remarks>
+    /// Use on the Editor owner thread. Changing the interest never waits for the worker.
+    /// </remarks>
     [ScriptingApiIgnore]
     public ScenePropertyProjectionInterest TrackPropertyProjection()
     {
@@ -34,9 +40,15 @@ public sealed partial class SceneQueries
         return PlayProjectionFor(reference)?.ObserveInspection(reference);
     }
 
-    /// <summary>Gets the sampling state of an exact Play target, without requesting a read.</summary>
-    /// <param name="reference">An exact reference from the Play hierarchy projection.</param>
-    /// <returns>The state of the last local inspection publication.</returns>
+    /// <summary>
+    /// Gets the sampling state of an exact Play target, without requesting a read.
+    /// </summary>
+    /// <param name="reference">
+    /// An exact reference from the Play hierarchy projection.
+    /// </param>
+    /// <returns>
+    /// The state of the last local inspection publication.
+    /// </returns>
     public ScenePropertyProjectionState GetPropertyProjectionState(EditorObjectReference reference)
     {
         EnsureActive();
@@ -49,7 +61,9 @@ public sealed partial class SceneQueries
                : ScenePropertyProjectionState.NotApplicable;
     }
 
-    /// <summary>Gets the current revision for presentation invalidation, or null when no Play world is presented.</summary>
+    /// <summary>
+    /// Gets the current revision for presentation invalidation, or null when no Play world is presented.
+    /// </summary>
     [ScriptingApiIgnore]
     public ulong? playPropertyVersion
     {

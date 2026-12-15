@@ -10,12 +10,24 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
-    /// <summary>Changes the captured explicit activation flag of an object, behavior or system.</summary>
-    /// <param name="target">The scene member snapshot with its previously observed flag.</param>
-    /// <param name="enabled">Whether the member should be explicitly active or enabled.</param>
-    /// <param name="cancellationToken">Cancels before admission; an admitted worker edit is drained.</param>
-    /// <returns>The addressed owner's outcome.</returns>
-    /// <remarks>Submit on the Editor owner thread. Play requires a paused worker.</remarks>
+    /// <summary>
+    /// Changes the captured explicit activation flag of an object, behavior or system.
+    /// </summary>
+    /// <param name="target">
+    /// The scene member snapshot with its previously observed flag.
+    /// </param>
+    /// <param name="enabled">
+    /// Whether the member should be explicitly active or enabled.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission; an admitted worker edit is drained.
+    /// </param>
+    /// <returns>
+    /// The addressed owner's outcome.
+    /// </returns>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> SetEnabledAsync(
         SceneObjectSnapshot target,
         bool enabled,

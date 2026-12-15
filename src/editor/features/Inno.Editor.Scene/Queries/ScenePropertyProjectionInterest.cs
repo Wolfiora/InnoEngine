@@ -5,8 +5,12 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scene;
 
-/// <summary>Tracks the exact Play targets whose properties one Editor consumer displays.</summary>
-/// <remarks>Use and dispose on the owning Editor thread. Another consumer may keep shared samples active.</remarks>
+/// <summary>
+/// Tracks the exact Play targets whose properties one Editor consumer displays.
+/// </summary>
+/// <remarks>
+/// Use and dispose on the owning Editor thread. Another consumer may keep shared samples active.
+/// </remarks>
 public sealed class ScenePropertyProjectionInterest : IDisposable
 {
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
@@ -17,8 +21,12 @@ public sealed class ScenePropertyProjectionInterest : IDisposable
     internal ScenePropertyProjectionInterest(Func<EditorObjectReference, IDisposable?> observe)
         => m_observe = observe;
 
-    /// <summary>Replaces this consumer's current set of visible targets.</summary>
-    /// <param name="targets">Exact Play references. Other targets do not schedule work.</param>
+    /// <summary>
+    /// Replaces this consumer's current set of visible targets.
+    /// </summary>
+    /// <param name="targets">
+    /// Exact Play references. Other targets do not schedule work.
+    /// </param>
     public void SetTargets(IReadOnlyCollection<EditorObjectReference> targets)
     {
         EnsureOwnerThread();
@@ -41,8 +49,12 @@ public sealed class ScenePropertyProjectionInterest : IDisposable
         }
     }
 
-    /// <summary>Releases every target tracked by this consumer.</summary>
-    /// <summary>Releases this consumer's targets without affecting other consumers.</summary>
+    /// <summary>
+    /// Releases every target tracked by this consumer.
+    /// </summary>
+    /// <summary>
+    /// Releases this consumer's targets without affecting other consumers.
+    /// </summary>
     public void Dispose()
     {
         EnsureOwnerThread();

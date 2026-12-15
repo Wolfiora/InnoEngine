@@ -8,9 +8,13 @@ namespace Inno.Editor.Interactions;
 [Flags]
 public enum EditorPanelModes
 {
-    /// <summary>The authoring world is presented.</summary>
+    /// <summary>
+    /// The authoring world is presented.
+    /// </summary>
     Edit = 1,
 
-    /// <summary>The Play world is presented, including while paused.</summary>
+    /// <summary>
+    /// The Play world is presented, including while paused.
+    /// </summary>
     Play = 2
 }

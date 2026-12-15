@@ -125,11 +125,21 @@ public sealed class GameScene : EngineObject, ISerializable
     /// <summary>
     /// Creates an object with a validated initial position before it enters the committed object store.
     /// </summary>
-    /// <param name="name">The initial object name.</param>
-    /// <param name="localPosition">The finite position relative to the destination parent.</param>
-    /// <param name="parent">An optional parent in this scene.</param>
-    /// <returns>The initialized object.</returns>
-    /// <exception cref="ArgumentException">The name is blank or a position coordinate is not finite.</exception>
+    /// <param name="name">
+    /// The initial object name.
+    /// </param>
+    /// <param name="localPosition">
+    /// The finite position relative to the destination parent.
+    /// </param>
+    /// <param name="parent">
+    /// An optional parent in this scene.
+    /// </param>
+    /// <returns>
+    /// The initialized object.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or a position coordinate is not finite.
+    /// </exception>
     [ScriptingApiIgnore]
     public GameObject CreateObject(
         string name,

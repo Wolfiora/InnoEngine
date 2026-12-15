@@ -20,15 +20,33 @@ public sealed class InspectionPropertyState
     public InspectionPropertyState(string name)
         : this(name, name, string.Empty, true, true, null, null, []) {}
 
-    /// <summary>Creates an independently owned description from detached metadata.</summary>
-    /// <param name="name">The exact serialized property key.</param>
-    /// <param name="label">The captured label.</param>
-    /// <param name="tooltip">The captured help text.</param>
-    /// <param name="isVisible">The evaluated visibility.</param>
-    /// <param name="isReadOnly">Whether this view allows assignment.</param>
-    /// <param name="minimum">The captured lower bound.</param>
-    /// <param name="maximum">The captured upper bound.</param>
-    /// <param name="conditionMembers">Sibling keys referenced by visibility conditions.</param>
+    /// <summary>
+    /// Creates an independently owned description from detached metadata.
+    /// </summary>
+    /// <param name="name">
+    /// The exact serialized property key.
+    /// </param>
+    /// <param name="label">
+    /// The captured label.
+    /// </param>
+    /// <param name="tooltip">
+    /// The captured help text.
+    /// </param>
+    /// <param name="isVisible">
+    /// The evaluated visibility.
+    /// </param>
+    /// <param name="isReadOnly">
+    /// Whether this view allows assignment.
+    /// </param>
+    /// <param name="minimum">
+    /// The captured lower bound.
+    /// </param>
+    /// <param name="maximum">
+    /// The captured upper bound.
+    /// </param>
+    /// <param name="conditionMembers">
+    /// Sibling keys referenced by visibility conditions.
+    /// </param>
     [ScriptingApiIgnore]
     public InspectionPropertyState(
         string name,
@@ -91,9 +109,15 @@ public sealed class InspectionPropertyState
     /// </summary>
     public IReadOnlyList<string> conditionMembers { get; }
 
-    /// <summary>Checks the declared inclusive numeric bounds for an already decoded value.</summary>
-    /// <param name="value">The proposed value in its declared type.</param>
-    /// <returns>Whether the declared range permits the value.</returns>
+    /// <summary>
+    /// Checks the declared inclusive numeric bounds for an already decoded value.
+    /// </summary>
+    /// <param name="value">
+    /// The proposed value in its declared type.
+    /// </param>
+    /// <returns>
+    /// Whether the declared range permits the value.
+    /// </returns>
     [ScriptingApiIgnore]
     public bool AllowsValue(object? value)
     {

@@ -6,9 +6,15 @@ namespace Inno.Scripting.Execution;
 /// <summary>
 /// Carries a Scene camera gesture separately from the input consumed by the Play world.
 /// </summary>
-/// <param name="panX">Horizontal drag as a fraction of the Scene viewport height.</param>
-/// <param name="panY">Vertical drag as a fraction of the Scene viewport height.</param>
-/// <param name="zoom">Logical wheel steps, centered in the Scene viewport.</param>
+/// <param name="panX">
+/// Horizontal drag as a fraction of the Scene viewport height.
+/// </param>
+/// <param name="panY">
+/// Vertical drag as a fraction of the Scene viewport height.
+/// </param>
+/// <param name="zoom">
+/// Logical wheel steps, centered in the Scene viewport.
+/// </param>
 public readonly record struct ScriptExecutionSceneNavigation(
     float panX,
     float panY,

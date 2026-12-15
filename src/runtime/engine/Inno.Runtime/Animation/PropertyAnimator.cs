@@ -43,7 +43,9 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer,
     /// <inheritdoc/>
     public AnimationControllerStatus playbackStatus => m_playback?.status ?? default;
 
-    /// <summary>Gets a detached sample of the playback without advancing or initializing it.</summary>
+    /// <summary>
+    /// Gets a detached sample of the playback without advancing or initializing it.
+    /// </summary>
     [ScriptingApiIgnore]
     [SerializableProperty(PropertyVisibility.RuntimeGet)]
     public AnimationPlaybackProjection? playbackProjection => m_playback?.CaptureProjection();

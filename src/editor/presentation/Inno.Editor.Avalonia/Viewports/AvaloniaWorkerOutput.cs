@@ -44,7 +44,9 @@ public abstract class AvaloniaWorkerOutput : IDisposable
     /// <summary>
     /// Transfers available frames to an installed host without reinstalling its layout.
     /// </summary>
-    /// <returns>Whether the installed output is still ready to present.</returns>
+    /// <returns>
+    /// Whether the installed output is still ready to present.
+    /// </returns>
     public virtual bool Refresh() => true;
 
     /// <summary>

@@ -12,12 +12,24 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
-    /// <summary>Replaces an exact captured property through the owning scene world.</summary>
-    /// <typeparam name="T">The property's exact declared value type.</typeparam>
-    /// <param name="property">A current snapshot returned by SceneQueries.</param>
-    /// <param name="value">The proposed value, without borrowed engine object references.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the request.</param>
-    /// <returns>The owning world's authoritative result.</returns>
+    /// <summary>
+    /// Replaces an exact captured property through the owning scene world.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The property's exact declared value type.
+    /// </typeparam>
+    /// <param name="property">
+    /// A current snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="value">
+    /// The proposed value, without borrowed engine object references.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the request.
+    /// </param>
+    /// <returns>
+    /// The owning world's authoritative result.
+    /// </returns>
     public ValueTask<SceneEditResult> SetPropertyAsync<T>(
         ScenePropertySnapshot property,
         T value,

@@ -13,10 +13,18 @@ public readonly record struct EditorActionAvailability
     /// <summary>
     /// Creates a refusal with a specific action status and a reason for the caller.
     /// </summary>
-    /// <param name="status">A status other than Succeeded or Running.</param>
-    /// <param name="reason">The reason that the action cannot execute.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The status is not a refusal.</exception>
-    /// <exception cref="ArgumentException">The reason is blank.</exception>
+    /// <param name="status">
+    /// A status other than Succeeded or Running.
+    /// </param>
+    /// <param name="reason">
+    /// The reason that the action cannot execute.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The status is not a refusal.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The reason is blank.
+    /// </exception>
     public static EditorActionAvailability Refused(
         EditorActionStatus status,
         string reason

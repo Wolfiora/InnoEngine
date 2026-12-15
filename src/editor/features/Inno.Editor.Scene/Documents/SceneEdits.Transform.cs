@@ -12,12 +12,24 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
-    /// <summary>Assigns channels to an exact Transform through the owning scene world.</summary>
-    /// <param name="target">The exact Transform component snapshot returned by SceneQueries.</param>
-    /// <param name="assignment">The channels to change. Null channels keep their current values.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The outcome of one reversible transform edit.</returns>
-    /// <remarks>World-space assignments require an authoring scene. Play local-space assignments require current property projections.</remarks>
+    /// <summary>
+    /// Assigns channels to an exact Transform through the owning scene world.
+    /// </summary>
+    /// <param name="target">
+    /// The exact Transform component snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="assignment">
+    /// The channels to change. Null channels keep their current values.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The outcome of one reversible transform edit.
+    /// </returns>
+    /// <remarks>
+    /// World-space assignments require an authoring scene. Play local-space assignments require current property projections.
+    /// </remarks>
     public ValueTask<SceneEditResult> SetTransformAsync(
         SceneObjectSnapshot target,
         SceneTransformAssignment assignment,

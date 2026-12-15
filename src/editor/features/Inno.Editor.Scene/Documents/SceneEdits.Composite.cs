@@ -247,11 +247,21 @@ public sealed partial class SceneEdits
         return changed;
     }
 
-    /// <summary>Applies ordered property assignments to the exact targets as one History entry.</summary>
-    /// <param name="targets">Distinct snapshots returned by SceneQueries.</param>
-    /// <param name="assignments">Stable property names and neutral values in application order.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The owning world's authoritative result.</returns>
+    /// <summary>
+    /// Applies ordered property assignments to the exact targets as one History entry.
+    /// </summary>
+    /// <param name="targets">
+    /// Distinct snapshots returned by SceneQueries.
+    /// </param>
+    /// <param name="assignments">
+    /// Stable property names and neutral values in application order.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The owning world's authoritative result.
+    /// </returns>
     /// <remarks>
     /// While Play is paused, each replacement requires an editable projected property and its exact observed value.
     /// Play accepts only whole values and does not reveal new properties within a batch.

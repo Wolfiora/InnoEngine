@@ -28,19 +28,33 @@ public struct AnimationPlaybackProjection
     [SerializableProperty]
     internal Dictionary<string, AnimationExtensionSegment> tracks { get; set; }
 
-    /// <summary>Gets the sampled controller asset identity.</summary>
+    /// <summary>
+    /// Gets the sampled controller asset identity.
+    /// </summary>
     public Guid assetID => controllerID;
 
-    /// <summary>Gets the playback status as sampled by the controller owner.</summary>
+    /// <summary>
+    /// Gets the playback status as sampled by the controller owner.
+    /// </summary>
     public AnimationControllerStatus status => playbackStatus;
 
-    /// <summary>Gets the sampled parameter declarations.</summary>
+    /// <summary>
+    /// Gets the sampled parameter declarations.
+    /// </summary>
     public IReadOnlyList<AnimationParameter> parameters => Array.AsReadOnly(declarations ?? []);
 
-    /// <summary>Reads a sampled Boolean input.</summary>
-    /// <param name="id">The stable input identity.</param>
-    /// <param name="value">Receives the sampled value, when present.</param>
-    /// <returns>Whether the sample includes this Boolean input.</returns>
+    /// <summary>
+    /// Reads a sampled Boolean input.
+    /// </summary>
+    /// <param name="id">
+    /// The stable input identity.
+    /// </param>
+    /// <param name="value">
+    /// Receives the sampled value, when present.
+    /// </param>
+    /// <returns>
+    /// Whether the sample includes this Boolean input.
+    /// </returns>
     public bool TryGetBool(
         Guid id,
         out bool value
@@ -49,10 +63,18 @@ public struct AnimationPlaybackProjection
         return flags?.TryGetValue(id, out value) == true;
     }
 
-    /// <summary>Reads a sampled floating-point input.</summary>
-    /// <param name="id">The stable input identity.</param>
-    /// <param name="value">Receives the sampled value, when present.</param>
-    /// <returns>Whether the sample includes this floating-point input.</returns>
+    /// <summary>
+    /// Reads a sampled floating-point input.
+    /// </summary>
+    /// <param name="id">
+    /// The stable input identity.
+    /// </param>
+    /// <param name="value">
+    /// Receives the sampled value, when present.
+    /// </param>
+    /// <returns>
+    /// Whether the sample includes this floating-point input.
+    /// </returns>
     public bool TryGetFloat(
         Guid id,
         out float value
@@ -61,9 +83,15 @@ public struct AnimationPlaybackProjection
         return floats?.TryGetValue(id, out value) == true;
     }
 
-    /// <summary>Copies the sampled extension interval for one binding.</summary>
-    /// <param name="binding">The exact extension binding identity.</param>
-    /// <returns>A caller-owned interval, or the default interval when the binding is unavailable.</returns>
+    /// <summary>
+    /// Copies the sampled extension interval for one binding.
+    /// </summary>
+    /// <param name="binding">
+    /// The exact extension binding identity.
+    /// </param>
+    /// <returns>
+    /// A caller-owned interval, or the default interval when the binding is unavailable.
+    /// </returns>
     public AnimationExtensionSegment GetSegment(string binding)
     {
         if (tracks?.TryGetValue(binding, out AnimationExtensionSegment segment) != true)

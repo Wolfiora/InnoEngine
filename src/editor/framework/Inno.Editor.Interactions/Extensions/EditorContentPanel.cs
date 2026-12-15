@@ -37,7 +37,9 @@ public abstract class EditorContentPanel : EditorPanel
     /// <summary>
     /// Gets the panel-owned builder during the current visible interval.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The panel has no visible content interval.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The panel has no visible content interval.
+    /// </exception>
     protected EditorPanelContent ui => content ?? throw new InvalidOperationException("The panel is not open.");
 
     /// <summary>

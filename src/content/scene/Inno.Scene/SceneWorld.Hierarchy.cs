@@ -132,10 +132,18 @@ public sealed partial class SceneWorld
     /// <summary>
     /// Restores a detached set of placements atomically within this world.
     /// </summary>
-    /// <param name="placements">The replacement placements of distinct, disjoint hierarchy roots.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="placements"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">A target, parent, or final position is invalid.</exception>
-    /// <exception cref="AggregateException">The mutation and its compensation both failed.</exception>
+    /// <param name="placements">
+    /// The replacement placements of distinct, disjoint hierarchy roots.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="placements"/> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A target, parent, or final position is invalid.
+    /// </exception>
+    /// <exception cref="AggregateException">
+    /// The mutation and its compensation both failed.
+    /// </exception>
     [ScriptingApiIgnore]
     public void SetGameObjectPlacements(IReadOnlyList<SceneObjectPlacement> placements)
     {

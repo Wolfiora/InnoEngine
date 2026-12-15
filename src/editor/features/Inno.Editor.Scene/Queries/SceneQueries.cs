@@ -40,7 +40,9 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         m_interactions = interactions;
     }
 
-    /// <summary>Gets the current Play hierarchy revision for presentation invalidation, or null in Edit.</summary>
+    /// <summary>
+    /// Gets the current Play hierarchy revision for presentation invalidation, or null in Edit.
+    /// </summary>
     [ScriptingApiIgnore]
     public ulong? playHierarchyVersion
     {
@@ -53,9 +55,15 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         }
     }
 
-    /// <summary>Checks whether a reference addresses the current Play projection, even before its snapshot arrives.</summary>
-    /// <param name="reference">An exact reference, such as one returned by a completed Play edit.</param>
-    /// <returns>Whether the reference belongs to the current Play generation, not whether its target exists.</returns>
+    /// <summary>
+    /// Checks whether a reference addresses the current Play projection, even before its snapshot arrives.
+    /// </summary>
+    /// <param name="reference">
+    /// An exact reference, such as one returned by a completed Play edit.
+    /// </param>
+    /// <returns>
+    /// Whether the reference belongs to the current Play generation, not whether its target exists.
+    /// </returns>
     [ScriptingApiIgnore]
     public bool IsCurrentPlayReference(EditorObjectReference reference)
     {
@@ -63,9 +71,15 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         return reference.runtimeIdentity.domainID.isValid && PlayProjectionFor(reference) is not null;
     }
 
-    /// <summary>Finds the snapshot for an exact scene, object, component or system reference.</summary>
-    /// <param name="reference">The reference from a previous scene query.</param>
-    /// <returns>The current snapshot, or null when the target is no longer presented.</returns>
+    /// <summary>
+    /// Finds the snapshot for an exact scene, object, component or system reference.
+    /// </summary>
+    /// <param name="reference">
+    /// The reference from a previous scene query.
+    /// </param>
+    /// <returns>
+    /// The current snapshot, or null when the target is no longer presented.
+    /// </returns>
     public SceneObjectSnapshot? FindHierarchyTarget(EditorObjectReference reference)
     {
         using IDisposable operation = EnterQuery(0, 1);
@@ -119,10 +133,18 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
                : Page(m_workspace.scenes, offset, count);
     }
 
-    /// <summary>Reads the source scenes independently of the presented Play world.</summary>
-    /// <param name="offset">Non-negative number of scenes to skip.</param>
-    /// <param name="count">Maximum page size, from one through one thousand.</param>
-    /// <returns>Detached authoring snapshots in source workspace order.</returns>
+    /// <summary>
+    /// Reads the source scenes independently of the presented Play world.
+    /// </summary>
+    /// <param name="offset">
+    /// Non-negative number of scenes to skip.
+    /// </param>
+    /// <param name="count">
+    /// Maximum page size, from one through one thousand.
+    /// </param>
+    /// <returns>
+    /// Detached authoring snapshots in source workspace order.
+    /// </returns>
     public IReadOnlyList<SceneObjectSnapshot> GetAuthoringScenes(
         int offset = 0,
         int count = 100

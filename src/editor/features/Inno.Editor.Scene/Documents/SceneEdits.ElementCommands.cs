@@ -13,59 +13,111 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
-    /// <summary>Adds a component to the captured authoring or paused Play object.</summary>
-    /// <param name="owner">The object snapshot returned by SceneQueries.</param>
-    /// <param name="type">The stable identity of the component type.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The edit outcome and the exact new component reference on success.</returns>
+    /// <summary>
+    /// Adds a component to the captured authoring or paused Play object.
+    /// </summary>
+    /// <param name="owner">
+    /// The object snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="type">
+    /// The stable identity of the component type.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The edit outcome and the exact new component reference on success.
+    /// </returns>
     public ValueTask<SceneEditResult> AddComponentAsync(
         SceneObjectSnapshot owner,
         TypeRef type,
         CancellationToken cancellationToken = default
     ) => AddElementsAsync([owner], SceneObjectKind.Component, type, cancellationToken);
 
-    /// <summary>Adds a system to the captured authoring or paused Play scene.</summary>
-    /// <param name="scene">The scene snapshot returned by SceneQueries.</param>
-    /// <param name="type">The stable identity of the system type.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The edit outcome and the exact new system reference on success.</returns>
+    /// <summary>
+    /// Adds a system to the captured authoring or paused Play scene.
+    /// </summary>
+    /// <param name="scene">
+    /// The scene snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="type">
+    /// The stable identity of the system type.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The edit outcome and the exact new system reference on success.
+    /// </returns>
     public ValueTask<SceneEditResult> AddSystemAsync(
         SceneObjectSnapshot scene,
         TypeRef type,
         CancellationToken cancellationToken = default
     ) => AddElementsAsync([scene], SceneObjectKind.System, type, cancellationToken);
 
-    /// <summary>Removes the captured component, except for Transform.</summary>
-    /// <param name="component">The component snapshot returned by SceneQueries.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The outcome of removing the exact captured component.</returns>
+    /// <summary>
+    /// Removes the captured component, except for Transform.
+    /// </summary>
+    /// <param name="component">
+    /// The component snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The outcome of removing the exact captured component.
+    /// </returns>
     public ValueTask<SceneEditResult> RemoveComponentAsync(
         SceneObjectSnapshot component,
         CancellationToken cancellationToken = default
     ) => RemoveElementsAsync([component], SceneObjectKind.Component, cancellationToken);
 
-    /// <summary>Removes the captured system from its authoring or paused Play scene.</summary>
-    /// <param name="system">The system snapshot returned by SceneQueries.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The outcome of removing the exact captured system.</returns>
+    /// <summary>
+    /// Removes the captured system from its authoring or paused Play scene.
+    /// </summary>
+    /// <param name="system">
+    /// The system snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The outcome of removing the exact captured system.
+    /// </returns>
     public ValueTask<SceneEditResult> RemoveSystemAsync(
         SceneObjectSnapshot system,
         CancellationToken cancellationToken = default
     ) => RemoveElementsAsync([system], SceneObjectKind.System, cancellationToken);
 
-    /// <summary>Resets the captured authoring components in one History transaction.</summary>
-    /// <param name="components">Distinct component snapshots returned by SceneQueries.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The outcome of resetting the exact components.</returns>
+    /// <summary>
+    /// Resets the captured authoring components in one History transaction.
+    /// </summary>
+    /// <param name="components">
+    /// Distinct component snapshots returned by SceneQueries.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The outcome of resetting the exact components.
+    /// </returns>
     public ValueTask<SceneEditResult> ResetComponentsAsync(
         IReadOnlyList<SceneObjectSnapshot> components,
         CancellationToken cancellationToken = default
     ) => ResetElementsAsync(components, SceneObjectKind.Component, cancellationToken);
 
-    /// <summary>Resets the captured authoring systems in one History transaction.</summary>
-    /// <param name="systems">Distinct system snapshots returned by SceneQueries.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The outcome of resetting the exact systems.</returns>
+    /// <summary>
+    /// Resets the captured authoring systems in one History transaction.
+    /// </summary>
+    /// <param name="systems">
+    /// Distinct system snapshots returned by SceneQueries.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The outcome of resetting the exact systems.
+    /// </returns>
     public ValueTask<SceneEditResult> ResetSystemsAsync(
         IReadOnlyList<SceneObjectSnapshot> systems,
         CancellationToken cancellationToken = default

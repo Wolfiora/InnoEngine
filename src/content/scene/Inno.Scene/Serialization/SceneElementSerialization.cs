@@ -18,12 +18,24 @@ public sealed class SceneElementSerialization
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
-    /// <summary>Checks whether removing an attached component or system preserves the retained scene's serialized references.</summary>
-    /// <param name="target">The component or system to exclude from the retained graph.</param>
-    /// <param name="serialization">The scene owner's active serialization registry.</param>
-    /// <param name="assets">The scene owner's asset resolver.</param>
-    /// <returns>False when removal is prohibited or retained state cannot be serialized without the element.</returns>
-    /// <remarks>Run on the scene owner thread. Nonserialized references held by scripts are outside this check.</remarks>
+    /// <summary>
+    /// Checks whether removing an attached component or system preserves the retained scene's serialized references.
+    /// </summary>
+    /// <param name="target">
+    /// The component or system to exclude from the retained graph.
+    /// </param>
+    /// <param name="serialization">
+    /// The scene owner's active serialization registry.
+    /// </param>
+    /// <param name="assets">
+    /// The scene owner's asset resolver.
+    /// </param>
+    /// <returns>
+    /// False when removal is prohibited or retained state cannot be serialized without the element.
+    /// </returns>
+    /// <remarks>
+    /// Run on the scene owner thread. Nonserialized references held by scripts are outside this check.
+    /// </remarks>
     public bool CanRemoveElement(
         EngineObject target,
         SerializationRegistry serialization,

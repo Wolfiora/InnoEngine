@@ -51,13 +51,27 @@ public sealed class SceneSubtreeSerialization
         return CaptureSelection([root], serialization, assets);
     }
 
-    /// <summary>Captures the selected roots as one detached graph, retaining references between their subtrees.</summary>
-    /// <param name="roots">A nonempty, ordered list of distinct, nonoverlapping roots in one loaded scene.</param>
-    /// <param name="serialization">The registry that owns the current scene converters.</param>
-    /// <param name="assets">The resolver used to encode referenced assets.</param>
-    /// <param name="freshIdentities">Assigns new persistent identities to every captured object and component.</param>
-    /// <returns>Detached data containing the subtrees in root order with external same-scene references preserved.</returns>
-    /// <exception cref="ArgumentException">The roots are empty, invalid, overlap, or belong to different scenes.</exception>
+    /// <summary>
+    /// Captures the selected roots as one detached graph, retaining references between their subtrees.
+    /// </summary>
+    /// <param name="roots">
+    /// A nonempty, ordered list of distinct, nonoverlapping roots in one loaded scene.
+    /// </param>
+    /// <param name="serialization">
+    /// The registry that owns the current scene converters.
+    /// </param>
+    /// <param name="assets">
+    /// The resolver used to encode referenced assets.
+    /// </param>
+    /// <param name="freshIdentities">
+    /// Assigns new persistent identities to every captured object and component.
+    /// </param>
+    /// <returns>
+    /// Detached data containing the subtrees in root order with external same-scene references preserved.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The roots are empty, invalid, overlap, or belong to different scenes.
+    /// </exception>
     public byte[] CaptureSelection(
         IReadOnlyList<GameObject> roots,
         SerializationRegistry serialization,
@@ -71,13 +85,27 @@ public sealed class SceneSubtreeSerialization
         return serialization.Serialize(new SceneSubtreeState(roots) { freshIdentities = freshIdentities }, context);
     }
 
-    /// <summary>Checks that persistent state outside all selected subtrees can survive their removal.</summary>
-    /// <param name="roots">A nonempty list of distinct, nonoverlapping roots in one loaded scene.</param>
-    /// <param name="serialization">The registry that owns the current scene converters.</param>
-    /// <param name="assets">The resolver for assets referenced by the scene.</param>
-    /// <returns>False if retained references or opaque state prevent proving that the removal is reversible.</returns>
-    /// <exception cref="ArgumentException">The roots are empty, invalid, overlap, or belong to different scenes.</exception>
-    /// <remarks>Runs on the scene owner thread. Nonserialized references held by scripts are outside this check.</remarks>
+    /// <summary>
+    /// Checks that persistent state outside all selected subtrees can survive their removal.
+    /// </summary>
+    /// <param name="roots">
+    /// A nonempty list of distinct, nonoverlapping roots in one loaded scene.
+    /// </param>
+    /// <param name="serialization">
+    /// The registry that owns the current scene converters.
+    /// </param>
+    /// <param name="assets">
+    /// The resolver for assets referenced by the scene.
+    /// </param>
+    /// <returns>
+    /// False if retained references or opaque state prevent proving that the removal is reversible.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The roots are empty, invalid, overlap, or belong to different scenes.
+    /// </exception>
+    /// <remarks>
+    /// Runs on the scene owner thread. Nonserialized references held by scripts are outside this check.
+    /// </remarks>
     public bool CanRemoveSelection(
         IReadOnlyList<GameObject> roots,
         SerializationRegistry serialization,
@@ -163,16 +191,36 @@ public sealed class SceneSubtreeSerialization
         int siblingIndex
     ) => RestoreSelection(scene, data, serialization, assets, [(parent, siblingIndex)])[0];
 
-    /// <summary>Restores a captured graph and places its roots together without changing survivor order.</summary>
-    /// <param name="scene">The loaded destination scene.</param>
-    /// <param name="data">The detached bytes captured from the source scene.</param>
-    /// <param name="serialization">The registry that owns the current scene converters.</param>
-    /// <param name="assets">The resolver used to restore referenced assets.</param>
-    /// <param name="placements">The final parent and sibling index for each root, in capture order.</param>
-    /// <returns>The restored roots in capture order.</returns>
-    /// <exception cref="ArgumentException">A destination parent belongs to another scene.</exception>
-    /// <exception cref="InvalidDataException">The captured data and destinations do not describe the same number of roots.</exception>
-    /// <exception cref="InvalidOperationException">The destination is not a live loaded scene.</exception>
+    /// <summary>
+    /// Restores a captured graph and places its roots together without changing survivor order.
+    /// </summary>
+    /// <param name="scene">
+    /// The loaded destination scene.
+    /// </param>
+    /// <param name="data">
+    /// The detached bytes captured from the source scene.
+    /// </param>
+    /// <param name="serialization">
+    /// The registry that owns the current scene converters.
+    /// </param>
+    /// <param name="assets">
+    /// The resolver used to restore referenced assets.
+    /// </param>
+    /// <param name="placements">
+    /// The final parent and sibling index for each root, in capture order.
+    /// </param>
+    /// <returns>
+    /// The restored roots in capture order.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// A destination parent belongs to another scene.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// The captured data and destinations do not describe the same number of roots.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The destination is not a live loaded scene.
+    /// </exception>
     public IReadOnlyList<GameObject> RestoreSelection(
         GameScene scene,
         ReadOnlySpan<byte> data,

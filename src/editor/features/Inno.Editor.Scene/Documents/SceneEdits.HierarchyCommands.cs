@@ -15,13 +15,27 @@ public sealed partial class SceneEdits
     /// <summary>
     /// Moves selected roots in their supplied order. Descendants of selected objects stay with their parents.
     /// </summary>
-    /// <param name="targets">The selected object snapshots from the same world as the destination.</param>
-    /// <param name="destination">The captured scene or object relative to which objects will be moved.</param>
-    /// <param name="placement">Whether to place the objects inside, before, or after the destination.</param>
-    /// <param name="cancellationToken">Cancels before admission; an admitted worker request is drained.</param>
-    /// <param name="index">For inside placement, the index after removing the moving roots. Null appends.</param>
-    /// <returns>The addressed world's outcome. Retired snapshots are not rebound.</returns>
-    /// <remarks>Submit on the Editor owner thread. Play requires a paused worker.</remarks>
+    /// <param name="targets">
+    /// The selected object snapshots from the same world as the destination.
+    /// </param>
+    /// <param name="destination">
+    /// The captured scene or object relative to which objects will be moved.
+    /// </param>
+    /// <param name="placement">
+    /// Whether to place the objects inside, before, or after the destination.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission; an admitted worker request is drained.
+    /// </param>
+    /// <param name="index">
+    /// For inside placement, the index after removing the moving roots. Null appends.
+    /// </param>
+    /// <returns>
+    /// The addressed world's outcome. Retired snapshots are not rebound.
+    /// </returns>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> MoveGameObjectsAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectSnapshot destination,
@@ -74,11 +88,21 @@ public sealed partial class SceneEdits
     /// <summary>
     /// Renames the exact captured scene if the captured name still matches.
     /// </summary>
-    /// <param name="target">A scene snapshot from the addressed world.</param>
-    /// <param name="name">The non-blank new display name.</param>
-    /// <param name="cancellationToken">Cancels before admission; an admitted worker request is drained.</param>
-    /// <returns>The authoritative outcome, including a conflict if the name changed.</returns>
-    /// <remarks>Submit on the Editor owner thread. Play requires a paused worker.</remarks>
+    /// <param name="target">
+    /// A scene snapshot from the addressed world.
+    /// </param>
+    /// <param name="name">
+    /// The non-blank new display name.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission; an admitted worker request is drained.
+    /// </param>
+    /// <returns>
+    /// The authoritative outcome, including a conflict if the name changed.
+    /// </returns>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> RenameSceneAsync(
         SceneObjectSnapshot target,
         string name,
@@ -88,11 +112,21 @@ public sealed partial class SceneEdits
     /// <summary>
     /// Renames the exact captured object if the captured name still matches.
     /// </summary>
-    /// <param name="target">An object snapshot from the addressed world.</param>
-    /// <param name="name">The non-blank new display name.</param>
-    /// <param name="cancellationToken">Cancels before admission; an admitted worker request is drained.</param>
-    /// <returns>The authoritative outcome, including a conflict if the name changed.</returns>
-    /// <remarks>Submit on the Editor owner thread. Play requires a paused worker.</remarks>
+    /// <param name="target">
+    /// An object snapshot from the addressed world.
+    /// </param>
+    /// <param name="name">
+    /// The non-blank new display name.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission; an admitted worker request is drained.
+    /// </param>
+    /// <returns>
+    /// The authoritative outcome, including a conflict if the name changed.
+    /// </returns>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> RenameGameObjectAsync(
         SceneObjectSnapshot target,
         string name,

@@ -32,19 +32,35 @@ public sealed partial class SceneEdits
     /// <returns>
     /// The result with the exact reference of the new object on success.
     /// </returns>
-    /// <remarks>Submit on the Editor owner thread. Play requires a paused worker.</remarks>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> CreateGameObjectAsync(
         SceneObjectSnapshot destination,
         CancellationToken cancellationToken = default
     ) => CreateGameObjectCoreAsync(destination, initial: null, cancellationToken);
 
-    /// <summary>Creates an object with its initial name and local position in one edit and one History entry.</summary>
-    /// <param name="destination">The exact scene or parent snapshot and its captured hierarchy revision.</param>
-    /// <param name="name">The nonblank initial display name.</param>
-    /// <param name="localPosition">The finite position relative to the destination parent.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The authoritative outcome with the exact new object reference on success.</returns>
-    /// <remarks>Submit on the Editor owner thread. Play requires a paused worker.</remarks>
+    /// <summary>
+    /// Creates an object with its initial name and local position in one edit and one History entry.
+    /// </summary>
+    /// <param name="destination">
+    /// The exact scene or parent snapshot and its captured hierarchy revision.
+    /// </param>
+    /// <param name="name">
+    /// The nonblank initial display name.
+    /// </param>
+    /// <param name="localPosition">
+    /// The finite position relative to the destination parent.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The authoritative outcome with the exact new object reference on success.
+    /// </returns>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
     public ValueTask<SceneEditResult> CreateGameObjectAsync(
         SceneObjectSnapshot destination,
         string name,
@@ -216,10 +232,18 @@ public sealed partial class SceneEdits
     /// <summary>
     /// Instantiates a prefab in the captured authoring scene or under the captured parent object.
     /// </summary>
-    /// <param name="prefabID">The persistent identity of the prefab in the asset catalog.</param>
-    /// <param name="destination">The authoring scene or parent snapshot returned by SceneQueries.</param>
-    /// <param name="cancellationToken">Cancels before the owner admits the edit.</param>
-    /// <returns>The result with the exact new root reference after the subtree is recorded in History.</returns>
+    /// <param name="prefabID">
+    /// The persistent identity of the prefab in the asset catalog.
+    /// </param>
+    /// <param name="destination">
+    /// The authoring scene or parent snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The result with the exact new root reference after the subtree is recorded in History.
+    /// </returns>
     public ValueTask<SceneEditResult> InstantiatePrefabAsync(
         Guid prefabID,
         SceneObjectSnapshot destination,

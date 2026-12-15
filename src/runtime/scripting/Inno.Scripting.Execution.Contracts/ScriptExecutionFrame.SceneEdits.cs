@@ -105,12 +105,24 @@ public sealed partial class ScriptExecutionFrame
         return channel.WriteAsync(response, cancellationToken);
     }
 
-    /// <summary>Reads the current worker's hierarchy, reconstructing changes against the supplied projection.</summary>
-    /// <param name="channel">The published worker connection.</param>
-    /// <param name="identity">The exact worker generation expected in the reply.</param>
-    /// <param name="baseline">The last accepted baseline for this generation, or null to request a complete hierarchy.</param>
-    /// <param name="cancellationToken">Cancels the exchange.</param>
-    /// <returns>The current immutable hierarchy, or null when the owner cannot publish one within its budget.</returns>
+    /// <summary>
+    /// Reads the current worker's hierarchy, reconstructing changes against the supplied projection.
+    /// </summary>
+    /// <param name="channel">
+    /// The published worker connection.
+    /// </param>
+    /// <param name="identity">
+    /// The exact worker generation expected in the reply.
+    /// </param>
+    /// <param name="baseline">
+    /// The last accepted baseline for this generation, or null to request a complete hierarchy.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// The current immutable hierarchy, or null when the owner cannot publish one within its budget.
+    /// </returns>
     public async ValueTask<ScriptExecutionHierarchy?> ReadHierarchyAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
@@ -154,9 +166,15 @@ public sealed partial class ScriptExecutionFrame
         }
     }
 
-    /// <summary>Decodes the last accepted hierarchy publication sequence.</summary>
-    /// <param name="request">The hierarchy request body, excluding the command byte.</param>
-    /// <returns>The non-negative sequence. Zero requests a complete hierarchy.</returns>
+    /// <summary>
+    /// Decodes the last accepted hierarchy publication sequence.
+    /// </summary>
+    /// <param name="request">
+    /// The hierarchy request body, excluding the command byte.
+    /// </param>
+    /// <returns>
+    /// The non-negative sequence. Zero requests a complete hierarchy.
+    /// </returns>
     public long DecodeHierarchySequence(ReadOnlySpan<byte> request)
     {
         if (request.Length != sizeof(long) || BinaryPrimitives.ReadInt64LittleEndian(request) is < 0)
@@ -166,13 +184,27 @@ public sealed partial class ScriptExecutionFrame
         return BinaryPrimitives.ReadInt64LittleEndian(request);
     }
 
-    /// <summary>Publishes changes for a matching baseline, a complete snapshot to resynchronize, or unavailability.</summary>
-    /// <param name="channel">The worker connection.</param>
-    /// <param name="hierarchy">The detached hierarchy, or null when unavailable.</param>
-    /// <param name="previous">The previously sent hierarchy on this connection.</param>
-    /// <param name="baseSequence">The acknowledged hierarchy publication sequence from the request.</param>
-    /// <param name="cancellationToken">Cancels delivery.</param>
-    /// <returns>Completion after delivery.</returns>
+    /// <summary>
+    /// Publishes changes for a matching baseline, a complete snapshot to resynchronize, or unavailability.
+    /// </summary>
+    /// <param name="channel">
+    /// The worker connection.
+    /// </param>
+    /// <param name="hierarchy">
+    /// The detached hierarchy, or null when unavailable.
+    /// </param>
+    /// <param name="previous">
+    /// The previously sent hierarchy on this connection.
+    /// </param>
+    /// <param name="baseSequence">
+    /// The acknowledged hierarchy publication sequence from the request.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels delivery.
+    /// </param>
+    /// <returns>
+    /// Completion after delivery.
+    /// </returns>
     public ValueTask ReplyHierarchyAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionHierarchy? hierarchy,
@@ -200,12 +232,24 @@ public sealed partial class ScriptExecutionFrame
         );
     }
 
-    /// <summary>Reads a bounded inspection from the existing worker connection.</summary>
-    /// <param name="channel">The published worker connection.</param>
-    /// <param name="identity">The exact published generation.</param>
-    /// <param name="target">The exact scene object to inspect.</param>
-    /// <param name="cancellationToken">Cancels the exchange.</param>
-    /// <returns>The detached inspection, or null when unavailable.</returns>
+    /// <summary>
+    /// Reads a bounded inspection from the existing worker connection.
+    /// </summary>
+    /// <param name="channel">
+    /// The published worker connection.
+    /// </param>
+    /// <param name="identity">
+    /// The exact published generation.
+    /// </param>
+    /// <param name="target">
+    /// The exact scene object to inspect.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// The detached inspection, or null when unavailable.
+    /// </returns>
     public async ValueTask<ScriptExecutionInspection?> ReadSceneInspectionAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
@@ -223,9 +267,15 @@ public sealed partial class ScriptExecutionFrame
         return response is [0] ? null : ScriptExecutionInspection.Decode(response, identity, target);
     }
 
-    /// <summary>Reads the exact target encoded in a classified inspection request.</summary>
-    /// <param name="request">The inspection request body, excluding the command byte.</param>
-    /// <returns>The requested scene address.</returns>
+    /// <summary>
+    /// Reads the exact target encoded in a classified inspection request.
+    /// </summary>
+    /// <param name="request">
+    /// The inspection request body, excluding the command byte.
+    /// </param>
+    /// <returns>
+    /// The requested scene address.
+    /// </returns>
     public ScriptExecutionSceneTarget DecodeSceneInspectionTarget(ReadOnlySpan<byte> request)
     {
         if (request.Length != INSPECTION_REQUEST_SIZE - 1)
@@ -235,11 +285,21 @@ public sealed partial class ScriptExecutionFrame
         return new(new Guid(request[..16]), BinaryPrimitives.ReadInt32LittleEndian(request[16..]));
     }
 
-    /// <summary>Replies with detached inspection data, or reports that it is unavailable.</summary>
-    /// <param name="channel">The authenticated worker connection.</param>
-    /// <param name="inspection">The captured properties, if available.</param>
-    /// <param name="cancellationToken">Cancels delivery.</param>
-    /// <returns>Completion after the reply.</returns>
+    /// <summary>
+    /// Replies with detached inspection data, or reports that it is unavailable.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated worker connection.
+    /// </param>
+    /// <param name="inspection">
+    /// The captured properties, if available.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels delivery.
+    /// </param>
+    /// <returns>
+    /// Completion after the reply.
+    /// </returns>
     public ValueTask ReplySceneInspectionAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionInspection? inspection,

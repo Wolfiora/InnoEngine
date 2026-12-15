@@ -57,6 +57,8 @@ public enum ScriptExecutionWorldCommand
     /// Reads a detached hierarchy baseline from the main world without advancing simulation.
     /// </summary>
     ReadHierarchy,
-    /// <summary>Reads detached Inspector values for one exact main-world target.</summary>
+    /// <summary>
+    /// Reads detached Inspector values for one exact main-world target.
+    /// </summary>
     ReadSceneInspection
 }

@@ -71,7 +71,9 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </summary>
     public long acknowledgedFrame { get; private set; }
 
-    /// <summary>Gets the revision of scene edits observed outside advancing simulation frames.</summary>
+    /// <summary>
+    /// Gets the revision of scene edits observed outside advancing simulation frames.
+    /// </summary>
     public ulong sceneEditVersion { get; private set; }
 
     /// <summary>
@@ -95,7 +97,9 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </summary>
     public ScriptExecutionHierarchy? hierarchy => m_hierarchy?.identity == m_active ? m_hierarchy : null;
 
-    /// <summary>Gets whether the current worker accepts a new scene mutation at its paused safe point.</summary>
+    /// <summary>
+    /// Gets whether the current worker accepts a new scene mutation at its paused safe point.
+    /// </summary>
     public bool canSubmitSceneEdit
         => hierarchy is not null
            && m_hierarchyRead is null
@@ -431,7 +435,9 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <param name="sceneNavigation">
     /// Scene camera gesture to consume without advancing simulation.
     /// </param>
-    /// <returns>Whether the presentation was submitted.</returns>
+    /// <returns>
+    /// Whether the presentation was submitted.
+    /// </returns>
     public bool PresentPaused(
         ScriptExecutionViewports viewports,
         ScriptExecutionSceneNavigation sceneNavigation = default
@@ -573,11 +579,21 @@ public sealed class ScriptExecutionSession : IDisposable
         string name
     ) => m_supervisor.ReadPropertyAsync(RequireActive(), target, name).AsTask().GetAwaiter().GetResult();
 
-    /// <summary>Samples an exact target at a paused simulation boundary for synchronous frame automation.</summary>
-    /// <param name="identity">The generation that granted the reference.</param>
-    /// <param name="target">The target's persistent and runtime identities.</param>
-    /// <returns>Detached inspection data, or null if the exact target is no longer available.</returns>
-    /// <remarks>Presentation queries must use the asynchronous inspection projection instead.</remarks>
+    /// <summary>
+    /// Samples an exact target at a paused simulation boundary for synchronous frame automation.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation that granted the reference.
+    /// </param>
+    /// <param name="target">
+    /// The target's persistent and runtime identities.
+    /// </param>
+    /// <returns>
+    /// Detached inspection data, or null if the exact target is no longer available.
+    /// </returns>
+    /// <remarks>
+    /// Presentation queries must use the asynchronous inspection projection instead.
+    /// </remarks>
     public ScriptExecutionInspection? ReadSceneInspection(ScriptExecutionIdentity identity, ScriptExecutionSceneTarget target)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -650,10 +666,18 @@ public sealed class ScriptExecutionSession : IDisposable
         ) => (await exchange.ConfigureAwait(false)).receipt;
     }
 
-    /// <summary>Reads the detached hierarchy for the specified published generation.</summary>
-    /// <param name="identity">The exact generation to read.</param>
-    /// <param name="cancellationToken">Cancels the admission wait. An admitted read drains on the connection.</param>
-    /// <returns>The complete hierarchy after applying any incremental change, or null when unavailable.</returns>
+    /// <summary>
+    /// Reads the detached hierarchy for the specified published generation.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact generation to read.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the admission wait. An admitted read drains on the connection.
+    /// </param>
+    /// <returns>
+    /// The complete hierarchy after applying any incremental change, or null when unavailable.
+    /// </returns>
     public ValueTask<ScriptExecutionHierarchy?> ReadHierarchyAsync(
         ScriptExecutionIdentity identity,
         CancellationToken cancellationToken = default
@@ -706,10 +730,18 @@ public sealed class ScriptExecutionSession : IDisposable
         }
     }
 
-    /// <summary>Attempts to schedule a detached inspection without waiting for worker traffic.</summary>
-    /// <param name="identity">The generation that owns the inspected address.</param>
-    /// <param name="target">The exact worker target.</param>
-    /// <returns>The admitted read, or null when the connection cannot admit it now.</returns>
+    /// <summary>
+    /// Attempts to schedule a detached inspection without waiting for worker traffic.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation that owns the inspected address.
+    /// </param>
+    /// <param name="target">
+    /// The exact worker target.
+    /// </param>
+    /// <returns>
+    /// The admitted read, or null when the connection cannot admit it now.
+    /// </returns>
     public Task<ScriptExecutionInspection?>? TryReadSceneInspection(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneTarget target

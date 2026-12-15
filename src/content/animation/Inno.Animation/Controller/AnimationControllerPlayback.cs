@@ -63,8 +63,12 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
         ) { playbackID = m_playbackID };
 
-    /// <summary>Samples the controller for display without advancing its playback clocks.</summary>
-    /// <returns>The detached state, input values and active extension intervals.</returns>
+    /// <summary>
+    /// Samples the controller for display without advancing its playback clocks.
+    /// </summary>
+    /// <returns>
+    /// The detached state, input values and active extension intervals.
+    /// </returns>
     [ScriptingApiIgnore]
     public AnimationPlaybackProjection CaptureProjection()
     {
