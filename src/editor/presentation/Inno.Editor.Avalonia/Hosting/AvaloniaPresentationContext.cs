@@ -329,6 +329,8 @@ internal sealed class AvaloniaPresentationContext(
         bool Install(PresentationViewportAttachment layout) => surface.TryPresent(host, layout, composition);
     }
 
+    internal PresentationFrame? GetPresentedFrame(string viewportID) => m_outputs[viewportID].surface?.presentedFrame;
+
     internal string? GetOutputUnavailableReason(string viewportID)
         => m_outputs.TryGetValue(viewportID, out WorkerOutput? output) ? output.surface?.unavailableReason : null;
 

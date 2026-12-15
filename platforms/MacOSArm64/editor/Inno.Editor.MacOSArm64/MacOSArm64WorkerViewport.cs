@@ -18,14 +18,17 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
     private const string EVENT_TYPE = KnownPlatformGraphicsExternalSemaphoreHandleTypes.MetalSharedEvent;
 
     private readonly MacOSArm64RemoteLayer m_remote;
+    private readonly string m_viewportID;
     private Task? m_transfer;
+    private PresentationFrame m_pendingFrame;
     private AvaloniaViewportComposition? m_target;
     private (Guid sessionID, long generation) m_identity;
-    private bool m_presented;
+    private PresentationFrame? m_presentedFrame;
     private string? m_error;
 
     internal MacOSArm64WorkerViewport(string viewportID)
     {
+        m_viewportID = viewportID;
         m_remote = new MacOSArm64RemoteLayer(viewportID);
         try
         {
@@ -42,6 +45,9 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
     public override bool usesComposition => true;
 
     /// <inheritdoc/>
+    public override PresentationFrame? presentedFrame => m_presentedFrame;
+
+    /// <inheritdoc/>
     public override string? unavailableReason => m_error;
 
     /// <inheritdoc/>
@@ -55,14 +61,14 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         bool transferBelongsToTarget = m_identity == identity && m_target == composition;
         if (m_transfer is { IsCompleted: false })
         {
-            return transferBelongsToTarget && m_presented;
+            return transferBelongsToTarget && m_presentedFrame.HasValue;
         }
         ObserveTransfer();
         if (!transferBelongsToTarget)
         {
             m_identity = identity;
             m_target = composition;
-            m_presented = false;
+            m_presentedFrame = null;
             m_error = null;
         }
         return Refresh();
@@ -78,7 +84,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         }
         if (m_transfer is not null || !composition.interop.IsCompleted)
         {
-            return m_presented && m_error is null;
+            return m_presentedFrame.HasValue && m_error is null;
         }
         try
         {
@@ -103,10 +109,18 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
             ) {
                 throw new NotSupportedException("The compositor does not support IOSurface timeline synchronization.");
             }
-            if (pending.image is null)
+            if (pending.image is not { } image)
             {
-                return m_presented;
+                return m_presentedFrame.HasValue;
             }
+            m_pendingFrame = new PresentationFrame(
+                new PresentationOutputAddress(image.identity.sessionID, m_viewportID),
+                image.identity.generation,
+                image.frame.resourceEpoch,
+                image.frame.frameSequence,
+                image.width,
+                image.height
+            );
             m_transfer = composition.TransferAsync(surface => TransferAsync(interop, surface, pending.Take()));
         }
         catch (Exception exception)
@@ -114,7 +128,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
             m_error = $"Play viewport unavailable: {exception.Message}";
             return false;
         }
-        return m_presented;
+        return m_presentedFrame.HasValue;
     }
 
     /// <inheritdoc/>
@@ -130,7 +144,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         Hide();
         m_identity = default;
         m_target = null;
-        m_presented = false;
+        m_presentedFrame = null;
         m_error = null;
     }
 
@@ -164,7 +178,7 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         try
         {
             transfer.GetAwaiter().GetResult();
-            m_presented = m_target is not null;
+            m_presentedFrame = m_target is null ? null : m_pendingFrame;
         }
         catch (Exception exception)
         {

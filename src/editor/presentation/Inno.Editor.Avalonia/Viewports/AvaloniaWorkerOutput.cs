@@ -16,6 +16,11 @@ public abstract class AvaloniaWorkerOutput : IDisposable
     public virtual bool usesComposition => false;
 
     /// <summary>
+    /// Gets the last completed composition transfer, or null before installation or for a native window.
+    /// </summary>
+    public virtual PresentationFrame? presentedFrame => null;
+
+    /// <summary>
     /// Gets the reason presentation is unavailable, if the transport detected a failure.
     /// </summary>
     public virtual string? unavailableReason => null;
