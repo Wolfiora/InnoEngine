@@ -36,6 +36,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private bool m_frozen;
     private bool m_controlled;
     private ScriptExecutionSceneSet? m_pendingSnapshot;
+    private ScriptExecutionHierarchy? m_pendingHierarchy;
     private ScriptExecutionSceneSet? m_committed;
     private ScriptExecutionArtifacts? m_deployment;
     private Task<ScriptExecutionCheckpoint?>? m_backgroundCapture;
@@ -93,7 +94,7 @@ public sealed class ScriptExecutionSession : IDisposable
 
     /// <summary>
     /// Gets the last immutable hierarchy received for the active worker generation without waiting for IPC.
-    /// A newly published or unavailable generation has no hierarchy until its baseline arrives.
+    /// A checkpoint handoff publishes with its baseline. Initial and recovered worlds obtain their baseline after publication.
     /// </summary>
     public ScriptExecutionHierarchy? hierarchy => m_hierarchy?.identity == m_active ? m_hierarchy : null;
 
@@ -234,12 +235,16 @@ public sealed class ScriptExecutionSession : IDisposable
 
             ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source.Value).ConfigureAwait(false);
             m_pendingSnapshot = checkpoint.sceneSet;
-            return await m_supervisor.StageCompilationHandoffAsync(
+            return await CompleteHandoffAsync(
                 candidate,
-                m_project.projectDirectory,
-                compilation,
-                checkpoint,
-                pack,
+                m_supervisor.StageCompilationHandoffAsync(
+                    candidate,
+                    m_project.projectDirectory,
+                    compilation,
+                    checkpoint,
+                    pack,
+                    cancellationToken
+                ),
                 cancellationToken
             ).ConfigureAwait(false);
         }
@@ -306,7 +311,7 @@ public sealed class ScriptExecutionSession : IDisposable
                 return false;
             }
             m_active = next;
-            ResetHierarchy();
+            ResetHierarchy(m_pendingHierarchy);
             ScriptExecutionArtifacts? previous = m_deployment;
             m_deployment = m_supervisor.RetainDeployment(next);
             m_committed = m_pendingSnapshot;
@@ -987,12 +992,12 @@ public sealed class ScriptExecutionSession : IDisposable
         }
     }
 
-    private void ResetHierarchy()
+    private void ResetHierarchy(ScriptExecutionHierarchy? baseline = null)
     {
         m_hierarchyRead = null;
         m_inspectionRead = null;
-        m_hierarchy = null;
-        m_hierarchyDirty = true;
+        m_hierarchy = baseline;
+        m_hierarchyDirty = baseline is null;
     }
 
     private void ObserveSceneEdit()
@@ -1074,7 +1079,24 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source).ConfigureAwait(false);
         m_pendingSnapshot = checkpoint.sceneSet;
-        return await m_supervisor.RefreshHandoffAsync(candidate, checkpoint, cancellationToken).ConfigureAwait(false);
+        return await CompleteHandoffAsync(
+            candidate,
+            m_supervisor.RefreshHandoffAsync(candidate, checkpoint, cancellationToken),
+            cancellationToken
+        ).ConfigureAwait(false);
+    }
+
+    private async Task<bool> CompleteHandoffAsync(
+        ScriptExecutionIdentity candidate,
+        ValueTask<bool> preparation,
+        CancellationToken cancellationToken
+    ) {
+        if (!await preparation.ConfigureAwait(false))
+        {
+            return false;
+        }
+        m_pendingHierarchy = await m_supervisor.ReadPreparedHierarchyAsync(candidate, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     // Superseding the candidate must not interrupt a framed exchange on the live connection.
@@ -1092,5 +1114,6 @@ public sealed class ScriptExecutionSession : IDisposable
         m_frozen = false;
         m_sceneAdmissionClosed = false;
         m_pendingSnapshot = null;
+        m_pendingHierarchy = null;
     }
 }

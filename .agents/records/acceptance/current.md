@@ -77,6 +77,10 @@ The unchanged `PlayActionsKeepTheCurrentGameAcrossCompilerFailureAndRepair` real
 
 ### History after worker replacement
 
+On `2ea2cbba9` plus worker-owner blobs `a0c530e2dba3` and `97a805826c31` and integration-test blobs `bf0d1e4c8686` and `6ccb01398868`, the macOS ARM64 Debug scripting-reload integration suite passed (13/13). A running handoff exposes the new hierarchy as soon as the owner observes the new generation. A paused handoff refreshes the candidate after a late edit and publishes the refreshed hierarchy without advancing the frame or requiring another hierarchy read. The first run failed one assertion expecting the old pending-baseline behavior; the replacement assertion checks the new identity and the late edit directly on the published projection. A broken compiler or a failed checkpoint restore still preserves the previous published worker. Hierarchy-budget failure was not exercised. Old Undo/Redo still rejects generation changes; property-contract continuity and History rebinding remain open.
+
+The four-file source check reported 64 findings, none on changed lines. The branch source check on `2ea2cbba9` reported 224 findings across 301 checked sources. These are not passes. The earlier Editor Core, Avalonia and Application regressions on `2ea2cbba9` passed (220/220); they do not replace the worker suite or hosted and native validation for the successor.
+
 On `56072d9c2` plus the integration test blob `223386cef4037705182c7aa68f36694b91012fd4`, the real-worker filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. Both History stacks were nonempty before replacement. Once the successor was paused with its own projection, the public Undo and Redo Actions reported unavailable and refused execution. Replacement and the rejected actions left both stack depths unchanged, and the actions did not advance the acknowledged frame. This verifies rejection, not History rebinding to a new worker. The one-file style check under `--paths-from /tmp/inno-scene-play.gALlGy/scene-document-commands-paths.txt` reports the same 50 existing findings, none on changed lines.
 
 ### Scene asset load ownership

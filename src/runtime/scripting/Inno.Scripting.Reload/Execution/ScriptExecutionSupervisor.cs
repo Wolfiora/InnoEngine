@@ -565,6 +565,43 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return artifacts.Retain();
     }
 
+    internal async ValueTask<ScriptExecutionHierarchy> ReadPreparedHierarchyAsync(
+        ScriptExecutionIdentity candidate,
+        CancellationToken cancellationToken
+    ) {
+        await m_changes.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (m_closing || !m_candidateReady || m_secondary is not { } slot || slot.identity != candidate)
+            {
+                throw new InvalidOperationException("The prepared generation cannot supply a hierarchy baseline.");
+            }
+            using CancellationTokenSource read = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            read.CancelAfter(FRAME_TIMEOUT);
+            try
+            {
+                return await m_frames.ReadHierarchyAsync(slot.channel!, candidate, baseline: null, read.Token).ConfigureAwait(false)
+                       ?? throw new InvalidDataException("The prepared generation could not project its hierarchy within the budget.");
+            }
+            catch (Exception projectionFailure)
+            {
+                try
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+                catch (Exception retirementFailure)
+                {
+                    throw new AggregateException(projectionFailure, retirementFailure);
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
     internal bool TryPublishWithRetirement(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive,

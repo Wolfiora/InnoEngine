@@ -469,8 +469,9 @@ public sealed class EditorPlayExecutionTests
                 PumpUntil(() => compilationModal.TryGetProgress(out _) || world.active != first);
                 Assert.True(compilationModal.TryGetProgress(out _));
                 PumpUntil(() => world.active != first);
+                Assert.Equal(world.active!.Value, Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy).identity);
                 Assert.False(compilationModal.TryGetProgress(out _));
-                Assert.Equal(world.active!.Value.generation, viewportGeneration);
+                Assert.Equal(world.active.Value.generation, viewportGeneration);
                 inheritedFrames = world.acknowledgedFrame;
                 Execute("pause");
                 Assert.False(File.Exists(solution));

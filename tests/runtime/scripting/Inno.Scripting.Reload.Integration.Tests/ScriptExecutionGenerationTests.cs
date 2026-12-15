@@ -618,15 +618,12 @@ public sealed class ScriptExecutionGenerationTests
             ScriptExecutionIdentity second = Assert.IsType<ScriptExecutionIdentity>(world.active);
             Assert.True(second.generation > first.generation);
             Assert.Equal(editVersion + 1, world.sceneEditVersion);
-            Assert.False(world.canSubmitSceneEdit);
+            Assert.True(world.canSubmitSceneEdit);
+            ScriptExecutionHierarchy inherited = Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy);
+            Assert.Equal(second, inherited.identity);
             ScriptExecutionWorldState state = world.ReadState();
             Assert.True(state.isPaused);
             Assert.Equal(frame, state.frameCount);
-            ScriptExecutionHierarchy inherited = Assert.IsType<ScriptExecutionHierarchy>(
-                world.ReadHierarchyAsync(second, handoff.Token).GetAwaiter().GetResult()
-            );
-            world.PumpHierarchy();
-            Assert.True(world.canSubmitSceneEdit);
             ScriptExecutionHierarchyObject renamed = Assert.Single(Assert.Single(inherited.scenes).objects);
             Assert.Equal(target.target.persistentID, renamed.target.persistentID);
             Assert.Equal("Edited after checkpoint", renamed.name);
