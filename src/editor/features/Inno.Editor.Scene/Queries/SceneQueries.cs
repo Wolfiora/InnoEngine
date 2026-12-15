@@ -27,18 +27,10 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly InspectionMetadata m_inspectionMetadata = new();
     private readonly Dictionary<RuntimeSession, WorldRegistration> m_worlds = [];
-    private readonly EditorSceneWorkspace m_workspace;
-    private readonly IEditorInteractionHost m_interactions;
+    private EditorSceneWorkspace m_workspace = default!;
+    private IEditorInteractionHost m_interactions = default!;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_active;
-
-    internal SceneQueries(
-        EditorSceneWorkspace workspace,
-        IEditorInteractionHost interactions
-    ) {
-        m_workspace = workspace;
-        m_interactions = interactions;
-    }
 
     /// <summary>
     /// Gets the current Play hierarchy revision for presentation invalidation, or null in Edit.
@@ -315,7 +307,14 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => m_active = true;
+    protected override void OnStart(EditorContext context)
+    {
+        EditorSceneWorkspace workspace = context.modules.Get<EditorSceneWorkspace>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_workspace = workspace;
+        m_interactions = interactions;
+        m_active = true;
+    }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)

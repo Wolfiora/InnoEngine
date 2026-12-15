@@ -16,16 +16,8 @@ namespace Inno.Editor.Exporting;
 [EditorModule("build-settings")]
 public sealed class BuildSettingsEdits : EditorModule
 {
-    private readonly BuildSettingsStore m_settings;
-    private readonly IEditorHistory m_history;
-
-    internal BuildSettingsEdits(
-        BuildSettingsStore settings,
-        IEditorInteractionHost interactions
-    ) {
-        m_settings = settings;
-        m_history = interactions.history;
-    }
+    private BuildSettingsStore m_settings = default!;
+    private IEditorHistory m_history = default!;
 
     /// <summary>
     /// Gets an isolated copy of the product-selected project defaults.
@@ -60,5 +52,14 @@ public sealed class BuildSettingsEdits : EditorModule
             }
         }
         return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        BuildSettingsStore settings = context.services.Get<BuildSettingsStore>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_settings = settings;
+        m_history = interactions.history;
     }
 }

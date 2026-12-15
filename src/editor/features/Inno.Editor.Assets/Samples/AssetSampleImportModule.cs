@@ -23,10 +23,10 @@ public sealed class AssetSampleImportModule : EditorModule
 {
     private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly object m_progressLock = new();
-    private readonly AssetEditingModule m_assets;
-    private readonly ScriptCompiler m_compiler;
-    private readonly IEditorScriptCompilation m_scripting;
-    private readonly Logger m_log;
+    private AssetEditingModule m_assets = default!;
+    private ScriptCompiler m_compiler = default!;
+    private IEditorScriptCompilation m_scripting = default!;
+    private Logger m_log = default!;
     private AssetSampleImportTransaction? m_import;
     private EditorHistoryPayload? m_historyPayload;
     private Exception? m_failure;
@@ -36,18 +36,6 @@ public sealed class AssetSampleImportModule : EditorModule
     private AssetSampleImportProgress m_progress = new(0, 0f, string.Empty, false);
     private long m_operation;
     private bool m_acceptProgress;
-
-    internal AssetSampleImportModule(
-        AssetEditingModule assets,
-        ScriptCompiler compiler,
-        IEditorScriptCompilation scripting,
-        LogRouter logs
-    ) {
-        m_assets = assets;
-        m_compiler = compiler;
-        m_scripting = scripting;
-        m_log = logs.CreateLogger<AssetSampleImportModule>();
-    }
 
     /// <summary>
     /// Defers later modules while the import pins their generation or requires a Host restart.
@@ -320,5 +308,18 @@ public sealed class AssetSampleImportModule : EditorModule
     {
         /// <inheritdoc/>
         public void Report(ScriptCompilationProgress value) => owner.SetProgress(0.2f + value.fraction * 0.6f, value.stage, operation);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetEditingModule assets = context.modules.Get<AssetEditingModule>();
+        ScriptCompiler compiler = context.services.Get<ScriptCompiler>();
+        IEditorScriptCompilation scripting = context.modules.Get<IEditorScriptCompilation>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        m_assets = assets;
+        m_compiler = compiler;
+        m_scripting = scripting;
+        m_log = logs.CreateLogger<AssetSampleImportModule>();
     }
 }

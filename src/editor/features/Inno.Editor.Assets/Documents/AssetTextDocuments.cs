@@ -20,20 +20,14 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
 {
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly string m_editAction;
+    private IEditorInteractionHost m_interactions = null!;
+    private string m_editAction = null!;
 
     /// <summary>
-    /// Creates the source provider without opening or reading a document.
+    /// Initializes the draft store during startup before exposing the provider.
     /// </summary>
-    /// <param name="assets">
-    /// The catalog and mounted source owner.
-    /// </param>
-    /// <param name="serialization">
-    /// The shared History payload serializer.
-    /// </param>
-    /// <param name="interactions">
-    /// The workspace that owns document lifetime and History.
+    /// <param name="context">
+    /// The current editor workspace.
     /// </param>
     /// <param name="providerID">
     /// The unique document provider identifier.
@@ -50,10 +44,8 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     /// <param name="editAction">
     /// The transactional Editor action registered by this feature.
     /// </param>
-    protected AssetTextDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        IEditorInteractionHost interactions,
+    protected void StartDocuments(
+        EditorContext context,
         string providerID,
         string historyKind,
         string extension,
@@ -62,6 +54,9 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(editAction);
 
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
         m_interactions = interactions;
         m_editAction = editAction;
         this.providerID = providerID;
@@ -76,16 +71,17 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
             static bytes => UTF8.GetString(bytes),
             static text => UTF8.GetBytes(text)
         );
+        drafts.Start();
     }
 
     /// <inheritdoc/>
-    public string providerID { get; }
+    public string providerID { get; private set; } = null!;
 
     /// <summary>
     /// Gets the source feature's existing writable draft store.
     /// </summary>
     [ScriptingApiIgnore]
-    public AssetDraftDocuments<string> drafts { get; }
+    public AssetDraftDocuments<string> drafts { get; private set; } = null!;
 
     /// <inheritdoc/>
     public bool TryRead(
@@ -158,8 +154,6 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     /// </returns>
     protected abstract string ReadLanguage(AssetPath path);
 
-    /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => drafts.Start();
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context) => drafts.Update();

@@ -13,40 +13,15 @@ namespace Inno.Editor.PlayMode;
 [EditorModule("play-mode", order = 220)]
 internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPanelModeSource
 {
-    private readonly EditorPlayModeController m_controller;
-    private readonly EditorPlayModeLoop m_loop;
-    private readonly EditorReloadCoordinator m_reloads;
+    private EditorPlayModeController m_controller = default!;
+    private EditorPlayModeLoop m_loop = default!;
+    private EditorReloadCoordinator m_reloads = default!;
 
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly EditorViewportInputs m_viewportInputs;
+    private IEditorInteractionHost m_interactions = default!;
+    private EditorViewportInputs m_viewportInputs = default!;
     private EventHub? m_clientRetirementEvents;
     private IDisposable? m_reloadRegistration;
     private IDisposable? m_journalSubscription;
-
-    internal EditorPlayModeModule(
-        EditorPlayModeLoop loop,
-        EngineHost engineHost,
-        IEditorScenePlayMode scenes,
-        IEditorScriptCompilation scripting,
-        IEditorInteractionHost interactions,
-        EditorViewportInputs viewportInputs,
-        EditorReloadCoordinator reloads
-    ) {
-        ArgumentNullException.ThrowIfNull(loop);
-        ArgumentNullException.ThrowIfNull(viewportInputs);
-        ArgumentNullException.ThrowIfNull(reloads);
-        m_loop = loop;
-        m_reloads = reloads;
-        m_interactions = interactions;
-        m_viewportInputs = viewportInputs;
-        m_controller = new EditorPlayModeController(
-            engineHost,
-            scenes,
-            scripting,
-            interactions,
-            engineHost.logs
-        ) { execution = loop.execution };
-    }
 
     /// <summary>
     /// Gets whether the current transition must prevent lower-priority editor updates.
@@ -124,6 +99,24 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     /// </param>
     protected override void OnStart(EditorContext context)
     {
+        EditorPlayModeLoop loop = context.services.Get<EditorPlayModeLoop>();
+        EngineHost engineHost = context.services.Get<EngineHost>();
+        IEditorScenePlayMode scenes = context.modules.Get<IEditorScenePlayMode>();
+        IEditorScriptCompilation scripting = context.modules.Get<IEditorScriptCompilation>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        EditorViewportInputs viewportInputs = context.services.Get<EditorViewportInputs>();
+        EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
+        m_loop = loop;
+        m_reloads = reloads;
+        m_interactions = interactions;
+        m_viewportInputs = viewportInputs;
+        m_controller = new EditorPlayModeController(
+            engineHost,
+            scenes,
+            scripting,
+            interactions,
+            engineHost.logs
+        ) { execution = loop.execution };
         m_reloadRegistration = m_reloads.RegisterGuard(m_controller);
         try
         {
@@ -186,6 +179,10 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     /// </summary>
     protected override void OnDispose()
     {
+        if (m_controller is null)
+        {
+            return;
+        }
         m_loop.Detach(m_controller);
         ReleaseVirtualInput();
         m_journalSubscription?.Dispose();

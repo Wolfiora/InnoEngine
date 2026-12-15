@@ -31,24 +31,14 @@ public sealed class ShaderGraphDefinitions : EditorModule
     private readonly ShaderGraphNodes m_shaderGraphNodes = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly TypeCatalog m_types;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private TypeCatalog m_types = default!;
     private LifetimeScope? m_lifetime;
     private ShaderNodeCompilerRegistry? m_nodes;
     private ShaderSourceFrontendRegistry? m_frontends;
     private ShaderGraphTemplateRegistry? m_templates;
     private ShaderTargetRegistry? m_targets;
-
-    internal ShaderGraphDefinitions(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        TypeCatalog types
-    ) {
-        m_assets = assets;
-        m_serialization = serialization;
-        m_types = types;
-    }
 
     /// <summary>
     /// Gets the borrowed current-generation node compiler registry; access before activation fails.
@@ -154,6 +144,12 @@ public sealed class ShaderGraphDefinitions : EditorModule
     /// <inheritdoc/>
     protected override void OnStart(EditorContext editor)
     {
+        AssetPipeline assets = editor.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = editor.services.Get<SerializationRegistry>();
+        TypeCatalog types = editor.services.Get<TypeCatalog>();
+        m_assets = assets;
+        m_serialization = serialization;
+        m_types = types;
         var lifetime = new LifetimeScope();
         m_lifetime = lifetime;
         try

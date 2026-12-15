@@ -9,18 +9,9 @@ namespace Inno.Editor.SettingsEditing;
 [EditorModule("diagnostics-logging", order = int.MinValue)]
 internal sealed class LoggingModule : EditorModule
 {
-    private readonly IEditorConsole m_console;
-    private readonly EditorSettings m_settings;
+    private IEditorConsole m_console = default!;
+    private EditorSettings m_settings = default!;
     private IDisposable? m_settingsSubscription;
-
-    internal LoggingModule(
-        IEditorConsole console,
-        EditorSettings settings
-    ) {
-        ArgumentNullException.ThrowIfNull(settings);
-        m_settings = settings;
-        m_console = console;
-    }
 
     /// <summary>
     /// Initializes this feature after its owning runtime has activated all required services.
@@ -30,6 +21,10 @@ internal sealed class LoggingModule : EditorModule
     /// </param>
     protected override void OnStart(EditorContext context)
     {
+        IEditorConsole console = context.services.Get<IEditorConsole>();
+        EditorSettings settings = context.modules.Get<EditorSettings>();
+        m_settings = settings;
+        m_console = console;
         ApplySettings(m_settings);
         m_settingsSubscription = m_settings.ListenChanges(ApplySettings);
     }

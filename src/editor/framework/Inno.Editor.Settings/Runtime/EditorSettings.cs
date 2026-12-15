@@ -17,58 +17,14 @@ namespace Inno.Editor.Settings;
 [EditorModule("editor-settings", order = int.MinValue)]
 public sealed partial class EditorSettings : EditorModule
 {
-    private readonly EventDispatcher m_events;
-    private readonly EditorSettingsCatalog m_catalog;
-    private readonly IEditorHistory m_history;
-    private readonly Logger m_log;
+    private EventDispatcher m_events = default!;
+    private EditorSettingsCatalog m_catalog = default!;
+    private IEditorHistory m_history = default!;
+    private Logger m_log = default!;
     private readonly object m_sync = new();
-    private readonly EditorSettingsStore m_store;
+    private EditorSettingsStore m_store = default!;
     private Dictionary<string, EditorSetting> m_project = new(StringComparer.Ordinal);
     private long m_projectRevision;
-
-    /// <summary>
-    /// Creates the Settings service for one project and its shared editor history.
-    /// </summary>
-    /// <param name="context">
-    /// The context that supplies the project root.
-    /// </param>
-    /// <param name="interactions">
-    /// The runtime that owns the shared Undo and Redo history.
-    /// </param>
-    /// <param name="types">
-    /// The host-owned type catalog used to discover setting presentations.
-    /// </param>
-    /// <param name="logs">
-    /// The host-owned logging router used for observer-failure diagnostics.
-    /// </param>
-    /// <param name="serialization">
-    /// The host-owned current-generation serialization registry used for the project document.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name = "context"/> or <paramref name="interactions"/> is
-    /// <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="InvalidDataException">
-    /// Thrown when the project-root Settings document is malformed.
-    /// </exception>
-    internal EditorSettings(
-        EditorContext context,
-        IEditorInteractionHost interactions,
-        TypeCatalog types,
-        LogRouter logs,
-        SerializationRegistry serialization
-    ) {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(logs);
-        ArgumentNullException.ThrowIfNull(serialization);
-        m_catalog = new EditorSettingsCatalog(types);
-        m_store = new EditorSettingsStore(context.projectDirectory, serialization);
-        m_history = interactions.history;
-        m_events = interactions.events;
-        m_log = logs.CreateLogger<EditorSettings>();
-    }
 
     /// <summary>
     /// Gets the current discovered type-catalog revision.
@@ -144,7 +100,7 @@ public sealed partial class EditorSettings : EditorModule
     /// <summary>
     /// Releases resources retained by this feature after it has stopped.
     /// </summary>
-    protected override void OnDispose() => m_catalog.Dispose();
+    protected override void OnDispose() => m_catalog?.Dispose();
 
     internal void RestoreFromHistory(ReadOnlySpan<byte> document)
     {
@@ -295,5 +251,19 @@ public sealed partial class EditorSettings : EditorModule
             throw new ArgumentException($"Editor setting '{normalized}' describes a page.", nameof(path));
         }
         return setting;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_catalog = new EditorSettingsCatalog(types);
+        m_store = new EditorSettingsStore(context.projectDirectory, serialization);
+        m_history = interactions.history;
+        m_events = interactions.events;
+        m_log = logs.CreateLogger<EditorSettings>();
     }
 }

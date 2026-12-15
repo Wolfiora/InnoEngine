@@ -19,42 +19,10 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
 {
     internal const string HISTORY = "inno.assets/import-settings";
     private readonly AssetSerializationContext m_assetSerializationContext = new();
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly TypeCatalog m_types;
-    private readonly IEditorInteractionHost m_interactions;
-
-    /// <summary>
-    /// Uses the authoring owners responsible for source identity, converter generations and shared undo.
-    /// </summary>
-    /// <param name="assets">
-    /// Authoritative asset pipeline.
-    /// </param>
-    /// <param name="serialization">
-    /// Current owner converter registry.
-    /// </param>
-    /// <param name="types">
-    /// Current type generation owner.
-    /// </param>
-    /// <param name="interactions">
-    /// Shared Editor history owner.
-    /// </param>
-    [ScriptingApiIgnore]
-    public AssetImportSettingsEdits(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        TypeCatalog types,
-        IEditorInteractionHost interactions
-    ) {
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(interactions);
-        m_assets = assets;
-        m_serialization = serialization;
-        m_types = types;
-        m_interactions = interactions;
-    }
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private TypeCatalog m_types = default!;
+    private IEditorInteractionHost m_interactions = default!;
 
     internal void ValidatePayload(EditorHistoryChange change)
         => _ = m_serialization.Deserialize<ChangeData>(change.payload.ReadBytes());
@@ -194,5 +162,18 @@ public sealed partial class AssetImportSettingsEdits : EditorModule
 
         [SerializableProperty]
         internal byte[] after { get; set; } = [];
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_assets = assets;
+        m_serialization = serialization;
+        m_types = types;
+        m_interactions = interactions;
     }
 }

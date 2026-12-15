@@ -21,9 +21,9 @@ namespace Inno.Editor.Exporting;
 [EditorModule("exporting", order = 300)]
 public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 {
-    private readonly BuildPipeline m_buildPipeline;
-    private readonly EditorReloadCoordinator m_reloads;
-    private readonly Logger m_log;
+    private BuildPipeline m_buildPipeline = default!;
+    private EditorReloadCoordinator m_reloads = default!;
+    private Logger m_log = default!;
     private readonly ConcurrentQueue<(long operation, BuildProgress value)> m_progress = new();
     private long m_operation;
     private string m_status = string.Empty;
@@ -35,19 +35,6 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
     private Task<BuildResult>? m_pluginExport;
     private GameBuildRequest? m_pendingGameRequest;
     private IDisposable? m_reloadGuard;
-
-    internal EditorExportService(
-        BuildPipeline buildPipeline,
-        LogRouter logs,
-        EditorReloadCoordinator reloads
-    ) {
-        ArgumentNullException.ThrowIfNull(buildPipeline);
-        m_buildPipeline = buildPipeline;
-        ArgumentNullException.ThrowIfNull(logs);
-        m_log = logs.CreateLogger<EditorExportService>();
-        ArgumentNullException.ThrowIfNull(reloads);
-        m_reloads = reloads;
-    }
 
     /// <summary>
     /// Gets whether a Plugin source export still owns build resources.
@@ -175,7 +162,16 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => m_reloadGuard = m_reloads.RegisterGuard(this);
+    protected override void OnStart(EditorContext context)
+    {
+        BuildPipeline buildPipeline = context.services.Get<BuildPipeline>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
+        m_buildPipeline = buildPipeline;
+        m_log = logs.CreateLogger<EditorExportService>();
+        m_reloads = reloads;
+        m_reloadGuard = m_reloads.RegisterGuard(this);
+    }
 
     /// <summary>
     /// Advances compilation tickets, build progress, and completed export tasks.

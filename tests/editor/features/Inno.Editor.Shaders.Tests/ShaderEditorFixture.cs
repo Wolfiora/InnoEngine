@@ -233,12 +233,14 @@ public abstract class ShaderEditorFixture : IDisposable
     [EditorModule("tests.shader-workflow", order = 160)]
     public sealed unsafe class WorkflowProbe : EditorModule
     {
-        public WorkflowProbe(
-            GraphEditorModule graphs,
-            MaterialDocuments materials,
-            PipelineDocuments pipelines,
-            WorkflowSink sink
-        ) {
+
+        /// <inheritdoc/>
+        protected override void OnStart(EditorContext context)
+        {
+            GraphEditorModule graphs = context.modules.Get<GraphEditorModule>();
+            MaterialDocuments materials = context.modules.Get<MaterialDocuments>();
+            PipelineDocuments pipelines = context.modules.Get<PipelineDocuments>();
+            WorkflowSink sink = context.services.Get<WorkflowSink>();
             sink.graphs = graphs;
             sink.materials = materials;
             sink.pipelines = pipelines;

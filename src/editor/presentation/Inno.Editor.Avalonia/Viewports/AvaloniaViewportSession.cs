@@ -9,48 +9,47 @@ using Inno.Runtime;
 namespace Inno.Editor.Avalonia;
 
 [EditorModule("avalonia.viewports")]
-internal sealed class AvaloniaViewportSession(
-    EditorPlayModeLoop loop,
-    IEditorPlayMode playMode,
-    EditorViewportInputs inputs,
-    ProjectSettingsStore settings
-) : EditorModule
+internal sealed class AvaloniaViewportSession : EditorModule
 {
+    private EditorPlayModeLoop m_loop = null!;
+    private IEditorPlayMode m_playMode = null!;
+    private EditorViewportInputs m_inputs = null!;
+    private ProjectSettingsStore m_settings = null!;
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
 
-    internal bool playing => playMode.isPlaying;
+    internal bool playing => m_playMode.isPlaying;
 
-    internal bool paused => playMode.isPaused;
+    internal bool paused => m_playMode.isPaused;
 
-    internal Guid sessionID => loop.sessionID;
+    internal Guid sessionID => m_loop.sessionID;
 
-    internal long generation => loop.generation;
+    internal long generation => m_loop.generation;
 
-    internal long acknowledgedFrame => loop.acknowledgedFrame;
+    internal long acknowledgedFrame => m_loop.acknowledgedFrame;
 
-    internal (int width, int height)? PresentedSize(string viewportID) => loop.GetPresentedSize(viewportID);
+    internal (int width, int height)? PresentedSize(string viewportID) => m_loop.GetPresentedSize(viewportID);
 
     internal void RequestOutput(
         string viewportID,
         int width,
         int height
-    ) => loop.RequestOutput(viewportID, width, height);
+    ) => m_loop.RequestOutput(viewportID, width, height);
 
     internal void NavigateScene(
         float panX,
         float panY,
         float zoom
-    ) => loop.NavigateScene(panX, panY, zoom);
+    ) => m_loop.NavigateScene(panX, panY, zoom);
 
     internal GamePresentationViewport GetGameViewport(
         int width,
         int height
     ) {
-        if (m_settingsRevision != settings.revision)
+        if (m_settingsRevision != m_settings.revision)
         {
-            m_presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
-            m_settingsRevision = settings.revision;
+            m_presentation = m_settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+            m_settingsRevision = m_settings.revision;
         }
         return m_presentation.CalculateViewport(width, height);
     }
@@ -58,8 +57,8 @@ internal sealed class AvaloniaViewportSession(
     internal RenderOutputInput GetGameInput(
         int width,
         int height
-    ) => playMode.isPlaying
-         ? inputs.GetOutputInput(EditorViewportInputs.GAME_VIEW, loop.inputSnapshot, width, height)
+    ) => m_playMode.isPlaying
+         ? m_inputs.GetOutputInput(EditorViewportInputs.GAME_VIEW, m_loop.inputSnapshot, width, height)
          : RenderOutputInput.suspended;
 
     internal void ReportOutput(
@@ -67,5 +66,14 @@ internal sealed class AvaloniaViewportSession(
         ulong generation,
         int width,
         int height
-    ) => inputs.ReportOutput(viewportID, generation, width, height);
+    ) => m_inputs.ReportOutput(viewportID, generation, width, height);
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_loop = context.services.Get<EditorPlayModeLoop>();
+        m_playMode = context.modules.Get<IEditorPlayMode>();
+        m_inputs = context.services.Get<EditorViewportInputs>();
+        m_settings = context.services.Get<ProjectSettingsStore>();
+    }
 }

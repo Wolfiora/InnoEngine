@@ -21,33 +21,9 @@ public sealed partial class SceneEdits : EditorModule
 {
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly InspectionMetadata m_inspectionMetadata = new();
-    private readonly EditorSceneWorkspace m_workspace;
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly SceneQueries m_queries;
-
-    /// <summary>
-    /// Creates the scene editing service used by editor actions and drag handlers.
-    /// </summary>
-    /// <param name="workspace">
-    /// The current scene document workspace.
-    /// </param>
-    /// <param name="interactions">
-    /// The current editor interaction runtime.
-    /// </param>
-    /// <param name="queries">
-    /// The current Editor's hierarchy snapshot reader.
-    /// </param>
-    internal SceneEdits(
-        EditorSceneWorkspace workspace,
-        IEditorInteractionHost interactions,
-        SceneQueries queries
-    ) {
-        ArgumentNullException.ThrowIfNull(workspace);
-        ArgumentNullException.ThrowIfNull(interactions);
-        m_workspace = workspace;
-        m_interactions = interactions;
-        m_queries = queries;
-    }
+    private EditorSceneWorkspace m_workspace = default!;
+    private IEditorInteractionHost m_interactions = default!;
+    private SceneQueries m_queries = default!;
 
     /// <summary>
     /// Gets whether a scene object belongs to an editable presented scene.
@@ -130,5 +106,16 @@ public sealed partial class SceneEdits : EditorModule
             }
         );
         return true;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        EditorSceneWorkspace workspace = context.modules.Get<EditorSceneWorkspace>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        SceneQueries queries = context.modules.Get<SceneQueries>();
+        m_workspace = workspace;
+        m_interactions = interactions;
+        m_queries = queries;
     }
 }

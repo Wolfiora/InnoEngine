@@ -25,21 +25,10 @@ public sealed class ShaderPreviewProviders : EditorModule
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
-    private readonly TypeCatalog m_types;
-    private readonly Registry m_registry;
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-
-    internal ShaderPreviewProviders(
-        TypeCatalog types,
-        AssetPipeline assets,
-        SerializationRegistry serialization
-    ) {
-        m_types = types;
-        m_registry = new Registry(types);
-        m_assets = assets;
-        m_serialization = serialization;
-    }
+    private TypeCatalog m_types = default!;
+    private Registry m_registry = default!;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
 
     /// <summary>
     /// Captures a standalone raster draft with an Editor-local preview technique when the graph has no authored techniques.
@@ -202,5 +191,17 @@ public sealed class ShaderPreviewProviders : EditorModule
         /// <inheritdoc/>
         protected override void DisposeSnapshot(IReadOnlyDictionary<string, ShaderPreviewProvider> snapshot)
             => DisposeExtensions(snapshot.Values);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_types = types;
+        m_registry = new Registry(types);
+        m_assets = assets;
+        m_serialization = serialization;
     }
 }

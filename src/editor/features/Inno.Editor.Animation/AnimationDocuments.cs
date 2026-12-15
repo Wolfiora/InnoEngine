@@ -39,40 +39,16 @@ public sealed partial class AnimationDocuments : EditorModule
     private readonly InspectionMetadata m_inspectionMetadata = new();
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
-    private readonly IEditorDocumentService m_documents;
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly TypeCatalog m_types;
-
-    internal AnimationDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        TypeCatalog types,
-        IEditorInteractionHost interactions
-    ) {
-        m_documents = interactions.documents;
-        m_assets = assets;
-        m_serialization = serialization;
-        m_types = types;
-        AssetSourceStore sources = assets.CreateSourceStore();
-        this.drafts = new(
-            assets,
-            serialization,
-            interactions,
-            PROVIDER_ID,
-            HISTORY,
-            AnimationAsset.SOURCE_EXTENSION,
-            "Animation",
-            bytes => sources.Decode<AnimationAsset>(bytes),
-            sources.Encode
-        );
-    }
+    private IEditorDocumentService m_documents = default!;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private TypeCatalog m_types = default!;
 
     /// <summary>
     /// Gets the workspace's animation draft store.
     /// </summary>
     [ScriptingApiIgnore]
-    public AssetDraftDocuments<AnimationAsset> drafts { get; }
+    public AssetDraftDocuments<AnimationAsset> drafts { get; private set; } = default!;
 
     /// <summary>
     /// Enumerates the track editors registered by the current generation.
@@ -213,7 +189,30 @@ public sealed partial class AnimationDocuments : EditorModule
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => drafts.Start();
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_documents = interactions.documents;
+        m_assets = assets;
+        m_serialization = serialization;
+        m_types = types;
+        AssetSourceStore sources = assets.CreateSourceStore();
+        this.drafts = new(
+            assets,
+            serialization,
+            interactions,
+            PROVIDER_ID,
+            HISTORY,
+            AnimationAsset.SOURCE_EXTENSION,
+            "Animation",
+            bytes => sources.Decode<AnimationAsset>(bytes),
+            sources.Encode
+        );
+        drafts.Start();
+    }
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context) => drafts.Update();

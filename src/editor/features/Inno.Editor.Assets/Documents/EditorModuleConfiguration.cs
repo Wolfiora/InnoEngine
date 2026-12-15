@@ -22,26 +22,13 @@ public sealed class EditorModuleConfiguration : EditorModule
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
-    private readonly AssetPipeline m_pipeline;
-    private readonly SerializationRegistry m_serialization;
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly DataAssetReferences m_references;
-    private readonly ScopedAssetLookup m_visibleAssets;
-    private readonly SerializationContext m_context;
+    private AssetPipeline m_pipeline = default!;
+    private SerializationRegistry m_serialization = default!;
+    private IEditorInteractionHost m_interactions = default!;
+    private DataAssetReferences m_references = default!;
+    private ScopedAssetLookup m_visibleAssets = default!;
+    private SerializationContext m_context = default!;
     private long m_assetRevision = -1;
-
-    internal EditorModuleConfiguration(
-        AssetPipeline pipeline,
-        SerializationRegistry serialization,
-        IEditorInteractionHost interactions
-    ) {
-        m_pipeline = pipeline;
-        m_serialization = serialization;
-        m_interactions = interactions;
-        m_references = new(pipeline, AssetDeploymentScope.AuthoringOnly, requireAvailable: true);
-        m_visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
-        m_context = m_assetSerializationContext.Create(m_visibleAssets);
-    }
 
     /// <summary>
     /// Reads visible configuration fields and their edit revisions.
@@ -285,5 +272,19 @@ public sealed class EditorModuleConfiguration : EditorModule
                    ? data
                    : throw new InvalidDataException("Invalid module configuration history payload.");
         }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_pipeline = pipeline;
+        m_serialization = serialization;
+        m_interactions = interactions;
+        m_references = new(pipeline, AssetDeploymentScope.AuthoringOnly, requireAvailable: true);
+        m_visibleAssets = pipeline.ForScope(AssetDeploymentScope.AuthoringOnly);
+        m_context = m_assetSerializationContext.Create(m_visibleAssets);
     }
 }

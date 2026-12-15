@@ -10,34 +10,15 @@ namespace Inno.Editor.SettingsEditing;
 /// <summary>
 /// Owns the staged settings session and its reload admission for the Editor window.
 /// </summary>
-/// <param name="editorSettings">
-/// The Editor settings owner.
-/// </param>
-/// <param name="projectSettings">
-/// The project settings owner.
-/// </param>
-/// <param name="buildPipeline">
-/// The catalog of game targets and deployment modes.
-/// </param>
-/// <param name="buildSettings">
-/// The build settings edit owner.
-/// </param>
-/// <param name="interactions">
-/// The shared Editor interaction session.
-/// </param>
-/// <param name="reloads">
-/// The extension reload coordinator.
-/// </param>
 [EditorModule("settings-window", order = 20)]
-public sealed class SettingsWindowModule(
-    EditorSettings editorSettings,
-    ProjectSettingsEditor projectSettings,
-    BuildPipeline buildPipeline,
-    BuildSettingsEdits buildSettings,
-    IEditorInteractionHost interactions,
-    EditorReloadCoordinator reloads
-) : EditorModule, IEditorReloadGuard
+public sealed class SettingsWindowModule : EditorModule, IEditorReloadGuard
 {
+    private EditorSettings m_editorSettings = null!;
+    private ProjectSettingsEditor m_projectSettings = null!;
+    private BuildPipeline m_buildPipeline = null!;
+    private BuildSettingsEdits m_buildSettings = null!;
+    private IEditorInteractionHost m_interactions = null!;
+    private EditorReloadCoordinator m_reloads = null!;
     private const string PRESENTATION_FAILURE = "Settings presentation failed. Reload extensions or restart the Editor.";
 
     private SettingsEditSession? m_session;
@@ -81,18 +62,18 @@ public sealed class SettingsWindowModule(
     /// </summary>
     public void RefreshIfCatalogChanged()
     {
-        if (m_session is null || (m_session.editorCatalogRevision == editorSettings.catalogRevision
-                                  && m_session.projectCatalogRevision == projectSettings.catalogRevision)
+        if (m_session is null || (m_session.editorCatalogRevision == m_editorSettings.catalogRevision
+                                  && m_session.projectCatalogRevision == m_projectSettings.catalogRevision)
         ) {
             return;
         }
         m_session?.Dispose();
         m_session = new SettingsEditSession(
-            editorSettings,
-            projectSettings,
-            buildPipeline,
-            buildSettings,
-            interactions
+            m_editorSettings,
+            m_projectSettings,
+            m_buildPipeline,
+            m_buildSettings,
+            m_interactions
         );
         sessionRevision++;
     }
@@ -102,11 +83,11 @@ public sealed class SettingsWindowModule(
     /// </summary>
     public void FailPresentation()
     {
-        m_failedCatalogRevision = editorSettings.catalogRevision;
+        m_failedCatalogRevision = m_editorSettings.catalogRevision;
         Close();
     }
 
-    internal bool canOpen => m_failedCatalogRevision != editorSettings.catalogRevision;
+    internal bool canOpen => m_failedCatalogRevision != m_editorSettings.catalogRevision;
     internal string? unavailableReason => canOpen ? null : PRESENTATION_FAILURE;
 
     /// <summary>
@@ -115,7 +96,16 @@ public sealed class SettingsWindowModule(
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnStart(EditorContext context) => m_reloadGuard = reloads.RegisterGuard(this);
+    protected override void OnStart(EditorContext context)
+    {
+        m_editorSettings = context.modules.Get<EditorSettings>();
+        m_projectSettings = context.modules.Get<ProjectSettingsEditor>();
+        m_buildPipeline = context.services.Get<BuildPipeline>();
+        m_buildSettings = context.modules.Get<BuildSettingsEdits>();
+        m_interactions = context.services.Get<IEditorInteractionHost>();
+        m_reloads = context.services.Get<EditorReloadCoordinator>();
+        m_reloadGuard = m_reloads.RegisterGuard(this);
+    }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)
@@ -134,11 +124,11 @@ public sealed class SettingsWindowModule(
         if (!isVisible)
         {
             m_session = new SettingsEditSession(
-                editorSettings,
-                projectSettings,
-                buildPipeline,
-                buildSettings,
-                interactions
+                m_editorSettings,
+                m_projectSettings,
+                m_buildPipeline,
+                m_buildSettings,
+                m_interactions
             );
             sessionRevision++;
         }

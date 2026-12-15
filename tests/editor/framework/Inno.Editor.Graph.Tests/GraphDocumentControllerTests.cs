@@ -427,19 +427,15 @@ public sealed class GraphDocumentControllerTests : IDisposable
     [EditorModule("tests.graph.module-probe")]
     private sealed class GraphModuleProbe : EditorModule
     {
-        private readonly GraphEditorModule m_graphs;
-        private readonly GraphModuleSink m_sink;
-
-        private GraphModuleProbe(
-            GraphEditorModule graphs,
-            GraphModuleSink sink
-        ) {
-            m_graphs = graphs;
-            m_sink = sink;
-        }
+        private GraphEditorModule m_graphs = default!;
+        private GraphModuleSink m_sink = default!;
 
         protected override void OnStart(EditorContext context)
         {
+            GraphEditorModule graphs = context.modules.Get<GraphEditorModule>();
+            GraphModuleSink sink = context.services.Get<GraphModuleSink>();
+            m_graphs = graphs;
+            m_sink = sink;
             _ = context;
             m_sink.module = m_graphs;
         }

@@ -20,6 +20,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly Action m_extensionsChanged;
     private readonly EditorExtensionDiagnosticPublisher m_diagnostics = new();
     private readonly EditorInteractions m_interactions;
+    private readonly Dictionary<Type, EditorModuleRegistration>? m_builtIns;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
     private readonly EditorServiceCatalog m_services;
@@ -37,13 +38,15 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         EditorInteractions interactions,
         Logger log,
         IEnumerable<object> hostServices,
-        Action extensionsChanged
+        Action extensionsChanged,
+        IEnumerable<EditorModuleRegistration>? builtIns
     ) : base(types)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(extensionsChanged);
+        m_builtIns = builtIns?.ToDictionary(registration => registration.type);
         m_context = context;
         m_interactions = interactions;
         m_log = log;
@@ -97,9 +100,14 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     protected override Snapshot Build(TypeCacheSnapshot types)
     {
         CapturePanelStates();
+        var classifier = new AssemblyClassifier();
         Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
             .Where(EditorExtensionActivator.CanDiscover)
+            .Where(type => m_builtIns is null
+                || !classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                || domain != AssemblyDomain.InnoInternal)
+            .Concat(m_builtIns?.Keys.AsEnumerable() ?? [])
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
         var activator = new EditorExtensionActivator(
@@ -109,6 +117,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             moduleTypes,
             types.types.Select(typeRef => typeRef.Resolve(types)).ToArray(),
             m_services,
+            m_builtIns,
             m_active
         );
         foreach (Type type in moduleTypes.Where(type => !activator.CanCreate(type)))

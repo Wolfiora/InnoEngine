@@ -24,54 +24,13 @@ public sealed partial class AssetEditingModule : EditorModule
     private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly AssetReferenceChoices m_assetReferenceChoices = new();
     private readonly AssetScopeRules m_assetScopeRules = new();
-    private readonly AssetPipeline m_pipeline;
-    private readonly AssetEditorRegistry m_editors;
-    private readonly AssetCreationRegistry m_creations;
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly Logger m_log;
-    private readonly PluginEnvironment m_plugins;
+    private AssetPipeline m_pipeline = default!;
+    private AssetEditorRegistry m_editors = default!;
+    private AssetCreationRegistry m_creations = default!;
+    private IEditorInteractionHost m_interactions = default!;
+    private Logger m_log = default!;
+    private PluginEnvironment m_plugins = default!;
     private EditorContext? m_context;
-
-    /// <summary>
-    /// Creates the asset editing service for one authoring generation.
-    /// </summary>
-    /// <param name="interactions">
-    /// The active editor interaction entry point.
-    /// </param>
-    /// <param name="pipeline">
-    /// The isolated authoring asset pipeline used by browser operations.
-    /// </param>
-    /// <param name="plugins">
-    /// The active Plugin catalog that authoritatively identifies Plugin-owned source mounts.
-    /// </param>
-    /// <param name="types">
-    /// The active type catalog used to build extension registry snapshots.
-    /// </param>
-    /// <param name="logs">
-    /// The application log router used for Asset Browser operation diagnostics.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when any required service is <see langword="null"/>.
-    /// </exception>
-    public AssetEditingModule(
-        IEditorInteractionHost interactions,
-        AssetPipeline pipeline,
-        PluginEnvironment plugins,
-        TypeCatalog types,
-        LogRouter logs
-    ) {
-        ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(pipeline);
-        ArgumentNullException.ThrowIfNull(plugins);
-        m_interactions = interactions;
-        m_pipeline = pipeline;
-        m_plugins = plugins;
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(logs);
-        m_log = logs.CreateLogger<AssetEditingModule>();
-        m_editors = new AssetEditorRegistry(types);
-        m_creations = new AssetCreationRegistry(types);
-    }
 
     /// <summary>
     /// Gets the editor interaction owner used by source operations.
@@ -599,7 +558,21 @@ public sealed partial class AssetEditingModule : EditorModule
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnStart(EditorContext context) => m_context = context ?? throw new ArgumentNullException(nameof(context));
+    protected override void OnStart(EditorContext context)
+    {
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
+        PluginEnvironment plugins = context.services.Get<PluginEnvironment>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        m_interactions = interactions;
+        m_pipeline = pipeline;
+        m_plugins = plugins;
+        m_log = logs.CreateLogger<AssetEditingModule>();
+        m_editors = new AssetEditorRegistry(types);
+        m_creations = new AssetCreationRegistry(types);
+        m_context = context ?? throw new ArgumentNullException(nameof(context));
+    }
 
     /// <summary>
     /// Stops this feature before its owning runtime releases the active generation.

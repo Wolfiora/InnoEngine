@@ -37,39 +37,12 @@ public sealed class EditorRenderingModule : EditorModule
 
     private readonly Dictionary<string, RenderOutputInput> m_outputInputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RenderOutputRoute> m_outputRoutes = new(StringComparer.Ordinal);
-    private readonly IEditorRenderingHost m_host;
-    private readonly IEditorSelectionCoordinator m_selection;
-    private readonly EditorViewportContributorRegistry m_contributors;
-    private readonly EditorGizmoProviderRegistry m_gizmos;
+    private IEditorRenderingHost m_host = default!;
+    private IEditorSelectionCoordinator m_selection = default!;
+    private EditorViewportContributorRegistry m_contributors = default!;
+    private EditorGizmoProviderRegistry m_gizmos = default!;
     private EditorContext? m_context;
     private long m_imageRevision;
-
-    /// <summary>
-    /// Creates the composition host around stable rendering and interaction services.
-    /// </summary>
-    /// <param name="host">
-    /// Host-owned target and opaque texture bridge.
-    /// </param>
-    /// <param name="selection">
-    /// Shared Editor interaction and selection service.
-    /// </param>
-    /// <param name="types">
-    /// The type catalog that owns viewport contributor generations.
-    /// </param>
-    [ScriptingApiIgnore]
-    public EditorRenderingModule(
-        IEditorRenderingHost host,
-        IEditorSelectionCoordinator selection,
-        TypeCatalog types
-    ) {
-        ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(selection);
-        ArgumentNullException.ThrowIfNull(types);
-        m_host = host;
-        m_selection = selection;
-        m_contributors = new EditorViewportContributorRegistry(types);
-        m_gizmos = new EditorGizmoProviderRegistry(types);
-    }
 
     /// <summary>
     /// Gets the host's optional graph inspection capability.
@@ -739,6 +712,13 @@ public sealed class EditorRenderingModule : EditorModule
     /// </param>
     protected override void OnStart(EditorContext context)
     {
+        IEditorRenderingHost host = context.services.Get<IEditorRenderingHost>();
+        IEditorSelectionCoordinator selection = context.services.Get<IEditorSelectionCoordinator>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        m_host = host;
+        m_selection = selection;
+        m_contributors = new EditorViewportContributorRegistry(types);
+        m_gizmos = new EditorGizmoProviderRegistry(types);
         m_context = context;
         _ = m_contributors.contributors;
     }
@@ -831,8 +811,8 @@ public sealed class EditorRenderingModule : EditorModule
     /// </summary>
     protected override void OnDispose()
     {
-        m_contributors.Dispose();
-        m_gizmos.Dispose();
+        m_contributors?.Dispose();
+        m_gizmos?.Dispose();
         m_navigationStates.Clear();
         ClearContentScopes();
         m_compositionErrors.Clear();

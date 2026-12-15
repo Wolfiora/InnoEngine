@@ -12,26 +12,13 @@ namespace Inno.Editor.Exporting;
 /// <summary>
 /// Provides the current export draft and delegates build execution to the session's export service.
 /// </summary>
-/// <param name="editor">
-/// The active Editor project context.
-/// </param>
-/// <param name="exports">
-/// The session's export execution owner.
-/// </param>
-/// <param name="buildSettings">
-/// The store that supplies Build defaults.
-/// </param>
-/// <param name="projectSettings">
-/// The store that supplies the project identity.
-/// </param>
 [EditorModule("export.windows", order = 310)]
-public sealed class ExportWindowModule(
-    EditorContext editor,
-    EditorExportService exports,
-    BuildSettingsStore buildSettings,
-    ProjectSettingsStore projectSettings
-) : EditorModule
+public sealed class ExportWindowModule : EditorModule
 {
+    private EditorContext m_editor = null!;
+    private EditorExportService m_exports = null!;
+    private BuildSettingsStore m_buildSettings = null!;
+    private ProjectSettingsStore m_projectSettings = null!;
     private long? m_pluginOperation;
     private long? m_gameOperation;
     private string m_formError = string.Empty;
@@ -54,17 +41,17 @@ public sealed class ExportWindowModule(
     /// <summary>
     /// Gets a value indicating whether the session is building a plugin.
     /// </summary>
-    public bool isPluginBusy => exports.isPluginBusy;
+    public bool isPluginBusy => m_exports.isPluginBusy;
 
     /// <summary>
     /// Gets a value indicating whether the session is preparing or building a game.
     /// </summary>
-    public bool isGameBusy => exports.isGameBusy;
+    public bool isGameBusy => m_exports.isGameBusy;
 
     /// <summary>
     /// Gets the project identity used for the plugin package.
     /// </summary>
-    public string pluginID => projectSettings.projectID.value;
+    public string pluginID => m_projectSettings.projectID.value;
 
     /// <summary>
     /// Gets or sets the draft plugin display name.
@@ -89,7 +76,7 @@ public sealed class ExportWindowModule(
     /// <summary>
     /// Gets the project identity used by the exported Player.
     /// </summary>
-    public string gameApplicationID => projectSettings.projectID.value;
+    public string gameApplicationID => m_projectSettings.projectID.value;
 
     /// <summary>
     /// Gets or sets the draft Player product name.
@@ -134,12 +121,12 @@ public sealed class ExportWindowModule(
     /// <summary>
     /// Gets the managed deployment implementations for the selected build target.
     /// </summary>
-    public IReadOnlyList<ManagedDeploymentID> availableManagedDeployments => exports.GetManagedDeployments(gameTarget);
+    public IReadOnlyList<ManagedDeploymentID> availableManagedDeployments => m_exports.GetManagedDeployments(gameTarget);
 
     /// <summary>
     /// Gets the game targets registered with the Build distribution.
     /// </summary>
-    public IReadOnlyList<BuildTargetID> availableGameTargets => exports.availableGameTargets;
+    public IReadOnlyList<BuildTargetID> availableGameTargets => m_exports.availableGameTargets;
 
     /// <summary>
     /// Gets progress for the plugin draft's most recent submission, or null before submission.
@@ -165,7 +152,7 @@ public sealed class ExportWindowModule(
     /// <returns>
     /// The display label, including an unavailable indication if the target is missing.
     /// </returns>
-    public string GetGameTargetDisplayName(BuildTargetID target) => exports.GetGameTargetDisplayName(target);
+    public string GetGameTargetDisplayName(BuildTargetID target) => m_exports.GetGameTargetDisplayName(target);
 
     /// <summary>
     /// Submits the plugin draft to the export service.
@@ -173,7 +160,7 @@ public sealed class ExportWindowModule(
     public void BeginPluginExport()
     {
         m_formError = string.Empty;
-        exports.StartPlugin(
+        m_exports.StartPlugin(
             new PluginBuildRequest
             {
                 pluginID = pluginID,
@@ -183,7 +170,7 @@ public sealed class ExportWindowModule(
                 includeDependencies = includePluginDependencies
             }
         );
-        m_pluginOperation = exports.progress.operationID;
+        m_pluginOperation = m_exports.progress.operationID;
     }
 
     /// <summary>
@@ -192,7 +179,7 @@ public sealed class ExportWindowModule(
     public void BeginGameExport()
     {
         m_formError = string.Empty;
-        exports.StartGame(
+        m_exports.StartGame(
             new GameBuildRequest
             {
                 profile = new BuildProfile
@@ -209,7 +196,7 @@ public sealed class ExportWindowModule(
                 outputDirectory = ResolveOutputPath(gameOutputDirectory)
             }
         );
-        m_gameOperation = exports.progress.operationID;
+        m_gameOperation = m_exports.progress.operationID;
         isGameVisible = false;
     }
 
@@ -219,7 +206,7 @@ public sealed class ExportWindowModule(
     /// <param name="operationID">
     /// The operation observed by the caller.
     /// </param>
-    public void Cancel(long operationID) => exports.Cancel(operationID);
+    public void Cancel(long operationID) => m_exports.Cancel(operationID);
 
     /// <summary>
     /// Closes the plugin draft and requests cancellation of an active plugin export.
@@ -228,7 +215,7 @@ public sealed class ExportWindowModule(
     {
         if (pluginProgress is { isBusy: true } active)
         {
-            exports.Cancel(active.operationID);
+            m_exports.Cancel(active.operationID);
         }
         m_pluginOperation = null;
         isPluginVisible = false;
@@ -241,7 +228,7 @@ public sealed class ExportWindowModule(
     {
         if (gameProgress is { isBusy: true } active)
         {
-            exports.Cancel(active.operationID);
+            m_exports.Cancel(active.operationID);
         }
         m_gameOperation = null;
         isGameVisible = false;
@@ -283,7 +270,7 @@ public sealed class ExportWindowModule(
 
     private EditorExportProgress? GetProgress(long? operation)
     {
-        EditorExportProgress snapshot = exports.progress;
+        EditorExportProgress snapshot = m_exports.progress;
         return snapshot.operationID == operation ? snapshot : null;
     }
 
@@ -292,7 +279,7 @@ public sealed class ExportWindowModule(
         m_formError = string.Empty;
         try
         {
-            return buildSettings.Load();
+            return m_buildSettings.Load();
         }
         catch (Exception exception) when (exception is IOException
                                           or InvalidDataException
@@ -300,7 +287,7 @@ public sealed class ExportWindowModule(
                                           or UnauthorizedAccessException)
         {
             m_formError = exception.Message;
-            return buildSettings.defaultSettings;
+            return m_buildSettings.defaultSettings;
         }
     }
 
@@ -310,6 +297,15 @@ public sealed class ExportWindowModule(
         {
             return path;
         }
-        return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, editor.projectDirectory);
+        return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, m_editor.projectDirectory);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_editor = context;
+        m_exports = context.modules.Get<EditorExportService>();
+        m_buildSettings = context.services.Get<BuildSettingsStore>();
+        m_projectSettings = context.services.Get<ProjectSettingsStore>();
     }
 }

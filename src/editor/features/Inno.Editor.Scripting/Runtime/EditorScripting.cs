@@ -25,16 +25,16 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     internal const string RELOAD_SCRIPTING = "scripting/reload";
     internal const string RELOAD_PLUGINS = "scripting/reload-plugins";
 
-    private readonly AssetPipeline m_assets;
-    private readonly ModuleHost m_modules;
-    private readonly PluginEnvironment m_plugins;
-    private readonly EditorReloadCoordinator m_reloads;
-    private readonly ScriptCompiler m_compiler;
-    private readonly ScriptAuthoringSession m_authoring;
-    private readonly EditorJobStatistics m_jobs;
-    private readonly Logger m_log;
-    private readonly DiagnosticHub m_diagnostics;
-    private readonly ScriptDiagnosticPublisher m_reports;
+    private AssetPipeline m_assets = default!;
+    private ModuleHost m_modules = default!;
+    private PluginEnvironment m_plugins = default!;
+    private EditorReloadCoordinator m_reloads = default!;
+    private ScriptCompiler m_compiler = default!;
+    private ScriptAuthoringSession m_authoring = default!;
+    private EditorJobStatistics m_jobs = default!;
+    private Logger m_log = default!;
+    private DiagnosticHub m_diagnostics = default!;
+    private ScriptDiagnosticPublisher m_reports = default!;
     private ScriptReloadHost? m_manager;
     private ExecutionRegistration? m_binding;
     private bool m_stopping;
@@ -50,37 +50,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private bool m_reportedReloadWait;
     private string? m_activationFailure;
     private long m_nextRequestID;
-
-    internal EditorScripting(
-        AssetPipeline assets,
-        PluginEnvironment plugins,
-        ModuleHost modules,
-        ScriptCompiler compiler,
-        EditorReloadCoordinator reloads,
-        LogRouter logs,
-        DiagnosticHub diagnostics,
-        ScriptAuthoringSession authoring
-    ) {
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(plugins);
-        ArgumentNullException.ThrowIfNull(modules);
-        ArgumentNullException.ThrowIfNull(compiler);
-        ArgumentNullException.ThrowIfNull(reloads);
-        ArgumentNullException.ThrowIfNull(logs);
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        ArgumentNullException.ThrowIfNull(authoring);
-
-        m_reports = new ScriptDiagnosticPublisher(diagnostics);
-        m_diagnostics = diagnostics;
-        m_assets = assets;
-        m_plugins = plugins;
-        m_modules = modules;
-        m_compiler = compiler;
-        m_authoring = authoring;
-        m_jobs = new EditorJobStatistics(authoring.workerBudget);
-        m_reloads = reloads;
-        m_log = logs.CreateLogger<EditorScripting>();
-    }
 
     /// <summary>
     /// Gets whether blocks following updates is enabled for this implementation.
@@ -256,6 +225,25 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// </param>
     protected override void OnStart(EditorContext context)
     {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        PluginEnvironment plugins = context.services.Get<PluginEnvironment>();
+        ModuleHost modules = context.services.Get<ModuleHost>();
+        ScriptCompiler compiler = context.services.Get<ScriptCompiler>();
+        EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        DiagnosticHub diagnostics = context.services.Get<DiagnosticHub>();
+        ScriptAuthoringSession authoring = context.services.Get<ScriptAuthoringSession>();
+
+        m_reports = new ScriptDiagnosticPublisher(diagnostics);
+        m_diagnostics = diagnostics;
+        m_assets = assets;
+        m_plugins = plugins;
+        m_modules = modules;
+        m_compiler = compiler;
+        m_authoring = authoring;
+        m_jobs = new EditorJobStatistics(authoring.workerBudget);
+        m_reloads = reloads;
+        m_log = logs.CreateLogger<EditorScripting>();
         ObjectDisposedException.ThrowIf(m_stopping, this);
 
         m_manager = new ScriptReloadHost(

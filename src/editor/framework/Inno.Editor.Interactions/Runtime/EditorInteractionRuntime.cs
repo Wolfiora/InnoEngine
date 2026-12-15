@@ -96,12 +96,14 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="context"/> or <paramref name="hostServices"/> is <see langword="null"/>.
     /// </exception>
+    /// <param name="builtIns">The explicit built-in module set for this workspace.</param>
     public EditorInteractionRuntime(
         EditorContext context,
         TypeCatalog types,
         LogRouter logs,
         IEnumerable<object> hostServices,
-        Func<IDisposable>? enterExecution = null
+        Func<IDisposable>? enterExecution = null,
+        IEnumerable<EditorModuleRegistration>? builtIns = null
     ) : base(context)
     {
         ArgumentNullException.ThrowIfNull(types);
@@ -125,7 +127,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             m_interactions,
             logger,
             new object[] { logs }.Concat(services),
-            InvalidateDescriptions
+            InvalidateDescriptions,
+            builtIns
         );
         m_interactions.Attach(m_catalog);
         AttachModuleLookup(m_catalog);

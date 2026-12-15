@@ -28,38 +28,16 @@ public sealed partial class MaterialDocuments : EditorModule
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
-    private readonly AssetDraftDocuments<MaterialAsset> m_documents;
-    private readonly SerializationRegistry m_serialization;
+    private AssetDraftDocuments<MaterialAsset> m_documents = default!;
+    private SerializationRegistry m_serialization = default!;
     private readonly ConditionalWeakTable<ShaderAsset, PresentationCache> m_presentations = new();
-    internal readonly IEditorInteractionHost interactions;
-
-    internal MaterialDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        IEditorInteractionHost interactions
-    ) {
-        this.assets = assets;
-        this.interactions = interactions;
-        m_serialization = serialization;
-        AssetSourceStore sources = assets.CreateSourceStore();
-        m_documents = new(
-            assets,
-            serialization,
-            interactions,
-            "inno.material",
-            HISTORY,
-            ".imaterial",
-            "Material",
-            bytes => sources.Decode<MaterialAsset>(bytes),
-            sources.Encode
-        );
-    }
+    internal IEditorInteractionHost interactions { get; private set; } = null!;
 
     /// <summary>
     /// Gets the authoritative asset catalog used by source-aware inspectors.
     /// </summary>
     [ScriptingApiIgnore]
-    public AssetPipeline assets { get; }
+    public AssetPipeline assets { get; private set; } = default!;
 
     /// <summary>
     /// Opens native source, including a source with failed import, without publishing its draft.
@@ -163,7 +141,28 @@ public sealed partial class MaterialDocuments : EditorModule
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnStart(EditorContext context) => m_documents.Start();
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        this.assets = assets;
+        this.interactions = interactions;
+        m_serialization = serialization;
+        AssetSourceStore sources = assets.CreateSourceStore();
+        m_documents = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.material",
+            HISTORY,
+            ".imaterial",
+            "Material",
+            bytes => sources.Decode<MaterialAsset>(bytes),
+            sources.Encode
+        );
+        m_documents.Start();
+    }
 
     /// <summary>
     /// Advances this feature using the current runtime state.

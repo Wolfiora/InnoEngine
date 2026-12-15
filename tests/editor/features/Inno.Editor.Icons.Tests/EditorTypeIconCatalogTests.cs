@@ -34,7 +34,7 @@ public sealed class EditorTypeIconCatalogTests
             using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
             using var logs = new LogRouter();
             var context = new EditorContext(directory.FullName, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
-            using var runtime = new EditorInteractionRuntime(context, types, logs, [types]);
+            using var runtime = new EditorInteractionRuntime(context, types, logs, [types], builtIns: [EditorModuleRegistration.Create(static () => new EditorTypeIconCatalog())]);
             runtime.Start();
 
             Assert.True(runtime.interactions.TryGetModule(out EditorTypeIconCatalog? icons));

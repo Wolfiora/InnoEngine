@@ -21,24 +21,13 @@ public sealed class ShaderFunctionDocuments : AssetTextDocuments
     /// </summary>
     public const string PROVIDER_ID = "inno.shader-function";
 
-    private readonly AssetPipeline m_assets;
+    private AssetPipeline m_assets = null!;
 
-    internal ShaderFunctionDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        IEditorInteractionHost interactions
-    ) : base(
-        assets,
-        serialization,
-        interactions,
-        PROVIDER_ID,
-        HISTORY,
-        ".ishadersource",
-        "ShaderSource",
-        ShaderActionIDs.EDIT_SOURCE_TEXT
-    )
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
     {
-        m_assets = assets;
+        m_assets = context.services.Get<AssetPipeline>();
+        StartDocuments(context, PROVIDER_ID, HISTORY, ".ishadersource", "ShaderSource", ShaderActionIDs.EDIT_SOURCE_TEXT);
     }
 
     /// <inheritdoc/>

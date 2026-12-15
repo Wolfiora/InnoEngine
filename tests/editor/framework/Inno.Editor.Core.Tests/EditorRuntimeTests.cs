@@ -729,7 +729,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
     private EditorInteractionRuntime CreateRuntime(
         EditorContext context,
         params object[] hostServices
-    ) => new(context, m_types, m_logs, [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices]);
+    ) => new(context, m_types, m_logs, [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices],
+            builtIns: [
+                EditorModuleRegistration.Create(static () => new ADisposeObserverModule()),
+                EditorModuleRegistration.Create(static () => new ChainDependencyModule()),
+                EditorModuleRegistration.Create(static () => new ChainDependentModule()),
+                EditorModuleRegistration.Create(static () => new CycleSecondModule()),
+                EditorModuleRegistration.Create(static () => new FollowingUpdateModule()),
+                EditorModuleRegistration.Create(static () => new TestModule()),
+                EditorModuleRegistration.Create(static () => new UpdateBarrierModule()),
+                EditorModuleRegistration.Create(static () => new ZThrowingDisposeModule()),
+            ]);
 
     private TIdentity Register<TIdentity>(TIdentity value)
         where TIdentity : IdentityObject

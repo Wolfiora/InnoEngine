@@ -7,25 +7,23 @@ namespace Inno.Testing.Editor.Native;
 /// <summary>
 /// Resolves the actual workspace and editing services through public Editor module composition.
 /// </summary>
-/// <param name="workspace">
-/// The composed scene workspace.
-/// </param>
-/// <param name="edits">
-/// The composed scene editing service.
-/// </param>
 [EditorModule("tests.native-project-panels", order = 2000)]
-public sealed class NativeProjectPanelProbe(
-    IEditorSceneWorkspace workspace,
-    SceneEdits edits
-) : EditorModule
+public sealed class NativeProjectPanelProbe : EditorModule
 {
     /// <summary>
     /// Gets the borrowed scene workspace.
     /// </summary>
-    public IEditorSceneWorkspace workspace { get; } = workspace;
+    public IEditorSceneWorkspace workspace { get; private set; } = null!;
 
     /// <summary>
     /// Gets the borrowed scene editing service.
     /// </summary>
-    public SceneEdits edits { get; } = edits;
+    public SceneEdits edits { get; private set; } = null!;
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        workspace = context.modules.Get<IEditorSceneWorkspace>();
+        edits = context.modules.Get<SceneEdits>();
+    }
 }

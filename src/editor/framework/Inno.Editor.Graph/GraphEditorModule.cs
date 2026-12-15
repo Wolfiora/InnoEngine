@@ -23,19 +23,9 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
     private readonly IdentityAllocator m_identities = new();
     private readonly HashSet<Guid> m_documents = [];
     private readonly List<GraphDocumentSession> m_ownedSessions = [];
-    private readonly EditorReloadCoordinator m_reloads;
-    private readonly SerializationRegistry m_serialization;
+    private EditorReloadCoordinator m_reloads = default!;
+    private SerializationRegistry m_serialization = default!;
     private IDisposable? m_registration;
-
-    internal GraphEditorModule(
-        SerializationRegistry serialization,
-        EditorReloadCoordinator reloads
-    ) {
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(reloads);
-        m_serialization = serialization;
-        m_reloads = reloads;
-    }
 
     /// <summary>
     /// Opens or joins an active graph document session.
@@ -197,7 +187,14 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnStart(EditorContext context) => m_registration = m_reloads.Register(this);
+    protected override void OnStart(EditorContext context)
+    {
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
+        m_serialization = serialization;
+        m_reloads = reloads;
+        m_registration = m_reloads.Register(this);
+    }
 
     /// <summary>
     /// Stops this feature before its owning runtime releases the active generation.

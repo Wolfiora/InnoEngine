@@ -17,15 +17,16 @@ namespace Inno.Editor.Scripting;
 
 [EditorModule("scripting.csharp-text-language")]
 [EditorTextLanguage("inno.csharp", "C#")]
-internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, IEditorTextLanguage, IEditorTextSemanticLanguage
+internal sealed class CSharpTextLanguage : EditorModule, IEditorTextLanguage, IEditorTextSemanticLanguage
 {
+    private AssetPipeline m_assets = null!;
     private static readonly CSharpParseOptions OPTIONS = new(LanguageVersion.CSharp14);
 
     private LifetimeScope? m_lifetime;
     private CSharpScriptWorkspace? m_workspace;
 
     /// <inheritdoc/>
-    public long inputRevision => workspace.GetRevision(assets.revision);
+    public long inputRevision => workspace.GetRevision(m_assets.revision);
 
     /// <inheritdoc/>
     public Task<IEditorTextSemanticRevision?> OpenAsync(
@@ -35,10 +36,10 @@ internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, I
         ArgumentNullException.ThrowIfNull(snapshot);
         CSharpScriptWorkspace current = workspace;
         AssetPath path = AssetPath.Parse(snapshot.assetPath);
-        string? source = assets.sourceMounts.FirstOrDefault(mount => mount.id == path.source)?.Resolve(path.localPath);
+        string? source = m_assets.sourceMounts.FirstOrDefault(mount => mount.id == path.source)?.Resolve(path.localPath);
         return source is null
                ? Task.FromResult<IEditorTextSemanticRevision?>(null)
-               : current.OpenAsync(snapshot, source, current.GetRevision(assets.revision), cancellationToken);
+               : current.OpenAsync(snapshot, source, current.GetRevision(m_assets.revision), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -53,6 +54,7 @@ internal sealed class CSharpTextLanguage(AssetPipeline assets) : EditorModule, I
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
     {
+        m_assets = context.services.Get<AssetPipeline>();
         m_lifetime = new LifetimeScope();
         m_workspace = m_lifetime.Own(new CSharpScriptWorkspace(context.projectDirectory, m_lifetime));
     }
