@@ -1215,7 +1215,13 @@ public sealed class EditorPlayExecutionTests
                 Assert.Null(added.siblingIndex);
                 Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
                 PumpUntil(() => world.canSubmitSceneEdit);
-                Assert.True(actions.Query(actions.CreateRequest(SceneActionIDs.SET_ENABLED, false, [addedMarker])).canExecute);
+                EditorActionRequest disableMarker = actions.CreateRequest(SceneActionIDs.SET_ENABLED, false, [addedMarker]);
+                Assert.True(actions.Query(disableMarker).canExecute);
+                FinishEdit(disableMarker);
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedMarker)?.isEnabled == false);
+                Assert.Equal(baseline + 2, actions.GetHistory().undoCount);
+                FinishEdit(undo);
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedMarker)?.isEnabled == true);
                 Assert.Equal(EditorActionStatus.Conflict, FinishAction(add).status);
                 Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest(SceneActionIDs.REMOVE_COMPONENT, [addedMarker]));
