@@ -621,7 +621,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("510", world.ReadProperty(target, "count"));
             Assert.Equal(published, world.active);
             Assert.Same(compilation, scripting.lastCompilation);
-            playback = ReadAnimator(7f, true);
+            playback = ReadAnimator(7f, true, playback.transitionProgress);
             long pausedFrame = State().frameCount;
             WriteScript("invalid +");
             PumpUntil(() => scripting.state == EditorScriptCompilationState.Failed);
@@ -691,6 +691,8 @@ public sealed class EditorPlayExecutionTests
                 ),
                 item => item.reference.persistentID == target
             ).reference;
+            ExercisePropertyPanel(activeCounter);
+            Assert.Equal(1, actions.GetHistory().redoCount);
             ScenePropertySnapshot unrestorable = ReadProjectedProperty(activeCounter, "limit", "0");
             undoCount = actions.GetHistory().undoCount;
             Assert.Equal(EditorActionStatus.OutcomeUnknown, FinishAction(PropertyEdit(unrestorable, "-3")).status);
@@ -704,14 +706,16 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("-2", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount, actions.GetHistory().undoCount);
             Execute("step");
-            AssertRejectedPropertyUndo("A property owner has retired.");
+            AssertRejectedPropertyUndo("A property owner has retired.", expectedPanelRedo: 1);
 
-            void AssertRejectedPropertyUndo(string reason)
-            {
+            void AssertRejectedPropertyUndo(
+                string reason,
+                int expectedPanelRedo = 0
+            ) {
                 PumpUntil(() => actions.GetHistory().undoUnavailableReason?.Contains(reason, StringComparison.Ordinal) == true);
                 AssertPlayEditRejected(new EditorActionRequest("editor/undo"), EditorActionStatus.Unavailable);
                 Assert.Equal(beforePropertyHandoff.undoCount, actions.GetHistory().undoCount);
-                Assert.Equal(beforePropertyHandoff.redoCount, actions.GetHistory().redoCount);
+                Assert.Equal(beforePropertyHandoff.redoCount + expectedPanelRedo, actions.GetHistory().redoCount);
             }
 
             Execute("exit");
@@ -740,6 +744,46 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(default, animator.playbackStatus);
             Assert.True(animator.TryGetFloat(speed.id, out float authored));
             Assert.Equal(2f, authored);
+
+            void ExercisePropertyPanel(EditorObjectReference component)
+            {
+                _ = ReadProjectedProperty(component, "limit", "0");
+                EditorPanelExtension panel = Assert.Single(runtime.panels, item => item.id == "tests.scene-properties");
+                PropertyPanel? view = null;
+                Assert.True(panel.TryPresent<PropertyPanel>(item => view = item));
+                Assert.NotNull(view);
+                EditorPanelContent? original = view.content;
+                Assert.True(actions.TrySetSelection([component], component));
+                PumpUntil(() => view.content != original);
+                EditorPanelContent content = Assert.IsType<EditorPanelContent>(view.content);
+                List<string> labels = [];
+                Action? click = null;
+                content.Present(labels.Add, (
+                    label,
+                    activate
+                ) =>
+                {
+                    Assert.Equal("limit", label);
+                    click = activate;
+                });
+                Assert.Contains("count", labels);
+                Assert.Contains("Hierarchy available", labels);
+                Assert.NotNull(click);
+                int before = actions.GetHistory().undoCount;
+                click();
+                content.Advance();
+                PumpUntil(() => actions.GetHistory().undoCount == before + 1);
+                Assert.Equal("5", world.ReadProperty(component.persistentID, "limit"));
+                Assert.Equal("5", ReadProjectedProperty(component, "limit", "5").json);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                Assert.Equal("0", world.ReadProperty(component.persistentID, "limit"));
+                actions.SetSelection(null);
+                PumpUntil(() => view.content != content);
+                click();
+                content.Advance();
+                Assert.Equal(before, actions.GetHistory().undoCount);
+                Assert.Equal("0", world.ReadProperty(component.persistentID, "limit"));
+            }
 
             void AssertEditPanel(bool available)
             {
@@ -1939,6 +1983,45 @@ public sealed class EditorPlayExecutionTests
             directory => ScriptExecutionTestHost.CreateLaunch("--load-closure", directory)
         )
     };
+
+    [EditorPanel("tests.scene-properties", "Scene Properties", modes: EditorPanelModes.Play)]
+    internal sealed class PropertyPanel : EditorContentPanel
+    {
+        protected override bool refreshOnSelectionChange => true;
+
+        protected override void BuildContent(EditorContext context)
+        {
+            SceneQueries queries = context.modules.Get<SceneQueries>();
+            if (context.queries.GetSelection().primaryReference is not { } target
+                || queries.FindHierarchyTarget(target)?.kind != SceneObjectKind.Component
+            ) {
+                return;
+            }
+            ui.AddLabel("Hierarchy available");
+            foreach (ScenePropertySnapshot property in queries.GetProperties(target))
+            {
+                string name = property.inspection.name;
+                if (name is not ("count" or "limit"))
+                {
+                    continue;
+                }
+                if (property.inspection.isReadOnly)
+                {
+                    ui.AddLabel(name);
+                    continue;
+                }
+                var assignment = new ScenePropertyAssignment
+                {
+                    property = name,
+                    valueContract = property.contracts[0].contract,
+                    expectedJson = property.json,
+                    json = "5"
+                };
+                EditorActionRequest request = context.actions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [target]);
+                ui.AddButton(name, () => context.actions.Execute(request));
+            }
+        }
+    }
 
     [EditorPanel("tests.scene-edit", "Scene Edit", modes: EditorPanelModes.Edit)]
     internal sealed class EditScenePanel : EditorContentPanel
