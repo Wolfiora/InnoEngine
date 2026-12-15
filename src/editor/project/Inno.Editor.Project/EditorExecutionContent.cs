@@ -19,7 +19,8 @@ internal sealed class EditorExecutionContent(
     AssetPipeline assets,
     ProjectSettingsStore settings,
     PluginEnvironment plugins,
-    SerializationRegistry serialization
+    SerializationRegistry serialization,
+    IGameContentCompiler? targetCompiler
 ) : IDisposable
 {
     private readonly PathBoundary m_paths = new();
@@ -75,8 +76,10 @@ internal sealed class EditorExecutionContent(
                 writer => new RuntimeProjectSettings().WritePlayContributors(writer, contributors)
             );
             string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+            string target = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Target"));
             string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
             DeleteRaw(raw);
+            DeleteRaw(target);
             if (Directory.Exists(packed))
             {
                 foreach (string file in m_paths.EnumerateFiles(packed))
@@ -93,10 +96,19 @@ internal sealed class EditorExecutionContent(
                                : null;
             try
             {
-                string identity = await assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken)
-                    .ConfigureAwait(false);
+                Task<string> export = assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken);
+                long assetRevision = assets.revision;
+                string identity = await export.ConfigureAwait(false);
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
+                    if (targetCompiler is not null)
+                    {
+                        await StageTargetAsync(raw, target, generation, cancellationToken).ConfigureAwait(false);
+                        if (assetRevision != assets.revision)
+                        {
+                            throw new InvalidOperationException("Assets changed while staging Play target artifacts. Retry Play.");
+                        }
+                    }
                     await File.WriteAllBytesAsync(
                         Path.Combine(raw, SettingsFileNames.PROJECT),
                         projectSettings,
@@ -122,6 +134,7 @@ internal sealed class EditorExecutionContent(
             finally
             {
                 DeleteRaw(raw);
+                DeleteRaw(target);
             }
             return await consume(m_pack!, cancellationToken).ConfigureAwait(false);
         }
@@ -134,6 +147,31 @@ internal sealed class EditorExecutionContent(
         finally
         {
             Volatile.Write(ref m_useState, 0);
+        }
+    }
+
+    private async Task StageTargetAsync(
+        string raw,
+        string target,
+        SerializationGeneration generation,
+        CancellationToken cancellationToken
+    ) {
+        IGameContentCompiler compiler = targetCompiler!;
+        var context = new GameBuildContentContext(new BuildProfile { target = compiler.target }, target, generation);
+        try
+        {
+            await context.StageAsync(compiler, raw, Task.CompletedTask, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception failure)
+        {
+            throw new InvalidOperationException(
+                $"Play target artifact staging failed for '{compiler.target}': {failure.Message}",
+                failure
+            );
         }
     }
 

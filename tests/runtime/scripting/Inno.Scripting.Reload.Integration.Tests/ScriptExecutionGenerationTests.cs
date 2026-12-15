@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -17,6 +18,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Build;
 using Inno.Core.IO;
 using Inno.Core.Identity;
 using Inno.Core.Input;
@@ -38,6 +40,52 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 [Collection(nameof(ScriptProcessCollection))]
 public sealed class ScriptExecutionGenerationTests
 {
+    [Fact]
+    public void PlayContentPackIncludesTargetArtifactsAndReusesUnchangedPack()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoPlayTargetContent").FullName;
+        try
+        {
+            using EngineHost host = ScriptExecutionTestHost.CreateHost();
+            var compiler = new PlayTargetCompiler();
+            using EditorProject authoring = EditorProject.Open(
+                project,
+                host,
+                ScriptExecutionTestHost.CreateLaunch().FileName,
+                null,
+                new ScriptWorkerBudget(),
+                (
+                    _,
+                    _
+                ) => compiler,
+                CancellationToken.None
+            );
+            string first = ReadOnAssetOwnerThread(authoring);
+            string second = ReadOnAssetOwnerThread(authoring);
+            Assert.Equal(first, second);
+            Assert.Equal(1, compiler.compilations);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+
+        static string ReadOnAssetOwnerThread(EditorProject project) =>
+            project.UseRuntimeContentPackAsync(ReadPackAsync).GetAwaiter().GetResult();
+
+        static Task<string> ReadPackAsync(
+            string path,
+            CancellationToken cancellationToken
+        ) {
+            cancellationToken.ThrowIfCancellationRequested();
+            using ZipArchive pack = ZipFile.OpenRead(path);
+            ZipArchiveEntry artifact = Assert.Single(pack.Entries, entry => entry.FullName == PlayTargetCompiler.ARTIFACT);
+            using var reader = new StreamReader(artifact.Open());
+            Assert.Equal("compiled", reader.ReadToEnd());
+            return Task.FromResult(path);
+        }
+    }
+
     [Fact]
     public void FrameInputEncodingRejectsInvalidDeviceSlotsAndOverBudgetData()
     {
@@ -923,6 +971,24 @@ public sealed class ScriptExecutionGenerationTests
             new Dictionary<string, string> { [DLL] = digest },
             [new ScriptExecutionModule("Plugin.Probe", DLL, true, false, [], [], new Dictionary<string, bool>(), [])]
         );
+    }
+
+    private sealed class PlayTargetCompiler : IGameContentCompiler
+    {
+        internal const string ARTIFACT = "TargetArtifacts/Shaders/test.shader";
+
+        public BuildTargetID target { get; } = new("test");
+        public async ValueTask CompileAsync(
+            GameBuildContentContext context,
+            CancellationToken cancellationToken
+        ) {
+            compilations++;
+            string artifact = Path.Combine(context.outputDirectory, ARTIFACT);
+            Directory.CreateDirectory(Path.GetDirectoryName(artifact)!);
+            await File.WriteAllTextAsync(artifact, "compiled", cancellationToken);
+        }
+
+        internal int compilations { get; private set; }
     }
 
     private sealed class Pulse : IAudioClipSource

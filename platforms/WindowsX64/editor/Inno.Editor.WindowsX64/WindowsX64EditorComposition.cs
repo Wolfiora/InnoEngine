@@ -44,6 +44,8 @@ namespace Inno.Editor.WindowsX64;
 /// </summary>
 public sealed class WindowsX64EditorComposition
 {
+    private static readonly GraphicsApi PLAY_GRAPHICS_API = GraphicsApi.direct3D11;
+
     private readonly WindowsX64BgfxIntegration m_bgfx = new();
     private readonly WindowsX64ApplicationLocations m_locations = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
@@ -183,6 +185,7 @@ public sealed class WindowsX64EditorComposition
             nativeDependencies: command.nativeDependencies
         );
         var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
+        var tools = new ToolRunner(buildContext.host.services.workspaces);
         var launch = new EditorLaunchOptions
         {
             defaultBuildTarget = WindowsX64BuildModule.target.id,
@@ -221,7 +224,8 @@ public sealed class WindowsX64EditorComposition
                 createRuntime
             ) => AvaloniaEditorRuntime.Create(presentation, createRuntime, switchProject),
             frameDriver = new ScheduledShellFrameDriver(m_desktop.WaitForFrameAsync),
-            distribution = StandardBuildDistribution.Create(buildContext).build,
+            distribution = StandardBuildDistribution.Create(buildContext, tools).build,
+            createPlayContentCompiler = m_bgfx.CreateContentCompilerFactory(tools, PLAY_GRAPHICS_API),
             buildContext = buildContext,
             presentationCompiler = presentationCompiler,
             supportPackRoot = Path.Combine(
@@ -310,7 +314,7 @@ public sealed class WindowsX64EditorComposition
             IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
             BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
             {
-                preferredGraphicsApi = GraphicsApi.direct3D11,
+                preferredGraphicsApi = PLAY_GRAPHICS_API,
                 verticalSync = false,
                 forceSingleThreaded = true
             });

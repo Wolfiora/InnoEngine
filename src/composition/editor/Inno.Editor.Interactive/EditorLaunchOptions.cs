@@ -72,6 +72,11 @@ public sealed class EditorLaunchOptions
     public required BuildDistribution distribution { get; init; }
 
     /// <summary>
+    /// Gets the compiler factory for the Play worker's selected rendering backend.
+    /// </summary>
+    public GameContentCompilerFactory? createPlayContentCompiler { get; init; }
+
+    /// <summary>
     /// Gets the explicit default game target for new project build settings.
     /// </summary>
     public required BuildTargetID defaultBuildTarget { get; init; }

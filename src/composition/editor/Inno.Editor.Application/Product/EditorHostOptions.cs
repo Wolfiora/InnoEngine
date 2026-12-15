@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets.Pipeline;
+using Inno.Build;
 using Inno.Editor.Core;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -13,6 +15,11 @@ namespace Inno.Editor.Application;
 /// </summary>
 public sealed class EditorHostOptions
 {
+    /// <summary>
+    /// Gets the optional compiler factory for runtime target content used by the Play worker.
+    /// </summary>
+    public Func<AssetPipeline, EngineHost, IGameContentCompiler>? createPlayContentCompiler { get; init; }
+
     /// <summary>
     /// Gets the project root for which the host acquires exclusive write ownership.
     /// </summary>

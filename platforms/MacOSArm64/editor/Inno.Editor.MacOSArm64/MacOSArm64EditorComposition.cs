@@ -157,6 +157,7 @@ public sealed class MacOSArm64EditorComposition
             nativeDependencies: command.nativeDependencies
         );
         var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
+        var tools = new ToolRunner(buildContext.host.services.workspaces);
         var launch = new EditorLaunchOptions
         {
             defaultBuildTarget = MacOSArm64BuildModule.target.id,
@@ -189,7 +190,8 @@ public sealed class MacOSArm64EditorComposition
                 createRuntime
             ) => AvaloniaEditorRuntime.Create(presentation, createRuntime, switchProject),
             frameDriver = new ScheduledShellFrameDriver(m_desktop.WaitForFrameAsync),
-            distribution = StandardBuildDistribution.Create(buildContext).build,
+            distribution = StandardBuildDistribution.Create(buildContext, tools).build,
+            createPlayContentCompiler = m_bgfx.CreateContentCompilerFactory(tools),
             buildContext = buildContext,
             presentationCompiler = presentationCompiler,
             supportPackRoot = Path.Combine(

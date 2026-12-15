@@ -125,9 +125,8 @@ internal sealed class GameBuildPipeline
             string targetContent = Path.Combine(staging, "TargetContent");
             progress?.Report(new BuildProgress("content", 0.12d, "Exporting the runtime artifact closure."));
             assetExportTask = m_assets.ExportRuntimeArtifactsAsync(rawContent, stagingToken);
-            targetContentTask = binding.compiler
-                .CompileAsync(new GameBuildContentContext(request.profile, targetContent, serialization), stagingToken)
-                .AsTask();
+            var content = new GameBuildContentContext(request.profile, targetContent, serialization);
+            targetContentTask = content.StageAsync(binding.compiler, rawContent, assetExportTask, stagingToken);
 
             ScriptCompilationResult compilation = await m_compiler
                 .CompileRuntimeDeploymentAsync(
@@ -178,8 +177,6 @@ internal sealed class GameBuildPipeline
 
             AssetRuntimeContentInfo assetInfo = await assetExportTask.ConfigureAwait(false);
             await targetContentTask.ConfigureAwait(false);
-            await m_buildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
-                .ConfigureAwait(false);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
             await File.WriteAllBytesAsync(Path.Combine(rawContent, SettingsFileNames.PROJECT), settings, stagingToken)

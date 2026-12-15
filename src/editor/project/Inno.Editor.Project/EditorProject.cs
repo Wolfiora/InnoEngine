@@ -40,6 +40,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
         ScriptWorkerBudget? workerBudget,
+        Func<AssetPipeline, EngineHost, IGameContentCompiler>? createPlayContentCompiler,
         CancellationToken cancellationToken
     ) {
         var assetSerializationContext = new AssetSerializationContext();
@@ -136,7 +137,14 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
             compiler.Prewarm();
             m_resources = resources;
             m_executionContent = resources.Own(
-                new EditorExecutionContent(projectRoot, assets, settings, plugins, engineHost.serialization)
+                new EditorExecutionContent(
+                    projectRoot,
+                    assets,
+                    settings,
+                    plugins,
+                    engineHost.serialization,
+                    createPlayContentCompiler?.Invoke(assets, engineHost)
+                )
             );
             this.projectDirectory = projectRoot;
             m_settings = settings;
@@ -318,7 +326,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
         CancellationToken cancellationToken
-    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, null, cancellationToken);
+    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, null, null, cancellationToken);
 
     /// <summary>
     /// Opens an Editor project whose SDK input capture must coexist with its isolated workers.
@@ -338,6 +346,9 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
     /// <param name="workerBudget">
     /// The shared budget for the Editor's Authoring and Execution roles.
     /// </param>
+    /// <param name="createPlayContentCompiler">
+    /// The host's optional target compiler factory for worker content staging.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels before acquiring project ownership.
     /// </param>
@@ -350,8 +361,17 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
         string dotnetHost,
         IScriptPresentationCompiler? presentationCompiler,
         ScriptWorkerBudget workerBudget,
+        Func<AssetPipeline, EngineHost, IGameContentCompiler>? createPlayContentCompiler,
         CancellationToken cancellationToken
-    ) => new(projectDirectory, engineHost, dotnetHost, presentationCompiler, workerBudget, cancellationToken);
+    ) => new(
+        projectDirectory,
+        engineHost,
+        dotnetHost,
+        presentationCompiler,
+        workerBudget,
+        createPlayContentCompiler,
+        cancellationToken
+    );
 
     private T Borrow<T>(T resource)
     {
