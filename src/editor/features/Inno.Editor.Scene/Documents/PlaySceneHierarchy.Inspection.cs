@@ -195,6 +195,7 @@ internal sealed partial class PlaySceneHierarchy
     {
         private bool m_disposed;
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (m_disposed)

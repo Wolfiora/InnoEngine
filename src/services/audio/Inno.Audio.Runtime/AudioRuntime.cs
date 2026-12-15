@@ -951,6 +951,7 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     {
         private AudioRuntime? m_owner = owner;
 
+        /// <inheritdoc/>
         public void Dispose()
         {
             m_owner?.ReleaseOutputSuspension();

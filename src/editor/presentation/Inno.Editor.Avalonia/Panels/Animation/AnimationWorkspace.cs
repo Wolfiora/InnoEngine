@@ -95,6 +95,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_document = null;
     }
 
+    /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
     {
         ReleasePlaybackInterest();

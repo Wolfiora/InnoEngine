@@ -34,6 +34,7 @@ internal sealed partial class PlaySceneHierarchy(
 
     internal ulong version { get; private set; }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         m_domainLease?.Dispose();

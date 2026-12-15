@@ -19,6 +19,9 @@ public readonly record struct EditorActionAvailability
     /// <param name="reason">
     /// The reason that the action cannot execute.
     /// </param>
+    /// <returns>
+    /// An availability that refuses execution with the supplied status and reason.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The status is not a refusal.
     /// </exception>
