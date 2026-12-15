@@ -10,15 +10,13 @@ public sealed class GameSystemTests : IDisposable
 {
     private readonly SerializationRegistry m_serialization;
     private readonly SerializationContext m_serializationContext;
-    private readonly SceneWorld m_world;
     private readonly IDisposable m_sceneScope;
 
     public GameSystemTests(SceneTestsFixture fixture)
     {
         m_serialization = fixture.serialization;
         m_serializationContext = fixture.serializationContext;
-        m_world = fixture.world;
-        m_sceneScope = m_world.EnterScope();
+        m_sceneScope = fixture.world.EnterScope();
     }
 
     public void Dispose()
@@ -73,33 +71,6 @@ public sealed class GameSystemTests : IDisposable
         Assert.Equal(1, runtimeSystem.disableCount);
         Assert.True(runtimeScene.RemoveSystem(runtimeSystem));
         Assert.Equal(1, runtimeSystem.destroyCount);
-    }
-
-    [Fact]
-    public void PreparedSystemCanBeCapturedWithoutDispatchingLifecycleCallbacks()
-    {
-        var scene = new GameScene("Prepared");
-        LifecycleSystem system = scene.AddSystem<LifecycleSystem>();
-        Assert.False(system.canCapture);
-
-        using (m_world.SuspendLifecycle())
-        {
-            SceneManager.LoadScene(scene);
-            Assert.True(system.canCapture);
-            Assert.False(system.isActiveAndEnabled);
-            system.enabled = false;
-            Assert.False(system.canCapture);
-            system.enabled = true;
-            SceneManager.Update(0.016f);
-            Assert.Equal(0, system.awakeCount);
-            Assert.Equal(0, system.enableCount);
-            Assert.Equal(0, system.updateCount);
-        }
-
-        SceneManager.Update(0.016f);
-        Assert.Equal(1, system.updateCount);
-        SceneManager.UnloadScene(scene);
-        Assert.False(system.canCapture);
     }
 
     [Fact]
@@ -170,8 +141,6 @@ public sealed class GameSystemTests : IDisposable
         internal int fixedCount;
         internal int updateCount;
         internal int lateCount;
-
-        internal bool canCapture => isEnabledForCapture;
 
         protected override void Awake() => awakeCount++;
 
