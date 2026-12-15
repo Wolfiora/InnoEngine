@@ -15,6 +15,7 @@ using Inno.Content;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Extensibility.Modules;
@@ -44,6 +45,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     public const string WORKER_ARGUMENT = ScriptExecutionWorker.ARGUMENT;
 
     private readonly ContentPackReader m_contentPackReader = new();
+    private readonly RuntimeProjectSettings m_projectSettings = new();
 
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly ScriptExecutionFrame m_frames = new();
@@ -82,7 +84,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
-        Func<ScriptExecutionIdentity, (int width, int height), ScriptExecutionChannel, ExecutionPresentationDevice>? createPresentation = null,
+        Func<ScriptExecutionIdentity, (int width, int height), ScriptExecutionChannel, ExecutionPresentationDevice>?
+            createPresentation = null,
         Func<RuntimeSession, AudioProjectSettings, RuntimeSubsystemBinding>? createPlayAudio = null,
         CancellationToken cancellationToken = default
     ) {
@@ -117,6 +120,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             using PackContentStore? content = contentPack is { } pack
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
+            IReadOnlyList<ProjectSettingsContributor> contributors =
+                content is null ? [] : m_projectSettings.ReadPlayContributors(content, host.serialization);
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -159,6 +164,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 kind = kind,
                 contentStore = content,
                 randomSeed = seed,
+                createProjectSettings = content is null ? null : CreateProjectSettings,
                 createSubsystems = session =>
                 {
                     List<RuntimeSubsystemBinding> bindings =
@@ -174,11 +180,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     else if (createPlayAudio is not null)
                     {
-                        AudioProjectSettings settings = ReadAudioSettings(
-                            content ?? throw new InvalidOperationException("Play audio requires deployed runtime content."),
-                            host.serialization,
-                            session.assets
-                        );
+                        AudioProjectSettings settings = Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID);
                         bindings.Add(createPlayAudio(session, settings));
                     }
                     return bindings;
@@ -362,6 +364,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size);
                 }
             }
+
+            ProjectSettingsStore CreateProjectSettings(RuntimeSession session) => m_projectSettings.Open(
+                content!,
+                host,
+                ProjectID.FromName(new DirectoryInfo(projectDirectory).Name),
+                new AssetSerializationContext().Create(session.assets),
+                contributors
+            );
 
             void Restore(ScriptExecutionSceneSet snapshot)
             {
@@ -730,18 +740,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         var descriptor = new ContentPackDescriptor(fingerprint, Path.GetFileName(path));
         using SerializationGeneration serialization = host.serialization.CaptureGeneration();
         return m_contentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
-    }
-
-    private static AudioProjectSettings ReadAudioSettings(
-        PackContentStore content,
-        SerializationRegistry serialization,
-        AssetDatabase assets
-    ) {
-        using ContentReadLease document = content.Acquire(new ContentKey(AudioProjectSettings.SETTING_PROTOCOL_ID));
-        using Stream stream = document.OpenRead();
-        var bytes = new byte[checked((int)document.entry.length)];
-        stream.ReadExactly(bytes);
-        return serialization.Deserialize<AudioProjectSettings>(bytes, new AssetSerializationContext().Create(assets));
     }
 
     private static ScriptExecutionSceneSet? Capture(

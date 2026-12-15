@@ -13,6 +13,7 @@
       PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
     <ProjectReference
       Include="../../../foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj"
       PrivateAssets="compile" />

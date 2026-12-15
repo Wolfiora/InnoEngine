@@ -15,7 +15,6 @@ using Inno.Content;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Execution;
-using Inno.Core.IO;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -286,19 +285,13 @@ internal sealed class GamePlayerHost : ShellHost
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
             createSubsystems = owner =>
             {
-                using ContentReadLease document = m_content!.Acquire(new ContentKey(SettingsFileNames.PROJECT));
-                using Stream documentStream = document.OpenRead();
-                var documentBytes = new byte[checked((int)document.entry.length)];
-                documentStream.ReadExactly(documentBytes);
-                m_settings = new ProjectSettingsStore(
-                    new ReadOnlyByteDocumentStore(document.entry.key.value!, documentBytes),
-                    m_engine.types,
-                    m_engine.serialization,
+                m_settings = new RuntimeProjectSettings().Open(
+                    m_content!,
+                    m_engine,
                     new ProjectID(manifest.applicationId),
-                    m_assetSerializationContext.Create(owner.assets)
+                    m_assetSerializationContext.Create(owner.assets),
+                    manifest.CreateSettingContributors()
                 );
-                settings.SetContributors(manifest.CreateSettingContributors());
-                settings.RebuildCurrent();
                 if (!string.Equals(settings.projectID.value, manifest.applicationId, StringComparison.Ordinal))
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");

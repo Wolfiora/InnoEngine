@@ -14,6 +14,7 @@ using Inno.Audio.Runtime;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
+using Inno.Core.Settings;
 using Inno.Editor.Animation;
 using Inno.Editor.Application;
 using Inno.Editor.Audio;
@@ -68,6 +69,11 @@ public sealed class EditorPlayExecutionTests
             using var resources = new LifetimeScope();
             using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
             using IDisposable scope = product.EnterExecutionScope();
+            product.project.settings.SetProjectOverride(
+                ProjectIdentitySettings.settingID,
+                new ProjectIdentitySettings { projectId = "play-settings-probe" },
+                []
+            );
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
             using IDisposable endpoint = routing.Register(
@@ -249,6 +255,7 @@ public sealed class EditorPlayExecutionTests
             Execute("step");
             Assert.Equal("1", File.ReadAllText(trace));
             Assert.Equal("True", File.ReadAllText(trace + ".pressed"));
+            Assert.Equal("play-settings-probe", File.ReadAllText(trace + ".project"));
             PumpUntil(() => playQueries.GetObjects(playing).Any(static item => item.name == "Runtime"));
             SceneObjectSnapshot spawned = Assert.Single(playQueries.GetObjects(playing), item => item.name == "Runtime");
             Assert.Single(playQueries.GetComponents(spawned.reference));
@@ -2003,6 +2010,7 @@ public sealed class EditorPlayExecutionTests
                 using InnoEngine.Reflection;
                 using InnoEngine.Scene;
                 using InnoEngine.Serialization;
+                using InnoEngine.Settings;
 
                 [StableTypeID("33da2da8-c0be-4660-aa50-947b19e4d6ea")]
                 public sealed class Marker : GameBehavior
@@ -2131,6 +2139,7 @@ public sealed class EditorPlayExecutionTests
                             gameObject.scene.RemoveSystem(gameObject.scene.GetSystems()[0]);
                         }
                         System.IO.File.WriteAllText({{path}} + ".pressed", Input.snapshot.WasKeyPressed(KeyCode.A).ToString());
+                        System.IO.File.WriteAllText({{path}} + ".project", Settings.projectID.ToString());
                         System.IO.File.WriteAllText({{path}}, count.ToString());
                         {{retireOwner}}
                     }

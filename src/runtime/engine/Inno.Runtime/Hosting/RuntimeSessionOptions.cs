@@ -44,6 +44,13 @@ public sealed record RuntimeSessionOptions
     public IProjectSettingsLookup? projectSettings { get; init; }
 
     /// <summary>
+    /// Gets or initializes the factory that composes session-owned project settings after the runtime
+    /// asset database is available. It cannot be combined with borrowed <see cref="projectSettings"/>.
+    /// The session disposes the returned store after retiring its subsystems and scenes.
+    /// </summary>
+    public Func<RuntimeSession, ProjectSettingsStore>? createProjectSettings { get; init; }
+
+    /// <summary>
     /// Gets or initializes the optional factory that transfers one session log sink to this session.
     /// </summary>
     /// <remarks>

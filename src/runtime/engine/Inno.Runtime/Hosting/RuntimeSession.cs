@@ -42,6 +42,7 @@ public sealed partial class RuntimeSession : IDisposable
     private SerializationGeneration? m_serialization;
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
+    private ProjectSettingsStore? m_ownedSettings;
     private IAssetReferenceResolver? m_snapshotAssets;
     private ReferenceCatalog m_references = ReferenceCatalog.empty;
     private List<Exception>? m_retirementFailures;
@@ -168,7 +169,7 @@ public sealed partial class RuntimeSession : IDisposable
             {
                 scopes.Add(m_assetExecutionContext.EnterScope(assets));
             }
-            if (options.projectSettings is { } settings)
+            if ((m_ownedSettings ?? options.projectSettings) is { } settings)
             {
                 scopes.Add(m_settingsContext.EnterScope(settings));
             }
@@ -348,7 +349,6 @@ public sealed partial class RuntimeSession : IDisposable
             m_sessionLog = new SessionLogSink(sessionID, sink);
             m_host.logs.RegisterSink(m_sessionLog);
         }
-        using IDisposable scope = EnterExecutionScope();
         if (options.contentStore is not null)
         {
             m_serialization = m_host.serialization.CaptureGeneration();
@@ -361,6 +361,12 @@ public sealed partial class RuntimeSession : IDisposable
                 options.assetPreparationBudgetBytes
             );
         }
+        if (options.createProjectSettings is { } createProjectSettings)
+        {
+            m_ownedSettings =
+                createProjectSettings(this) ?? throw new InvalidOperationException("The project settings factory returned no store.");
+        }
+        using IDisposable scope = EnterExecutionScope();
         IReferenceResolver[] referenceResolvers = m_assets is IReferenceResolver assetResolver
                                                   ? [.. options.referenceResolvers, assetResolver]
                                                   : [.. options.referenceResolvers];
@@ -464,6 +470,11 @@ public sealed partial class RuntimeSession : IDisposable
         m_bindingLifetime.Cancel();
         m_bindingLifetime.Dispose();
         m_snapshotAssets = null;
+        if (m_ownedSettings is not null)
+        {
+            DisposeStage(m_ownedSettings, ref m_retirementFailures);
+            m_ownedSettings = null;
+        }
         if (m_jobs is not null)
         {
             DisposeStage(m_jobs, ref m_retirementFailures);
@@ -494,6 +505,10 @@ public sealed partial class RuntimeSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.applicationID);
+        if (options.projectSettings is not null && options.createProjectSettings is not null)
+        {
+            throw new ArgumentException("Project settings cannot be both borrowed and session-owned.", nameof(options));
+        }
         if (!float.IsFinite(options.fixedDeltaTime) || options.fixedDeltaTime <= 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Fixed delta time must be positive.");
@@ -525,6 +540,7 @@ public sealed partial class RuntimeSession : IDisposable
             contentStore = options.contentStore,
             assetLookup = options.assetLookup,
             projectSettings = options.projectSettings,
+            createProjectSettings = options.createProjectSettings,
             createLogSink = options.createLogSink,
             assetResidencyBudgetBytes = options.assetResidencyBudgetBytes,
             assetPreparationBudgetBytes = options.assetPreparationBudgetBytes,

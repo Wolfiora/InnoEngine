@@ -1,15 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Audio;
 using Inno.Build;
 using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Plugins.Authoring;
+using Inno.Runtime;
 
 namespace Inno.Editor.Project;
 
@@ -17,6 +18,7 @@ internal sealed class EditorExecutionContent(
     string projectDirectory,
     AssetPipeline assets,
     ProjectSettingsStore settings,
+    PluginEnvironment plugins,
     SerializationRegistry serialization
 ) : IDisposable
 {
@@ -26,7 +28,8 @@ internal sealed class EditorExecutionContent(
     private string? m_directory;
     private string? m_identity;
     private string? m_pack;
-    private byte[]? m_audioSettings;
+    private byte[]? m_projectSettings;
+    private byte[]? m_pluginSettings;
     private int m_useState;
 
     /// <inheritdoc/>
@@ -60,11 +63,17 @@ internal sealed class EditorExecutionContent(
             // Capture the authoring generation on the caller's owner thread before yielding.
             string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
-            AudioProjectSettings audio = settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? configured)
-                                         && configured is not null
-                                         ? configured
-                                         : new AudioProjectSettings();
-            byte[] audioSettings = generation.Serialize(audio, new AssetSerializationContext().Create(assets));
+            byte[] projectSettings = settings.CaptureDocument();
+            GameRuntimePlugin[] contributors = plugins.activePlugins.Select(static plugin => new GameRuntimePlugin
+            {
+                id = plugin.manifest.pluginId,
+                dependencies = plugin.manifest.dependencies.ToArray(),
+                overrides = plugin.manifest.overrides.ToArray(),
+                settings = plugin.manifest.settingContributions.ToArray()
+            }).ToArray();
+            byte[] pluginSettings = generation.Encode(
+                writer => writer.Write(RuntimeProjectSettings.PLUGIN_SETTINGS_FIELD, contributors)
+            );
             string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
             string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
             DeleteRaw(raw);
@@ -78,7 +87,8 @@ internal sealed class EditorExecutionContent(
                     }
                 }
             }
-            string? retained = File.Exists(m_pack) && audioSettings.AsSpan().SequenceEqual(m_audioSettings)
+            string? retained = File.Exists(m_pack) && projectSettings.AsSpan().SequenceEqual(m_projectSettings)
+                               && pluginSettings.AsSpan().SequenceEqual(m_pluginSettings)
                                ? m_identity
                                : null;
             try
@@ -88,8 +98,13 @@ internal sealed class EditorExecutionContent(
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
                     await File.WriteAllBytesAsync(
-                        Path.Combine(raw, AudioProjectSettings.SETTING_PROTOCOL_ID),
-                        audioSettings,
+                        Path.Combine(raw, SettingsFileNames.PROJECT),
+                        projectSettings,
+                        cancellationToken
+                    ).ConfigureAwait(false);
+                    await File.WriteAllBytesAsync(
+                        Path.Combine(raw, RuntimeProjectSettings.PLUGIN_SETTINGS_KEY),
+                        pluginSettings,
                         cancellationToken
                     ).ConfigureAwait(false);
                     (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
@@ -100,7 +115,8 @@ internal sealed class EditorExecutionContent(
                     }
                     m_pack = path;
                     m_identity = identity;
-                    m_audioSettings = audioSettings;
+                    m_projectSettings = projectSettings;
+                    m_pluginSettings = pluginSettings;
                 }
             }
             finally
