@@ -242,14 +242,9 @@ internal sealed partial class AvaloniaViewport
         }
         if (m_playSceneInput != default)
         {
-            if (m_sceneWindow is { IsActive: true } && m_interactions.TryGetModule(out AvaloniaViewportSession? session)
-                && session is { playing: true } && (session.sessionID, session.generation) == m_playSceneInput
-            ) {
-                DispatchPlayScenePointer(args, phase, wheel, session);
-            }
-            else
+            if (GetPlaySceneSession() is { } session)
             {
-                SetPlaySceneInput(default);
+                DispatchPlayScenePointer(args, phase, wheel, session);
             }
             return;
         }
@@ -304,7 +299,33 @@ internal sealed partial class AvaloniaViewport
         KeyEventArgs args,
         EditorSceneInputPhase phase
     ) {
-        if (args.Handled || m_scene is null || !IsFocused)
+        if (args.Handled || !IsFocused)
+        {
+            return;
+        }
+        if (m_playSceneInput != default)
+        {
+            if (phase == EditorSceneInputPhase.KeyDown && args.KeyModifiers == KeyModifiers.None
+                && GetPlaySceneSession() is { } session
+            ) {
+                const float PAN_STEP = 0.05f;
+                Vector pan = args.PhysicalKey switch
+                {
+                    PhysicalKey.ArrowLeft => new Vector(PAN_STEP, 0),
+                    PhysicalKey.ArrowRight => new Vector(-PAN_STEP, 0),
+                    PhysicalKey.ArrowUp => new Vector(0, PAN_STEP),
+                    PhysicalKey.ArrowDown => new Vector(0, -PAN_STEP),
+                    _ => default
+                };
+                if (pan != default)
+                {
+                    session.NavigateScene((float)pan.X, (float)pan.Y, 0f);
+                    args.Handled = true;
+                }
+            }
+            return;
+        }
+        if (m_scene is null)
         {
             return;
         }
@@ -341,6 +362,17 @@ internal sealed partial class AvaloniaViewport
         {
             pointer.Capture(null);
         }
+    }
+
+    private AvaloniaViewportSession? GetPlaySceneSession()
+    {
+        if (m_sceneWindow is { IsActive: true } && m_interactions.TryGetModule(out AvaloniaViewportSession? session)
+            && session is { playing: true } && (session.sessionID, session.generation) == m_playSceneInput
+        ) {
+            return session;
+        }
+        SetPlaySceneInput(default);
+        return null;
     }
 
     private void SetPlaySceneInput((Guid sessionID, long generation) identity)
