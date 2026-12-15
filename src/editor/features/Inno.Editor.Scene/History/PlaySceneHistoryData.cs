@@ -150,10 +150,7 @@ internal sealed record PlaySceneHistoryData(
         Guid targetID,
         ScriptExecutionSceneMetadataChange change
     ) {
-        internal bool isValid
-            => targetID != Guid.Empty && change.isValid
-               && (change.beforeTag != change.afterTag || change.beforeLayer != change.afterLayer
-                   || change.beforeName != change.afterName);
+        internal bool isValid => targetID != Guid.Empty && change.isValid && change.isChange;
     }
 
     internal sealed record ElementChange(

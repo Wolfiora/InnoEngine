@@ -139,6 +139,7 @@ public sealed partial class SceneEdits
                 if (expectedTag is not null && snapshot.tag != expectedTag
                     || expectedLayer.HasValue && snapshot.layerIndex != expectedLayer
                     || expectedName is not null && snapshot.name != expectedName
+                    || change.activation is { } flag && snapshot.isEnabled != (undo ? flag.after : flag.before)
                 ) {
                     return EditorHistoryAvailability.Unavailable("The projected metadata no longer matches.");
                 }
@@ -261,7 +262,8 @@ public sealed partial class SceneEdits
                             change.afterLayer,
                             change.beforeLayer,
                             change.afterName,
-                            change.beforeName
+                            change.beforeName,
+                            change.activation is { } flag ? new ScriptExecutionSceneEnabledChange(flag.after, flag.before) : null
                         )
                         : change
                     )

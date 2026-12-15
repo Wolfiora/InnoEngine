@@ -37,13 +37,17 @@ public readonly record struct ScriptExecutionSceneMetadataEdit(
 /// <param name="afterName">
 /// The replacement display name, or null if the name is not addressed.
 /// </param>
+/// <param name="activation">
+/// Optional expected and replacement activation of the same GameObject.
+/// </param>
 public readonly record struct ScriptExecutionSceneMetadataChange(
     string? beforeTag,
     string? afterTag,
     int? beforeLayer,
     int? afterLayer,
     string? beforeName = null,
-    string? afterName = null
+    string? afterName = null,
+    ScriptExecutionSceneEnabledChange? activation = null
 ) {
     /// <summary>
     /// Limits the size of a Play metadata assignment.
@@ -66,7 +70,13 @@ public readonly record struct ScriptExecutionSceneMetadataChange(
            && (beforeName is null && afterName is null
                || beforeName is { Length: <= NAME_LIMIT } && afterName is { Length: <= NAME_LIMIT });
 
-    internal bool isChange => beforeTag != afterTag || beforeLayer != afterLayer || beforeName != afterName;
+    /// <summary>
+    /// Gets whether any addressed value would change.
+    /// </summary>
+    [JsonIgnore]
+    public bool isChange
+        => beforeTag != afterTag || beforeLayer != afterLayer || beforeName != afterName
+           || activation is { } flag && flag.before != flag.after;
 
     internal static bool IsTag(string? value)
         => value is { Length: > 0 and <= TAG_LIMIT }

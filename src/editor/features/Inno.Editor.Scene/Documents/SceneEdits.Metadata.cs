@@ -125,6 +125,7 @@ public sealed partial class SceneEdits
             SceneObjectSnapshot target = assignment.target;
             if (target.kind is not (SceneObjectKind.Scene or SceneObjectKind.Object)
                 || target.kind == SceneObjectKind.Scene && (assignment.tag is not null || assignment.layer.HasValue)
+                || assignment.active.HasValue && (target.kind != SceneObjectKind.Object || !target.isEnabled.HasValue)
                 || assignment.name is null && assignment.tag is null && !assignment.layer.HasValue
                 || assignment.name is { } name && string.IsNullOrWhiteSpace(name)
                 || assignment.tag is { } tag && string.IsNullOrWhiteSpace(tag)
@@ -148,6 +149,7 @@ public sealed partial class SceneEdits
             if (assignment.name is not null && target.name != current.name
                 || assignment.tag is not null && target.tag != current.tag
                 || assignment.layer.HasValue && target.layerIndex != current.layerIndex
+                || assignment.active.HasValue && target.isEnabled != current.isEnabled
             ) {
                 return new(SceneEditStatus.Conflict, "The captured metadata has changed. Read it again.");
             }
@@ -229,6 +231,11 @@ public sealed partial class SceneEdits
                 SetLocalGameObjectLayer(target, layer, historyName);
                 changed = true;
             }
+            if (assignment.active is { } active && active != snapshot.isEnabled)
+            {
+                SetLocalGameObjectActive(target, active);
+                changed = true;
+            }
         }
         transaction.Commit();
         return new(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange);
@@ -241,6 +248,7 @@ public sealed partial class SceneEdits
             assignment.layer is null ? null : assignment.target.layerIndex,
             assignment.layer?.index,
             assignment.name is null ? null : assignment.target.name,
-            assignment.name
+            assignment.name,
+            assignment.active is { } active ? new ScriptExecutionSceneEnabledChange(assignment.target.isEnabled!.Value, active) : null
         );
 }

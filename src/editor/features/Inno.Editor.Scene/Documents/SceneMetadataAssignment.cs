@@ -22,4 +22,6 @@ public sealed record SceneMetadataAssignment(
     string? name = null,
     string? tag = null,
     GameLayer? layer = null
-);
+) {
+    internal bool? active { get; init; }
+}

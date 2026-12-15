@@ -1080,6 +1080,17 @@ public sealed class EditorPlayExecutionTests
                 _ = ReadProjectedProperty(createdTransform, "localPosition", CHILD_POSITION);
                 Assert.False(actions.TryResolveIdentity(created.runtimeIdentity, out _));
                 Assert.Equal(creationHistory + 1, actions.GetHistory().undoCount);
+                var configure = new SceneEditBatch(createdChild);
+                configure.SetEnabled(false);
+                configure.SetMetadata(name: "Disabled Lamp");
+                PumpUntil(() => world.canSubmitSceneEdit);
+                Assert.True(edits.Query(configure).canSubmit);
+                Assert.True(FinishSubmission(edits.SubmitAsync(configure).AsTask()).succeeded);
+                PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: "Disabled Lamp", isEnabled: false });
+                Assert.Equal(creationHistory + 2, actions.GetHistory().undoCount);
+                Assert.Equal(SceneEditStatus.Conflict, AssertBatchRefused(configure));
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: CHILD_NAME, isEnabled: true });
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 PumpUntil(() => playQueries.FindHierarchyTarget(created) is null);
                 FinishEdit(new EditorActionRequest("editor/redo", []));

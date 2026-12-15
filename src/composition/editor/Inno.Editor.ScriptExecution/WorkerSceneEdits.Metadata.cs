@@ -22,14 +22,15 @@ internal sealed partial class WorkerSceneEdits
             ScriptExecutionSceneMetadataChange change = entry.change;
             if (change.beforeLayer is >= GameLayer.MAX_COUNT || change.afterLayer is >= GameLayer.MAX_COUNT
                 || target is GameScene && (change.beforeTag is not null || change.beforeLayer.HasValue)
+                || change.activation.HasValue && (target is not GameObject || edit.metadata.Length != 1)
             ) {
                 return Reply(ScriptExecutionSceneEditState.Rejected);
             }
-            if (!MatchesMetadata(target, change.beforeName, change.beforeTag, change.beforeLayer))
+            if (!MatchesMetadata(target, change, after: false))
             {
                 return Reply(ScriptExecutionSceneEditState.Conflict);
             }
-            if (change.beforeTag != change.afterTag || change.beforeLayer != change.afterLayer || change.beforeName != change.afterName)
+            if (change.isChange)
             {
                 changed.Add((target, entry));
             }
@@ -45,14 +46,14 @@ internal sealed partial class WorkerSceneEdits
             foreach ((EngineObject target, ScriptExecutionSceneMetadataEdit entry) in changed)
             {
                 attempted++;
-                AssignMetadata(target, entry.change.afterName, entry.change.afterTag, entry.change.afterLayer);
+                AssignMetadata(target, entry.change, after: true);
             }
             ImmutableArray<ScriptExecutionSceneMetadataEdit>.Builder results = ImmutableArray
                 .CreateBuilder<ScriptExecutionSceneMetadataEdit>(changed.Count);
             foreach ((EngineObject target, ScriptExecutionSceneMetadataEdit entry) in changed)
             {
                 if (Resolve<EngineObject>(entry.target) != target
-                    || !MatchesMetadata(target, entry.change.afterName, entry.change.afterTag, entry.change.afterLayer)
+                    || !MatchesMetadata(target, entry.change, after: true)
                 ) {
                     throw new InvalidOperationException("The assigned object metadata could not be confirmed.");
                 }
@@ -69,7 +70,7 @@ internal sealed partial class WorkerSceneEdits
                 {
                     if (Resolve<EngineObject>(entry.target) == target)
                     {
-                        AssignMetadata(target, entry.change.beforeName, entry.change.beforeTag, entry.change.beforeLayer);
+                        AssignMetadata(target, entry.change, after: false);
                     }
                 }
                 catch (Exception)
@@ -85,24 +86,30 @@ internal sealed partial class WorkerSceneEdits
 
     private static bool MatchesMetadata(
         EngineObject target,
-        string? name,
-        string? tag,
-        int? layer
-    ) => target switch
-    {
-        GameScene scene => scene.name == name,
-        GameObject gameObject => (name is null || gameObject.name == name)
-                                 && (tag is null || gameObject.tag == tag)
-                                 && (!layer.HasValue || gameObject.layer.index == layer),
-        _ => false
-    };
+        ScriptExecutionSceneMetadataChange change,
+        bool after
+    ) {
+        string? name = after ? change.afterName : change.beforeName;
+        string? tag = after ? change.afterTag : change.beforeTag;
+        int? layer = after ? change.afterLayer : change.beforeLayer;
+        if (target is GameScene scene)
+        {
+            return scene.name == name;
+        }
+        return target is GameObject gameObject && (name is null || gameObject.name == name)
+               && (tag is null || gameObject.tag == tag)
+               && (!layer.HasValue || gameObject.layer.index == layer)
+               && (change.activation is not { } flag || gameObject.activeSelf == (after ? flag.after : flag.before));
+    }
 
     private static void AssignMetadata(
         EngineObject target,
-        string? name,
-        string? tag,
-        int? layer
+        ScriptExecutionSceneMetadataChange change,
+        bool after
     ) {
+        string? name = after ? change.afterName : change.beforeName;
+        string? tag = after ? change.afterTag : change.beforeTag;
+        int? layer = after ? change.afterLayer : change.beforeLayer;
         if (target is GameScene scene)
         {
             scene.name = name!;
@@ -120,6 +127,10 @@ internal sealed partial class WorkerSceneEdits
         if (layer is { } slot)
         {
             gameObject.layer = new GameLayer(slot);
+        }
+        if (change.activation is { } flag)
+        {
+            gameObject.SetActive(after ? flag.after : flag.before);
         }
     }
 }

@@ -11,8 +11,10 @@ namespace Inno.Editor.Scene;
 /// Groups a typed edit and its preconditions against an exact scene target.
 /// </summary>
 /// <remarks>
-/// Build and submit on the Editor thread. Each batch accepts one operation, which may include
-/// several fields or move several roots. Empty and mixed batches are refused before mutation.
+/// Build and submit on the Editor thread. An object metadata change can include one activation
+/// in either order. The owner validates both before applying metadata and then activation.
+/// Other supported groups include property replacements, initialized creation and ordered moves.
+/// Empty or incompatible combinations are refused before mutation.
 /// </remarks>
 public sealed class SceneEditBatch
 {
@@ -177,7 +179,21 @@ public sealed class SceneEditBatch
 
     private bool isElement => destination.kind is SceneObjectKind.Component or SceneObjectKind.System;
 
-    private void Add(Operation next) => operation = operation is null ? next : new Invalid();
+    private void Add(Operation next)
+        => operation = (operation, next) switch
+    {
+        (null, _) => next,
+        (Metadata metadata, Activation activation) => Combine(metadata, activation),
+        (Activation activation, Metadata metadata) => Combine(metadata, activation),
+        _ => new Invalid()
+    };
+
+    private static Operation Combine(
+        Metadata metadata,
+        Activation activation
+    ) => metadata.assignments is [{ active: null } assignment]
+         ? new Metadata([assignment with { active = activation.enabled }], "Change Game Object")
+         : new Invalid();
 
     internal abstract record Operation;
 

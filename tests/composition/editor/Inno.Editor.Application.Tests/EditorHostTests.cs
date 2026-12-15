@@ -88,12 +88,15 @@ public sealed partial class EditorHostTests : IDisposable
         EditorObjectReference restoredReference = EditorObjectReference.Capture(restored);
         var rename = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(restoredReference)));
         rename.SetMetadata(name: "Renamed");
+        rename.SetEnabled(false);
         Assert.True(edits.Query(rename).canSubmit);
         Assert.True((await edits.SubmitAsync(rename)).succeeded);
         Assert.Equal("Renamed", restored.name);
+        Assert.False(restored.activeSelf);
         Assert.Equal(SceneEditStatus.Conflict, edits.Query(rename).refusal?.status);
         Assert.True(host.interactions.history.Undo().succeeded);
         Assert.Equal("Initialized Child", restored.name);
+        Assert.True(restored.activeSelf);
         host.Update(0);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
