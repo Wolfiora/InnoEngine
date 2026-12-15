@@ -609,6 +609,14 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(current.json, world.ReadProperty(target, "count"));
             Assert.Equal("0", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount, actions.GetHistory().undoCount);
+            var grouped = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(counter)));
+            grouped.SetProperties([Assign(current, "500")]);
+            grouped.SetProperties([Assign(limit, "-1")]);
+            Assert.True(edits!.Query(grouped).canSubmit);
+            Assert.Equal(SceneEditStatus.Fault, FinishSubmission(edits.SubmitAsync(grouped).AsTask()).status);
+            Assert.Equal(current.json, world.ReadProperty(target, "count"));
+            Assert.Equal("0", world.ReadProperty(target, "limit"));
+            Assert.Equal(undoCount, actions.GetHistory().undoCount);
             FinishEdit(PropertyBatch("500", "20"));
             Assert.Equal("500", world.ReadProperty(target, "count"));
             Assert.Equal("8", world.ReadProperty(target, "limit"));
@@ -849,6 +857,12 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(panel.TryPresent<EditorContentPanel>(view => Assert.Equal(available, view.content is not null)));
             }
 
+            SceneEditResult FinishSubmission(System.Threading.Tasks.Task<SceneEditResult> submission)
+            {
+                PumpUntil(() => submission.IsCompleted);
+                return submission.GetAwaiter().GetResult();
+            }
+
             SceneEditStatus AssertBatchRefused(SceneEditBatch request)
             {
                 SceneEditResult refusal = Assert.IsType<SceneEditResult>(edits!.Query(request).refusal);
@@ -1036,8 +1050,7 @@ public sealed class EditorPlayExecutionTests
                 draft.name = "Changed after admission";
                 draft.tag = "Other";
                 draft.layer = default;
-                PumpUntil(() => creation.IsCompleted);
-                SceneEditResult create = creation.GetAwaiter().GetResult();
+                SceneEditResult create = FinishSubmission(creation);
                 Assert.True(create.succeeded, create.message);
                 EditorObjectReference created = Assert.Single(create.createdObjects);
                 PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: CHILD_NAME } child && child.parent == player);

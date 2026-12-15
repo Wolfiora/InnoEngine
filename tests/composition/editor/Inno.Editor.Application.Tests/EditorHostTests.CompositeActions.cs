@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
@@ -96,7 +97,7 @@ public sealed partial class EditorHostTests
     }
 
     [Fact]
-    public void SetPropertiesAppliesInOrderAsOneEntryAndRollsBackEveryAssignmentOnFailure()
+    public async Task SetPropertiesAppliesInOrderAsOneEntryAndRollsBackEveryAssignmentOnFailure()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
@@ -130,6 +131,26 @@ public sealed partial class EditorHostTests
         Assert.Equal(0, target.amount);
         Assert.Null(target.linked);
 
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries!.FindHierarchyTarget(reference));
+        var grouped = new SceneEditBatch(snapshot);
+        grouped.SetProperties([PropertyAssignment(queries, reference, "amount", "7")]);
+        grouped.SetProperties([PropertyAssignment(queries, reference, "linked", ReferenceJson(EditorObjectReference.Capture(other)))]);
+        Assert.True(edits!.Query(grouped).canSubmit);
+        Assert.True((await edits.SubmitAsync(grouped)).succeeded);
+        Assert.Equal(7, target.amount);
+        Assert.Same(other, target.linked);
+        Assert.Equal(before + 1, host.interactions.GetHistory().undoCount);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal(0, target.amount);
+        Assert.Null(target.linked);
+
+        var excess = new ScenePropertyAssignment[ScenePropertyAssignments.MAX_ASSIGNMENTS];
+        System.Array.Fill(excess, PropertyAssignment(queries, reference, "amount", "9"));
+        grouped.SetProperties(excess);
+        Assert.Equal(SceneEditStatus.Rejected, edits.Query(grouped).refusal?.status);
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(grouped)).status);
+        Assert.Equal(before, host.interactions.GetHistory().undoCount);
         target.rejectAnswer = true;
         EditorActionResult rejected = host.interactions.Execute(
             host.interactions.CreateRequest(

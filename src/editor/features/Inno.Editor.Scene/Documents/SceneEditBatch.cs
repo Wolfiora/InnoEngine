@@ -82,7 +82,9 @@ public sealed class SceneEditBatch
     ) => Add(new Metadata([new SceneMetadataAssignment(destination, name, tag, layer)], "Set Scene Metadata"));
 
     /// <summary>
-    /// Copies a set of property replacements for the captured target.
+    /// Appends property replacements for the captured target in submission order.
+    /// All calls share one assignment limit, execution request and History entry.
+    /// An empty group or an exceeded limit invalidates the whole batch.
     /// </summary>
     /// <param name="assignments">
     /// The property contracts, expected values and replacements.
@@ -90,8 +92,14 @@ public sealed class SceneEditBatch
     public void SetProperties(IReadOnlyList<ScenePropertyAssignment> assignments)
     {
         ArgumentNullException.ThrowIfNull(assignments);
-        ScenePropertyAssignment[] copy = assignments.Count > ScenePropertyAssignments.MAX_ASSIGNMENTS ? [] : assignments.ToArray();
-        Add(new Properties([destination], copy, null));
+        IReadOnlyList<ScenePropertyAssignment> previous = (operation as Properties)?.assignments ?? [];
+        if (operation is not (null or Properties) || assignments.Count == 0
+            || assignments.Count > ScenePropertyAssignments.MAX_ASSIGNMENTS - previous.Count
+        ) {
+            operation = new Invalid();
+            return;
+        }
+        operation = new Properties([destination], [.. previous, .. assignments], null);
     }
 
     /// <summary>
