@@ -655,15 +655,20 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(beforePropertyHandoff.redoCount, actions.GetHistory().redoCount);
             Assert.Equal(advanced, ReadAnimator(9f, true));
             PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
+            ScriptExecutionIdentity beforeTypeChange = world.active!.Value;
+            WriteScript("21", allowCountEdits: false, replaceCounter: true);
+            PumpUntil(() => world.active != beforeTypeChange);
+            AssertRejectedPropertyUndo("A property owner has retired.");
+            PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
+            ScriptExecutionIdentity beforeRemoval = world.active!.Value;
+            WriteScript("22", allowCountEdits: false, limitName: "capacity");
+            PumpUntil(() => world.active != beforeRemoval);
+            AssertRejectedPropertyUndo("no longer exposes 'limit'");
+            PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
             ScriptExecutionIdentity beforeContractChange = world.active!.Value;
             WriteScript("30", allowCountEdits: false, changeLimitContract: true);
             PumpUntil(() => world.active != beforeContractChange);
-            PumpUntil(
-                () => actions.GetHistory().undoUnavailableReason?.Contains("recorded contract", StringComparison.Ordinal) == true
-            );
-            AssertPlayEditRejected(new EditorActionRequest("editor/undo"), EditorActionStatus.Unavailable);
-            Assert.Equal(beforePropertyHandoff.undoCount, actions.GetHistory().undoCount);
-            Assert.Equal(beforePropertyHandoff.redoCount, actions.GetHistory().redoCount);
+            AssertRejectedPropertyUndo("recorded contract");
             EditorObjectReference activeCounter = Assert.Single(
                 playQueries.GetComponents(
                     Assert.Single(
@@ -673,10 +678,10 @@ public sealed class EditorPlayExecutionTests
                 ),
                 item => item.reference.persistentID == target
             ).reference;
-            ScenePropertySnapshot unrestorable = ReadProjectedProperty(activeCounter, "limit", "7");
+            ScenePropertySnapshot unrestorable = ReadProjectedProperty(activeCounter, "limit", "0");
             undoCount = actions.GetHistory().undoCount;
             Assert.Equal(EditorActionStatus.OutcomeUnknown, FinishAction(PropertyEdit(unrestorable, "-3")).status);
-            Assert.Equal("7", world.ReadProperty(target, "limit"));
+            Assert.Equal("0", world.ReadProperty(target, "limit"));
             Assert.Contains(
                 ReadHierarchy(world.active!.Value).scenes.SelectMany(static scene => scene.objects),
                 static item => item.name == "Setter side effect"
@@ -686,12 +691,16 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("-2", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount, actions.GetHistory().undoCount);
             Execute("step");
-            PumpUntil(
-                () => actions.GetHistory().undoUnavailableReason == "A property owner has retired."
-            );
-            AssertPlayEditRejected(new EditorActionRequest("editor/undo"), EditorActionStatus.Unavailable);
-            Assert.Equal(beforePropertyHandoff.undoCount, actions.GetHistory().undoCount);
-            Assert.Equal(beforePropertyHandoff.redoCount, actions.GetHistory().redoCount);
+            AssertRejectedPropertyUndo("A property owner has retired.");
+
+            void AssertRejectedPropertyUndo(string reason)
+            {
+                PumpUntil(() => actions.GetHistory().undoUnavailableReason?.Contains(reason, StringComparison.Ordinal) == true);
+                AssertPlayEditRejected(new EditorActionRequest("editor/undo"), EditorActionStatus.Unavailable);
+                Assert.Equal(beforePropertyHandoff.undoCount, actions.GetHistory().undoCount);
+                Assert.Equal(beforePropertyHandoff.redoCount, actions.GetHistory().redoCount);
+            }
+
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
             AssertEditPanel(available: true);
@@ -1658,11 +1667,14 @@ public sealed class EditorPlayExecutionTests
         void WriteScript(
             string increment,
             bool allowCountEdits = true,
-            bool changeLimitContract = false
+            bool changeLimitContract = false,
+            bool replaceCounter = false,
+            string limitName = "limit"
         ) {
             string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
             string countAttribute = allowCountEdits ? ", PlayEditable" : string.Empty;
             string changeLimit = increment == "20" ? "limit = 7;" : string.Empty;
+            string counterID = replaceCounter ? "71da23bf-a0de-415d-8446-fa9632d21b67" : "bb636cb1-0401-43ec-8772-a8b86948667e";
             string limitType = changeLimitContract ? "long" : "int";
             string retireOwner = changeLimitContract ? "gameObject.scene.DestroyObject(gameObject);" : string.Empty;
             File.WriteAllText(script, $$"""
@@ -1699,7 +1711,7 @@ public sealed class EditorPlayExecutionTests
                     }
                 }
 
-                [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                [StableTypeID("{{counterID}}")]
                 public sealed class Counter : GameBehavior
                 {
                     [SerializableProperty{{countAttribute}}]
@@ -1708,7 +1720,7 @@ public sealed class EditorPlayExecutionTests
                     private {{limitType}} maximum;
 
                     [SerializableProperty, PlayEditable]
-                    public {{limitType}} limit
+                    public {{limitType}} {{limitName}}
                     {
                         get => maximum;
                         set

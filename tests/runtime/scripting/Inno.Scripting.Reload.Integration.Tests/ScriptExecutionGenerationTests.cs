@@ -596,7 +596,15 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal(activeDeployment, Assert.Single(Directory.EnumerateDirectories(deployments)));
             Assert.True(world.canSubmitSceneEdit);
 
-            world.Prepare(Compile(3));
+            world.Prepare(Compile(3, exceedBudget: true));
+            InvalidDataException projection = Assert.Throws<InvalidDataException>(() => SpinWaitForPublication());
+            Assert.Contains("project its hierarchy within the budget", projection.Message, StringComparison.Ordinal);
+            Assert.Equal(first, world.active);
+            Assert.Equal(frame, world.ReadState().frameCount);
+            Assert.True(world.canSubmitSceneEdit);
+            Assert.Equal(activeDeployment, Assert.Single(Directory.EnumerateDirectories(deployments)));
+
+            world.Prepare(Compile(4));
             world.WaitForPreparation(CancellationToken.None);
             using var handoff = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             Assert.True(world.canSubmitSceneEdit);
@@ -649,6 +657,16 @@ public sealed class ScriptExecutionGenerationTests
             world.Step(1, codec.Encode(InputSnapshot.empty.WithDevices([reconnected], [])), default);
             Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
             Assert.Equal("2", world.ReadProperty(probe, "gamepadPresses"));
+            world.retirement.GetAwaiter().GetResult();
+            Assert.True(supervisor.RetireSessionAsync(second.sessionID).AsTask().GetAwaiter().GetResult());
+            Assert.True(world.RecoverIfFailed());
+            ScriptExecutionIdentity recovered = Assert.IsType<ScriptExecutionIdentity>(world.active);
+            Assert.True(recovered.generation > second.generation);
+            Assert.False(world.PreservesCheckpoint(second.sessionID, second.generation));
+            ScriptExecutionHierarchy restored = Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy);
+            Assert.Equal(recovered, restored.identity);
+            Assert.Equal("Edited after checkpoint", Assert.Single(Assert.Single(restored.scenes).objects).name);
+            Assert.True(world.ReadState().isPaused);
             return world.retirement;
 
             bool SpinWaitForPublication()
@@ -656,8 +674,10 @@ public sealed class ScriptExecutionGenerationTests
 
             ScriptCompilationResult Compile(
                 int revision,
-                bool rejectCheckpoint = false
+                bool rejectCheckpoint = false,
+                bool exceedBudget = false
             ) {
+                string oversizedName = exceedBudget ? "gameObject.name = new string('x', 5 * 1024 * 1024);" : string.Empty;
                 string restoreGuard = rejectCheckpoint
                     ? """
                         if (value == 1)
@@ -684,6 +704,7 @@ public sealed class ScriptExecutionGenerationTests
                             set
                             {
                                 {{restoreGuard}}
+                                {{oversizedName}}
                                 field = value;
                             }
                         }

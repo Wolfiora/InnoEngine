@@ -826,13 +826,21 @@ public sealed class ScriptExecutionSession : IDisposable
                 cancellationToken
             ) => recovery.RestoreAsync(channel, snapshot, cancellationToken)
         ).AsTask().GetAwaiter().GetResult();
-        if (!staged || !m_supervisor.TryPublish(candidate, expectedActive: null))
+        if (!staged)
+        {
+            throw new InvalidOperationException("The committed execution checkpoint could not be staged.");
+        }
+        ScriptExecutionHierarchy baseline = m_supervisor.ReadPreparedHierarchyAsync(candidate, CancellationToken.None)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        if (!m_supervisor.TryPublish(candidate, expectedActive: null))
         {
             throw new InvalidOperationException("The committed execution checkpoint could not be recovered.");
         }
         m_continuityStart = candidate.generation;
         m_active = candidate;
-        ResetHierarchy();
+        ResetHierarchy(baseline);
         m_checkpointDirty = false;
         Accept(m_supervisor.ControlAsync(candidate, ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
         m_lastCaptureFrame = acknowledgedFrame;

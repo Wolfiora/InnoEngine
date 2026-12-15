@@ -332,7 +332,11 @@ public sealed partial class SceneEdits
             return EditorHistoryAvailability.Unavailable($"Waiting for the current worker to project '{name}'.");
         }
         ScenePropertySnapshot? row = remote.FindProperty(target.reference, name);
-        if (row?.json is null || row.contracts.FirstOrDefault()?.contract != entry.change.contract
+        if (row is null)
+        {
+            return EditorHistoryAvailability.Unavailable($"The current worker no longer exposes '{name}'.");
+        }
+        if (row.json is null || row.contracts.FirstOrDefault()?.contract != entry.change.contract
             || !EditOwner.IsPortable(row)
         ) {
             return EditorHistoryAvailability.Unavailable($"The current worker no longer exposes the recorded contract for '{name}'.");

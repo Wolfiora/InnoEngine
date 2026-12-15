@@ -77,6 +77,10 @@ The unchanged `PlayActionsKeepTheCurrentGameAcrossCompilerFailureAndRepair` real
 
 ### History after worker replacement
 
+On `f7a1cc4ee` plus the four-source binary diff (SHA-256 `c70406fef3eb4621249dafcd22d1f5b56ac752194afd1d336a792679e62cb7c2`), macOS ARM64 Debug passed both focused cases and all 13 scripting reload integration cases. Replacing the stable type ID left the original component missing. Renaming the field removed the old key, and reintroducing it as a long changed its contract. Each rejected Undo preserved both stack depths. Continuous handoff supports verified scalar entries only.
+
+A 5 MiB name set during checkpoint restoration exceeded the candidate projection budget. The original Awake fixture did not trigger overflow. The restore setter did, leaving only the active deployment, the same paused frame and an editable worker. After explicit supervisor retirement, recovery published the checkpoint hierarchy with a fresh identity and broke History continuity. The scoped source check failed with 61 findings, none on changed lines. Full branch validation, native retirement and cross-operation transactions remain open.
+
 On `7564172ca` plus the 13-source binary diff (SHA-256 `814fd664f1394b350d1ad11b5eb241700d29a57a890a5465f1b72e5cf0b0b7c1`), macOS ARM64 Debug passed scripting reload integration (13/13) and Editor Core filtered to History or SceneModes (7/7). One earlier full run failed the PlayActions case without a captured cause. The focused repeat and both subsequent full runs passed. The scoped source check still reports 61 findings including one changed test line. No pre-commit hook was installed.
 
 The existing History observes detached inputs for the stack tops. Across continuous handoff a compatible scalar round-tripped through Undo and Redo while paused. Revoked permission, a script write, an int-to-long change and owner deletion blocked Undo without moving either stack. Unsupported operations stay unavailable across generations. Next verify missing fields, owner type replacement, candidate projection failure and recovery baseline publication. Full hosted validation remains open.
