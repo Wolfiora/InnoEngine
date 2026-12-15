@@ -60,5 +60,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Reads detached Inspector values for one exact main-world target.
     /// </summary>
-    ReadSceneInspection
+    ReadSceneInspection,
+    /// <summary>
+    /// Queries a retained Scene image without advancing the world.
+    /// </summary>
+    PickScene
 }

@@ -317,10 +317,10 @@ public sealed class WindowsX64EditorComposition
                        ? new ExecutionPresentationOutput(surface.Prepare, Complete, null, static () => {})
                        : null;
 
-                bool Complete()
+                (bool published, ulong resourceEpoch, ulong sequence) Complete()
                 {
                     surface.Complete(device);
-                    return true;
+                    return (true, 0, 0);
                 }
             }
             catch

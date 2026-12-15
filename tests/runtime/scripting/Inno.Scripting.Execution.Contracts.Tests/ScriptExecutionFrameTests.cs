@@ -342,6 +342,40 @@ public sealed class ScriptExecutionFrameTests
     }
 
     [Fact]
+    public async Task ScenePickingPreservesImageIdentityAndDistinguishesStaleFromEmpty()
+    {
+        var pick = new ScriptExecutionScenePick(3, 7_000_000_000, 0.25f, 0.75f);
+        Assert.Throws<ArgumentOutOfRangeException>(() => m_frames.CreatePickRequest(pick with { x = float.NaN }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => m_frames.CreatePickRequest(pick with { y = 1 }));
+        ScriptExecutionSceneTarget?[] replies =
+        [
+            null,
+            default(ScriptExecutionSceneTarget),
+            new ScriptExecutionSceneTarget(Guid.NewGuid(), 9)
+        ];
+        foreach (ScriptExecutionSceneTarget? reply in replies)
+        {
+            using var request = new MemoryStream();
+            using var response = new MemoryStream();
+            var worker = new ScriptExecutionChannel(request, response);
+            var editor = new ScriptExecutionChannel(response, request);
+            await m_frames.ReplyPickAsync(worker, reply, CancellationToken.None);
+            response.Position = 0;
+            Assert.Equal(reply, await m_frames.PickSceneAsync(editor, m_frames.CreatePickRequest(pick), CancellationToken.None));
+            request.Position = 0;
+            (
+                ScriptExecutionWorldCommand command,
+                float deltaTime,
+                ReadOnlyMemory<byte> input,
+                (int width, int height) size
+            )? command = await m_frames.ReceiveAsync(worker, CancellationToken.None);
+            Assert.NotNull(command);
+            Assert.Equal(ScriptExecutionWorldCommand.PickScene, command.Value.command);
+            Assert.Equal(pick, m_frames.DecodePick(command.Value.input.Span));
+        }
+    }
+
+    [Fact]
     public async Task PausedPresentationKeepsRequestsAndReceiptsSeparatePerViewport()
     {
         using var request = new MemoryStream();

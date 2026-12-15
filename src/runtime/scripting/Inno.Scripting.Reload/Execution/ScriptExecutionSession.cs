@@ -43,7 +43,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private Task<ScriptExecutionCheckpoint?>? m_backgroundCapture;
     private (Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> completion, bool mutation)? m_sceneEdit;
     private Task<ScriptExecutionHierarchy?>? m_hierarchyRead;
-    private Task<ScriptExecutionInspection?>? m_inspectionRead;
+    private Task? m_sceneRead;
     private ScriptExecutionHierarchy? m_hierarchy;
     private bool m_hierarchyDirty = true;
     private bool m_sceneAdmissionClosed;
@@ -797,8 +797,35 @@ public sealed class ScriptExecutionSession : IDisposable
         ) {
             return null;
         }
-        m_inspectionRead = m_supervisor.ReadSceneInspectionAsync(identity, target).AsTask();
-        return m_inspectionRead;
+        Task<ScriptExecutionInspection?> read = m_supervisor.ReadSceneInspectionAsync(identity, target).AsTask();
+        m_sceneRead = read;
+        return read;
+    }
+
+    /// <summary>
+    /// Admits one read of an exact Scene image on the active connection.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation that produced the displayed image.
+    /// </param>
+    /// <param name="pick">
+    /// The image stamp and normalized content point.
+    /// </param>
+    /// <returns>
+    /// Null when admission is closed. The task returns null for stale images or an empty target for a miss.
+    /// </returns>
+    public Task<ScriptExecutionSceneTarget?>? TryPickScene(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionScenePick pick
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange())
+        {
+            return null;
+        }
+        Task<ScriptExecutionSceneTarget?> read = m_supervisor.PickSceneAsync(identity, pick);
+        m_sceneRead = read;
+        return read;
     }
 
     /// <summary>
@@ -988,7 +1015,7 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     private bool HasPendingSceneExchange()
-        => HasPendingSceneMutationOrHierarchy() || m_inspectionRead is { IsCompleted: false };
+        => HasPendingSceneMutationOrHierarchy() || m_sceneRead is { IsCompleted: false };
 
     private bool HasPendingSceneMutationOrHierarchy()
         => m_sceneEdit is { completion.IsCompleted: false } || m_hierarchyRead is { IsCompleted: false };
@@ -997,8 +1024,8 @@ public sealed class ScriptExecutionSession : IDisposable
     {
         DrainSceneExchange(m_sceneEdit?.completion);
         DrainSceneExchange(m_hierarchyRead);
-        DrainSceneExchange(m_inspectionRead);
-        m_inspectionRead = null;
+        DrainSceneExchange(m_sceneRead);
+        m_sceneRead = null;
         ObserveSceneEdit();
         ObserveHierarchy();
     }
@@ -1037,7 +1064,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private void ResetHierarchy(ScriptExecutionHierarchy? baseline = null)
     {
         m_hierarchyRead = null;
-        m_inspectionRead = null;
+        m_sceneRead = null;
         m_hierarchy = baseline;
         m_hierarchyDirty = baseline is null;
     }

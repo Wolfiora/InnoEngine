@@ -127,12 +127,12 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         return m_selected?.image.texture ?? default;
     }
 
-    internal bool Complete()
+    internal (bool published, ulong resourceEpoch, ulong sequence) Complete()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_selected is not { } selected || m_deviceID is not { } deviceID)
         {
-            return false;
+            return default;
         }
         m_selected = null;
         Submit(selected, startReadback: true);
@@ -141,16 +141,17 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         {
             if (Submit(selected))
             {
-                return m_remote.Publish(
+                bool published = m_remote.Publish(
                     m_sessionID,
                     m_generation,
                     deviceID.value,
                     (m_resourceEpoch, checked(++m_frameSequence)),
                     selected.image.surface
                 );
+                return (published, m_resourceEpoch, m_frameSequence);
             }
         }
-        return false;
+        return default;
     }
 
     private bool FinishCopy(Slot slot)

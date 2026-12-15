@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -32,6 +33,8 @@ internal sealed partial class AvaloniaViewport
     private IDisposable? m_scenePlaySubscription;
     private (Guid sessionID, long generation) m_playSceneInput;
     private Point m_playDragPosition;
+    private Task<(bool stale, EditorObjectReference? target)>? m_pick;
+    private ulong m_pickSelectionVersion;
     private EditorSceneCommand[] m_commands = [];
     private StackPanel? m_commandBar;
 
@@ -379,8 +382,18 @@ internal sealed partial class AvaloniaViewport
     {
         if (m_playSceneInput == identity)
         {
+            if (m_pick is { IsCompleted: true } pick)
+            {
+                m_pick = null;
+                if (pick.IsCompletedSuccessfully && IsFocused && m_pickSelectionVersion == m_interactions.selection.version
+                    && pick.Result is { stale: false } result
+                ) {
+                    m_interactions.TrySetSelection(result.target is { } hit ? [hit] : [], result.target);
+                }
+            }
             return;
         }
+        m_pick = null;
         m_playSceneInput = identity;
         ReleasePointer();
     }
@@ -395,7 +408,25 @@ internal sealed partial class AvaloniaViewport
         if (phase == EditorSceneInputPhase.Down && imageRegion.Contains(m_pointer))
         {
             Focus();
-            if (buttons.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed)
+            if (buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+            {
+                m_pick = null;
+                if (m_presentation.GetPresentedFrame(id) is { } frame && imageRegion.Width > 0 && imageRegion.Height > 0
+                    && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
+                ) {
+                    m_pickSelectionVersion = m_interactions.selection.version;
+                    m_pick = queries.PickSceneAsync(
+                        frame.output.sessionID,
+                        frame.workerGeneration,
+                        frame.output.viewportID,
+                        frame.resourceEpoch,
+                        frame.sequence,
+                        (float)((m_pointer.X - imageRegion.X) / imageRegion.Width),
+                        (float)((m_pointer.Y - imageRegion.Y) / imageRegion.Height)
+                    ).AsTask();
+                }
+            }
+            else if (buttons.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed)
             {
                 m_scenePointer = args.Pointer;
                 args.Pointer.Capture(this);

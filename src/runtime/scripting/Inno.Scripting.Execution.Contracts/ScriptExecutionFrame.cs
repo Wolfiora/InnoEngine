@@ -572,6 +572,10 @@ public sealed partial class ScriptExecutionFrame
         {
             return (ScriptExecutionWorldCommand.ReadHierarchy, 0, request.AsMemory(1), default);
         }
+        if (request.Length == 1 + PICK_SIZE && request[0] == PICK_SCENE)
+        {
+            return (ScriptExecutionWorldCommand.PickScene, 0, request.AsMemory(1), default);
+        }
         if (request.Length == INSPECTION_REQUEST_SIZE && request[0] == READ_SCENE_INSPECTION)
         {
             return (ScriptExecutionWorldCommand.ReadSceneInspection, 0, request[1..], default);

@@ -278,6 +278,7 @@ public sealed class EditorPlayExecutionTests
             var boundBatch = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player)));
             boundBatch.CreateGameObject();
             Assert.True(edits!.Query(boundBatch).canSubmit);
+            CheckUnavailablePick();
             ScriptExecutionSceneEdit previousEdit = ExercisePausedSceneEdits();
             PumpUntil(() => (
                 world.hierarchy?.scenes.SelectMany(static item => item.objects)
@@ -1900,6 +1901,22 @@ public sealed class EditorPlayExecutionTests
                 EditorQueryResult result = actions.CaptureQuery(new EditorQueryRequest("play-mode/state"));
                 Assert.True(result.succeeded, result.message);
                 return Assert.IsType<EditorPlayModeSnapshot>(result.value);
+            }
+
+            void CheckUnavailablePick()
+            {
+                System.Threading.Tasks.Task<(bool stale, EditorObjectReference? target)> unavailablePick = playQueries.PickSceneAsync(
+                    first.sessionID,
+                    first.generation,
+                    ScriptExecutionViewports.SCENE,
+                    1,
+                    1,
+                    0.5f,
+                    0.5f
+                ).AsTask();
+                PumpUntil(() => unavailablePick.IsCompleted);
+                Assert.True(unavailablePick.GetAwaiter().GetResult().stale);
+                Assert.Equal(1, world.acknowledgedFrame);
             }
 
             void PumpUntil(Func<bool> complete)

@@ -741,6 +741,15 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         hierarchyBaseline: hierarchyBaseline
     ).ConfigureAwait(false)).hierarchy;
 
+    internal async Task<ScriptExecutionSceneTarget?> PickSceneAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionScenePick pick
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.PickScene,
+        input: m_frames.CreatePickRequest(pick)
+    ).ConfigureAwait(false)).picked;
+
     internal async ValueTask<ScriptExecutionInspection?> ReadSceneInspectionAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneTarget target
@@ -1058,6 +1067,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             string? property = null;
             ReadOnlyMemory<byte>? sceneEdit = null;
             ScriptExecutionHierarchy? hierarchy = null;
+            ScriptExecutionSceneTarget? picked = null;
             ScriptExecutionInspection? sceneInspection = null;
             bool sceneEdited = false;
             if (previewID != Guid.Empty
@@ -1134,6 +1144,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     hierarchy = await m_frames.ReadHierarchyAsync(active.channel!, identity, hierarchyBaseline, exchange.Token)
                         .ConfigureAwait(false);
                     break;
+                case ScriptExecutionWorldCommand.PickScene:
+                    picked = await m_frames.PickSceneAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    break;
                 case ScriptExecutionWorldCommand.ReadSceneInspection:
                     sceneInspection = await m_frames.ReadSceneInspectionAsync(
                         active.channel!,
@@ -1171,7 +1184,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 textInput,
                 receipt,
                 hierarchy,
-                sceneInspection
+                sceneInspection,
+                picked
             );
         }
         catch (Exception exchangeFailure)
@@ -1247,7 +1261,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionTextInput? textInput,
         ScriptExecutionReceipt? receipt,
         ScriptExecutionHierarchy? hierarchy,
-        ScriptExecutionInspection? sceneInspection
+        ScriptExecutionInspection? sceneInspection,
+        ScriptExecutionSceneTarget? picked
     );
 
     private sealed class ProcessSlot(

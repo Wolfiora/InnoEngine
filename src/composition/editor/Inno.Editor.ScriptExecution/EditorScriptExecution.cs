@@ -620,6 +620,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         previousHierarchy = current;
                         continue;
                     }
+                    if (request.command == ScriptExecutionWorldCommand.PickScene)
+                    {
+                        ScriptExecutionScenePick pick = m_frames.DecodePick(request.input.Span);
+                        ScriptExecutionSceneTarget? hit = rendering?.PickScene(pick);
+                        m_frames.ReplyPickAsync(channel, hit, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        continue;
+                    }
                     if (request.command == ScriptExecutionWorldCommand.ReadSceneInspection)
                     {
                         ScriptExecutionSceneTarget target = m_frames.DecodeSceneInspectionTarget(request.input.Span);

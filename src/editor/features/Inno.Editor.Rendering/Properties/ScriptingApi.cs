@@ -19,6 +19,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorViewportManipulationSpace), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorViewportPointerContext), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorViewportContribution), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorViewportPickRegion), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorViewportContributor), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPreviewHandle), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorPreviewService), ScriptingApiScope.Editor)]

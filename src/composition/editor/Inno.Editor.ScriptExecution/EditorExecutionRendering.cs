@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Presentation;
@@ -33,6 +35,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly RuntimeSubsystemPipeline m_pipeline;
     private readonly RenderRuntime m_runtime;
     private readonly EditorExecutionViewport m_viewport;
+    private readonly Queue<SceneSample> m_samples = new();
     private RuntimeSession m_world;
     private long m_previewRequest;
     private Guid m_requestedWorld;
@@ -374,6 +377,30 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
     }
 
+    internal ScriptExecutionSceneTarget? PickScene(ScriptExecutionScenePick pick)
+    {
+        foreach (SceneSample sample in m_samples)
+        {
+            if (sample.epoch != pick.resourceEpoch || sample.sequence != pick.sequence || sample.regions.IsDefault)
+            {
+                continue;
+            }
+            for (int index = sample.regions.Length - 1; index >= 0; index--)
+            {
+                EditorViewportPickRegion region = sample.regions[index];
+                if (pick.x >= region.left && pick.x < region.right && pick.y >= region.top && pick.y < region.bottom)
+                {
+                    GameObject? owner = m_world.scenes.FindCommitted<GameObject>(region.owner.runtimeIdentity);
+                    return owner is not null && owner.identity.persistentID == region.owner.persistentID
+                           ? new ScriptExecutionSceneTarget(region.owner.persistentID, region.owner.runtimeIdentity.runtimeID)
+                           : null;
+                }
+            }
+            return default(ScriptExecutionSceneTarget);
+        }
+        return null;
+    }
+
     private (int width, int height)? PresentOutput(
         RuntimeSession world,
         Output? output,
@@ -409,7 +436,16 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                          ? m_copiedFrame is ulong frame
                            && m_runtime.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
                          : GraphicsSettings.frameStatistics is { viewCount: > 0 };
-            bool published = rendered && ready && output.binding.complete();
+            (bool published, ulong epoch, ulong sequence) = rendered && ready ? output.binding.complete() : default;
+            if (published && output == m_scene)
+            {
+                const int SAMPLE_LIMIT = 8;
+                if (m_samples.Count == SAMPLE_LIMIT)
+                {
+                    m_samples.Dequeue();
+                }
+                m_samples.Enqueue(new SceneSample(epoch, sequence, m_viewport.sceneRegions));
+            }
             pending = rendered && !published;
             return published || previous == size ? size : null;
         }
@@ -508,6 +544,12 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             RenderTextureFormat.RGBA8Srgb,
             RenderTextureUsage.CopyDestination | RenderTextureUsage.Readback
         );
+
+    private readonly record struct SceneSample(
+        ulong epoch,
+        ulong sequence,
+        ImmutableArray<EditorViewportPickRegion> regions
+    );
 
     private sealed class Output(
         string id,

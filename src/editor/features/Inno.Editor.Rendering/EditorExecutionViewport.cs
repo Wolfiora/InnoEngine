@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using Inno.Core.Mathematics;
 using Inno.Extensibility.Types;
 using Inno.References;
@@ -38,6 +39,12 @@ public sealed class EditorExecutionViewport : IDisposable
     {
         m_registry = new EditorViewportContributorRegistry(types);
     }
+
+    /// <summary>
+    /// Gets the detached hit regions from the most recent Scene submission.
+    /// A default array means the contributor did not supply a bounded hit sample.
+    /// </summary>
+    public ImmutableArray<EditorViewportPickRegion> sceneRegions { get; private set; }
 
     /// <summary>
     /// Checks whether the generation declares a contributor for the requested viewport.
@@ -152,6 +159,11 @@ public sealed class EditorExecutionViewport : IDisposable
             return false;
         }
         EditorViewportContribution contribution = selected.contributor.Build(context);
+        if (scene)
+        {
+            const int REGION_LIMIT = 4096;
+            sceneRegions = contribution.pickRegions is { Count: <= REGION_LIMIT } regions ? [.. regions] : default;
+        }
         runtime.Submit(
             new RenderRequest(
                 viewportID + ":" + selected.attribute.id,

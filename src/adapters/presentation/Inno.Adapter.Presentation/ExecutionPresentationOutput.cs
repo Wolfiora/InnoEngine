@@ -10,7 +10,8 @@ namespace Inno.Adapter.Presentation;
 /// Prepares the output for the requested pixel extent before submitting a frame.
 /// </param>
 /// <param name="complete">
-/// Returns whether a rendered frame was made available to the consumer.
+/// Returns publication status and the exact stamp sent with a composed image.
+/// Native windows return zero for both stamp fields.
 /// </param>
 /// <param name="acquire">
 /// Acquires a writable destination for this frame, or an invalid handle when capacity is exhausted.
@@ -21,7 +22,7 @@ namespace Inno.Adapter.Presentation;
 /// </param>
 public sealed record ExecutionPresentationOutput(
     Action<int, int> prepare,
-    Func<bool> complete,
+    Func<(bool published, ulong resourceEpoch, ulong sequence)> complete,
     Func<PersistentTextureHandle>? acquire,
     Action retire
 );
