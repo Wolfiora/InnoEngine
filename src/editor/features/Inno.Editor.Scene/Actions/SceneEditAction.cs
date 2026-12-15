@@ -28,8 +28,6 @@ public abstract class SceneEditAction<TArgument>(SceneQueries queries) : EditorA
     /// </returns>
     protected SceneObjectSnapshot? Find(EditorObjectReference target) => queries.FindHierarchyTarget(target);
 
-    internal SceneObjectSnapshot[]? FindTargets(IReadOnlyList<object> targets) => queries.FindActionTargets(targets);
-
     /// <summary>
     /// Converts a local scene edit preflight to action availability.
     /// </summary>
@@ -57,4 +55,6 @@ public abstract class SceneEditAction<TArgument>(SceneQueries queries) : EditorA
         ValueTask<SceneEditResult> edit,
         EditorObjectReference[]? targets = null
     ) => m_outcome.Complete(edit, targets);
+
+    internal SceneObjectSnapshot[]? FindTargets(IReadOnlyList<object> targets) => queries.FindActionTargets(targets);
 }

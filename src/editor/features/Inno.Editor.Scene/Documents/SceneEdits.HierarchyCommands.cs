@@ -24,11 +24,11 @@ public sealed partial class SceneEdits
     /// <param name="placement">
     /// Whether to place the objects inside, before, or after the destination.
     /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels before admission; an admitted worker request is drained.
-    /// </param>
     /// <param name="index">
     /// For inside placement, the index after removing the moving roots. Null appends.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before admission; an admitted worker request is drained.
     /// </param>
     /// <returns>
     /// The addressed world's outcome. Retired snapshots are not rebound.
@@ -40,8 +40,8 @@ public sealed partial class SceneEdits
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectSnapshot destination,
         ScenePlacement placement,
-        CancellationToken cancellationToken = default,
-        int? index = null
+        int? index = null,
+        CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(destination);
@@ -82,7 +82,7 @@ public sealed partial class SceneEdits
             move.parent is null ? null : ToWorkerTarget(move.parent.reference),
             move.index
         );
-        return SubmitPlayEdit(remote, request, "Move GameObjects", cancellationToken);
+        return SubmitPlayEditAsync(remote, request, "Move GameObjects", cancellationToken);
     }
 
     /// <summary>
@@ -147,8 +147,8 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(target);
         return target.kind != kind
-               ? new(SceneEditStatus.TargetUnavailable, "The rename target has the wrong kind.")
-               : CheckMetadata([new(target, name: name)]);
+               ? new SceneEditResult(SceneEditStatus.TargetUnavailable, "The rename target has the wrong kind.")
+               : CheckMetadata([new SceneMetadataAssignment(target, name: name)]);
     }
 
     private PlaySceneHierarchy? PlayOwnerFor(EditorObjectReference reference)
@@ -158,10 +158,10 @@ public sealed partial class SceneEdits
         => PlayOwnerFor(reference) is not { } remote
            ? null
            : !m_interactions.history.canRecordIndependentChange
-             ? new(SceneEditStatus.Rejected, "Wait for the pending history operation to finish.")
+             ? new SceneEditResult(SceneEditStatus.Rejected, "Wait for the pending history operation to finish.")
              : remote.session.canSubmitSceneEdit
                ? null
-               : new(SceneEditStatus.Rejected, "Pause Play and wait for the worker to become idle.");
+               : new SceneEditResult(SceneEditStatus.Rejected, "Pause Play and wait for the worker to become idle.");
 
     private SceneEditResult? PrepareMove(
         IReadOnlyList<SceneObjectSnapshot> targets,
@@ -221,8 +221,9 @@ public sealed partial class SceneEdits
                     return new(SceneEditStatus.TargetUnavailable, "The destination parent has retired.");
                 }
                 int removed = targets.Count(
-                    source =>
+                    source => (
                         source.scene == scene.reference && source.parent == current.parent && source.siblingIndex < sibling
+                    )
                 );
                 index = sibling - removed + (placement == ScenePlacement.After ? 1 : 0);
                 break;
@@ -257,8 +258,8 @@ public sealed partial class SceneEdits
         {
             return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "The rename target has the wrong kind."));
         }
-        return SubmitMetadata(
-            [new(target, name: name)],
+        return SubmitMetadataAsync(
+            [new SceneMetadataAssignment(target, name: name)],
             kind == SceneObjectKind.Scene ? "Rename Scene" : "Rename GameObject",
             cancellationToken
         );
@@ -266,32 +267,32 @@ public sealed partial class SceneEdits
 
     private static SceneEditResult ToEditResult(ScriptExecutionSceneEditReceipt receipt)
         => receipt.state switch
-        {
-            ScriptExecutionSceneEditState.Applied => new(SceneEditStatus.Applied, requestID: receipt.requestID),
-            ScriptExecutionSceneEditState.NoChange => new(SceneEditStatus.NoChange, requestID: receipt.requestID),
-            ScriptExecutionSceneEditState.Conflict => new(
-                SceneEditStatus.Conflict,
-                "The scene edit preconditions no longer match the worker's state.",
-                receipt.requestID
-            ),
-            ScriptExecutionSceneEditState.TargetUnavailable => new(
-                SceneEditStatus.TargetUnavailable,
-                "A worker-owned target has retired.",
-                receipt.requestID
-            ),
-            ScriptExecutionSceneEditState.Rejected => new(
-                SceneEditStatus.Rejected,
-                "The worker did not admit the edit.",
-                receipt.requestID
-            ),
-            ScriptExecutionSceneEditState.Canceled => Canceled() with { requestID = receipt.requestID },
-            ScriptExecutionSceneEditState.OutcomeUnknown => new(
-                SceneEditStatus.OutcomeUnknown,
-                $"The worker could not confirm scene edit {receipt.requestID:D}.",
-                receipt.requestID
-            ),
-            _ => new(SceneEditStatus.Fault, "The worker failed to execute the edit.", receipt.requestID)
-        };
+    {
+        ScriptExecutionSceneEditState.Applied => new SceneEditResult(SceneEditStatus.Applied, requestID: receipt.requestID),
+        ScriptExecutionSceneEditState.NoChange => new SceneEditResult(SceneEditStatus.NoChange, requestID: receipt.requestID),
+        ScriptExecutionSceneEditState.Conflict => new SceneEditResult(
+            SceneEditStatus.Conflict,
+            "The scene edit preconditions no longer match the worker's state.",
+            receipt.requestID
+        ),
+        ScriptExecutionSceneEditState.TargetUnavailable => new SceneEditResult(
+            SceneEditStatus.TargetUnavailable,
+            "A worker-owned target has retired.",
+            receipt.requestID
+        ),
+        ScriptExecutionSceneEditState.Rejected => new SceneEditResult(
+            SceneEditStatus.Rejected,
+            "The worker did not admit the edit.",
+            receipt.requestID
+        ),
+        ScriptExecutionSceneEditState.Canceled => Canceled() with { requestID = receipt.requestID },
+        ScriptExecutionSceneEditState.OutcomeUnknown => new SceneEditResult(
+            SceneEditStatus.OutcomeUnknown,
+            $"The worker could not confirm scene edit {receipt.requestID:D}.",
+            receipt.requestID
+        ),
+        _ => new SceneEditResult(SceneEditStatus.Fault, "The worker failed to execute the edit.", receipt.requestID)
+    };
 
     private static ScriptExecutionSceneTarget ToWorkerTarget(EditorObjectReference reference)
         => new(reference.persistentID, reference.runtimeIdentity.runtimeID);

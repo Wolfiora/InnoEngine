@@ -92,25 +92,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
                : null;
     }
 
-    internal SceneObjectSnapshot? FindActiveAuthoringScene()
-        => m_workspace.canPersist && m_workspace.activeScene is { } active
-           ? FindHierarchyTarget(EditorObjectReference.Capture(active))
-           : null;
-
-    internal SceneObjectSnapshot[]? FindActionTargets(IReadOnlyList<object> targets)
-    {
-        var snapshots = new SceneObjectSnapshot[targets.Count];
-        for (int index = 0; index < targets.Count; index++)
-        {
-            if (targets[index] is not EditorObjectReference reference || FindHierarchyTarget(reference) is not { } snapshot)
-            {
-                return null;
-            }
-            snapshots[index] = snapshot;
-        }
-        return snapshots;
-    }
-
     /// <summary>
     /// Captures loaded scenes in their presented order.
     /// </summary>
@@ -347,6 +328,25 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         m_worlds.Clear();
     }
 
+    internal SceneObjectSnapshot? FindActiveAuthoringScene()
+        => m_workspace.canPersist && m_workspace.activeScene is { } active
+           ? FindHierarchyTarget(EditorObjectReference.Capture(active))
+           : null;
+
+    internal SceneObjectSnapshot[]? FindActionTargets(IReadOnlyList<object> targets)
+    {
+        var snapshots = new SceneObjectSnapshot[targets.Count];
+        for (int index = 0; index < targets.Count; index++)
+        {
+            if (targets[index] is not EditorObjectReference reference || FindHierarchyTarget(reference) is not { } snapshot)
+            {
+                return null;
+            }
+            snapshots[index] = snapshot;
+        }
+        return snapshots;
+    }
+
     private void EnsureActive()
     {
         if (Environment.CurrentManagedThreadId != m_ownerThread || !m_active)
@@ -406,12 +406,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         int offset,
         int count
     ) => Array.AsReadOnly(objects.Skip(offset).Take(count).Select(Capture).ToArray());
-
-    private static IReadOnlyList<SceneObjectSnapshot> PageSnapshots(
-        IReadOnlyList<SceneObjectSnapshot> snapshots,
-        int offset,
-        int count
-    ) => Array.AsReadOnly(snapshots.Skip(offset).Take(count).ToArray());
 
     private SceneObjectSnapshot Capture(EngineObject target)
     {
@@ -484,8 +478,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         => m_workspace.authoringSession.scenes.loadedScenes
             .Concat(m_worlds.Keys.SelectMany(static world => world.scenes.loadedScenes));
 
-    private SceneWorld? FindLocalWorld(GameScene scene)
-        => FindLocalSession(scene)?.scenes;
+    private SceneWorld? FindLocalWorld(GameScene scene) => FindLocalSession(scene)?.scenes;
 
     private RuntimeSession? FindLocalSession(GameScene scene)
         => m_workspace.authoringSession.scenes.loadedScenes.Contains(scene)
@@ -502,6 +495,12 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
                              ?? throw new ArgumentException("The system has no presented scene.", nameof(target)),
         _ => throw new ArgumentException("The target is not a scene member.", nameof(target))
     };
+
+    private static IReadOnlyList<SceneObjectSnapshot> PageSnapshots(
+        IReadOnlyList<SceneObjectSnapshot> snapshots,
+        int offset,
+        int count
+    ) => Array.AsReadOnly(snapshots.Skip(offset).Take(count).ToArray());
 
     private sealed class WorldRegistration : IDisposable
     {

@@ -31,7 +31,7 @@ public sealed partial class SceneEdits
     public ValueTask<SceneEditResult> SetMetadataAsync(
         IReadOnlyList<SceneMetadataAssignment> assignments,
         CancellationToken cancellationToken = default
-    ) => SubmitMetadata(assignments, "Set Scene Metadata", cancellationToken);
+    ) => SubmitMetadataAsync(assignments, "Set Scene Metadata", cancellationToken);
 
     /// <summary>
     /// Assigns an object's tag if its captured tag is still current.
@@ -79,21 +79,21 @@ public sealed partial class SceneEdits
         IReadOnlyList<SceneObjectSnapshot> targets,
         string tag
     ) => string.IsNullOrWhiteSpace(tag)
-         ? new(SceneEditStatus.Rejected, "The tag must not be blank.")
+         ? new SceneEditResult(SceneEditStatus.Rejected, "The tag must not be blank.")
          : CheckMetadata(targets.Select(target => new SceneMetadataAssignment(target, tag: tag)).ToArray());
 
     internal SceneEditResult? CheckGameObjectLayers(
         IReadOnlyList<SceneObjectSnapshot> targets,
         int index
     ) => (uint)index >= GameLayer.MAX_COUNT
-         ? new(SceneEditStatus.Rejected, "The layer index is out of range.")
-         : CheckMetadata(targets.Select(target => new SceneMetadataAssignment(target, layer: new(index))).ToArray());
+         ? new SceneEditResult(SceneEditStatus.Rejected, "The layer index is out of range.")
+         : CheckMetadata(targets.Select(target => new SceneMetadataAssignment(target, layer: new GameLayer(index))).ToArray());
 
     internal ValueTask<SceneEditResult> SetGameObjectTagsAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
         string tag,
         CancellationToken cancellationToken
-    ) => SubmitMetadata(
+    ) => SubmitMetadataAsync(
         targets.Select(target => new SceneMetadataAssignment(target, tag: tag)).ToArray(),
         "Set GameObject Tag",
         cancellationToken
@@ -105,8 +105,8 @@ public sealed partial class SceneEdits
         CancellationToken cancellationToken
     ) => (uint)index >= GameLayer.MAX_COUNT
          ? ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "The layer index is out of range."))
-         : SubmitMetadata(
-             targets.Select(target => new SceneMetadataAssignment(target, layer: new(index))).ToArray(),
+         : SubmitMetadataAsync(
+             targets.Select(target => new SceneMetadataAssignment(target, layer: new GameLayer(index))).ToArray(),
              "Set GameObject Layer",
              cancellationToken
          );
@@ -159,7 +159,7 @@ public sealed partial class SceneEdits
         return CheckOwnerAdmission(first);
     }
 
-    private ValueTask<SceneEditResult> SubmitMetadata(
+    private ValueTask<SceneEditResult> SubmitMetadataAsync(
         IReadOnlyList<SceneMetadataAssignment> assignments,
         string historyName,
         CancellationToken cancellationToken
@@ -187,7 +187,7 @@ public sealed partial class SceneEdits
                     CaptureMetadataChange(assignment)
                 )).ToImmutableArray()
             );
-            return SubmitPlayEdit(remote, request, historyName, cancellationToken);
+            return SubmitPlayEditAsync(remote, request, historyName, cancellationToken);
         }
         return ValueTask.FromResult(ApplyLocalMetadata(assignments, historyName));
     }

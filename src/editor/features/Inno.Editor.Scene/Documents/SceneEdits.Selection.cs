@@ -48,7 +48,7 @@ public sealed partial class SceneEdits
         const string HISTORY_NAME = "Delete GameObjects";
         if (PlayOwnerFor(targets[0].reference) is { } remote)
         {
-            return SubmitPlaySubtree(
+            return SubmitPlaySubtreeAsync(
                 remote,
                 targets,
                 ScriptExecutionSceneEditOperation.RemoveSubtree,
@@ -143,7 +143,7 @@ public sealed partial class SceneEdits
         return CheckOwnerAdmission(targets[0].reference);
     }
 
-    private ValueTask<SceneEditResult> SubmitPlaySubtree(
+    private ValueTask<SceneEditResult> SubmitPlaySubtreeAsync(
         PlaySceneHierarchy remote,
         IReadOnlyList<SceneObjectSnapshot> targets,
         ScriptExecutionSceneEditOperation operation,
@@ -170,12 +170,12 @@ public sealed partial class SceneEdits
             sequence,
             operation,
             targets.Select(static source => ToWorkerTarget(source.reference)).ToImmutableArray(),
-            [new(scene, first.hierarchyRevision)],
+            [new ScriptExecutionSceneRevision(scene, first.hierarchyRevision)],
             destination: scene,
             subtreePlacements: placements,
             sourcePlacements: duplicate ? sourcePlacements : default
         );
-        return SubmitPlayEdit(remote, request, historyName, cancellationToken);
+        return SubmitPlayEditAsync(remote, request, historyName, cancellationToken);
     }
 
     private bool MoveLocalGameObjects(

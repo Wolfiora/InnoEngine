@@ -102,6 +102,42 @@ public sealed partial class SceneEdits
         return null;
     }
 
+    internal ValueTask<SceneEditResult> SetPropertyAsync(
+        IReadOnlyList<EditorObjectReference> targets,
+        ScenePropertyAssignment assignment,
+        string? mergeKey,
+        CancellationToken cancellationToken
+    ) {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return ValueTask.FromResult(Canceled());
+        }
+        if (targets.Count != 0 && PlayOwnerFor(targets[0]) is { } remote)
+        {
+            if (PreparePlayProperties(remote, targets, [assignment], out var properties) is { } rejected)
+            {
+                return ValueTask.FromResult(rejected);
+            }
+            return SubmitPlayPropertiesAsync(remote, properties, historyName: null, hierarchyRevision: null, cancellationToken);
+        }
+        if (CheckPropertyAssignments(targets, assignment) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+        var local = new EngineObject[targets.Count];
+        for (int index = 0; index < local.Length; index++)
+        {
+            if (FindLocalPropertyTarget(targets[index]) is not { } target)
+            {
+                return ValueTask.FromResult(
+                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "The exact property owner has retired.")
+                );
+            }
+            local[index] = target;
+        }
+        return ValueTask.FromResult(ApplyLocalProperties(local, [assignment], mergeKey, cancellationToken));
+    }
+
     private SceneEditResult? CheckPropertyAssignment(
         EditorObjectReference reference,
         ScenePropertyAssignment assignment
@@ -167,42 +203,6 @@ public sealed partial class SceneEdits
         }
     }
 
-    internal ValueTask<SceneEditResult> SetPropertyAsync(
-        IReadOnlyList<EditorObjectReference> targets,
-        ScenePropertyAssignment assignment,
-        string? mergeKey,
-        CancellationToken cancellationToken
-    ) {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        if (targets.Count != 0 && PlayOwnerFor(targets[0]) is { } remote)
-        {
-            if (PreparePlayProperties(remote, targets, [assignment], out var properties) is { } rejected)
-            {
-                return ValueTask.FromResult(rejected);
-            }
-            return SubmitPlayProperties(remote, properties, cancellationToken);
-        }
-        if (CheckPropertyAssignments(targets, assignment) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-        var local = new EngineObject[targets.Count];
-        for (int index = 0; index < local.Length; index++)
-        {
-            if (FindLocalPropertyTarget(targets[index]) is not { } target)
-            {
-                return ValueTask.FromResult(
-                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "The exact property owner has retired.")
-                );
-            }
-            local[index] = target;
-        }
-        return ValueTask.FromResult(ApplyLocalProperties(local, [assignment], mergeKey, cancellationToken));
-    }
-
     private SceneEditResult? PreparePlayProperties(
         PlaySceneHierarchy remote,
         IReadOnlyList<EditorObjectReference> targets,
@@ -220,7 +220,9 @@ public sealed partial class SceneEdits
         {
             return new(SceneEditStatus.Rejected, "Property targets must belong to one scene world.");
         }
-        var builder = ImmutableArray.CreateBuilder<ScriptExecutionScenePropertyEdit>(targets.Count * assignments.Count);
+        ImmutableArray<ScriptExecutionScenePropertyEdit>.Builder builder = ImmutableArray.CreateBuilder<ScriptExecutionScenePropertyEdit>(
+            targets.Count * assignments.Count
+        );
         foreach (ScenePropertyAssignment assignment in assignments)
         {
             foreach (EditorObjectReference target in targets)
@@ -230,9 +232,14 @@ public sealed partial class SceneEdits
                     return failure;
                 }
                 builder.Add(
-                    new(
+                    new ScriptExecutionScenePropertyEdit(
                         ToWorkerTarget(target),
-                        new(assignment.property, assignment.valueContract, assignment.expectedJson!, assignment.json!)
+                        new ScriptExecutionPropertyChange(
+                            assignment.property,
+                            assignment.valueContract,
+                            assignment.expectedJson!,
+                            assignment.json!
+                        )
                     )
                 );
             }
@@ -241,12 +248,12 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private ValueTask<SceneEditResult> SubmitPlayProperties(
+    private ValueTask<SceneEditResult> SubmitPlayPropertiesAsync(
         PlaySceneHierarchy remote,
         ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
-        CancellationToken cancellationToken,
-        string? historyName = null,
-        ScriptExecutionSceneRevision? hierarchyRevision = null
+        string? historyName,
+        ScriptExecutionSceneRevision? hierarchyRevision,
+        CancellationToken cancellationToken
     ) {
         long sequence = remote.NextEditSequence();
         var request = new ScriptExecutionSceneEdit(
@@ -264,7 +271,7 @@ public sealed partial class SceneEdits
             );
         }
         historyName ??= properties.Length == 1 ? "Change " + properties[0].change.name : "Change Properties";
-        return SubmitPlayEdit(remote, request, historyName, cancellationToken);
+        return SubmitPlayEditAsync(remote, request, historyName, cancellationToken);
     }
 
     private EngineObject? FindLocalPropertyTarget(EditorObjectReference reference)

@@ -40,8 +40,8 @@ internal sealed class MoveGameObjectsAction(
                        targets,
                        destination!,
                        context.argument.placement,
-                       context.cancellationToken,
-                       context.argument.index
+                       context.argument.index,
+                       context.cancellationToken
                    ),
                    targets.Select(static target => target.reference).ToArray()
                )

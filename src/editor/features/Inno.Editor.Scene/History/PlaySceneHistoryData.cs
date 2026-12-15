@@ -3,7 +3,6 @@ using System.Buffers.Text;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Inno.Scripting.Execution;
 
 namespace Inno.Editor.Scene;
@@ -20,6 +19,8 @@ internal sealed record PlaySceneHistoryData(
     PlaySceneHistoryData.ElementChange? elementChange,
     ImmutableArray<PlaySceneHistoryData.MetadataChange> metadata
 ) {
+    internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, PlaySceneHistoryJsonContext.Default.PlaySceneHistoryData);
+
     internal static PlaySceneHistoryData Capture(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneTarget? valueTarget,
@@ -39,17 +40,15 @@ internal sealed record PlaySceneHistoryData(
         receipt.animationParameter,
         receipt.enabled,
         receipt.subtreeChange is { } change
-        ? new(change.subtree, change.placements.Select(Placement.Capture).ToImmutableArray(), change.existsAfter)
+        ? new SubtreeChange(change.subtree, change.placements.Select(Placement.Capture).ToImmutableArray(), change.existsAfter)
         : null,
         receipt.elementChange is { } element
-        ? new(element.scene.persistentID, element.owner.persistentID, element.element, element.existsAfter)
+        ? new ElementChange(element.scene.persistentID, element.owner.persistentID, element.element, element.existsAfter)
         : null,
         receipt.metadata.IsDefaultOrEmpty
         ? []
         : receipt.metadata.Select(static entry => new MetadataChange(entry.target.persistentID, entry.change)).ToImmutableArray()
     );
-
-    internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, PlaySceneHistoryJsonContext.Default.PlaySceneHistoryData);
 
     internal static PlaySceneHistoryData Decode(byte[] bytes)
     {
@@ -95,9 +94,10 @@ internal sealed record PlaySceneHistoryData(
         Guid targetID,
         ScriptExecutionSceneMetadataChange change
     ) {
-        internal bool isValid => targetID != Guid.Empty && change.isValid
-                                 && (change.beforeTag != change.afterTag || change.beforeLayer != change.afterLayer
-                                     || change.beforeName != change.afterName);
+        internal bool isValid
+            => targetID != Guid.Empty && change.isValid
+               && (change.beforeTag != change.afterTag || change.beforeLayer != change.afterLayer
+                   || change.beforeName != change.afterName);
     }
 
     internal sealed record ElementChange(
@@ -106,13 +106,14 @@ internal sealed record PlaySceneHistoryData(
         ScriptExecutionSceneElementEdit edit,
         bool existsAfter
     ) {
-        internal bool isValid => sceneID != Guid.Empty && ownerID != Guid.Empty
-                                 && edit is { replay: { } replay, typeID: var typeID, index: >= 0 }
-                                 && typeID != Guid.Empty && Enum.IsDefined(edit.kind)
-                                 && (edit.kind == ScriptExecutionSceneElementKind.System) == (sceneID == ownerID)
-                                 && replay.persistentID != Guid.Empty && replay.persistentID != sceneID && replay.persistentID != ownerID
-                                 && replay.content is { Length: > 0 and <= ScriptExecutionSceneElementReplay.CONTENT_LIMIT }
-                                 && Base64Url.IsValid(replay.content) && replay.proof is { Length: 43 } && Base64Url.IsValid(replay.proof);
+        internal bool isValid
+            => sceneID != Guid.Empty && ownerID != Guid.Empty
+               && edit is { replay: { } replay, typeID: var typeID, index: >= 0 }
+               && typeID != Guid.Empty && Enum.IsDefined(edit.kind)
+               && (edit.kind == ScriptExecutionSceneElementKind.System) == (sceneID == ownerID)
+               && replay.persistentID != Guid.Empty && replay.persistentID != sceneID && replay.persistentID != ownerID
+               && replay.content is { Length: > 0 and <= ScriptExecutionSceneElementReplay.CONTENT_LIMIT }
+               && Base64Url.IsValid(replay.content) && replay.proof is { Length: 43 } && Base64Url.IsValid(replay.proof);
     }
 
     internal sealed record SubtreeChange(
@@ -120,14 +121,15 @@ internal sealed record PlaySceneHistoryData(
         ImmutableArray<Placement> placements,
         bool existsAfter
     ) {
-        internal bool isValid => !placements.IsDefaultOrEmpty && placements.Length <= ScriptExecutionSceneEdit.TARGET_LIMIT
-                                 && placements.All(placement => placement.isValid && placement.sceneID == placements[0].sceneID)
-                                 && placements.Distinct().Count() == placements.Length
-                                 && subtree is { rootIDs: var roots, content: { } content, proof: { } proof }
-                                 && !roots.IsDefault && roots.Length == placements.Length
-                                 && !roots.Contains(Guid.Empty) && roots.Distinct().Count() == roots.Length
-                                 && content.Length is > 0 and <= ScriptExecutionSubtree.CONTENT_LIMIT
-                                 && Base64Url.IsValid(content) && proof.Length == 43 && Base64Url.IsValid(proof);
+        internal bool isValid
+            => !placements.IsDefaultOrEmpty && placements.Length <= ScriptExecutionSceneEdit.TARGET_LIMIT
+               && placements.All(placement => placement.isValid && placement.sceneID == placements[0].sceneID)
+               && placements.Distinct().Count() == placements.Length
+               && subtree is { rootIDs: var roots, content: { } content, proof: { } proof }
+               && !roots.IsDefault && roots.Length == placements.Length
+               && !roots.Contains(Guid.Empty) && roots.Distinct().Count() == roots.Length
+               && content.Length is > 0 and <= ScriptExecutionSubtree.CONTENT_LIMIT
+               && Base64Url.IsValid(content) && proof.Length == 43 && Base64Url.IsValid(proof);
     }
 
     internal readonly record struct Placement(
@@ -149,6 +151,3 @@ internal sealed record PlaySceneHistoryData(
         internal bool isValid => targetID != Guid.Empty && before.isValid && after.isValid;
     }
 }
-
-[JsonSerializable(typeof(PlaySceneHistoryData))]
-internal sealed partial class PlaySceneHistoryJsonContext : JsonSerializerContext;

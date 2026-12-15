@@ -66,7 +66,7 @@ public sealed partial class SceneEdits
             [],
             animationParameter: workerChange
         );
-        return SubmitPlayEdit(remote, request, "Set Animation Parameter", cancellationToken);
+        return SubmitPlayEditAsync(remote, request, "Set Animation Parameter", cancellationToken);
     }
 
     private SceneEditResult? CheckAnimationParameter(

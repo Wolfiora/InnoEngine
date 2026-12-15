@@ -141,36 +141,6 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private ValueTask<SceneEditResult> ResetElementsAsync(
-        IReadOnlyList<SceneObjectSnapshot> targets,
-        SceneObjectKind kind,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        if (CheckResetElements(targets, kind) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-        bool component = kind == SceneObjectKind.Component;
-        SceneWorld world = m_workspace.world;
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(
-            component ? "Reset Components" : "Reset Systems"
-        );
-        bool changed = false;
-        foreach (SceneObjectSnapshot target in targets)
-        {
-            changed |= component
-                       ? ResetComponent(ResolveLocalTarget<GameComponent>(world, target.reference))
-                       : ResetSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
-        }
-        transaction.Commit();
-        return ValueTask.FromResult(new SceneEditResult(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange));
-    }
-
     internal SceneEditResult? CheckAddElements(
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectKind kind,
@@ -216,7 +186,7 @@ public sealed partial class SceneEdits
         }
         if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
         {
-            return SubmitPlayElement(remote, targets, kind, type, remove: false, cancellationToken);
+            return SubmitPlayElementAsync(remote, targets, kind, type, remove: false, cancellationToken);
         }
         if (PrepareAddElements(targets, kind, type, out AuthoringType? declaration, out Type? runtimeType) is { } failure)
         {
@@ -258,7 +228,7 @@ public sealed partial class SceneEdits
         }
         if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
         {
-            return SubmitPlayElement(remote, targets, kind, default, remove: true, cancellationToken);
+            return SubmitPlayElementAsync(remote, targets, kind, default, remove: true, cancellationToken);
         }
         if (CheckRemoveElements(targets, kind) is { } failure)
         {
@@ -286,6 +256,36 @@ public sealed partial class SceneEdits
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied));
     }
 
+    private ValueTask<SceneEditResult> ResetElementsAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(targets);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return ValueTask.FromResult(Canceled());
+        }
+        if (CheckResetElements(targets, kind) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+        bool component = kind == SceneObjectKind.Component;
+        SceneWorld world = m_workspace.world;
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(
+            component ? "Reset Components" : "Reset Systems"
+        );
+        bool changed = false;
+        foreach (SceneObjectSnapshot target in targets)
+        {
+            changed |= component
+                       ? ResetComponent(ResolveLocalTarget<GameComponent>(world, target.reference))
+                       : ResetSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
+        }
+        transaction.Commit();
+        return ValueTask.FromResult(new SceneEditResult(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange));
+    }
+
     private SceneEditResult? PrepareAddElements(
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectKind kind,
@@ -311,7 +311,7 @@ public sealed partial class SceneEdits
                && runtimeType.IsSubclassOf(baseType)
                && runtimeType != typeof(Transform)
                ? null
-               : new(SceneEditStatus.Rejected, "The requested element type is not available for this edit.");
+               : new SceneEditResult(SceneEditStatus.Rejected, "The requested element type is not available for this edit.");
     }
 
     private SceneEditResult? PreparePlayElement(
@@ -370,8 +370,8 @@ public sealed partial class SceneEdits
         prepared = new(
             ToWorkerTarget(owner.reference),
             remove ? ToWorkerTarget(current.reference) : null,
-            new(ToWorkerTarget(owner.scene), owner.hierarchyRevision, owner.elementRevision),
-            new(
+            new ScriptExecutionSceneRevision(ToWorkerTarget(owner.scene), owner.hierarchyRevision, owner.elementRevision),
+            new ScriptExecutionSceneElementEdit(
                 component ? ScriptExecutionSceneElementKind.Component : ScriptExecutionSceneElementKind.System,
                 typeID,
                 remove ? current.collectionIndex!.Value : members.Count
@@ -380,7 +380,7 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private ValueTask<SceneEditResult> SubmitPlayElement(
+    private ValueTask<SceneEditResult> SubmitPlayElementAsync(
         PlaySceneHierarchy remote,
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectKind kind,
@@ -402,7 +402,7 @@ public sealed partial class SceneEdits
             [edit.scene],
             element: edit.element
         );
-        return SubmitPlayEdit(remote, request, (remove ? "Remove " : "Add ") + kind, cancellationToken);
+        return SubmitPlayEditAsync(remote, request, (remove ? "Remove " : "Add ") + kind, cancellationToken);
     }
 
     private sealed record PlayElementEdit(

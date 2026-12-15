@@ -47,7 +47,7 @@ public sealed partial class SceneEdits
             {
                 return ValueTask.FromResult(remoteFailure);
             }
-            return SubmitPlaySubtree(
+            return SubmitPlaySubtreeAsync(
                 remote,
                 targets,
                 ScriptExecutionSceneEditOperation.DuplicateSubtree,
@@ -90,47 +90,6 @@ public sealed partial class SceneEdits
         }
         transaction.Commit();
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied) { createdObjects = duplicates.AsReadOnly() });
-    }
-
-    internal SceneEditResult? CheckDuplicate(IReadOnlyList<SceneObjectSnapshot> targets)
-        => targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote
-           ? CheckPlaySubtree(remote, targets)
-           : PrepareDuplicate(targets, out _);
-
-    private SceneEditResult? PrepareDuplicate(
-        IReadOnlyList<SceneObjectSnapshot> targets,
-        out GameObject[] roots
-    ) {
-        roots = [];
-        if (targets.Count == 0)
-        {
-            return new(SceneEditStatus.Rejected, "Select at least one object to duplicate.");
-        }
-        var seen = new HashSet<EditorObjectReference>();
-        var resolved = new GameObject[targets.Count];
-        for (int index = 0; index < targets.Count; index++)
-        {
-            SceneObjectSnapshot target = targets[index];
-            if (m_queries.FindHierarchyTarget(target.reference) is not { kind: SceneObjectKind.Object } current)
-            {
-                return new(SceneEditStatus.TargetUnavailable, "A duplicate source has retired or is not an object.");
-            }
-            if (current.scene != target.scene || current.hierarchyRevision != target.hierarchyRevision)
-            {
-                return HierarchyConflict();
-            }
-            if (!current.isEditable || !seen.Add(target.reference))
-            {
-                return new(SceneEditStatus.Rejected, "Select distinct editable objects to duplicate.");
-            }
-            if (!m_workspace.canPersist || PlayOwnerFor(target.reference) is not null)
-            {
-                return new(SceneEditStatus.Rejected, "Object duplication is only available in Edit Mode.");
-            }
-            resolved[index] = ResolveLocalTarget<GameObject>(m_workspace.world, target.reference);
-        }
-        roots = resolved;
-        return null;
     }
 
     /// <summary>
@@ -177,6 +136,36 @@ public sealed partial class SceneEdits
         });
     }
 
+    /// <summary>
+    /// Applies ordered property assignments to the exact targets as one History entry.
+    /// </summary>
+    /// <param name="targets">
+    /// Distinct snapshots returned by SceneQueries.
+    /// </param>
+    /// <param name="assignments">
+    /// Stable property names and neutral values in application order.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The owning world's authoritative result.
+    /// </returns>
+    /// <remarks>
+    /// While Play is paused, each replacement requires an editable projected property and its exact observed value.
+    /// Play accepts only whole values and does not reveal new properties within a batch.
+    /// </remarks>
+    public ValueTask<SceneEditResult> SetPropertiesAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        IReadOnlyList<ScenePropertyAssignment> assignments,
+        CancellationToken cancellationToken = default
+    ) => SetPropertiesAsync(targets, assignments, mergeKey: null, cancellationToken);
+
+    internal SceneEditResult? CheckDuplicate(IReadOnlyList<SceneObjectSnapshot> targets)
+        => targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote
+           ? CheckPlaySubtree(remote, targets)
+           : PrepareDuplicate(targets, out _);
+
     internal SceneEditResult? CheckCopyComponentValues(
         SceneObjectSnapshot source,
         IReadOnlyList<SceneObjectSnapshot> destinations
@@ -197,8 +186,74 @@ public sealed partial class SceneEdits
             }
         }
         return source.isMissing || destinations.Any(static target => target.isMissing)
-               ? new(SceneEditStatus.Rejected, "Missing components cannot participate in a copy.")
+               ? new SceneEditResult(SceneEditStatus.Rejected, "Missing components cannot participate in a copy.")
                : null;
+    }
+
+    internal SceneEditResult? CheckPropertyAssignmentSet(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        IReadOnlyList<ScenePropertyAssignment>? assignments
+    ) => PreparePropertyAssignmentSet(targets, assignments, out _, out _);
+
+    internal ValueTask<SceneEditResult> SetPropertiesAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        IReadOnlyList<ScenePropertyAssignment> assignments,
+        string? mergeKey,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(assignments);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return ValueTask.FromResult(Canceled());
+        }
+        if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneHierarchy? remote, out var properties) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+        if (remote is not null)
+        {
+            return SubmitPlayPropertiesAsync(remote, properties, historyName: null, hierarchyRevision: null, cancellationToken);
+        }
+        SceneWorld world = m_workspace.world;
+        EngineObject[] resolved = targets.Select(target => ResolveLocalTarget<EngineObject>(world, target.reference)).ToArray();
+        return ValueTask.FromResult(ApplyLocalProperties(resolved, assignments, mergeKey, cancellationToken));
+    }
+
+    private SceneEditResult? PrepareDuplicate(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        out GameObject[] roots
+    ) {
+        roots = [];
+        if (targets.Count == 0)
+        {
+            return new(SceneEditStatus.Rejected, "Select at least one object to duplicate.");
+        }
+        var seen = new HashSet<EditorObjectReference>();
+        var resolved = new GameObject[targets.Count];
+        for (int index = 0; index < targets.Count; index++)
+        {
+            SceneObjectSnapshot target = targets[index];
+            if (m_queries.FindHierarchyTarget(target.reference) is not { kind: SceneObjectKind.Object } current)
+            {
+                return new(SceneEditStatus.TargetUnavailable, "A duplicate source has retired or is not an object.");
+            }
+            if (current.scene != target.scene || current.hierarchyRevision != target.hierarchyRevision)
+            {
+                return HierarchyConflict();
+            }
+            if (!current.isEditable || !seen.Add(target.reference))
+            {
+                return new(SceneEditStatus.Rejected, "Select distinct editable objects to duplicate.");
+            }
+            if (!m_workspace.canPersist || PlayOwnerFor(target.reference) is not null)
+            {
+                return new(SceneEditStatus.Rejected, "Object duplication is only available in Edit Mode.");
+            }
+            resolved[index] = ResolveLocalTarget<GameObject>(m_workspace.world, target.reference);
+        }
+        roots = resolved;
+        return null;
     }
 
     private int CopyLocalComponentValues(
@@ -251,36 +306,6 @@ public sealed partial class SceneEdits
         return changed;
     }
 
-    /// <summary>
-    /// Applies ordered property assignments to the exact targets as one History entry.
-    /// </summary>
-    /// <param name="targets">
-    /// Distinct snapshots returned by SceneQueries.
-    /// </param>
-    /// <param name="assignments">
-    /// Stable property names and neutral values in application order.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels before the owner admits the edit.
-    /// </param>
-    /// <returns>
-    /// The owning world's authoritative result.
-    /// </returns>
-    /// <remarks>
-    /// While Play is paused, each replacement requires an editable projected property and its exact observed value.
-    /// Play accepts only whole values and does not reveal new properties within a batch.
-    /// </remarks>
-    public ValueTask<SceneEditResult> SetPropertiesAsync(
-        IReadOnlyList<SceneObjectSnapshot> targets,
-        IReadOnlyList<ScenePropertyAssignment> assignments,
-        CancellationToken cancellationToken = default
-    ) => SetPropertiesAsync(targets, assignments, mergeKey: null, cancellationToken);
-
-    internal SceneEditResult? CheckPropertyAssignmentSet(
-        IReadOnlyList<SceneObjectSnapshot> targets,
-        IReadOnlyList<ScenePropertyAssignment>? assignments
-    ) => PreparePropertyAssignmentSet(targets, assignments, out _, out _);
-
     private SceneEditResult? PreparePropertyAssignmentSet(
         IReadOnlyList<SceneObjectSnapshot> targets,
         IReadOnlyList<ScenePropertyAssignment>? assignments,
@@ -314,31 +339,6 @@ public sealed partial class SceneEdits
             }
         }
         return null;
-    }
-
-    internal ValueTask<SceneEditResult> SetPropertiesAsync(
-        IReadOnlyList<SceneObjectSnapshot> targets,
-        IReadOnlyList<ScenePropertyAssignment> assignments,
-        string? mergeKey,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(assignments);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return ValueTask.FromResult(Canceled());
-        }
-        if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneHierarchy? remote, out var properties) is { } failure)
-        {
-            return ValueTask.FromResult(failure);
-        }
-        if (remote is not null)
-        {
-            return SubmitPlayProperties(remote, properties, cancellationToken);
-        }
-        SceneWorld world = m_workspace.world;
-        EngineObject[] resolved = targets.Select(target => ResolveLocalTarget<EngineObject>(world, target.reference)).ToArray();
-        return ValueTask.FromResult(ApplyLocalProperties(resolved, assignments, mergeKey, cancellationToken));
     }
 
     private bool IsCopyable(

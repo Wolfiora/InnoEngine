@@ -62,12 +62,12 @@ public sealed partial class SceneEdits
         {
             return PreparePlayTransform(remote, target, assignment, out var properties) is { } rejected
                    ? ValueTask.FromResult(rejected)
-                   : SubmitPlayProperties(
+                   : SubmitPlayPropertiesAsync(
                        remote,
                        properties,
-                       cancellationToken,
                        "Change Transform",
-                       new ScriptExecutionSceneRevision(ToWorkerTarget(target.scene), target.hierarchyRevision)
+                       new ScriptExecutionSceneRevision(ToWorkerTarget(target.scene), target.hierarchyRevision),
+                       cancellationToken
                    );
         }
         if (PrepareLocalTransform(target, assignment, out Transform? transform) is { } failure)
@@ -105,23 +105,6 @@ public sealed partial class SceneEdits
             }
         }, "Change Transform", mergeKey);
         return ValueTask.FromResult(new SceneEditResult(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange));
-    }
-
-    private static SceneEditResult? ValidateTransform(
-        SceneObjectSnapshot target,
-        SceneTransformAssignment assignment
-    ) {
-        ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(assignment);
-        if (target.kind != SceneObjectKind.Component
-            || assignment.position is null && assignment.rotation is null && assignment.scale is null
-            || assignment.position is Vector3 position && !IsFinite(position)
-            || assignment.scale is Vector3 scale && !IsFinite(scale)
-            || assignment.rotation is Quaternion rotation && !IsUsable(rotation)
-        ) {
-            return new(SceneEditStatus.Rejected, "The transform target or supplied channels are invalid.");
-        }
-        return null;
     }
 
     private SceneEditResult? PreparePlayTransform(
@@ -210,6 +193,23 @@ public sealed partial class SceneEdits
             {
                 return new(SceneEditStatus.Rejected, exception.Message);
             }
+        }
+        return null;
+    }
+
+    private static SceneEditResult? ValidateTransform(
+        SceneObjectSnapshot target,
+        SceneTransformAssignment assignment
+    ) {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(assignment);
+        if (target.kind != SceneObjectKind.Component
+            || assignment.position is null && assignment.rotation is null && assignment.scale is null
+            || assignment.position is Vector3 position && !IsFinite(position)
+            || assignment.scale is Vector3 scale && !IsFinite(scale)
+            || assignment.rotation is Quaternion rotation && !IsUsable(rotation)
+        ) {
+            return new(SceneEditStatus.Rejected, "The transform target or supplied channels are invalid.");
         }
         return null;
     }

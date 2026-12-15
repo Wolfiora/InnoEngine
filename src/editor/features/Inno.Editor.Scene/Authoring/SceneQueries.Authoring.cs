@@ -55,18 +55,6 @@ public sealed partial class SceneQueries
         ));
     }
 
-    internal static AuthoringType? FindDeclaration(
-        AuthoringManifest? manifest,
-        TypeRef reference,
-        SceneObjectKind kind
-    ) {
-        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
-        return manifest?.types.SingleOrDefault(item => item.id == reference.stableID && item.kind == role);
-    }
-
-    private ScriptAuthoringSession? authoring
-        => m_interactions.TryGetModule(out Inno.Editor.Scripting.IEditorAuthoring? module) ? module?.authoring : null;
-
     internal AuthoringTargetSnapshot? CaptureAuthoringTarget(EditorObjectReference target)
     {
         using IDisposable operation = EnterQuery(0, 1);
@@ -115,6 +103,18 @@ public sealed partial class SceneQueries
             null
         );
     }
+
+    internal static AuthoringType? FindDeclaration(
+        AuthoringManifest? manifest,
+        TypeRef reference,
+        SceneObjectKind kind
+    ) {
+        AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
+        return manifest?.types.SingleOrDefault(item => item.id == reference.stableID && item.kind == role);
+    }
+
+    private ScriptAuthoringSession? authoring
+        => m_interactions.TryGetModule(out Inno.Editor.Scripting.IEditorAuthoring? module) ? module?.authoring : null;
 
     private static long Revision(string document)
         => BinaryPrimitives.ReadInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(document))) & long.MaxValue;

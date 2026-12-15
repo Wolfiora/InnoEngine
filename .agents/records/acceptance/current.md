@@ -2,6 +2,43 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Scene/Play authoring boundary
+
+[Draft PR #138](https://github.com/Wolfiora/InnoEngine/pull/138) · [Tracking issue #131](https://github.com/Wolfiora/InnoEngine/issues/131) · [Roadmap](https://docs.google.com/spreadsheets/d/1YZ6k3EMoxJy5tR0L54MsSioiwzU-C3ryv1GCIAmm5to/edit#gid=0)
+
+Checkpoint `8ce57a7121aaf6036e73014fe15808770a49b386`, macOS ARM64, .NET 10.0.402, Debug. The real-worker Editor and Animation tests passed (2/2). In Play, component/system ordering and Reset plus the three authoring save actions are unavailable and reject execution without adding Undo. Save and active scene changes remain blocked. After Stop, both fixture assets are byte-identical and no extra Scene or Prefab exists in the tested Assets directory. The existing worker scenario also checks persistent IDs across Undo/Redo and distinct runtime registrations. The focused Edit ordering and save tests (3/3) and Prefab override/Missing round trips (2/2) passed.
+
+```sh
+export DOTNET_HOST_PATH="$(command -v dotnet)"
+dotnet test tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests -c Debug -m:1 -nr:false \
+  --filter 'FullyQualifiedName~AnimationPlayExecutionTests|FullyQualifiedName~EditorPlayExecutionTests'
+dotnet test tests/composition/editor/Inno.Editor.Application.Tests -c Debug --no-build \
+  --filter 'FullyQualifiedName~ComponentBatchResetRemovalAndAttachmentReorderingUseSharedHistory|FullyQualifiedName~SystemReorderingResolvesItsSceneWithoutAmbientSelection|FullyQualifiedName~SceneOrderingAndHierarchySavesRunWithoutPresentationDropTargets'
+dotnet test tests/content/scene/Inno.Scene.Tests -c Debug -m:1 -nr:false \
+  --filter 'FullyQualifiedName~ConnectedPrefabSceneRoundtripPreservesPropertyAndStructureOverrides|FullyQualifiedName~MissingPrefabSourcePreservesConnectionAndRecoversInPlace'
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll verify "$PWD" \
+  --source-only --dotnet "$DOTNET_HOST_PATH" \
+  --paths-from /tmp/inno-scene-play.gALlGy/full-checkpoint-paths.txt
+```
+
+Source validation did not pass. The 290-entry path list has SHA-256 `e572b72ff12a3825fcd62bb0af02c7bfb0a59b6b03acafb51523e62b8c69e865`. The assembly graph evaluated 265/265 projects; the source log reported 313 diagnostics, starting with M-02 at `MacOSArm64EditorComposition.cs:292`. None landed on added lines. The earlier `Inno.Tooling.Cli.dll verify` attempt failed with `Expected validate, docs or rules select`; only the `InnoEngine.Build.dll` invocation produced source findings. `git diff --check` passed.
+
+This is not complete hosted, Inspector UI, native retirement, Windows Scene, or generic mixed-operation acceptance. The draft is not merged. Keep the broader History and asset/command acceptance rows open until their remaining criteria are met.
+
+### Scene source follow-up
+
+The follow-up on `8ce57a712` clears the Scene editor findings without changing edit admission, worker receipts, or History payloads. `MoveGameObjectsAsync` takes the optional inside index before the cancellation token; the action caller and XML follow the declaration, with no compatibility overload. The same worker filter passed again (2/2); the same Edit filter passed again (3/3) with `-m:1 -nr:false` instead of `--no-build`.
+
+```sh
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/scene-edit-style-final-paths.txt
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll verify "$PWD" \
+  --source-only --dotnet "$DOTNET_HOST_PATH" \
+  --paths-from /tmp/inno-scene-play.gALlGy/scene-edit-style-branch-paths.txt
+```
+
+Style check: 26 Scene editor sources, zero findings. The combined 291-source path list (SHA-256 `19d4af46b70d560fc0d8a8777968da79b99d9734afa8c8216504320498b467ad`) evaluated 265/265 projects and still failed on 225 findings outside `Inno.Editor.Scene`, first M-02 at `MacOSArm64EditorComposition.cs:292`. This is not a complete source or hosted certificate.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)

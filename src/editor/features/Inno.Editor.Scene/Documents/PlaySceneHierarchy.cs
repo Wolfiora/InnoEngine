@@ -28,18 +28,16 @@ internal sealed partial class PlaySceneHierarchy(
     private Dictionary<EditorObjectReference, IReadOnlyList<SceneObjectSnapshot>> m_objects = [];
     private Dictionary<EditorObjectReference, IReadOnlyList<SceneObjectSnapshot>> m_members = [];
 
-    internal ScriptExecutionSession session => execution;
-
-    internal long NextEditSequence() => checked(++m_editSequence);
-
-    internal ulong version { get; private set; }
-
     /// <inheritdoc/>
     public void Dispose()
     {
         m_domainLease?.Dispose();
         ResetInspection();
     }
+
+    internal ScriptExecutionSession session => execution;
+
+    internal ulong version { get; private set; }
 
     internal IdentityDomainID domain
     {
@@ -58,6 +56,8 @@ internal sealed partial class PlaySceneHierarchy(
             return m_scenes;
         }
     }
+
+    internal long NextEditSequence() => checked(++m_editSequence);
 
     internal IReadOnlyList<SceneObjectSnapshot>? GetObjects(EditorObjectReference scene)
     {
@@ -91,10 +91,7 @@ internal sealed partial class PlaySceneHierarchy(
         return m_persistentTargets.GetValueOrDefault(persistentID);
     }
 
-    internal EditorObjectReference? FindInitialSelection(Guid persistentID)
-    {
-        return FindPersistent(persistentID)?.reference;
-    }
+    internal EditorObjectReference? FindInitialSelection(Guid persistentID) => FindPersistent(persistentID)?.reference;
 
     internal void Refresh()
     {

@@ -12,7 +12,7 @@ namespace Inno.Editor.Scene;
 internal sealed partial class PlaySceneHierarchy
 {
     private const int INSPECTION_TARGET_LIMIT = 64;
-    private static readonly TimeSpan s_resampleInterval = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan RESAMPLE_INTERVAL = TimeSpan.FromMilliseconds(250);
 
     private readonly Dictionary<EditorObjectReference, InspectionInterest> m_inspections = [];
     private (EditorObjectReference reference, InspectionInterest interest, Task<ScriptExecutionInspection?> read)? m_pendingInspection;
@@ -111,7 +111,7 @@ internal sealed partial class PlaySceneHierarchy
         foreach ((EditorObjectReference reference, InspectionInterest interest) in m_inspections)
         {
             if (interest.sampled < oldest && (interest.sampled == 0
-                || (interest.frame != execution.acknowledgedFrame && Stopwatch.GetElapsedTime(interest.sampled, now) >= s_resampleInterval)
+                || (interest.frame != execution.acknowledgedFrame && Stopwatch.GetElapsedTime(interest.sampled, now) >= RESAMPLE_INTERVAL)
                 || interest.editVersion != execution.sceneEditVersion)
             ) {
                 oldest = interest.sampled;
@@ -120,7 +120,7 @@ internal sealed partial class PlaySceneHierarchy
         }
         if (next is { } target && execution.TryReadSceneInspection(
             identity,
-            new(target.persistentID, target.runtimeIdentity.runtimeID)
+            new ScriptExecutionSceneTarget(target.persistentID, target.runtimeIdentity.runtimeID)
         ) is { } read
         ) {
             InspectionInterest interest = m_inspections[target];
@@ -130,6 +130,11 @@ internal sealed partial class PlaySceneHierarchy
             m_pendingInspection = (target, interest, read);
         }
     }
+
+    internal ScenePropertySnapshot? FindProperty(
+        EditorObjectReference target,
+        string name
+    ) => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
 
     private void ResetInspection()
     {
@@ -147,11 +152,6 @@ internal sealed partial class PlaySceneHierarchy
             }
         }
     }
-
-    internal ScenePropertySnapshot? FindProperty(
-        EditorObjectReference target,
-        string name
-    ) => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
 
     private static ScenePropertySnapshot Capture(
         EditorObjectReference target,

@@ -11,8 +11,6 @@ namespace Inno.Editor.Scene;
 
 internal sealed partial class EditorSceneWorkspace
 {
-    internal PlaySceneHierarchy? playHierarchy => m_playModeSession?.hierarchy;
-
     (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) IEditorScenePlayMode.CaptureStartSceneSet(
         int maximumScenes,
         int maximumBytes,
@@ -69,6 +67,8 @@ internal sealed partial class EditorSceneWorkspace
         }
     }
 
+    internal PlaySceneHierarchy? playHierarchy => m_playModeSession?.hierarchy;
+
     private void ReleasePlayModeLease(PlayModeLease session)
     {
         if (!ReferenceEquals(m_playModeSession, session))
@@ -117,8 +117,7 @@ internal sealed partial class EditorSceneWorkspace
 
         internal Guid? editSelectionID { get; } = selectedSceneObject;
 
-        internal PlaySceneHierarchy hierarchy { get; }
-            = new(execution, workspace.types, workspace.m_selection as IEditorInteractionHost);
+        internal PlaySceneHierarchy hierarchy { get; } = new(execution, workspace.types, workspace.m_selection as IEditorInteractionHost);
 
         internal void PumpProjection()
         {
@@ -141,6 +140,5 @@ internal sealed partial class EditorSceneWorkspace
                 }
             }
         }
-
     }
 }

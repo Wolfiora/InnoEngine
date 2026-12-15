@@ -101,7 +101,7 @@ public sealed partial class SceneEdits
             SceneObjectKind.System => ResolveLocalTarget<GameScene>(world, target.scene).GetSystems().Count,
             _ => 0
         };
-        return index >= 0 && index < count ? null : new(SceneEditStatus.Rejected, "The destination index is out of range.");
+        return index >= 0 && index < count ? null : new SceneEditResult(SceneEditStatus.Rejected, "The destination index is out of range.");
     }
 
     private ValueTask<SceneEditResult> SetIndexAsync(

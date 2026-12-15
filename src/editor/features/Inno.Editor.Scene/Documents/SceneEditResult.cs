@@ -31,10 +31,10 @@ public sealed record SceneEditResult(
     /// </summary>
     public int? changedObjectCount { get; internal init; }
 
-    internal string? savedAssetPath { get; init; }
-
     /// <summary>
     /// Gets whether the addressed world confirmed success.
     /// </summary>
     public bool succeeded => status is SceneEditStatus.Applied or SceneEditStatus.NoChange;
+
+    internal string? savedAssetPath { get; init; }
 }

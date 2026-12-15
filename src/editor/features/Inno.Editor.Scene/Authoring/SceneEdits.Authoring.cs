@@ -17,9 +17,6 @@ public sealed partial class SceneEdits
 
     private PendingAuthoringCommand? m_authoringCommand;
 
-    private ScriptAuthoringSession? authoring
-        => m_interactions.TryGetModule(out IEditorAuthoring? module) ? module?.authoring : null;
-
     internal SceneEditResult? CheckAuthoringCommand(
         EditorObjectReference target,
         AuthoringInvocation invocation
@@ -45,7 +42,7 @@ public sealed partial class SceneEdits
             snapshot!.document,
             invocation.input
         );
-        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var completion = new TaskCompletionSource<SceneEditResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         m_authoringCommand = new(
             target,
@@ -57,6 +54,9 @@ public sealed partial class SceneEdits
         );
         return new(completion.Task);
     }
+
+    private ScriptAuthoringSession? authoring
+        => m_interactions.TryGetModule(out IEditorAuthoring? module) ? module?.authoring : null;
 
     private SceneEditResult? PrepareAuthoringCommand(
         EditorObjectReference target,
@@ -85,28 +85,12 @@ public sealed partial class SceneEdits
         }
         bool declared = snapshot.element is { } element
                         ? invocation.id.StartsWith(PROPERTY_COMMAND_PREFIX, StringComparison.Ordinal)
-                          && manifest.types.Any(type => type.id == element.typeID
-                                                        && type.properties.ContainsKey(invocation.id[PROPERTY_COMMAND_PREFIX.Length..]))
+                          && manifest.types.Any(type => (
+                              type.id == element.typeID
+                              && type.properties.ContainsKey(invocation.id[PROPERTY_COMMAND_PREFIX.Length..])
+                          ))
                         : manifest.commands.Any(command => command.id == invocation.id);
-        return declared ? null : new(SceneEditStatus.Rejected, "The command is not declared for this target.");
-    }
-
-    private static async Task<PreparedAuthoringResult> PrepareAuthoringResultAsync(
-        ScriptAuthoringSession session,
-        string id,
-        AuthoringQuery query,
-        AuthoringElement? element,
-        CancellationToken cancellationToken
-    ) {
-        if (element is null)
-        {
-            AuthoringEdit[] edits = await session.ExecuteAsync(id, query, cancellationToken).ConfigureAwait(false);
-            return new(edits, null);
-        }
-        var edit = new AuthoringEdit(id[PROPERTY_COMMAND_PREFIX.Length..], query.input);
-        AuthoringElement result = await session.PrepareElementAsync(query.generation, element, [edit], cancellationToken)
-            .ConfigureAwait(false);
-        return new([], result);
+        return declared ? null : new SceneEditResult(SceneEditStatus.Rejected, "The command is not declared for this target.");
     }
 
     private void AdvanceAuthoringCommand()
@@ -152,7 +136,7 @@ public sealed partial class SceneEdits
         EngineObject target = ResolveLocalTarget<EngineObject>(m_workspace.world, command.target);
         if (prepared.element is { } candidate)
         {
-            return ApplySerializedProperties(target, candidate) ? new(SceneEditStatus.Applied) : new(SceneEditStatus.NoChange);
+            return new SceneEditResult(ApplySerializedProperties(target, candidate) ? SceneEditStatus.Applied : SceneEditStatus.NoChange);
         }
         if (prepared.edits.Length == 0)
         {
@@ -166,7 +150,7 @@ public sealed partial class SceneEdits
             ) {
                 return new(SceneEditStatus.Rejected, "The command addresses a property outside the queried target document.");
             }
-            assignments.Add(new()
+            assignments.Add(new ScenePropertyAssignment
             {
                 property = edit.path,
                 valueContract = contract.contract,
@@ -184,6 +168,24 @@ public sealed partial class SceneEdits
             command.completion.TrySetResult(Canceled());
             _ = ReleaseCanceledAuthoringCommandAsync(command);
         }
+    }
+
+    private static async Task<PreparedAuthoringResult> PrepareAuthoringResultAsync(
+        ScriptAuthoringSession session,
+        string id,
+        AuthoringQuery query,
+        AuthoringElement? element,
+        CancellationToken cancellationToken
+    ) {
+        if (element is null)
+        {
+            AuthoringEdit[] edits = await session.ExecuteAsync(id, query, cancellationToken).ConfigureAwait(false);
+            return new(edits, null);
+        }
+        var edit = new AuthoringEdit(id[PROPERTY_COMMAND_PREFIX.Length..], query.input);
+        AuthoringElement result = await session.PrepareElementAsync(query.generation, element, [edit], cancellationToken)
+            .ConfigureAwait(false);
+        return new([], result);
     }
 
     private static async Task ReleaseCanceledAuthoringCommandAsync(PendingAuthoringCommand command)

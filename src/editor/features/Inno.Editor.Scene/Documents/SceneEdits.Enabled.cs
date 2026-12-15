@@ -98,9 +98,9 @@ public sealed partial class SceneEdits
                 ScriptExecutionSceneEditOperation.SetEnabled,
                 [ToWorkerTarget(target.reference)],
                 [],
-                enabled: new(target.isEnabled!.Value, enabled)
+                enabled: new ScriptExecutionSceneEnabledChange(target.isEnabled!.Value, enabled)
             );
-            return SubmitPlayEdit(remote, request, historyName, cancellationToken);
+            return SubmitPlayEditAsync(remote, request, historyName, cancellationToken);
         }
 
         bool changed = false;

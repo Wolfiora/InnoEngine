@@ -177,7 +177,7 @@ public sealed partial class SceneEdits
                 sequence,
                 remove ? ScriptExecutionSceneEditOperation.RemoveElement : ScriptExecutionSceneEditOperation.RestoreElement,
                 remove ? [owner, Resolve(element.edit.replay!.persistentID)] : [owner],
-                [new(ToWorkerTarget(scene.reference), scene.hierarchyRevision, scene.elementRevision)],
+                [new ScriptExecutionSceneRevision(ToWorkerTarget(scene.reference), scene.hierarchyRevision, scene.elementRevision)],
                 element: element.edit
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, elementEdit).ConfigureAwait(false));
@@ -193,7 +193,7 @@ public sealed partial class SceneEdits
                 sequence,
                 remove ? ScriptExecutionSceneEditOperation.RemoveSubtree : ScriptExecutionSceneEditOperation.RestoreSubtree,
                 remove ? subtree.subtree.rootIDs.Select(Resolve).ToImmutableArray() : [],
-                [new(scene, revision)],
+                [new ScriptExecutionSceneRevision(scene, revision)],
                 destination: scene,
                 subtree: subtree.subtree,
                 subtreePlacements: placements
@@ -202,13 +202,14 @@ public sealed partial class SceneEdits
         }
         if (!data.properties.IsEmpty)
         {
-            var properties = ImmutableArray.CreateBuilder<ScriptExecutionScenePropertyEdit>(data.properties.Length);
+            ImmutableArray<ScriptExecutionScenePropertyEdit>.Builder properties = ImmutableArray
+                .CreateBuilder<ScriptExecutionScenePropertyEdit>(data.properties.Length);
             for (int index = 0; index < data.properties.Length; index++)
             {
                 PlaySceneHistoryData.PropertyChange entry = data.properties[undo ? data.properties.Length - index - 1 : index];
                 ScriptExecutionPropertyChange change = entry.change;
                 properties.Add(
-                    new(
+                    new ScriptExecutionScenePropertyEdit(
                         Resolve(entry.targetID),
                         undo ? change with { expectedJson = change.json, json = change.expectedJson } : change
                     )
@@ -227,15 +228,23 @@ public sealed partial class SceneEdits
         }
         if (!data.metadata.IsEmpty)
         {
-            var requestMetadata = ImmutableArray.CreateBuilder<ScriptExecutionSceneMetadataEdit>(data.metadata.Length);
+            ImmutableArray<ScriptExecutionSceneMetadataEdit>.Builder requestMetadata = ImmutableArray
+                .CreateBuilder<ScriptExecutionSceneMetadataEdit>(data.metadata.Length);
             foreach (PlaySceneHistoryData.MetadataChange entry in data.metadata)
             {
                 ScriptExecutionSceneMetadataChange change = entry.change;
                 requestMetadata.Add(
-                    new(
+                    new ScriptExecutionSceneMetadataEdit(
                         Resolve(entry.targetID),
                         undo
-                        ? new(change.afterTag, change.beforeTag, change.afterLayer, change.beforeLayer, change.afterName, change.beforeName)
+                        ? new ScriptExecutionSceneMetadataChange(
+                            change.afterTag,
+                            change.beforeTag,
+                            change.afterLayer,
+                            change.beforeLayer,
+                            change.afterName,
+                            change.beforeName
+                        )
                         : change
                     )
                 );
@@ -265,7 +274,7 @@ public sealed partial class SceneEdits
                 animationParameter: undo && parameter is not null
                                     ? parameter with { before = parameter.after, after = parameter.before }
                                     : parameter,
-                enabled: undo && enabled is { } change ? new(change.after, change.before) : enabled
+                enabled: undo && enabled is { } change ? new ScriptExecutionSceneEnabledChange(change.after, change.before) : enabled
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, valueEdit).ConfigureAwait(false));
         }
@@ -289,7 +298,7 @@ public sealed partial class SceneEdits
             => new(Resolve(placement.sceneID), placement.parentID is { } parent ? Resolve(parent) : null, placement.index);
     }
 
-    private ValueTask<SceneEditResult> SubmitPlayEdit(
+    private ValueTask<SceneEditResult> SubmitPlayEditAsync(
         PlaySceneHierarchy remote,
         ScriptExecutionSceneEdit request,
         string historyName,
@@ -376,13 +385,19 @@ public sealed partial class SceneEdits
         if (receipt.elementChange is { existsAfter: true } element)
         {
             ScriptExecutionSceneTarget target = element.target;
-            return result with { createdObjects = [new EditorObjectReference(new(pending.domain, target.runtimeID), target.persistentID)] };
+            return result with
+            {
+                createdObjects = [new EditorObjectReference(new RuntimeIdentity(pending.domain, target.runtimeID), target.persistentID)]
+            };
         }
         return receipt.subtreeChange is { existsAfter: true } change
                ? result with
                {
                    createdObjects = change.targets.Select(target =>
-                       new EditorObjectReference(new(pending.domain, target.runtimeID), target.persistentID)).ToImmutableArray()
+                       new EditorObjectReference(
+                           new RuntimeIdentity(pending.domain, target.runtimeID),
+                           target.persistentID
+                       )).ToImmutableArray()
                }
                : result;
     }
@@ -391,14 +406,12 @@ public sealed partial class SceneEdits
         PlaySceneHierarchy remote,
         Guid targetID,
         PlaySceneHistoryData.Placement placement
-    ) {
-        return IsEditablePlacement(remote, placement)
-               && remote.FindPersistent(targetID) is { kind: SceneObjectKind.Object, isEditable: true } snapshot
-               && snapshot.scene.persistentID == placement.sceneID
-               && snapshot.siblingIndex == placement.index
-               && snapshot.parent is { } owner
-               && owner.persistentID == (placement.parentID ?? placement.sceneID);
-    }
+    ) => IsEditablePlacement(remote, placement)
+         && remote.FindPersistent(targetID) is { kind: SceneObjectKind.Object, isEditable: true } snapshot
+         && snapshot.scene.persistentID == placement.sceneID
+         && snapshot.siblingIndex == placement.index
+         && snapshot.parent is { } owner
+         && owner.persistentID == (placement.parentID ?? placement.sceneID);
 
     private static bool IsEditablePlacement(
         PlaySceneHierarchy remote,

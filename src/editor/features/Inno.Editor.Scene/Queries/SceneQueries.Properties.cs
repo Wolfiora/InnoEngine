@@ -19,6 +19,19 @@ public sealed partial class SceneQueries
     private readonly ScenePropertySerialization m_scenePropertySerialization = new();
 
     /// <summary>
+    /// Gets the current revision for presentation invalidation, or null when no Play world is presented.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public ulong? playPropertyVersion
+    {
+        get
+        {
+            EnsureActive();
+            return m_workspace.playHierarchy?.inspectionVersion;
+        }
+    }
+
+    /// <summary>
     /// Creates a consumer of detached Play property samples.
     /// </summary>
     /// <returns>
@@ -32,12 +45,6 @@ public sealed partial class SceneQueries
     {
         EnsureActive();
         return new(ObservePropertyProjection);
-    }
-
-    private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
-    {
-        EnsureActive();
-        return PlayProjectionFor(reference)?.ObserveInspection(reference);
     }
 
     /// <summary>
@@ -59,19 +66,6 @@ public sealed partial class SceneQueries
         return FindHierarchyTarget(reference) is null
                ? ScenePropertyProjectionState.Retired
                : ScenePropertyProjectionState.NotApplicable;
-    }
-
-    /// <summary>
-    /// Gets the current revision for presentation invalidation, or null when no Play world is presented.
-    /// </summary>
-    [ScriptingApiIgnore]
-    public ulong? playPropertyVersion
-    {
-        get
-        {
-            EnsureActive();
-            return m_workspace.playHierarchy?.inspectionVersion;
-        }
     }
 
     /// <summary>
@@ -180,6 +174,12 @@ public sealed partial class SceneQueries
             throw new ArgumentException("The current declaration has no such supported property.", nameof(property));
         }
         return type;
+    }
+
+    private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
+    {
+        EnsureActive();
+        return PlayProjectionFor(reference)?.ObserveInspection(reference);
     }
 
     private IReadOnlyList<ScenePropertySnapshot> CaptureDetached(

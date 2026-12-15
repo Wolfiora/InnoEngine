@@ -101,7 +101,7 @@ public sealed partial class SceneEdits
     internal SceneEditResult? CheckCreateScene()
         => m_workspace.canPersist
            ? null
-           : new(SceneEditStatus.Rejected, "Scene documents require the authoring workspace.");
+           : new SceneEditResult(SceneEditStatus.Rejected, "Scene documents require the authoring workspace.");
 
     internal SceneEditResult? CheckSceneDocument(SceneObjectSnapshot target) => PrepareSceneDocument(target, out _);
 
@@ -128,7 +128,7 @@ public sealed partial class SceneEdits
         }
         return overwritePath is null || m_workspace.CanOverwritePrefab(overwritePath)
                ? null
-               : new(SceneEditStatus.Rejected, "The destination must be an existing writable prefab asset.");
+               : new SceneEditResult(SceneEditStatus.Rejected, "The destination must be an existing writable prefab asset.");
     }
 
     internal ValueTask<SceneEditResult> SaveSceneToDirectoryAsync(
@@ -143,6 +143,14 @@ public sealed partial class SceneEdits
         bool overwrite,
         CancellationToken cancellationToken
     ) => SaveAssetAsync(target, SceneObjectKind.Object, path, overwrite, cancellationToken);
+
+    internal SceneEditResult? CheckSetActiveScene(SceneObjectSnapshot target)
+    {
+        SceneEditResult? failure = PrepareSceneDocument(target, out GameScene? scene);
+        return failure ?? (ReferenceEquals(m_workspace.activeScene, scene)
+                           ? new SceneEditResult(SceneEditStatus.Rejected, "The scene is already active.")
+                           : null);
+    }
 
     private ValueTask<SceneEditResult> SaveAssetAsync(
         SceneObjectSnapshot target,
@@ -174,14 +182,6 @@ public sealed partial class SceneEdits
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied) { savedAssetPath = savedPath });
     }
 
-    internal SceneEditResult? CheckSetActiveScene(SceneObjectSnapshot target)
-    {
-        SceneEditResult? failure = PrepareSceneDocument(target, out GameScene? scene);
-        return failure ?? (ReferenceEquals(m_workspace.activeScene, scene)
-                           ? new SceneEditResult(SceneEditStatus.Rejected, "The scene is already active.")
-                           : null);
-    }
-
     private SceneEditResult? PrepareSceneDocument(
         SceneObjectSnapshot target,
         out GameScene? scene
@@ -207,6 +207,6 @@ public sealed partial class SceneEdits
         scene = m_workspace.world.FindCommitted<GameScene>(target.reference.runtimeIdentity);
         return scene is { isLoaded: true } && scene.identity.persistentID == target.reference.persistentID
                ? null
-               : new(SceneEditStatus.TargetUnavailable, "The scene is not loaded in the authoring workspace.");
+               : new SceneEditResult(SceneEditStatus.TargetUnavailable, "The scene is not loaded in the authoring workspace.");
     }
 }

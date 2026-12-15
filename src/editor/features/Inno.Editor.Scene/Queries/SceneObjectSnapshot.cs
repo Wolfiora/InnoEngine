@@ -39,8 +39,8 @@ public sealed class SceneObjectSnapshot
         this.isEnabled = isEnabled;
         this.tag = tag;
         this.layerIndex = layerIndex;
-        siblingIndex = kind == SceneObjectKind.Object ? index : null;
-        collectionIndex = kind == SceneObjectKind.Object ? null : index;
+        this.siblingIndex = kind == SceneObjectKind.Object ? index : null;
+        this.collectionIndex = kind == SceneObjectKind.Object ? null : index;
         this.hierarchyRevision = hierarchyRevision;
         this.elementRevision = elementRevision;
     }
