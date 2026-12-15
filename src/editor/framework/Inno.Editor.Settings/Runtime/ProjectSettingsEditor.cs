@@ -12,7 +12,7 @@ namespace Inno.Editor.Settings;
 /// <summary>
 /// Owns the reloadable Editor presentations and history-aware project override workflow for runtime settings.
 /// </summary>
-[EditorModule("project-settings-editor", order: int.MinValue + 1)]
+[EditorModule("project-settings-editor", order = int.MinValue + 1)]
 public sealed partial class ProjectSettingsEditor : EditorModule
 {
     private readonly ProjectSettingEditorCatalog m_catalog;

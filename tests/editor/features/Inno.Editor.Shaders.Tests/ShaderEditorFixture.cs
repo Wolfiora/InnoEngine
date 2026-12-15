@@ -230,7 +230,7 @@ public abstract class ShaderEditorFixture : IDisposable
         public void Receive(LogEntry entry) => messages.Enqueue(entry.message);
     }
 
-    [EditorModule("tests.shader-workflow", order: 160)]
+    [EditorModule("tests.shader-workflow", order = 160)]
     public sealed unsafe class WorkflowProbe : EditorModule
     {
         public WorkflowProbe(

@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 
-[EditorModule("tests.update-barrier", order: -200)]
+[EditorModule("tests.update-barrier", order = -200)]
 public sealed class UpdateBarrierModule : EditorModule
 {
     public static bool block;

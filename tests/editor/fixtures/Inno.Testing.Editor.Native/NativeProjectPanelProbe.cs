@@ -13,7 +13,7 @@ namespace Inno.Testing.Editor.Native;
 /// <param name="edits">
 /// The composed scene editing service.
 /// </param>
-[EditorModule("tests.native-project-panels", order: 2000)]
+[EditorModule("tests.native-project-panels", order = 2000)]
 public sealed class NativeProjectPanelProbe(
     IEditorSceneWorkspace workspace,
     SceneEdits edits

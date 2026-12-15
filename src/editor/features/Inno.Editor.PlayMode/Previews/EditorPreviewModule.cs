@@ -30,7 +30,7 @@ using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorModule("preview-sessions", order: 210)]
+[EditorModule("preview-sessions", order = 210)]
 internal sealed partial class EditorPreviewModule(
     EngineHost engine,
     RuntimeSession editing,

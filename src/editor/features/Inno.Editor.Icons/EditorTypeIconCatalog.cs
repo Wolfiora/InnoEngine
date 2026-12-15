@@ -25,7 +25,7 @@ namespace Inno.Editor.Icons;
 /// <remarks>
 /// Use on the Editor thread. Glyph registrations made from a module callback retire when that module stops.
 /// </remarks>
-[EditorModule("type-icons", order: int.MinValue)]
+[EditorModule("type-icons", order = int.MinValue)]
 public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconModuleFactory
 {
     private readonly List<IconModule> m_project = [];

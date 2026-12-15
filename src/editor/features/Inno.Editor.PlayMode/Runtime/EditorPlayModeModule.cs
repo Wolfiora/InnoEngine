@@ -10,7 +10,7 @@ using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
 
-[EditorModule("play-mode", order: 220)]
+[EditorModule("play-mode", order = 220)]
 internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPanelModeSource
 {
     private readonly EditorPlayModeController m_controller;

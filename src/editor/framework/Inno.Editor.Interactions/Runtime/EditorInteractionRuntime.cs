@@ -86,7 +86,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// The host-owned logging router used by editor infrastructure.
     /// </param>
     /// <param name="hostServices">
-    /// Stable host-owned services that editor extension constructors may request by assignable contract. Services
+    /// Stable host-owned services that modules resolve through <see cref="EditorContext.services"/> and other
+    /// editor extension constructors may request by assignable contract. Services
     /// implementing <see cref="IEditorShutdownParticipant"/> advance their own retirement after a client barrier.
     /// </param>
     /// <param name="enterExecution">
@@ -128,6 +129,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         );
         m_interactions.Attach(m_catalog);
         AttachModuleLookup(m_catalog);
+        context.serviceLookup = m_catalog.services;
         context.interactionHost = m_interactions;
     }
 
@@ -312,6 +314,10 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         }
         m_disposed = true;
         DetachModuleLookup(m_catalog);
+        if (ReferenceEquals(context.serviceLookup, m_catalog.services))
+        {
+            context.serviceLookup = null;
+        }
         context.interactionHost = null;
         m_panels = [];
         m_modals = [];

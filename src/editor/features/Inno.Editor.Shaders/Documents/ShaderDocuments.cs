@@ -24,7 +24,7 @@ namespace Inno.Editor.Shaders;
 /// Access uses the workspace owner thread. Document handles belong to one activation and cannot be reused after closing or retirement.
 /// Source writes use the shared document actions; opening and inspection never compile a device artifact.
 /// </remarks>
-[EditorModule("rendering.shader-documents", order: 170)]
+[EditorModule("rendering.shader-documents", order = 170)]
 public sealed partial class ShaderDocuments : EditorModule
 {
     internal const string PORT_SNAPSHOT = "inno.editor.ports";

@@ -364,7 +364,7 @@ public sealed class EditorSettingsTests : IDisposable
         return result.values["changed"] == "true";
     }
 
-    [EditorModule("tests.settings-capture", order: int.MaxValue)]
+    [EditorModule("tests.settings-capture", order = int.MaxValue)]
     private sealed class SettingsCaptureModule(
         EditorSettings settings,
         IEditorConsole editorConsole

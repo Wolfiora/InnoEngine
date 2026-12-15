@@ -18,7 +18,7 @@ namespace Inno.Editor.Exporting;
 /// <summary>
 /// Owns asynchronous export, progress, cancellation and retirement independently from presentation.
 /// </summary>
-[EditorModule("exporting", order: 300)]
+[EditorModule("exporting", order = 300)]
 public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 {
     private readonly BuildPipeline m_buildPipeline;

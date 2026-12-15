@@ -22,6 +22,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly EditorInteractions m_interactions;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
+    private readonly EditorServiceCatalog m_services;
     private readonly EditorExtensionStateStore m_state;
     private readonly Dictionary<string, PanelState> m_panelStates = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_pendingPanelFocus = new(StringComparer.Ordinal);
@@ -50,6 +51,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         m_hostServices = hostServices
             .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
             .ToArray();
+        m_services = new EditorServiceCatalog(interactions, m_hostServices);
         m_extensionsChanged = extensionsChanged;
         m_state = new EditorExtensionStateStore(
             context,
@@ -59,14 +61,16 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         );
     }
 
+    internal IEditorServices services => m_services;
+
     TModule IEditorModules.Get<TModule>()
-        => TryFindModule(m_callbackGeneration ?? m_active, out TModule? module)
+        => ResolveModule(out TModule? module)
            ? module
            : throw new InvalidOperationException($"No started editor module implements '{typeof(TModule).FullName}'.");
 
     bool IEditorModules.TryGet<TModule>([NotNullWhen(true)] out TModule? module)
         where TModule : class
-            => TryFindModule(m_callbackGeneration ?? m_active, out module);
+            => ResolveModule(out module, optional: true);
 
     internal Snapshot extensions
     {
@@ -104,14 +108,17 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             types,
             moduleTypes,
             types.types.Select(typeRef => typeRef.Resolve(types)).ToArray(),
-            m_hostServices,
-            m_active?.instances
+            m_services,
+            m_active
         );
+        foreach (Type type in moduleTypes.Where(type => !activator.CanCreate(type)))
+        {
+            LogError("Editor module '{0}' requires a public parameterless constructor and was not enabled.", type.FullName);
+        }
         ModuleRegistration[] modules = moduleTypes
             .Where(activator.CanCreate)
             .Select(type => CreateModuleRegistration(type, activator))
-            .OrderBy(static value => value.attribute.order)
-            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .OrderBy(static value => value.attribute.id, StringComparer.Ordinal)
             .ToArray();
         EditorMenuAttribute[] menus = ReadPlacements<EditorMenuAttribute>(types);
         EditorToolbarItemAttribute[] toolbars = ReadPlacements<EditorToolbarItemAttribute>(types);
@@ -220,6 +227,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             ),
             state,
             activator.instances.ToArray(),
+            new Dictionary<object, object[]>(activator.dependencies, ReferenceEqualityComparer.Instance),
             shortcutArguments
         );
     }
@@ -529,6 +537,37 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                     return true;
                 }
             }
+        }
+
+        module = null;
+        return false;
+    }
+
+    private bool ResolveModule<TModule>([NotNullWhen(true)] out TModule? module, bool optional = false)
+        where TModule : class
+    {
+        Snapshot? snapshot = m_callbackGeneration ?? m_active;
+        string? dependent = snapshot?.starting;
+        if (snapshot is null || dependent is null)
+        {
+            return TryFindModule(snapshot, out module);
+        }
+        foreach (ModuleRegistration registration in snapshot.modules.OrderBy(static value => value.attribute.id, StringComparer.Ordinal))
+        {
+            if (registration.module is not TModule candidate
+                || ReferenceEquals(registration.module, m_context.callbackModule) && optional
+                || snapshot.quarantinedModules.Contains(registration.module)
+            ) {
+                continue;
+            }
+            snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
+            CheckCycle(snapshot.moduleGraph);
+            if (!snapshot.startedModules.Contains(registration.module))
+            {
+                ActivateModule(snapshot, registration);
+            }
+            module = candidate;
+            return true;
         }
 
         module = null;

@@ -60,6 +60,16 @@ public sealed class EditorContext
     public string projectDirectory { get; }
 
     /// <summary>
+    /// Gets the fixed host services composed for this editor workspace.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A runtime has not attached host services to this context.
+    /// </exception>
+    public IEditorServices services
+        => serviceLookup
+           ?? throw new InvalidOperationException("The editor context has no attached host services.");
+
+    /// <summary>
     /// Gets the active editor's module lookup.
     /// </summary>
     /// <exception cref="InvalidOperationException">
@@ -252,6 +262,8 @@ public sealed class EditorContext
     internal EditorLayoutSettings layout { get; }
 
     internal IEditorModules? moduleLookup { get; set; }
+
+    internal IEditorServices? serviceLookup { get; set; }
 
     internal EditorInteractions? interactionHost { get; set; }
 

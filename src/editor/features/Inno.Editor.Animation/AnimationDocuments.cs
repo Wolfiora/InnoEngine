@@ -21,7 +21,7 @@ namespace Inno.Editor.Animation;
 /// <summary>
 /// Owns editable animation drafts in the workspace's document and history services.
 /// </summary>
-[EditorModule("animation.documents", order: 170)]
+[EditorModule("animation.documents", order = 170)]
 public sealed partial class AnimationDocuments : EditorModule
 {
     /// <summary>

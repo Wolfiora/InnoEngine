@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Inno.Editor.Core;
-using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
@@ -14,8 +13,9 @@ internal sealed class EditorExtensionActivator
     private readonly TypeCacheSnapshot m_types;
     private readonly EditorInteractions m_interactions;
     private readonly Type[] m_moduleTypes;
-    private readonly object[] m_hostServices;
+    private readonly EditorServiceCatalog m_services;
     private readonly Dictionary<Type, object> m_instances = [];
+    private readonly Dictionary<object, object[]> m_dependencies = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<Type> m_constructing = [];
     private readonly Dictionary<Type, bool> m_creatable = [];
 
@@ -25,36 +25,51 @@ internal sealed class EditorExtensionActivator
         TypeCacheSnapshot types,
         IEnumerable<Type> moduleTypes,
         IEnumerable<Type> activeTypes,
-        IEnumerable<object> hostServices,
-        IEnumerable<object>? retainedInstances = null
+        EditorServiceCatalog services,
+        EditorExtensionCatalog.Snapshot? previous = null
     ) {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(activeTypes);
-        ArgumentNullException.ThrowIfNull(hostServices);
+        ArgumentNullException.ThrowIfNull(services);
         m_context = context;
         m_types = types;
         m_interactions = interactions;
         m_moduleTypes = moduleTypes
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
-        m_hostServices = (hostServices).ToArray();
-        var activeTypeSet = new HashSet<Type>(activeTypes);
-        if (retainedInstances is null)
+        m_services = services;
+        if (previous is null)
         {
             return;
         }
-        foreach (object instance in retainedInstances)
+        var activeTypeSet = new HashSet<Type>(activeTypes);
+        var retained = new HashSet<object>(
+            previous.instances.Where(instance => activeTypeSet.Contains(instance.GetType())),
+            ReferenceEqualityComparer.Instance
+        );
+
+        // An instance survives only while every module it consumed survives, so replacing a dependency rebuilds
+        // its dependents in the new generation.
+        bool changed = true;
+        while (changed)
         {
-            Type instanceType = instance.GetType();
-            if (activeTypeSet.Contains(instanceType))
+            changed = retained.RemoveWhere(instance => !GetPreviousDependencies(previous, instance).All(retained.Contains)) != 0;
+        }
+        foreach (object instance in previous.instances)
+        {
+            if (retained.Contains(instance) && m_instances.TryAdd(instance.GetType(), instance))
             {
-                m_instances.TryAdd(instanceType, instance);
+                m_dependencies[instance] = previous.constructionDependencies.TryGetValue(instance, out object[]? dependencies)
+                                           ? dependencies
+                                           : [];
             }
         }
     }
 
     internal IReadOnlyCollection<object> instances => m_instances.Values;
+
+    internal IReadOnlyDictionary<object, object[]> dependencies => m_dependencies;
 
     internal bool CanCreate(Type type)
     {
@@ -86,10 +101,16 @@ internal sealed class EditorExtensionActivator
             return cached;
         }
 
+        if (typeof(EditorModule).IsAssignableFrom(type))
+        {
+            bool creatable = !type.IsAbstract && type.GetConstructor(Type.EmptyTypes) is not null;
+            m_creatable[type] = creatable;
+            return creatable;
+        }
         ConstructorInfo[] constructors = type.GetConstructors(
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
         );
-        if (RequiresParameterlessModule(type) || constructors.Length != 1 || !visiting.Add(type))
+        if (constructors.Length != 1 || !visiting.Add(type))
         {
             return true;
         }
@@ -98,16 +119,7 @@ internal sealed class EditorExtensionActivator
         foreach (ParameterInfo parameter in constructors[0].GetParameters())
         {
             Type parameterType = parameter.ParameterType;
-            if (parameterType == typeof(EditorContext)
-                || IsInteractionContract(parameterType)
-                || parameterType == typeof(IEditorDocumentService)
-                || parameterType == typeof(IEditorHistory)
-            ) {
-                continue;
-            }
-
-            int serviceCount = m_hostServices.Count(parameterType.IsInstanceOfType);
-            if (serviceCount != 0)
+            if (parameterType == typeof(EditorContext) || IsService(parameterType))
             {
                 continue;
             }
@@ -173,6 +185,7 @@ internal sealed class EditorExtensionActivator
                 );
             }
             m_instances.Add(type, instance);
+            m_dependencies[instance] = arguments.OfType<EditorModule>().ToArray<object>();
             return instance;
         }
         catch (Exception exception) when (exception is not TypeActivationException)
@@ -193,32 +206,9 @@ internal sealed class EditorExtensionActivator
         {
             return m_context;
         }
-        if (IsInteractionContract(parameterType))
+        if (m_services.TryResolve(parameterType, out object? service))
         {
-            return m_interactions;
-        }
-        if (parameterType == typeof(IEditorDocumentService))
-        {
-            return m_interactions.documents;
-        }
-        if (parameterType == typeof(IEditorHistory))
-        {
-            return m_interactions.history;
-        }
-
-        object[] services = m_hostServices
-            .Where(parameterType.IsInstanceOfType)
-            .ToArray();
-        if (services.Length == 1)
-        {
-            return services[0];
-        }
-        if (services.Length > 1)
-        {
-            throw new InvalidOperationException(
-                $"Editor extension '{ownerType.FullName}' has ambiguous host service dependency "
-                + $"'{parameterType.FullName}'."
-            );
+            return service;
         }
 
         Type[] matches = m_moduleTypes
@@ -247,12 +237,12 @@ internal sealed class EditorExtensionActivator
         ConstructorInfo[] constructors = type.GetConstructors(
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
         );
-        if (RequiresParameterlessModule(type))
+        if (typeof(EditorModule).IsAssignableFrom(type))
         {
-            return constructors.SingleOrDefault(static constructor => constructor.GetParameters().Length == 0)
+            return type.GetConstructor(Type.EmptyTypes)
                    ?? throw new InvalidOperationException(
-                       $"Editor module '{type.FullName}' must declare a parameterless constructor. "
-                       + "Resolve workspace capabilities from EditorContext during OnStart."
+                       $"Editor module '{type.FullName}' must declare a public parameterless constructor. "
+                       + "Resolve host services and modules from EditorContext during OnStart."
                    );
         }
         if (constructors.Length == 0)
@@ -268,17 +258,32 @@ internal sealed class EditorExtensionActivator
         return constructors[0];
     }
 
-    private static bool RequiresParameterlessModule(Type type)
-        => typeof(EditorModule).IsAssignableFrom(type)
-           && type.Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Any(
-               static metadata => (
-                   metadata.Key == "Inno.AssemblyDomain"
-                   && metadata.Value is nameof(AssemblyDomain.InnoPlugin) or nameof(AssemblyDomain.InnoScripting)
-               )
-           );
+    private bool IsService(Type type)
+    {
+        try
+        {
+            return m_services.TryResolve(type, out _);
+        }
+        catch (InvalidOperationException)
+        {
+            // Ambiguous services remain resolvable candidates so construction reports the ambiguity by name.
+            return true;
+        }
+    }
 
-    private static bool IsInteractionContract(Type type)
-        => type.IsInterface && type.IsAssignableFrom(typeof(EditorInteractions));
+    private static IEnumerable<object> GetPreviousDependencies(
+        EditorExtensionCatalog.Snapshot previous,
+        object instance
+    ) {
+        IEnumerable<object> constructed = previous.constructionDependencies.TryGetValue(instance, out object[]? values)
+                                          ? values
+                                          : [];
+        return instance is EditorModule module
+               ? constructed.Concat(previous.moduleGraph.GetDependencies(
+                   previous.hostModules.Single(item => ReferenceEquals(item.module, module)).attribute.id
+               ).Select(id => previous.modules.Single(item => item.attribute.id == id).module))
+               : constructed;
+    }
 
     private static InvalidOperationException CreateContractException(
         Type type,

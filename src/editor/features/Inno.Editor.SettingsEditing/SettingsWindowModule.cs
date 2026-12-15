@@ -28,7 +28,7 @@ namespace Inno.Editor.SettingsEditing;
 /// <param name="reloads">
 /// The extension reload coordinator.
 /// </param>
-[EditorModule("settings-window", order: 20)]
+[EditorModule("settings-window", order = 20)]
 public sealed class SettingsWindowModule(
     EditorSettings editorSettings,
     ProjectSettingsEditor projectSettings,

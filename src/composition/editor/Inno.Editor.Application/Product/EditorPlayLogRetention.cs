@@ -7,7 +7,7 @@ using Inno.Editor.PlayMode;
 
 namespace Inno.Editor.Application;
 
-[EditorModule("play-log-retention", order: 221)]
+[EditorModule("play-log-retention", order = 221)]
 internal sealed class EditorPlayLogRetention(
     IEditorPlayMode playMode,
     IEditorConsole console,

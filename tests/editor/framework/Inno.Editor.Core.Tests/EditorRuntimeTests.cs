@@ -86,6 +86,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         ZThrowingDisposeModule.disposeCount = 0;
         ZThrowingDisposeModule.throwOnDispose = false;
         ShutdownOrder.events.Clear();
+        ChainDependentModule.startCycle = false;
         m_runtime = CreateRuntime(new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")));
         m_runtime.Start();
     }
@@ -141,6 +142,29 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.False(m_runtime.interactions.TryGetModule<UpdateBarrierModule>(out UpdateBarrierModule? quarantined));
         Assert.Null(quarantined);
         Assert.False(m_runtime.context.modules.TryGet<UpdateBarrierModule>(out _));
+    }
+
+    [Fact]
+    public void ModuleRequestedDuringStartStartsBeforeAndStopsAfterItsDependent()
+    {
+        m_runtime.Dispose();
+
+        string[] chain = ShutdownOrder.events.Where(static value => value.StartsWith("chain-", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(new[] { "chain-b.start", "chain-a.start", "chain-a.stop", "chain-b.stop" }, chain);
+    }
+
+    [Fact]
+    public void ModuleStartupCycleReportsTheCompleteChain()
+    {
+        ChainDependentModule.startCycle = true;
+        using EditorInteractionRuntime runtime = CreateRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+        );
+
+        Exception? failure = Record.Exception(runtime.Start);
+
+        Assert.NotNull(failure);
+        Assert.Contains("tests.chain-a -> tests.cycle-b -> tests.chain-a", failure.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

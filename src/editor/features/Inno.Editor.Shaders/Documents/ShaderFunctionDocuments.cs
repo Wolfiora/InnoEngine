@@ -10,7 +10,7 @@ namespace Inno.Editor.Shaders;
 /// <summary>
 /// Registers ShaderSource text with the shared asset draft and document lifecycle.
 /// </summary>
-[EditorModule("rendering.shader-function-documents", order: 170)]
+[EditorModule("rendering.shader-function-documents", order = 170)]
 public sealed class ShaderFunctionDocuments : AssetTextDocuments
 {
     internal const string HISTORY = "inno.shader-function/draft";

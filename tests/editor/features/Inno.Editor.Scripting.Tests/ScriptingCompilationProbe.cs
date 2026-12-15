@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Scripting.Tests;
 
-[EditorModule("tests.scripting-compilation-probe", order: 101)]
+[EditorModule("tests.scripting-compilation-probe", order = 101)]
 public sealed class ScriptingCompilationProbe : EditorModule
 {
     public ScriptingCompilationProbe(IEditorScriptCompilation scripting)

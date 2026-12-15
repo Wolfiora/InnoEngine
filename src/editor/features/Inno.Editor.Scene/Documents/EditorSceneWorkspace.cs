@@ -27,7 +27,7 @@ namespace Inno.Editor.Scene;
 /// <summary>
 /// Tracks editor scene documents, their source paths, and serialized dirty state.
 /// </summary>
-[EditorModule("scene-workspace", order: 200)]
+[EditorModule("scene-workspace", order = 200)]
 internal sealed partial class EditorSceneWorkspace :
     EditorModule,
     IEditorGameScenePresentation,

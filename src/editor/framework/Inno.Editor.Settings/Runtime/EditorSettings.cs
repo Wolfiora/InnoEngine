@@ -14,7 +14,7 @@ namespace Inno.Editor.Settings;
 /// <summary>
 /// Owns the discovered Settings catalog and the project-root Settings document.
 /// </summary>
-[EditorModule("editor-settings", order: int.MinValue)]
+[EditorModule("editor-settings", order = int.MinValue)]
 public sealed partial class EditorSettings : EditorModule
 {
     private readonly EventDispatcher m_events;

@@ -24,7 +24,7 @@ namespace Inno.Editor.Exporting;
 /// <param name="projectSettings">
 /// The store that supplies the project identity.
 /// </param>
-[EditorModule("export.windows", order: 310)]
+[EditorModule("export.windows", order = 310)]
 public sealed class ExportWindowModule(
     EditorContext editor,
     EditorExportService exports,

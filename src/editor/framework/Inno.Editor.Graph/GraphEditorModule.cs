@@ -15,7 +15,7 @@ namespace Inno.Editor.Graph;
 /// <summary>
 /// Owns active neutral graph document sessions resolved by reload-safe Editor History.
 /// </summary>
-[EditorModule("graph.documents", order: 150)]
+[EditorModule("graph.documents", order = 150)]
 public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 {
     private const int DOCUMENT_CAPACITY = 128;

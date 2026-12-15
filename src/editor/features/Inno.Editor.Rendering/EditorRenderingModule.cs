@@ -21,7 +21,7 @@ namespace Inno.Editor.Rendering;
 /// <summary>
 /// Composes reloadable rendering-model contributors while retaining only opaque presentation outputs.
 /// </summary>
-[EditorModule("rendering.viewports", order: 175)]
+[EditorModule("rendering.viewports", order = 175)]
 public sealed class EditorRenderingModule : EditorModule
 {
     private const int RENDERING_STATISTICS_ORDER = 100;

@@ -70,7 +70,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             };
             languages.Add(language.id, new TextLanguageRegistration(declaration, provider));
         }
-        List<ModuleRegistration> modules = [.. snapshot.hostModules];
+        List<ModuleRegistration> modules = [.. snapshot.modules[..snapshot.hostModules.Length]];
         var glyphs = new HashSet<string>(StringComparer.Ordinal);
         foreach (AuthoringModule declaration in manifest.modules)
         {

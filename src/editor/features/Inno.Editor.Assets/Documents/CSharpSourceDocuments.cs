@@ -6,7 +6,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorModule("scripting.csharp-source-documents", order: 170)]
+[EditorModule("scripting.csharp-source-documents", order = 170)]
 internal sealed class CSharpSourceDocuments(
     AssetPipeline assets,
     SerializationRegistry serialization,

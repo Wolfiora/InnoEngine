@@ -11,6 +11,8 @@ namespace Inno.Editor.Interactions;
 /// Simple panels and actions do not need a module.
 /// </summary>
 /// <remarks>
+/// Declare a public parameterless constructor. Cache services and dependencies from OnStart only until OnStop.
+/// The host discards stopped instances.
 /// Persistent <see cref="SerializablePropertyAttribute"/> members are restored before startup.
 /// The editor saves them under the module's declared ID in the project.
 /// </remarks>

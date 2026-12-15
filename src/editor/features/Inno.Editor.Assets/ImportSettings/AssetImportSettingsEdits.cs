@@ -14,7 +14,7 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Applies importer configuration through the common sidecar pipeline and stable-identity Editor history.
 /// </summary>
-[EditorModule("assets.import-settings-edits", order: 60)]
+[EditorModule("assets.import-settings-edits", order = 60)]
 public sealed partial class AssetImportSettingsEdits : EditorModule
 {
     internal const string HISTORY = "inno.assets/import-settings";

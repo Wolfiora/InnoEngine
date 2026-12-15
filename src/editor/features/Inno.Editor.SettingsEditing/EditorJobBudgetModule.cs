@@ -7,7 +7,7 @@ using Inno.Editor.Settings;
 
 namespace Inno.Editor.SettingsEditing;
 
-[EditorModule("editor-job-budget", order: 20)]
+[EditorModule("editor-job-budget", order = 20)]
 internal sealed class EditorJobBudgetModule(
     EditorSettings settings,
     IEditorPlayMode playMode

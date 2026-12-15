@@ -18,7 +18,7 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Owns sample import validation, publication and rollback independently of its progress window.
 /// </summary>
-[EditorModule("asset-sample-import", order: 110)]
+[EditorModule("asset-sample-import", order = 110)]
 public sealed class AssetSampleImportModule : EditorModule
 {
     private readonly AssetSourceArchive m_assetSourceArchive = new();

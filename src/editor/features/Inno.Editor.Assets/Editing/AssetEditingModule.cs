@@ -18,7 +18,7 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Owns source mutations, asset extension dispatch and neutral shared-history records independently of presentation.
 /// </summary>
-[EditorModule("assets.editing", order: 90)]
+[EditorModule("assets.editing", order = 90)]
 public sealed partial class AssetEditingModule : EditorModule
 {
     private readonly AssetSourceArchive m_assetSourceArchive = new();

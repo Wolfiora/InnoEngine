@@ -3,7 +3,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation;
 
-[EditorModule("automation", order: 1000)]
+[EditorModule("automation", order = 1000)]
 internal sealed class EditorAutomationModule(
     EditorAutomationServerOptions options,
     IEditorInteractionHost interactions

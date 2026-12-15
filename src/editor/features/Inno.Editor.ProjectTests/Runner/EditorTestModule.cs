@@ -17,7 +17,7 @@ using Inno.Scripting.Reload;
 
 namespace Inno.Editor.ProjectTests;
 
-[EditorModule("project-tests", order: 230)]
+[EditorModule("project-tests", order = 230)]
 internal sealed class EditorTestModule(
     TypeCatalog types,
     IEditorSceneWorkspace scenes,

@@ -19,7 +19,7 @@ namespace Inno.Editor.Shaders;
 /// <summary>
 /// Renders isolated Shader previews using the active generation's rendering contracts.
 /// </summary>
-[EditorModule("rendering.shader-preview-providers", order: 175)]
+[EditorModule("rendering.shader-preview-providers", order = 175)]
 public sealed class ShaderPreviewProviders : EditorModule
 {
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();

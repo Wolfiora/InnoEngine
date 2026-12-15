@@ -22,7 +22,7 @@ namespace Inno.Editor.Shaders;
 /// All access uses the workspace owner thread. Borrow registries only during the current Editor generation.
 /// Retirement releases their type-catalog leases before the project and plugin generation can be reclaimed.
 /// </remarks>
-[EditorModule("rendering.shader-definitions", order: 160)]
+[EditorModule("rendering.shader-definitions", order = 160)]
 public sealed class ShaderGraphDefinitions : EditorModule
 {
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();

@@ -18,7 +18,7 @@ namespace Inno.Editor.Scripting;
 /// <summary>
 /// Owns script compilation and activation for one editor project.
 /// </summary>
-[EditorModule("editor-scripting", order: 100)]
+[EditorModule("editor-scripting", order = 100)]
 internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IEditorAuthoring
 {
     internal const string MAIN_MENU_AREA = "editor/main-menu";

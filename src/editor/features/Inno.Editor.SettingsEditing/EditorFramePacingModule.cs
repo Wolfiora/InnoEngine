@@ -6,7 +6,7 @@ using Inno.Platform;
 
 namespace Inno.Editor.SettingsEditing;
 
-[EditorModule("editor-frame-pacing", order: 20)]
+[EditorModule("editor-frame-pacing", order = 20)]
 internal sealed class EditorFramePacingModule(
     EditorSettings settings,
     FramePacingOptions pacing

@@ -4,7 +4,7 @@ using Inno.Editor.Scene;
 
 namespace Inno.Editor.Scripting.Tests;
 
-[EditorModule("tests.scene-reload-probe", order: 102)]
+[EditorModule("tests.scene-reload-probe", order = 102)]
 public sealed class SceneReloadProbe : EditorModule
 {
     public SceneReloadProbe(IEditorSceneWorkspace sceneWorkspace)

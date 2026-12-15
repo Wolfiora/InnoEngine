@@ -6,7 +6,7 @@ using Inno.Editor.Settings;
 
 namespace Inno.Editor.SettingsEditing;
 
-[EditorModule("diagnostics-logging", order: int.MinValue)]
+[EditorModule("diagnostics-logging", order = int.MinValue)]
 internal sealed class LoggingModule : EditorModule
 {
     private readonly IEditorConsole m_console;

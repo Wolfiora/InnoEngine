@@ -21,7 +21,7 @@ namespace Inno.Editor.Scene;
 /// never open documents or record History, and reject retired or foreign identities without rebinding by name.
 /// Results remain readable after edits or shutdown. Refresh between pages if the scene changes.
 /// </remarks>
-[EditorModule("scene-queries", order: 211)]
+[EditorModule("scene-queries", order = 211)]
 public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
 {
     private readonly EditorValueCodec m_editorValueCodec = new();
