@@ -16,6 +16,8 @@ public sealed partial class RuntimeModulePipeline
     ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
         private readonly AssemblyClassifier m_classifier = new();
+        internal bool IsBuiltIn(RuntimeModuleRegistration binding) => configured.Contains(binding);
+
         internal RuntimeModuleRegistration[] ordered => current.ordered;
 
         /// <inheritdoc/>

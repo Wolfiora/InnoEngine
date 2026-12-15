@@ -548,6 +548,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void ServeFrames()
             {
+                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> schedule =
+                [
+                    ..world.DescribeModules().Select(row => new ScriptExecutionModuleInfo(
+                        row.id, row.name, row.typeName, row.assembly, row.source, row.status,
+                        row.lifetime, row.position, row.dependencies, row.isModule
+                    ))
+                ];
                 while (true)
                 {
                     Task<(
@@ -632,6 +639,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
                         ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
+                        if (current is not null) current = current with { modules = schedule };
                         m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
                             .AsTask()
                             .GetAwaiter()

@@ -166,6 +166,14 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
         where TModule : class;
 
     /// <summary>
+    /// Captures this generation's module graph and service inventory.
+    /// </summary>
+    /// <returns>
+    /// Detached descriptions that cannot retain retiring instances.
+    /// </returns>
+    IReadOnlyList<EditorModuleInfo> DescribeModules();
+
+    /// <summary>
     /// Lists declarations of started Editor modules.
     /// </summary>
     /// <returns>

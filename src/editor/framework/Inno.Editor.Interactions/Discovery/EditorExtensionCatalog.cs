@@ -256,6 +256,34 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         where TModule : class
             => TryFindModule(m_active, out module);
 
+    internal IReadOnlyList<EditorModuleInfo> DescribeModules()
+    {
+        if (m_active is not { } snapshot) return [];
+        List<EditorModuleInfo> rows = [];
+        int position = 0;
+        foreach (ModuleRegistration registration in snapshot.modules)
+        {
+            Type type = registration.type;
+            string id = registration.attribute.id;
+            string status = snapshot.quarantinedModules.Contains(registration.module) ? "Quarantined"
+                            : IsModuleAvailable(snapshot, registration.module) ? "Started" : "Stopped";
+            rows.Add(new EditorModuleInfo(
+                id, registration.projectName ?? type.Name, type.FullName ?? type.Name, type.Assembly.GetName().Name ?? string.Empty,
+                registration.pluginID ?? (registration.isBuiltIn ? "Built-in" : "Project"), status, "Generation",
+                status == "Started" ? ++position : 0, [..snapshot.moduleGraph.GetDependencies(id)], true
+            ));
+        }
+        foreach (object service in m_hostServices)
+        {
+            Type type = service.GetType();
+            rows.Add(new EditorModuleInfo(
+                type.FullName ?? type.Name, type.Name, type.FullName ?? type.Name, type.Assembly.GetName().Name ?? string.Empty,
+                "Built-in", "Started", "Host", 0, [], false
+            ));
+        }
+        return rows.AsReadOnly();
+    }
+
     internal IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
         => m_active is { } snapshot
            ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))

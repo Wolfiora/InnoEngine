@@ -28,6 +28,11 @@ public sealed record ScriptExecutionHierarchy(
     ImmutableArray<ScriptExecutionHierarchyScene> scenes
 ) {
     /// <summary>
+    /// Gets the module schedule reported with the worker generation baseline.
+    /// </summary>
+    public ImmutableArray<ScriptExecutionModuleInfo> modules { get; init; } = [];
+
+    /// <summary>
     /// Caps the number of GameObjects in a hierarchy baseline.
     /// </summary>
     public const int OBJECT_LIMIT = 16 * 1024;

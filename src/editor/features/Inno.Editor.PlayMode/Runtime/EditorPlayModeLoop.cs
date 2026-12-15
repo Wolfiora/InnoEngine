@@ -22,6 +22,11 @@ public sealed class EditorPlayModeLoop
     public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? InputSnapshot.empty;
 
     /// <summary>
+    /// Gets the detached active worker schedule, or null outside Play.
+    /// </summary>
+    public System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo>? modules => m_owner?.world?.hierarchy?.modules;
+
+    /// <summary>
     /// Gets the current Play identity or the empty identity outside isolated Play.
     /// </summary>
     public Guid sessionID => m_owner?.world?.active?.sessionID ?? Guid.Empty;

@@ -12,10 +12,10 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
-    private bool TryRefreshModule(object? selected)
+    internal bool TryRefreshModule(object? selected)
     {
         if (selected is not string selection
-            || !selection.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
+            || !selection.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
             || !m_interactions.TryGetModule(out EditorModuleConfiguration? configuration)
             || configuration is null
         ) {
@@ -29,7 +29,7 @@ internal sealed partial class AvaloniaInspector
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
 
-        string id = selection[EditorModulesPanel.SELECTION_PREFIX.Length..];
+        string id = selection[ModulesPanel.SELECTION_PREFIX.Length..];
         if (m_interactions.FindModule(id) is not { } module)
         {
             m_inspectorHeader.Content = CreateInspectorTitleHeader(

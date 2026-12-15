@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
@@ -45,6 +46,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private readonly AvaloniaWorkbenchDock m_dock;
     private readonly AvaloniaHierarchy m_hierarchy;
     private readonly AvaloniaInspector m_inspector;
+    private readonly AvaloniaInspector m_moduleInspector;
     private readonly AvaloniaEditorModules m_editorModules;
     private double m_hierarchyWeight = 256;
     private double m_inspectorWeight = 304;
@@ -95,7 +97,19 @@ internal sealed partial class EditorWorkbench : UserControl
             ) => Execute(request, selectResult: selectResult),
             message => Status.Text = message
         );
-        m_inspector = new AvaloniaInspector(
+        m_inspector = CreateInspector();
+        m_moduleInspector = CreateInspector();
+        m_moduleInspector.VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+        m_editorModules = new AvaloniaEditorModules(
+            runtime => DescribeModules(context, runtime),
+            id =>
+            {
+                m_moduleInspector.FinishInspectorEdit();
+                m_moduleInspector.ClearPropertyDrawers();
+                return id is not null && m_moduleInspector.TryRefreshModule(ModulesPanel.SELECTION_PREFIX + id) ? m_moduleInspector.panel : null;
+            }
+        );
+        AvaloniaInspector CreateInspector() => new(
             context,
             interactions,
             presentation,
@@ -110,7 +124,6 @@ internal sealed partial class EditorWorkbench : UserControl
             m_fileBrowser.ResolveDraggedAsset,
             OpenCodeAsset
         );
-        m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
         this.sceneView = scene;
         this.gameView = game;
         m_dock = new AvaloniaWorkbenchDock(
@@ -134,6 +147,22 @@ internal sealed partial class EditorWorkbench : UserControl
     internal AvaloniaHierarchy hierarchy => m_hierarchy;
 
     internal AvaloniaInspector inspector => m_inspector;
+
+    private IReadOnlyList<EditorModuleInfo> DescribeModules(EditorContext context, bool runtime)
+    {
+        if (!runtime) return m_interactions.DescribeModules();
+        if (context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
+        {
+            return loop.modules?.Select(row => new EditorModuleInfo(
+                row.id, row.name, row.typeName, row.assembly, row.source, row.status,
+                row.lifetime, row.position, row.dependencies, row.isModule
+            )).ToArray() ?? [];
+        }
+        return context.services.Get<Inno.Runtime.RuntimeSession>().DescribeModules().Select(row => new EditorModuleInfo(
+            row.id, row.name, row.typeName, row.assembly, row.source, row.status,
+            row.lifetime, row.position, row.dependencies, row.isModule
+        )).ToArray();
+    }
 
     internal AvaloniaEditorModules editorModules => m_editorModules;
 
@@ -213,6 +242,10 @@ internal sealed partial class EditorWorkbench : UserControl
 
     internal void Disconnect()
     {
+        m_moduleInspector.FinishInspectorEdit();
+        m_moduleInspector.ClearPropertyDrawers();
+        m_moduleInspector.DisposeAnimationInspector();
+        m_moduleInspector.DisposeShaderInspector();
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
         m_inspector.UpdatePropertyProjection(null);
@@ -295,6 +328,7 @@ internal sealed partial class EditorWorkbench : UserControl
         AdvancePanels(context, panels);
         m_inspector.AdvanceShaderInspector();
         m_inspector.AdvanceAnimationAssetInspector();
+        m_moduleInspector.AdvancePropertyDrawers(m_editorModules.IsEffectivelyVisible);
         m_editorModules.Refresh();
         AdvanceMenu();
         if (m_progressWindow is null)
@@ -315,7 +349,7 @@ internal sealed partial class EditorWorkbench : UserControl
                 m_hierarchy.RefreshIcons(icons);
                 m_inspector.RefreshIcons(icons);
                 if (m_interactions.selection.selectedTarget is string target
-                    && target.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
+                    && target.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
                 ) {
                     m_refreshPending = true;
                 }

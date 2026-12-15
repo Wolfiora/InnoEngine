@@ -138,6 +138,9 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     }
 
     /// <inheritdoc/>
+    public IReadOnlyList<EditorModuleInfo> DescribeModules() => m_catalog?.DescribeModules() ?? [];
+
+    /// <inheritdoc/>
     public IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
         => m_catalog?.GetModuleDeclarations() ?? [];
 

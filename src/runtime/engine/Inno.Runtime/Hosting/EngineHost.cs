@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Inno.Core.Diagnostics;
@@ -20,6 +21,8 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
+    internal IEnumerable<RuntimeModuleInfo> DescribeHostModules() => m_hostPipelines.SelectMany(pipeline => pipeline.Describe());
+
     private readonly List<RuntimeModulePipeline> m_hostPipelines = [];
     private RetirementBarrier? m_retirement;
     private List<Exception>? m_retirementFailures;
