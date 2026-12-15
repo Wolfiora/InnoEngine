@@ -83,17 +83,29 @@ internal sealed class MacOSArm64WorkerViewport : AvaloniaWorkerOutput
         try
         {
             using var pending = new PendingImage(m_remote, m_identity);
-            if (m_error is not null || pending.image is null)
+            if (m_error is not null)
             {
-                return m_presented && m_error is null;
+                return false;
             }
             ICompositionGpuInterop interop = composition.interop.GetAwaiter().GetResult()
                                              ?? throw new NotSupportedException("Metal GPU composition is unavailable.");
+            if (interop.IsLost)
+            {
+                throw new InvalidOperationException("The Metal compositor lost its device.");
+            }
+            if (!interop.SupportedImageHandleTypes.Contains(IMAGE_TYPE, StringComparer.Ordinal))
+            {
+                throw new NotSupportedException("The compositor does not support IOSurface image import.");
+            }
             if (!interop.SupportedSemaphoreTypes.Contains(EVENT_TYPE, StringComparer.Ordinal)
                 || !interop.GetSynchronizationCapabilities(IMAGE_TYPE)
                     .HasFlag(CompositionGpuImportedImageSynchronizationCapabilities.TimelineSemaphores)
             ) {
                 throw new NotSupportedException("The compositor does not support IOSurface timeline synchronization.");
+            }
+            if (pending.image is null)
+            {
+                return m_presented;
             }
             m_transfer = composition.TransferAsync(surface => TransferAsync(interop, surface, pending.Take()));
         }
