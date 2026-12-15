@@ -287,8 +287,10 @@ internal sealed partial class AvaloniaViewport : Border
         bool blocked = false;
         bool exposed = IsHit(inset.Center) && IsHit(inset.TopLeft) && IsHit(inset.TopRight)
                        && IsHit(inset.BottomLeft) && IsHit(inset.BottomRight);
-        inputBlocked = blocked;
-        return exposed;
+        // Composed images follow Avalonia clipping and stacking even while hit testing
+        // catches up with a splitter drag. Keep drawing but suspend input under overlays.
+        inputBlocked = blocked || !exposed;
+        return exposed || m_presentation.UsesComposition(id);
 
         // The transparent splitter grip can overlap a viewport edge after layout rounding.
         // Look through it for presentation only. Pointer routing still owns the full grip.

@@ -233,6 +233,8 @@ internal sealed class AvaloniaPresentationContext(
 
     internal bool SupportsOutput(string viewportID) => m_outputs[viewportID].surface is not null;
 
+    internal bool UsesComposition(string viewportID) => m_outputs[viewportID].surface is { usesComposition: true };
+
     internal bool PresentOutput(
         AvaloniaViewport viewport,
         AvaloniaViewportSession session,
