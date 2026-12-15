@@ -21,6 +21,7 @@ using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
+using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Types;
 using Inno.Input.Runtime;
@@ -217,7 +218,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                     && !ReferenceEquals(scripting.lastCompilation, previousResult)
                     && scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed
                 ),
-                () => scripting.progress.status
+                () => scripting.progress.status,
+                timeoutMilliseconds: previousResult is null ? 30_000 : 15_000
             );
             return Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         }
@@ -334,7 +336,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             Assert.Equal(EditorActionStatus.Running, other.Execute(Capture(competing)).status);
         }
         cancellation.Cancel();
-        runtime.Update(new EditorFrame());
+        PumpEditorUntil(fixture, runtime, () => pending.completion!.IsCompleted, () => "Waiting for capture cancellation");
         VerifyCaptureOutcome(Assert.IsAssignableFrom<Task<EditorActionResult>>(pending.completion), EditorActionStatus.Canceled);
         Assert.True(Render(client, scene, 320, 200).succeeded);
 
@@ -534,6 +536,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorObjectReference running = Start(fixture, runtime, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
+        AssertEditSceneBuild();
         List<(EditorPlayModeState state, int previews)> previewsAtTransition = [];
         using IDisposable transitions = playMode!.ListenStateChanges(
             state => previewsAtTransition.Add((state, previews.Capture().Count))
@@ -567,9 +570,22 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             runtime.Update(new EditorFrame());
         }
         Assert.Equal(EditorPlayModeState.Editing, playMode.state);
+        AssertEditSceneBuild();
         EditorObjectReference restarted = Start(fixture, runtime, client);
         Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [restarted])).succeeded);
+
+        void AssertEditSceneBuild()
+        {
+            Assert.Equal(EditorPlayModeState.Editing, playMode!.state);
+            Assert.True(actions.TryGetModule(out IEditorGameScenePresentation? scenes));
+            Assert.True(actions.TryGetModule(out EditorRenderingModule? renderer));
+            int before = EditSceneContributor.builds;
+            renderer!.SetContentScope("scene-view", scenes!.Capture());
+            Assert.True(renderer.TrySubmit(new EditorViewportKindID("inno.editor.viewport.scene"), "scene-view", 320, 200, out _));
+            Assert.Equal(before + 1, EditSceneContributor.builds);
+            renderer.Release("scene-view");
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

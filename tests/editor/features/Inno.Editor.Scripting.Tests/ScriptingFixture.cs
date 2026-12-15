@@ -133,6 +133,8 @@ internal sealed class ScriptingFixture : IDisposable
     internal RuntimeSession editorSession
         => m_editorSession ?? throw new InvalidOperationException("The Editor runtime session has not been created.");
 
+    internal byte[] CaptureProjectSettings() => m_settings.CaptureDocument();
+
     internal void Write(
         string relativePath,
         string source
@@ -318,7 +320,12 @@ internal sealed class ScriptingFixture : IDisposable
                 EditorModuleRegistration.Create(static () => new ScriptingCompilationProbe()),
                 ..(previews is null
                    ? Array.Empty<EditorModuleRegistration>()
-                   : new[] { Inno.Editor.PlayMode.PlayModeModuleRegistrations.preview })
+                   : new[]
+                   {
+                       EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.EditorRenderingModule()),
+                       Inno.Editor.PlayMode.PlayModeModuleRegistrations.play,
+                       Inno.Editor.PlayMode.PlayModeModuleRegistrations.preview
+                   })
             ]
         );
     }
