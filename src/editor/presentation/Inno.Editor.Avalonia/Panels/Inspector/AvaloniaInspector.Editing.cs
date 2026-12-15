@@ -94,6 +94,12 @@ internal sealed partial class AvaloniaInspector
         JsonElement value = document.RootElement;
         EditorActionValueContract contract = property.contracts[0];
         EditorObjectReference target = targets[0];
+        Func<bool>? isDraftCurrent = property.requiresPausedPlay ? TrackPausedPropertyDraft() : null;
+        bool Submit(
+            TextBox? input,
+            string replacement
+        ) => ApplyPropertyEdit(input, targets, property, replacement, isCurrent: isDraftCurrent, peers: peers);
+
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
         if (!mixed && property.contracts.Any(item => IsCollection(item.kind)))
@@ -112,7 +118,7 @@ internal sealed partial class AvaloniaInspector
                 {
                     if (canEditCollection)
                     {
-                        ApplyPropertyEdit(null, targets, property, next?.ToJsonString() ?? "null");
+                        Submit(null, next?.ToJsonString() ?? "null");
                     }
                 },
                 canEdit: canEditCollection,
@@ -126,12 +132,11 @@ internal sealed partial class AvaloniaInspector
         {
             if (property.requiresPausedPlay)
             {
-                Func<bool> isCurrent = TrackPausedPropertyDraft();
                 return CreateInspectorColor(
                     label,
                     color,
                     mixed,
-                    canEdit ? next => ApplyPropertyEdit(null, targets, property, next.ToJsonString(), isCurrent: isCurrent) : null
+                    canEdit ? next => Submit(null, next.ToJsonString()) : null
                 );
             }
             return CreateInspectorColor(
@@ -157,7 +162,6 @@ internal sealed partial class AvaloniaInspector
         if (canEdit)
         {
             string name = property.inspection.name;
-            Func<bool>? isDraftCurrent = property.requiresPausedPlay ? TrackPausedPropertyDraft() : null;
             switch (contract.kind)
             {
                 case EditorActionValueKind.Boolean:
@@ -170,7 +174,7 @@ internal sealed partial class AvaloniaInspector
                     checkBox.IsCheckedChanged += (
                         _,
                         _
-                    ) => ApplyPropertyEdit(null, targets, property, checkBox.IsChecked == true ? "true" : "false");
+                    ) => Submit(null, checkBox.IsChecked == true ? "true" : "false");
                     return checkBox;
                 case EditorActionValueKind.Enum:
                     List<string> options = contract.names.ToList();
@@ -188,7 +192,7 @@ internal sealed partial class AvaloniaInspector
                     {
                         if (choice.SelectedItem is string selected)
                         {
-                            ApplyPropertyEdit(null, targets, property, JsonSerializer.Serialize(selected));
+                            Submit(null, JsonSerializer.Serialize(selected));
                         }
                     };
                     return choice;
@@ -198,7 +202,7 @@ internal sealed partial class AvaloniaInspector
                     ConnectInspectorInput(
                         textInput,
                         $"Change {label}",
-                        text => ApplyPropertyEdit(textInput, targets, property, JsonSerializer.Serialize(text), isCurrent: isDraftCurrent),
+                        text => Submit(textInput, JsonSerializer.Serialize(text)),
                         submitOnCommit: property.requiresPausedPlay,
                         mixed: mixed
                     );
@@ -219,7 +223,7 @@ internal sealed partial class AvaloniaInspector
                         {
                             if (TryInspectorNumber(numberInput, property.inspection, contract.kind, text, out string number))
                             {
-                                ApplyPropertyEdit(numberInput, targets, property, number, isCurrent: isDraftCurrent);
+                                Submit(numberInput, number);
                             }
                         },
                         submitOnCommit: property.requiresPausedPlay,
@@ -429,7 +433,26 @@ internal sealed partial class AvaloniaInspector
                     }
                 }
                 string memberName = showEuler ? $"euler.{name}" : name;
-                if (ApplyPropertyEdit(input, targets, property, replacement.ToJsonString(), memberName, isDraftCurrent))
+                string ReplacePeer(ScenePropertySnapshot peer)
+                {
+                    JsonObject result = JsonNode.Parse(peer.json!)!.AsObject();
+                    if (!showEuler)
+                    {
+                        result[name] = JsonNode.Parse(number);
+                        return result.ToJsonString();
+                    }
+                    using JsonDocument document = JsonDocument.Parse(peer.json!);
+                    Vector3 prior = ReadInspectorEuler(document.RootElement, batch: true);
+                    float angle = float.Parse(number, CultureInfo.InvariantCulture);
+                    var angles = new Vector3(name == "x" ? angle : prior.x, name == "y" ? angle : prior.y, name == "z" ? angle : prior.z);
+                    Quaternion rotationValue = Quaternion.FromEulerAnglesXYZDegrees(angles).normalized;
+                    result["x"] = rotationValue.x;
+                    result["y"] = rotationValue.y;
+                    result["z"] = rotationValue.z;
+                    result["w"] = rotationValue.w;
+                    return result.ToJsonString();
+                }
+                if (ApplyPropertyEdit(input, targets, property, replacement.ToJsonString(), memberName, isDraftCurrent, peers, ReplacePeer))
                 {
                     current[name] = number;
                     mixedAxes.Remove(name);
@@ -563,16 +586,38 @@ internal sealed partial class AvaloniaInspector
         ScenePropertySnapshot property,
         string json,
         string? componentName = null,
-        Func<bool>? isCurrent = null
+        Func<bool>? isCurrent = null,
+        ScenePropertySnapshot[]? peers = null,
+        Func<ScenePropertySnapshot, string>? replacePeer = null
     ) {
         ScenePropertyAssignment assignment = PropertyAssignment(property, json);
         string action = SceneActionIDs.SET_PROPERTY;
         object value = assignment;
         if (targets.Length > 1)
         {
-            assignment.componentName = componentName;
             action = SceneActionIDs.SET_PROPERTIES;
-            value = new ScenePropertyAssignments { assignments = [assignment] };
+            if (property.requiresPausedPlay)
+            {
+                if (peers is null || peers.Length != targets.Length - 1)
+                {
+                    return false;
+                }
+                var replacements = new ScenePropertyAssignment[targets.Length];
+                assignment.targetID = property.target.persistentID;
+                replacements[0] = assignment;
+                for (int i = 0; i < peers.Length; i++)
+                {
+                    ScenePropertySnapshot peer = peers[i];
+                    replacements[i + 1] = PropertyAssignment(peer, replacePeer?.Invoke(peer) ?? json);
+                    replacements[i + 1].targetID = peer.target.persistentID;
+                }
+                value = new ScenePropertyAssignments { assignments = replacements };
+            }
+            else
+            {
+                assignment.componentName = componentName;
+                value = new ScenePropertyAssignments { assignments = [assignment] };
+            }
         }
         if (input is null || property.requiresPausedPlay)
         {

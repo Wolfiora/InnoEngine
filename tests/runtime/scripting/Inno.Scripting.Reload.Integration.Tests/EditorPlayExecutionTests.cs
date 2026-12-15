@@ -888,7 +888,34 @@ public sealed class EditorPlayExecutionTests
                     .Single(item => item.reference.persistentID == created.persistentID);
                 Assert.Equal(CHILD_NAME, restoredChild.name);
                 EditorObjectReference restoredTransform = Assert.Single(playQueries.GetComponents(restoredChild.reference)).reference;
-                _ = ReadProjectedProperty(restoredTransform, "localPosition", CHILD_POSITION);
+                ScenePropertySnapshot childPosition = ReadProjectedProperty(restoredTransform, "localPosition", CHILD_POSITION);
+                EditorObjectReference parentTransform = playQueries.GetComponents(player)
+                    .Single(item => item.typeName == typeof(Transform).FullName).reference;
+                propertyInterest.SetTargets([restoredTransform, parentTransform]);
+                PumpUntil(() => playQueries.GetProperties(parentTransform).Any(item => item.inspection.name == "localPosition"));
+                ScenePropertySnapshot parentPosition = playQueries.GetProperties(parentTransform)
+                    .Single(item => item.inspection.name == "localPosition");
+                const string PARENT_EDIT = """{"x":9,"y":0,"z":0}""";
+                const string CHILD_EDIT = """{"x":9,"y":3,"z":4}""";
+                ScenePropertyAssignment parentEdit = Assign(parentPosition, PARENT_EDIT) with { targetID = parentTransform.persistentID };
+                ScenePropertyAssignment childEdit = Assign(childPosition, CHILD_EDIT) with { targetID = restoredTransform.persistentID };
+                EditorActionRequest Pair(ScenePropertyAssignment other)
+                    => actions.CreateRequest(
+                        SceneActionIDs.SET_PROPERTIES,
+                        new ScenePropertyAssignments { assignments = [parentEdit, other] },
+                        [restoredTransform, parentTransform]
+                    );
+                PumpUntil(() => world.canSubmitSceneEdit);
+                AssertPlayEditRejected(Pair(parentEdit));
+                AssertPlayEditRejected(Pair(childEdit with { expectedJson = parentPosition.json }), EditorActionStatus.Conflict);
+                Assert.Equal(parentPosition.json, world.ReadProperty(parentTransform.persistentID, "localPosition"));
+                FinishEdit(Pair(childEdit));
+                Assert.Equal(creationHistory + 2, actions.GetHistory().undoCount);
+                Assert.Equal(PARENT_EDIT, world.ReadProperty(parentTransform.persistentID, "localPosition"));
+                Assert.Equal(CHILD_EDIT, world.ReadProperty(restoredTransform.persistentID, "localPosition"));
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                Assert.Equal(parentPosition.json, world.ReadProperty(parentTransform.persistentID, "localPosition"));
+                Assert.Equal(CHILD_POSITION, world.ReadProperty(restoredTransform.persistentID, "localPosition"));
                 SceneObjectSnapshot playerSnapshot = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
                 Assert.Equal(
                     SceneEditStatus.Rejected,

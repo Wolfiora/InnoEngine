@@ -169,6 +169,10 @@ public sealed partial class SceneEdits
             return CheckOwnerAdmission(reference);
         }
 
+        if (assignment.targetID.HasValue)
+        {
+            return new(SceneEditStatus.Rejected, "Per-target replacements require paused Play.");
+        }
         if (m_queries.FindHierarchyTarget(reference) is not { } current)
         {
             return new(SceneEditStatus.TargetUnavailable, "The exact property owner has retired.");
@@ -210,9 +214,10 @@ public sealed partial class SceneEdits
         out ImmutableArray<ScriptExecutionScenePropertyEdit> properties
     ) {
         properties = default;
-        if (assignments.Count == 0 || targets.Count > ScriptExecutionSceneEdit.PROPERTY_LIMIT / assignments.Count
+        bool paired = assignments.Any(static item => item.targetID.HasValue);
+        int width = paired ? 1 : targets.Count;
+        if (assignments.Count == 0 || width > ScriptExecutionSceneEdit.PROPERTY_LIMIT / assignments.Count
             || targets.Distinct().Count() != targets.Count
-            || assignments.Select(static item => item.property).Distinct(StringComparer.Ordinal).Count() != assignments.Count
         ) {
             return new(SceneEditStatus.Rejected, "Select a bounded set of distinct Play property replacements.");
         }
@@ -220,13 +225,31 @@ public sealed partial class SceneEdits
         {
             return new(SceneEditStatus.Rejected, "Property targets must belong to one scene world.");
         }
+        if (paired)
+        {
+            HashSet<Guid> selected = targets.Select(static item => item.persistentID).ToHashSet();
+            if (selected.Count != targets.Count || targets.Count != assignments.Count
+                || assignments.Any(item => item.property != assignments[0].property || item.targetID is null)
+                || !selected.SetEquals(assignments.Select(static item => item.targetID.GetValueOrDefault()))
+            ) {
+                return new(SceneEditStatus.Rejected, "Pair one replacement of the same property with each selected target.");
+            }
+        }
+        else if (assignments.Select(static item => item.property).Distinct(StringComparer.Ordinal).Count() != assignments.Count)
+        {
+            return new(SceneEditStatus.Rejected, "Choose distinct Play properties.");
+        }
         ImmutableArray<ScriptExecutionScenePropertyEdit>.Builder builder = ImmutableArray.CreateBuilder<ScriptExecutionScenePropertyEdit>(
-            targets.Count * assignments.Count
+            width * assignments.Count
         );
         foreach (ScenePropertyAssignment assignment in assignments)
         {
             foreach (EditorObjectReference target in targets)
             {
+                if (paired && target.persistentID != assignment.targetID)
+                {
+                    continue;
+                }
                 if (CheckPropertyAssignment(target, assignment) is { } failure)
                 {
                     return failure;

@@ -7,9 +7,10 @@ namespace Inno.Editor.Scene;
 [EditorAction(
     SceneActionIDs.SET_PROPERTIES,
     transactional = true,
-    description = "Applies ordered property assignments to every target as one History entry. "
+    description = "Applies property assignments to selected targets as one History entry. "
                   + "In Edit Mode, earlier assignments can reveal conditional properties. "
-                  + "Paused Play requires editable projected properties and exact observed values."
+                  + "Paused Play requires editable projected properties and exact observed values. "
+                  + "For mixed values, pair one assignment per target by persistent ID."
 )]
 internal sealed class SetScenePropertiesAction(
     SceneEdits edits,

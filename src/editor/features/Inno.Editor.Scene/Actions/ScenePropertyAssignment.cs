@@ -1,3 +1,4 @@
+using System;
 using Inno.Core.Serialization;
 
 namespace Inno.Editor.Scene;
@@ -16,6 +17,14 @@ public struct ScenePropertyAssignment : ISerializable
     /// Creates an empty assignment with no property or value.
     /// </summary>
     public ScenePropertyAssignment() {}
+
+    /// <summary>
+    /// Gets or sets the persistent ID of one selected Play target for a per-object replacement.
+    /// Supply one assignment per selected target for the same property, or omit this on every assignment to apply all to all.
+    /// The ID only pairs values with exact references provided separately by the action.
+    /// </summary>
+    [SerializableProperty]
+    public Guid? targetID { get; set; }
 
     /// <summary>
     /// Gets or sets the exact persistent property key supplied by the property query.

@@ -153,6 +153,7 @@ public sealed partial class SceneEdits
     /// </returns>
     /// <remarks>
     /// While Play is paused, each replacement requires an editable projected property and its exact observed value.
+    /// For mixed Play values, pair one replacement per selected target using ScenePropertyAssignment.targetID.
     /// Play accepts only whole values and does not reveal new properties within a batch.
     /// </remarks>
     public ValueTask<SceneEditResult> SetPropertiesAsync(
@@ -330,6 +331,10 @@ public sealed partial class SceneEdits
         if (remote is not null)
         {
             return PreparePlayProperties(remote, targets.Select(static target => target.reference).ToArray(), assignments, out properties);
+        }
+        if (assignments.Any(static item => item.targetID.HasValue))
+        {
+            return new(SceneEditStatus.Rejected, "Per-target replacements require paused Play.");
         }
         foreach (SceneObjectSnapshot target in targets)
         {
