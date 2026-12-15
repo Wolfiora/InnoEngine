@@ -123,7 +123,7 @@ public sealed partial class SceneEdits
     }
 
     internal SceneEditResult? CheckCreateGameObject(SceneObjectSnapshot destination)
-        => Query(CreateObjectBatch(destination));
+        => Query(CreateObjectBatch(destination)).refusal;
 
     internal SceneEditResult? CheckInstantiatePrefab(SceneObjectSnapshot destination)
         => destination.kind is SceneObjectKind.Scene or SceneObjectKind.Object

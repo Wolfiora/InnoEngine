@@ -11,6 +11,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(SceneMoveSource), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ScenePlacement), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneEditStatus), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneEditAvailability), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneEditBatch), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneEditResult), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneObjectDraft), ScriptingApiScope.Editor)]

@@ -277,7 +277,7 @@ public sealed class EditorPlayExecutionTests
             AssertBatchRefused(authoringBatch);
             var boundBatch = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player)));
             boundBatch.CreateGameObject();
-            Assert.Null(edits!.Query(boundBatch));
+            Assert.True(edits!.Query(boundBatch).canSubmit);
             ScriptExecutionSceneEdit previousEdit = ExercisePausedSceneEdits();
             PumpUntil(() => (
                 world.hierarchy?.scenes.SelectMany(static item => item.objects)
@@ -851,7 +851,7 @@ public sealed class EditorPlayExecutionTests
 
             SceneEditStatus AssertBatchRefused(SceneEditBatch request)
             {
-                SceneEditResult refusal = Assert.IsType<SceneEditResult>(edits!.Query(request));
+                SceneEditResult refusal = Assert.IsType<SceneEditResult>(edits!.Query(request).refusal);
                 Assert.False(refusal.succeeded);
                 System.Threading.Tasks.ValueTask<SceneEditResult> submission = edits.SubmitAsync(request);
                 Assert.True(submission.IsCompletedSuccessfully);
@@ -1023,7 +1023,7 @@ public sealed class EditorPlayExecutionTests
                 SceneObjectDraft draft = createBatch.CreateGameObject();
                 draft.name = CHILD_NAME;
                 draft.localPosition = new Vector3(2, 3, 4);
-                Assert.Null(edits.Query(createBatch));
+                Assert.True(edits.Query(createBatch).canSubmit);
                 Assert.Equal(editVersion, world.sceneEditVersion);
                 System.Threading.Tasks.Task<SceneEditResult> creation = edits.SubmitAsync(createBatch).AsTask();
                 draft.name = "Changed after admission";
@@ -1063,6 +1063,25 @@ public sealed class EditorPlayExecutionTests
                         [restoredTransform, parentTransform]
                     );
                 PumpUntil(() => world.canSubmitSceneEdit);
+                var propertyBatch = new SceneEditBatch(
+                    Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(restoredTransform))
+                );
+                ScenePropertyAssignment[] replacements = [childEdit];
+                propertyBatch.SetProperties(replacements);
+                replacements[0] = parentEdit;
+                Assert.True(edits.Query(propertyBatch).canSubmit);
+                System.Threading.Tasks.Task<SceneEditResult> propertyChange = edits.SubmitAsync(propertyBatch).AsTask();
+                PumpUntil(() => propertyChange.IsCompleted);
+                Assert.True(propertyChange.GetAwaiter().GetResult().succeeded);
+                Assert.Equal(CHILD_EDIT, world.ReadProperty(restoredTransform.persistentID, "localPosition"));
+                Assert.Equal(parentPosition.json, world.ReadProperty(parentTransform.persistentID, "localPosition"));
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => (
+                    world.canSubmitSceneEdit
+                    && playQueries.GetProperties(restoredTransform)
+                        .Any(row => row.inspection.name == childEdit.property && row.json == CHILD_POSITION)
+                    && playQueries.GetProperties(parentTransform).Any(item => item.inspection.name == "localPosition")
+                ));
                 AssertPlayEditRejected(Pair(parentEdit));
                 AssertPlayEditRejected(Pair(childEdit with { expectedJson = parentPosition.json }), EditorActionStatus.Conflict);
                 Assert.Equal(parentPosition.json, world.ReadProperty(parentTransform.persistentID, "localPosition"));

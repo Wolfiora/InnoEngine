@@ -104,7 +104,7 @@ public sealed partial class SceneEdits
     ) {
         var batch = new SceneEditBatch(destination);
         batch.MoveGameObjects(targets, placement, index);
-        return Query(batch);
+        return Query(batch).refusal;
     }
 
     internal SceneEditResult? CheckRename(

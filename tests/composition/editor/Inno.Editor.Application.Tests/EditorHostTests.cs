@@ -43,19 +43,19 @@ public sealed partial class EditorHostTests : IDisposable
         var mixed = new SceneEditBatch(parent);
         mixed.CreateGameObject();
         mixed.MoveGameObjects([parent], ScenePlacement.Inside);
-        Assert.Equal(SceneEditStatus.Rejected, edits.Query(mixed)?.status);
+        Assert.Equal(SceneEditStatus.Rejected, edits.Query(mixed).refusal?.status);
         Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(mixed)).status);
         var batch = new SceneEditBatch(parent);
         SceneObjectDraft draft = batch.CreateGameObject();
         draft.name = "Initialized Child";
         draft.localPosition = position;
-        Assert.Null(edits.Query(batch));
+        Assert.True(edits.Query(batch).canSubmit);
         draft.name = string.Empty;
         Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(batch)).status);
         Assert.Equal(1, host.interactions.GetHistory().undoCount);
         draft.name = "Initialized Child";
         SceneEditResult created = await edits.SubmitAsync(batch);
-        Assert.Equal(SceneEditStatus.Conflict, edits.Query(batch)?.status);
+        Assert.Equal(SceneEditStatus.Conflict, edits.Query(batch).refusal?.status);
         Assert.Equal(SceneEditStatus.Applied, created.status);
         EditorObjectReference child = Assert.Single(created.createdObjects);
         SceneObjectSnapshot childSnapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(child));
@@ -68,6 +68,15 @@ public sealed partial class EditorHostTests : IDisposable
         GameObject restored = Assert.IsType<GameObject>(host.identities.Get<GameObject>(child.persistentID));
         Assert.Same(root.transform, restored.transform.parent);
         Assert.Equal(position, restored.transform.localPosition);
+        EditorObjectReference restoredReference = EditorObjectReference.Capture(restored);
+        var rename = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(restoredReference)));
+        rename.SetMetadata(name: "Renamed");
+        Assert.True(edits.Query(rename).canSubmit);
+        Assert.True((await edits.SubmitAsync(rename)).succeeded);
+        Assert.Equal("Renamed", restored.name);
+        Assert.Equal(SceneEditStatus.Conflict, edits.Query(rename).refusal?.status);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal("Initialized Child", restored.name);
         host.Update(0);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
