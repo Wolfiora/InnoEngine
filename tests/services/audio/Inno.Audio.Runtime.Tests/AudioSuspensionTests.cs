@@ -9,6 +9,7 @@ using Inno.Assets;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
@@ -66,31 +67,63 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
     }
 
     [Fact]
-    public void ApplicationSuspensionPreservesUserPauseAndReplacementMixerState()
+    public void OutputSuspensionPreservesUserPauseAndReplacementMixerState()
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.suspension", "Suspension"));
         using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
         runtime.Attach();
         Assert.True(runtime.SetBusPaused(AudioBusID.master, true));
-        m_events.Emit(new ApplicationSuspensionChangedEvent(true));
-        m_events.Emit(new ApplicationSuspensionChangedEvent(false));
+        using (runtime.SuspendOutput())
+        {
+            Assert.True(device.GetBusPaused(AudioBusID.master));
+        }
         Assert.True(device.GetBusPaused(AudioBusID.master));
 
         Assert.True(runtime.SetBusPaused(AudioBusID.master, false));
-        m_events.Emit(new ApplicationSuspensionChangedEvent(true));
-        Assert.True(runtime.SetBusPaused(AudioBusID.master, false));
-        Assert.True(device.GetBusPaused(AudioBusID.master));
-        Assert.True(runtime.ApplyMixer(new AudioMixerAsset { mixerTypeId = "tests.audio.mixer" }));
-        Assert.True(device.GetBusPaused(AudioBusID.master));
-
         var replacement = new ReadyAudioDevice();
-        runtime.ReplaceDevice(replacement);
+        using (runtime.SuspendOutput())
+        {
+            Assert.True(device.GetBusPaused(AudioBusID.master));
+            m_events.Emit(new ApplicationSuspensionChangedEvent(true));
+            m_events.Emit(new ApplicationSuspensionChangedEvent(false));
+            Assert.True(runtime.SetBusPaused(AudioBusID.master, false));
+            Assert.True(device.GetBusPaused(AudioBusID.master));
+            Assert.True(runtime.ApplyMixer(new AudioMixerAsset { mixerTypeId = "tests.audio.mixer" }));
+            Assert.True(device.GetBusPaused(AudioBusID.master));
+            runtime.ReplaceDevice(replacement);
+            Assert.True(replacement.GetBusPaused(AudioBusID.master));
+            m_events.Emit(new ApplicationSuspensionChangedEvent(true));
+        }
         Assert.True(replacement.GetBusPaused(AudioBusID.master));
         m_events.Emit(new ApplicationSuspensionChangedEvent(false));
         Assert.False(replacement.GetBusPaused(AudioBusID.master));
         runtime.Dispose();
         m_events.Emit(new ApplicationSuspensionChangedEvent(true));
         Assert.Equal(1, replacement.disposals);
+    }
+
+    [Fact]
+    public void OutputSuspensionStaysOwnedUntilTheDeviceAcceptsRelease()
+    {
+        var device = new ReadyAudioDevice();
+        using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(
+            new DiagnosticSource("test.suspension.retirement", "Suspension")
+        );
+        using var runtime = new AudioRuntime(m_types, device, m_artifacts, m_events, reporter);
+        runtime.Attach();
+        using var owner = new LifetimeScope();
+        owner.Own(runtime.SuspendOutput());
+        using IDisposable nested = runtime.SuspendOutput();
+        nested.Dispose();
+        Assert.True(device.GetBusPaused(AudioBusID.master));
+
+        var retirement = new RetirementBarrier("Audio preview suspension");
+        device.failBusPauseAt = device.busPauseCalls + 1;
+        Assert.False(retirement.TryComplete(owner.Dispose));
+        Assert.True(device.GetBusPaused(AudioBusID.master));
+
+        Assert.True(retirement.TryComplete(owner.Dispose));
+        Assert.False(device.GetBusPaused(AudioBusID.master));
     }
 }

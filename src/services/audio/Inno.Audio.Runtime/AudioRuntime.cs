@@ -38,6 +38,8 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     private long m_stolenVoiceCount;
     private float m_deviceRecoveryElapsed;
     private bool m_deviceLossReported;
+    private bool m_applicationSuspended;
+    private int m_outputSuspensions;
     private bool m_disposed;
     private bool m_stopping;
     private bool m_extensionsRetired;
@@ -406,6 +408,25 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     ) {
         EnsureActive();
         return m_mixer.SetBusPaused(bus, paused);
+    }
+
+    /// <summary>
+    /// Temporarily pauses output without changing mixer bus pause settings.
+    /// </summary>
+    /// <returns>
+    /// A lease released on the audio owner thread. Output remains suspended while the application
+    /// is suspended or another lease is active.
+    /// </returns>
+    /// <remarks>
+    /// A release rejected by the device reports pending retirement and retains the lease for retry.
+    /// </remarks>
+    public IDisposable SuspendOutput()
+    {
+        EnsureActive();
+        int count = checked(m_outputSuspensions + 1);
+        SetOutputSuspended(true);
+        m_outputSuspensions = count;
+        return new OutputSuspension(this);
     }
 
     /// <summary>
@@ -812,8 +833,40 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
     {
         if (e is ApplicationSuspensionChangedEvent suspension)
         {
-            m_mixer.SetSuspended(suspension.isSuspended);
+            SetOutputSuspended(suspension.isSuspended || m_outputSuspensions > 0);
+            m_applicationSuspended = suspension.isSuspended;
         }
+    }
+
+    private void SetOutputSuspended(bool suspended)
+    {
+        if (!m_mixer.TrySetSuspended(suspended))
+        {
+            throw new InvalidOperationException("The audio backend rejected application suspension.");
+        }
+    }
+
+    private void ReleaseOutputSuspension()
+    {
+        if (m_stopping || m_disposed)
+        {
+            return;
+        }
+        int remaining = m_outputSuspensions - 1;
+        bool applied;
+        try
+        {
+            applied = m_mixer.TrySetSuspended(m_applicationSuspended || remaining > 0);
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            throw new RetirementPendingException("The audio device has not released its output suspension.", failure);
+        }
+        if (!applied)
+        {
+            throw new RetirementPendingException("The audio device has not released its output suspension.");
+        }
+        m_outputSuspensions = remaining;
     }
 
     private List<Exception> RetireBackend(AudioCompletionReason reason)
@@ -892,5 +945,16 @@ public sealed class AudioRuntime : RuntimeSubsystem, IAudioService
             throw new InvalidOperationException("Audio retirement has started; no new work can be accepted.");
         }
         m_extensions.EnsureHealthy();
+    }
+
+    private sealed class OutputSuspension(AudioRuntime owner) : IDisposable
+    {
+        private AudioRuntime? m_owner = owner;
+
+        public void Dispose()
+        {
+            m_owner?.ReleaseOutputSuspension();
+            m_owner = null;
+        }
     }
 }
