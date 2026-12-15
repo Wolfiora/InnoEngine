@@ -120,8 +120,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             using PackContentStore? content = contentPack is { } pack
                                               ? OpenContent(pack.path, pack.fingerprint, host, cancellationToken)
                                               : null;
-            IReadOnlyList<ProjectSettingsContributor> contributors =
-                content is null ? [] : m_projectSettings.ReadPlayContributors(content, host.serialization);
+            IReadOnlyList<ProjectSettingsContributor> contributors = [];
+            if (content is not null)
+            {
+                contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
+            }
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -365,13 +368,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
             }
 
-            ProjectSettingsStore CreateProjectSettings(RuntimeSession session) => m_projectSettings.Open(
-                content!,
-                host,
-                ProjectID.FromName(new DirectoryInfo(projectDirectory).Name),
-                new AssetSerializationContext().Create(session.assets),
-                contributors
-            );
+            ProjectSettingsStore CreateProjectSettings(RuntimeSession session)
+                => m_projectSettings.Open(
+                    content!,
+                    host,
+                    ProjectID.FromName(new DirectoryInfo(projectDirectory).Name),
+                    new AssetSerializationContext().Create(session.assets),
+                    contributors
+                );
 
             void Restore(ScriptExecutionSceneSet snapshot)
             {

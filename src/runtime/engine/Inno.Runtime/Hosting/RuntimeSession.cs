@@ -363,8 +363,8 @@ public sealed partial class RuntimeSession : IDisposable
         }
         if (options.createProjectSettings is { } createProjectSettings)
         {
-            m_ownedSettings =
-                createProjectSettings(this) ?? throw new InvalidOperationException("The project settings factory returned no store.");
+            m_ownedSettings = createProjectSettings(this)
+                              ?? throw new InvalidOperationException("The project settings factory returned no store.");
         }
         using IDisposable scope = EnterExecutionScope();
         IReferenceResolver[] referenceResolvers = m_assets is IReferenceResolver assetResolver
