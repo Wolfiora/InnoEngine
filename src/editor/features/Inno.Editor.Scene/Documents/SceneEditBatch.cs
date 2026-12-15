@@ -113,6 +113,8 @@ public sealed class SceneEditBatch
         ArgumentNullException.ThrowIfNull(assignment);
         var channels = new SceneTransformAssignment
         {
+            expectedHierarchyRevision = assignment.expectedHierarchyRevision,
+            expectedLocalPosition = assignment.expectedLocalPosition,
             position = assignment.position,
             rotation = assignment.rotation,
             scale = assignment.scale,

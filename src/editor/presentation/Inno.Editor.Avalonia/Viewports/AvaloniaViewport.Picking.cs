@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using Avalonia;
+using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
@@ -14,7 +15,7 @@ internal sealed partial class AvaloniaViewport
     private Point m_handleStart;
     private Rect m_handleRegion;
     private ulong m_handleEpoch;
-    private Task<SceneEditResult>? m_translation;
+    private Task<EditorActionResult>? m_translation;
 
     private void UpdatePick()
     {
@@ -27,7 +28,7 @@ internal sealed partial class AvaloniaViewport
             }
             else if (!edit.Result.succeeded)
             {
-                ShowStatus(edit.Result.message ?? "Translation unavailable.");
+                ShowStatus(edit.Result.message);
             }
         }
         if (m_handleDown && (imageRegion != m_handleRegion || GetPlaySceneSession() is not { paused: true }))
@@ -70,14 +71,22 @@ internal sealed partial class AvaloniaViewport
         if (m_handle is { } handle && delta.Length >= 3 && session.paused && IsFocused
             && m_pickSelectionVersion == m_interactions.selection.version && m_handleRegion == imageRegion
             && m_presentation.GetPresentedFrame(id)?.resourceEpoch == m_handleEpoch && m_translation is null
-            && m_interactions.TryGetModule(out SceneEdits? edits) && edits is not null
         ) {
             ScenePickResult hit = handle.hit;
-            m_translation = edits.TranslatePlayHandleAsync(
-                handle.transform,
-                hit.origin,
-                hit.origin + hit.horizontal * (float)(delta.X / imageRegion.Width) + hit.vertical * (float)(delta.Y / imageRegion.Height)
-            ).AsTask();
+            var assignment = new SceneTransformAssignment
+            {
+                expectedHierarchyRevision = handle.transform.hierarchyRevision,
+                expectedLocalPosition = hit.origin,
+                position = hit.origin + hit.horizontal * (float)(delta.X / imageRegion.Width)
+                           + hit.vertical * (float)(delta.Y / imageRegion.Height)
+            };
+            EditorActionRequest request = m_interactions.CreateRequest(
+                SceneActionIDs.SET_TRANSFORM,
+                assignment,
+                [handle.transform.reference]
+            );
+            EditorActionResult result = m_interactions.Execute(request);
+            m_translation = result.completion ?? Task.FromResult(result);
         }
         ReleaseHandle();
     }

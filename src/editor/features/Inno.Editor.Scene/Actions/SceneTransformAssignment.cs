@@ -19,6 +19,20 @@ public sealed class SceneTransformAssignment : ISerializable
     public bool worldSpace { get; set; }
 
     /// <summary>
+    /// Gets or sets the Play hierarchy revision required by a sampled local translation.
+    /// Supply together with expectedLocalPosition to guard a displayed handle.
+    /// </summary>
+    [SerializableProperty]
+    public ulong? expectedHierarchyRevision { get; set; }
+
+    /// <summary>
+    /// Gets or sets the local Play position observed in the displayed image.
+    /// A mismatch rejects the assignment before any channel is written.
+    /// </summary>
+    [SerializableProperty]
+    public Vector3? expectedLocalPosition { get; set; }
+
+    /// <summary>
     /// Gets or sets a finite translation, or null to retain the current translation.
     /// </summary>
     [SerializableProperty]

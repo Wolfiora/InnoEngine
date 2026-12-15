@@ -1222,15 +1222,19 @@ public sealed class EditorPlayExecutionTests
                 _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
                 int transformHistory = actions.GetHistory().undoCount;
                 PumpUntil(() => world.canSubmitSceneEdit);
-                var translated = new Vector3(2, 3, 4);
-                Assert.Equal(
-                    SceneEditStatus.Applied,
-                    FinishSubmission(edits!.TranslatePlayHandleAsync(transformSnapshot, Vector3.ZERO, translated).AsTask()).status
-                );
+                var translation = new SceneTransformAssignment
+                {
+                    expectedHierarchyRevision = transformSnapshot.hierarchyRevision,
+                    expectedLocalPosition = Vector3.ZERO,
+                    position = new Vector3(2, 3, 4)
+                };
+                EditorActionRequest drag = actions.CreateRequest(SceneActionIDs.SET_TRANSFORM, translation, [transform]);
+                FinishEdit(drag);
                 _ = ReadProjectedProperty(transform, "localPosition", CHILD_POSITION);
-                Assert.Equal(
-                    SceneEditStatus.Conflict,
-                    FinishSubmission(edits.TranslatePlayHandleAsync(transformSnapshot, Vector3.ZERO, Vector3.ZERO).AsTask()).status
+                translation.position = Vector3.ZERO;
+                AssertPlayEditRejected(
+                    actions.CreateRequest(SceneActionIDs.SET_TRANSFORM, translation, [transform]),
+                    EditorActionStatus.Conflict
                 );
                 Assert.Equal(transformHistory + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
