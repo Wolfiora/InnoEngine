@@ -1,7 +1,7 @@
 using System;
 using Inno.Core.Serialization;
 
-namespace Inno.Editor.Animation;
+namespace Inno.Editor.Scene;
 
 /// <summary>
 /// A detached input change to the playback read when the gesture was submitted.

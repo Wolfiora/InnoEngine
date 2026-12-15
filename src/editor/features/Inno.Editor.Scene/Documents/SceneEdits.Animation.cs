@@ -1,4 +1,3 @@
-using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Interactions;
@@ -22,17 +21,10 @@ public sealed partial class SceneEdits
     /// Null if submission is available, or a rejection explaining the current state.
     /// </returns>
     [ScriptingApiIgnore]
-    public SceneEditResult? CheckAnimationParameter(EditorObjectReference reference, ScriptExecutionAnimationParameterChange change)
-    {
-        ArgumentNullException.ThrowIfNull(change);
-        if (PlayOwnerFor(reference)?.Find(reference) is not { kind: SceneObjectKind.Component, isMissing: false })
-        {
-            return new(SceneEditStatus.TargetUnavailable, "The exact Play animator is unavailable.");
-        }
-        return change.IsValid()
-               ? CheckOwnerAdmission(reference)
-               : new(SceneEditStatus.Rejected, "The animation parameter edit is invalid.");
-    }
+    public SceneEditResult? CheckAnimationParameter(
+        EditorObjectReference reference,
+        AnimationPlaybackParameterEdit change
+    ) => CheckAnimationParameter(reference, ToWorkerAnimationParameter(change));
 
     /// <summary>
     /// Assigns a single input in the worker without replacing its animation playback state.
@@ -52,14 +44,15 @@ public sealed partial class SceneEdits
     [ScriptingApiIgnore]
     public ValueTask<SceneEditResult> SetAnimationParameterAsync(
         EditorObjectReference reference,
-        ScriptExecutionAnimationParameterChange change,
+        AnimationPlaybackParameterEdit change,
         CancellationToken cancellationToken = default
     ) {
         if (cancellationToken.IsCancellationRequested)
         {
             return ValueTask.FromResult(Canceled());
         }
-        if (CheckAnimationParameter(reference, change) is { } rejection)
+        ScriptExecutionAnimationParameterChange workerChange = ToWorkerAnimationParameter(change);
+        if (CheckAnimationParameter(reference, workerChange) is { } rejection)
         {
             return ValueTask.FromResult(rejection);
         }
@@ -71,8 +64,31 @@ public sealed partial class SceneEdits
             ScriptExecutionSceneEditOperation.SetAnimationParameter,
             [ToWorkerTarget(reference)],
             [],
-            animationParameter: change
+            animationParameter: workerChange
         );
         return SubmitPlayEdit(remote, request, "Set Animation Parameter", cancellationToken);
     }
+
+    private SceneEditResult? CheckAnimationParameter(
+        EditorObjectReference reference,
+        ScriptExecutionAnimationParameterChange change
+    ) {
+        if (PlayOwnerFor(reference)?.Find(reference) is not { kind: SceneObjectKind.Component, isMissing: false })
+        {
+            return new(SceneEditStatus.TargetUnavailable, "The exact Play animator is unavailable.");
+        }
+        return change.IsValid()
+               ? CheckOwnerAdmission(reference)
+               : new SceneEditResult(SceneEditStatus.Rejected, "The animation parameter edit is invalid.");
+    }
+
+    private static ScriptExecutionAnimationParameterChange ToWorkerAnimationParameter(AnimationPlaybackParameterEdit change)
+        => new ScriptExecutionAnimationParameterChange(
+            change.controllerID,
+            change.playbackID,
+            change.parameterID,
+            change.isFloat,
+            change.before,
+            change.after
+        );
 }

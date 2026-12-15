@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Inno.Animation;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Animation;
 
@@ -18,7 +19,7 @@ public sealed class AnimationPlaybackView
     ) {
         this.reference = reference;
         m_sample = sample;
-        parameters = sample.parameters;
+        this.parameters = sample.parameters;
     }
 
     /// <summary>
@@ -50,8 +51,7 @@ public sealed class AnimationPlaybackView
     /// <returns>
     /// The sampled segment, or the default segment when the track is unavailable.
     /// </returns>
-    public AnimationExtensionSegment Sample(string binding)
-        => m_sample.GetSegment(binding);
+    public AnimationExtensionSegment Sample(string binding) => m_sample.GetSegment(binding);
 
     /// <summary>
     /// Reads a Boolean parameter from the sample.
@@ -65,7 +65,10 @@ public sealed class AnimationPlaybackView
     /// <returns>
     /// Whether the sample contains the input.
     /// </returns>
-    public bool TryGetBool(Guid id, out bool value) => m_sample.TryGetBool(id, out value);
+    public bool TryGetBool(
+        Guid id,
+        out bool value
+    ) => m_sample.TryGetBool(id, out value);
 
     /// <summary>
     /// Reads a floating-point parameter from the sample.
@@ -79,7 +82,10 @@ public sealed class AnimationPlaybackView
     /// <returns>
     /// Whether the sample contains the input.
     /// </returns>
-    public bool TryGetFloat(Guid id, out float value) => m_sample.TryGetFloat(id, out value);
+    public bool TryGetFloat(
+        Guid id,
+        out float value
+    ) => m_sample.TryGetFloat(id, out value);
 
     /// <summary>
     /// Captures the exact playback and observed value for the shared input action.

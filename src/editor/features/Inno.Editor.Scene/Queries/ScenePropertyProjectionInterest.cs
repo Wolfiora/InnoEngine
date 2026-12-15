@@ -19,7 +19,9 @@ public sealed class ScenePropertyProjectionInterest : IDisposable
     private bool m_disposed;
 
     internal ScenePropertyProjectionInterest(Func<EditorObjectReference, IDisposable?> observe)
-        => m_observe = observe;
+    {
+        m_observe = observe;
+    }
 
     /// <summary>
     /// Replaces this consumer's current set of visible targets.
@@ -49,9 +51,6 @@ public sealed class ScenePropertyProjectionInterest : IDisposable
         }
     }
 
-    /// <summary>
-    /// Releases every target tracked by this consumer.
-    /// </summary>
     /// <summary>
     /// Releases this consumer's targets without affecting other consumers.
     /// </summary>
