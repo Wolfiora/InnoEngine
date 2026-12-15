@@ -27,7 +27,6 @@ public sealed partial class AssetPipeline
     {
         EnsureOwnerThread();
         using IDisposable operationScope = AcquireOperation();
-        PruneRetiredObservers();
         GetLoader().Rescan();
         GetFileSystem().Refresh();
     }
@@ -43,7 +42,6 @@ public sealed partial class AssetPipeline
             return;
         }
         using IDisposable operationScope = AcquireOperation();
-        PruneRetiredObservers();
         AssetFileSystem fileSystem = GetFileSystem();
         IReadOnlyList<AssetChangedEvent> changes = fileSystem.PollChanges(out bool requiresFullRescan);
         if (m_reconcileSampleImport)
@@ -149,7 +147,7 @@ public sealed partial class AssetPipeline
             }
         }
         AssetChange[] committed = CreateCommittedChanges(loader, changes, previousIDs, requiresFullRescan);
-        InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+        InvokeObservers(m_changed.snapshot, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
     }
 
     private void DrainPendingChanges(AssetFileSystem fileSystem)
@@ -181,7 +179,7 @@ public sealed partial class AssetPipeline
             .ToArray();
     }
 
-    private void OnAssetReloaded(AssetObject asset) => InvokeObservers(m_assetReloaded, asset);
+    private void OnAssetReloaded(AssetObject asset) => InvokeObservers(m_assetReloaded.snapshot, asset);
 
     private void InvokeObservers(Action? handlers)
     {
@@ -298,5 +296,5 @@ public sealed partial class AssetPipeline
     }
 
     private void PublishMutation(AssetChange change)
-        => InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), [change]));
+        => InvokeObservers(m_changed.snapshot, new AssetChangeSet(Interlocked.Increment(ref m_revision), [change]));
 }

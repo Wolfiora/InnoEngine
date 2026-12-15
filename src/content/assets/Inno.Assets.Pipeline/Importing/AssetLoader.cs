@@ -283,7 +283,13 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     /// <summary>
     /// Occurs after a loaded canonical asset is updated in place.
     /// </summary>
-    public event Action<AssetObject>? assetReloaded;
+    public event Action<AssetObject>? assetReloaded
+    {
+        add => m_assetReloadedObservers.Add(value);
+        remove => m_assetReloadedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action<AssetObject>> m_assetReloadedObservers = new();
 
     /// <summary>
     /// Restores serialized properties to the existing asset object.
@@ -376,7 +382,7 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
 
     private void PublishReloaded(AssetObject asset)
     {
-        Action<AssetObject>? handlers = assetReloaded;
+        Action<AssetObject>? handlers = m_assetReloadedObservers.snapshot;
         if (handlers is null)
         {
             return;

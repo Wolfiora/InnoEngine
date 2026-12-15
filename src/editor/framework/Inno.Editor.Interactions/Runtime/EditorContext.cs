@@ -149,7 +149,13 @@ public sealed class EditorContext
     /// Host registries can retire contributions scoped to that instance.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action<EditorModule>? moduleStopped;
+    public event Action<EditorModule>? moduleStopped
+    {
+        add => m_moduleStoppedObservers.Add(value);
+        remove => m_moduleStoppedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action<EditorModule>> m_moduleStoppedObservers = new();
 
     /// <summary>
     /// Gets layout section names matching an ordinal prefix.
@@ -267,7 +273,7 @@ public sealed class EditorContext
 
     internal EditorInteractions? interactionHost { get; set; }
 
-    internal void NotifyModuleStopped(EditorModule module) => moduleStopped?.Invoke(module);
+    internal void NotifyModuleStopped(EditorModule module) => m_moduleStoppedObservers.snapshot?.Invoke(module);
 
     internal EditorInteractions RequireInteractions()
         => interactionHost

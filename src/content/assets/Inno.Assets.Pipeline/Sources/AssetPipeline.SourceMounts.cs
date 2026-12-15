@@ -132,7 +132,7 @@ public sealed partial class AssetPipeline
                 transaction.retirement.Own(transaction.previousFileSystem);
             }
             RetireSourceMounts(transaction);
-            changed = m_sourceMountsChanged;
+            changed = m_sourceMountsChanged.snapshot;
         }
         InvokeObservers(changed);
     }

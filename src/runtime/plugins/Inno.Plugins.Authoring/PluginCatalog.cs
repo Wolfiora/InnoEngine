@@ -62,7 +62,13 @@ internal sealed class PluginCatalog
     /// <summary>
     /// Occurs after installed discovery or active Plugin state changes.
     /// </summary>
-    public event Action? changed;
+    public event Action? changed
+    {
+        add => m_changedObservers.Add(value);
+        remove => m_changedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action> m_changedObservers = new();
 
     /// <summary>
     /// Tries to resolve the active Plugin that owns an asset source.
@@ -106,7 +112,7 @@ internal sealed class PluginCatalog
             m_discovery = result;
             m_current = new Snapshot(Array.AsReadOnly(ordered), bySource);
             m_revision++;
-            handlers = changed;
+            handlers = m_changedObservers.snapshot;
         }
         InvokeObservers(handlers);
     }
@@ -124,7 +130,7 @@ internal sealed class PluginCatalog
         lock (m_sync)
         {
             m_discovery = result;
-            handlers = changed;
+            handlers = m_changedObservers.snapshot;
         }
         InvokeObservers(handlers);
     }
@@ -139,7 +145,7 @@ internal sealed class PluginCatalog
             m_current = Snapshot.empty;
             m_discovery = new PluginScanResult([], []);
             m_revision++;
-            changed = null;
+            m_changedObservers.Clear();
         }
     }
 

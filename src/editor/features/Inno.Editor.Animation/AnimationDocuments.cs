@@ -65,7 +65,13 @@ public sealed partial class AnimationDocuments : EditorModule
     /// Occurs when registered track content must be retired or refreshed.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action? trackEditorsChanged;
+    public event Action? trackEditorsChanged
+    {
+        add => m_trackEditorsChangedObservers.Add(value);
+        remove => m_trackEditorsChangedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action> m_trackEditorsChangedObservers = new();
 
     /// <summary>
     /// Registers a track binding and its authoring controls until the owning editor module stops.
@@ -82,7 +88,7 @@ public sealed partial class AnimationDocuments : EditorModule
         string bindingID = editor.bindingID;
         ArgumentException.ThrowIfNullOrWhiteSpace(bindingID);
         m_trackEditors.Add(bindingID, editor);
-        trackEditorsChanged?.Invoke();
+        m_trackEditorsChangedObservers.snapshot?.Invoke();
         return new Registration(this, bindingID, editor);
     }
 
@@ -221,7 +227,7 @@ public sealed partial class AnimationDocuments : EditorModule
     protected override void OnStop(EditorContext context)
     {
         m_trackEditors.Clear();
-        trackEditorsChanged?.Invoke();
+        m_trackEditorsChangedObservers.snapshot?.Invoke();
         drafts.Dispose();
     }
 
@@ -269,7 +275,7 @@ public sealed partial class AnimationDocuments : EditorModule
                 && ReferenceEquals(registered, editor)
             ) {
                 _ = owner.m_trackEditors.Remove(bindingID);
-                owner.trackEditorsChanged?.Invoke();
+                owner.m_trackEditorsChangedObservers.snapshot?.Invoke();
             }
         }
     }

@@ -19,7 +19,13 @@ internal sealed class AvaloniaPlatformApplication(
     private bool m_disposed;
 
     /// <inheritdoc/>
-    public event Action<uint>? redrawRequested;
+    public event Action<uint>? redrawRequested
+    {
+        add => m_redrawRequestedObservers.Add(value);
+        remove => m_redrawRequestedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action<uint>> m_redrawRequestedObservers = new();
 
     /// <inheritdoc/>
     public IPlatformWindow CreateWindow(PlatformWindowOptions options)
@@ -78,5 +84,5 @@ internal sealed class AvaloniaPlatformApplication(
         m_window = null;
     }
 
-    private void DispatchRedraw(uint id) => redrawRequested?.Invoke(id);
+    private void DispatchRedraw(uint id) => m_redrawRequestedObservers.snapshot?.Invoke(id);
 }

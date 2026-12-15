@@ -28,4 +28,7 @@
     <ProjectReference Include="../Inno.Editor.Assets/Inno.Editor.Assets.csproj" />
     <ProjectReference Include="../Inno.Editor.Scene/Inno.Editor.Scene.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" PrivateAssets="compile" />
+  </ItemGroup>
 </Project>

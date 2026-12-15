@@ -43,6 +43,7 @@ public sealed class ModuleHost : IDisposable
 
         lock (m_sync)
         {
+            generations = new GenerationCoordinator { reportUnloadFailure = options.reportUnloadFailure };
             m_options = new ModuleHostOptions
             {
                 catalogSource = options.catalogSource
@@ -72,7 +73,7 @@ public sealed class ModuleHost : IDisposable
     /// <summary>
     /// Gets the admission gate and retirement owner shared by all module and host generation changes.
     /// </summary>
-    public GenerationCoordinator generations { get; } = new();
+    public GenerationCoordinator generations { get; }
 
     /// <summary>
     /// Gets non-owning information about active managed and external modules.

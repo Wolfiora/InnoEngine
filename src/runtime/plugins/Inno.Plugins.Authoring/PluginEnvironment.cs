@@ -190,7 +190,13 @@ public sealed class PluginEnvironment : IDisposable
     /// Occurs after a validated Plugin generation is staged for script compilation but before it becomes active.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action? activationCandidateChanged;
+    public event Action? activationCandidateChanged
+    {
+        add => m_activationCandidateChangedObservers.Add(value);
+        remove => m_activationCandidateChangedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action> m_activationCandidateChangedObservers = new();
 
     /// <summary>
     /// Occurs after discovery diagnostics or the active Plugin generation changes.
@@ -534,7 +540,7 @@ public sealed class PluginEnvironment : IDisposable
             m_lastReconciliationTimestamp = 0;
             m_refreshRequested = false;
             m_reconciliation = null;
-            activationCandidateChanged = null;
+            m_activationCandidateChangedObservers.Clear();
         }
         try
         {
@@ -685,7 +691,7 @@ public sealed class PluginEnvironment : IDisposable
 
     private void InvokeCandidateObservers()
     {
-        Action? handlers = activationCandidateChanged;
+        Action? handlers = m_activationCandidateChangedObservers.snapshot;
         if (handlers is null)
         {
             return;

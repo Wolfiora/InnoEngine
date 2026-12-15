@@ -21,7 +21,7 @@ public sealed class AvaloniaStateGraph
     /// </summary>
     public AvaloniaStateGraph()
     {
-        m_canvas.selectionChanged += () => selectionChanged?.Invoke();
+        m_canvas.selectionChanged += () => m_selectionChangedObservers.snapshot?.Invoke();
         m_canvas.moveNodes = moved => (
             moveNodes?.Invoke(
                 moved.ToDictionary(static node => Guid.Parse(node.Key.value), static node => node.Value)
@@ -35,10 +35,10 @@ public sealed class AvaloniaStateGraph
             from,
             to,
             _
-        ) => transitionRequested?.Invoke(Guid.Parse(from.nodeID.value), Guid.Parse(to.nodeID.value));
+        ) => m_transitionRequestedObservers.snapshot?.Invoke(Guid.Parse(from.nodeID.value), Guid.Parse(to.nodeID.value));
         m_canvas.openNode = node =>
         {
-            if (nodeOpened is not { } open)
+            if (m_nodeOpenedObservers.snapshot is not { } open)
             {
                 return false;
             }
@@ -75,17 +75,35 @@ public sealed class AvaloniaStateGraph
     /// <summary>
     /// Occurs when the user changes the node or edge selection.
     /// </summary>
-    public event Action? selectionChanged;
+    public event Action? selectionChanged
+    {
+        add => m_selectionChangedObservers.Add(value);
+        remove => m_selectionChangedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action> m_selectionChangedObservers = new();
 
     /// <summary>
     /// Occurs after a completed connection gesture. The arguments are the source and destination node IDs.
     /// </summary>
-    public event Action<Guid, Guid>? transitionRequested;
+    public event Action<Guid, Guid>? transitionRequested
+    {
+        add => m_transitionRequestedObservers.Add(value);
+        remove => m_transitionRequestedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action<Guid, Guid>> m_transitionRequestedObservers = new();
 
     /// <summary>
     /// Occurs when the user double-clicks a node.
     /// </summary>
-    public event Action<Guid>? nodeOpened;
+    public event Action<Guid>? nodeOpened
+    {
+        add => m_nodeOpenedObservers.Add(value);
+        remove => m_nodeOpenedObservers.Remove(value);
+    }
+
+    private readonly Inno.Core.Events.CollectibleObservers<Action<Guid>> m_nodeOpenedObservers = new();
 
     /// <summary>
     /// Gets the mountable canvas. Mount the returned control in only one parent at a time.

@@ -14,6 +14,9 @@ public sealed class GenerationCoordinator
 {
     private readonly object m_sync = new();
     private readonly List<IAssemblyUnloadProbe> m_pending = [];
+    /// <summary>Reports a terminal failure after the last collection attempt.</summary>
+    public Action<AssemblyUnloadException>? reportUnloadFailure { get; init; }
+
     private AssemblyUnloadBarrierOptions m_options = new();
     private AssemblyUnloadBarrier? m_barrier;
     private GenerationState m_state;
@@ -437,6 +440,10 @@ public sealed class GenerationCoordinator
         catch (Exception exception)
         {
             Fault(exception);
+            if (exception is AssemblyUnloadException failure)
+            {
+                reportUnloadFailure?.Invoke(failure);
+            }
             throw;
         }
         finally

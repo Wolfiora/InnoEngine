@@ -40,7 +40,11 @@ public sealed class EngineHost : IDisposable
         {
             this.modules = new ModuleHost(new ModuleHostOptions
             {
-                catalogSource = moduleSource
+                catalogSource = moduleSource,
+                reportUnloadFailure = failure => diagnostics.Set(
+                    new DiagnosticSource("inno.plugins.unload", "Plugin retirement"),
+                    [new Diagnostic("plugin.assembly.unload", $"Plugin assembly did not unload: {failure.Message}", DiagnosticSeverity.Error)]
+                )
             });
             this.types = new TypeCatalog(modules, typeSource);
             this.serialization = new SerializationRegistry(types, serializationMetadata);
