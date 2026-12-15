@@ -79,12 +79,18 @@ internal sealed partial class AvaloniaViewport : Border
         {
             m_sceneWindow = host;
             host.Deactivated += OnSceneWindowDeactivated;
+            if (m_interactions.TryGetModule(out IEditorPlayMode? playMode) && playMode is not null)
+            {
+                m_scenePlaySubscription = playMode.ListenStateChanges(OnScenePlayStateChanged);
+            }
         }
     }
 
     /// <inheritdoc/>
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
     {
+        m_scenePlaySubscription?.Dispose();
+        m_scenePlaySubscription = null;
         if (m_sceneWindow is { } host)
         {
             host.Deactivated -= OnSceneWindowDeactivated;

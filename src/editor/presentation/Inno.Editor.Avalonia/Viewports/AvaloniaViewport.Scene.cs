@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Core.Input;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.References;
@@ -28,6 +29,7 @@ internal sealed partial class AvaloniaViewport
     private string? m_sceneToolID;
     private bool m_sceneSelectorsReady;
     private ulong m_sceneOutputGeneration;
+    private IDisposable? m_scenePlaySubscription;
     private (Guid sessionID, long generation) m_playSceneInput;
     private Point m_playDragPosition;
     private EditorSceneCommand[] m_commands = [];
@@ -118,6 +120,14 @@ internal sealed partial class AvaloniaViewport
     {
         SetPlaySceneInput(default);
         CancelInteraction();
+    }
+
+    private void OnScenePlayStateChanged(EditorPlayModeState state)
+    {
+        if (state != EditorPlayModeState.Playing)
+        {
+            SetPlaySceneInput(default);
+        }
     }
 
     internal void CancelInteraction(EditorSceneCancelReason reason = EditorSceneCancelReason.FocusLost)
@@ -351,7 +361,7 @@ internal sealed partial class AvaloniaViewport
         if (phase == EditorSceneInputPhase.Down && imageRegion.Contains(m_pointer))
         {
             Focus();
-            if (buttons.IsMiddleButtonPressed)
+            if (buttons.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed)
             {
                 m_scenePointer = args.Pointer;
                 args.Pointer.Capture(this);
