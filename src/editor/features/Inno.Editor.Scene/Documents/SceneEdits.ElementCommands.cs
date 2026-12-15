@@ -157,7 +157,9 @@ public sealed partial class SceneEdits
         }
         bool component = kind == SceneObjectKind.Component;
         SceneWorld world = m_workspace.world;
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(component ? "Reset Components" : "Reset Systems");
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(
+            component ? "Reset Components" : "Reset Systems"
+        );
         bool changed = false;
         foreach (SceneObjectSnapshot target in targets)
         {
@@ -177,8 +179,10 @@ public sealed partial class SceneEdits
          ? PreparePlayElement(remote, targets, kind, type, remove: false, out _)
          : PrepareAddElements(targets, kind, type, out _, out _);
 
-    internal SceneEditResult? CheckRemoveElements(IReadOnlyList<SceneObjectSnapshot> targets, SceneObjectKind kind)
-    {
+    internal SceneEditResult? CheckRemoveElements(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind
+    ) {
         if (targets.Count > 0 && PlayOwnerFor(targets[0].reference) is { } remote)
         {
             return PreparePlayElement(remote, targets, kind, default, remove: true, out _);
@@ -263,7 +267,9 @@ public sealed partial class SceneEdits
 
         bool component = kind == SceneObjectKind.Component;
         SceneWorld world = m_workspace.world;
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(component ? "Remove Components" : "Remove Systems");
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(
+            component ? "Remove Components" : "Remove Systems"
+        );
         foreach (SceneObjectSnapshot target in targets)
         {
             bool removed = component
@@ -271,7 +277,9 @@ public sealed partial class SceneEdits
                            : RemoveSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
             if (!removed)
             {
-                return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected element retired during removal."));
+                return ValueTask.FromResult(
+                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected element retired during removal.")
+                );
             }
         }
         transaction.Commit();
@@ -328,14 +336,14 @@ public sealed partial class SceneEdits
         }
         if (snapshot.scene != current.scene || snapshot.parent != current.parent
             || snapshot.collectionIndex != current.collectionIndex || snapshot.hierarchyRevision != current.hierarchyRevision
-            || snapshot.elementRevision != current.elementRevision)
-        {
+            || snapshot.elementRevision != current.elementRevision
+        ) {
             return HierarchyConflict();
         }
         SceneObjectSnapshot? owner = remove && current.parent is { } parent ? remote.Find(parent) : current;
         if (owner is null || owner.kind != ownerKind || owner.scene != current.scene || !owner.elementRevision.HasValue
-            || remote.GetMembers(owner.reference, ownerKind) is not { } members)
-        {
+            || remote.GetMembers(owner.reference, ownerKind) is not { } members
+        ) {
             return new(SceneEditStatus.TargetUnavailable, "The Play element's collection owner has retired.");
         }
         Guid transformID = m_workspace.types.GetTypeRef(typeof(Transform)).stableID;
@@ -347,8 +355,8 @@ public sealed partial class SceneEdits
         if (!remove && m_queries.FindDeclaration(type, kind) is null
             && (!m_workspace.types.TryResolve(type, out Type? runtimeType)
                 || runtimeType is not { IsAbstract: false, ContainsGenericParameters: false }
-                || !runtimeType.IsSubclassOf(component ? typeof(GameComponent) : typeof(GameSystem))))
-        {
+                || !runtimeType.IsSubclassOf(component ? typeof(GameComponent) : typeof(GameSystem)))
+        ) {
             return new(SceneEditStatus.Rejected, "The requested element type is unavailable.");
         }
         if (remove && current.collectionIndex is null)
@@ -363,8 +371,11 @@ public sealed partial class SceneEdits
             ToWorkerTarget(owner.reference),
             remove ? ToWorkerTarget(current.reference) : null,
             new(ToWorkerTarget(owner.scene), owner.hierarchyRevision, owner.elementRevision),
-            new(component ? ScriptExecutionSceneElementKind.Component : ScriptExecutionSceneElementKind.System,
-                typeID, remove ? current.collectionIndex!.Value : members.Count)
+            new(
+                component ? ScriptExecutionSceneElementKind.Component : ScriptExecutionSceneElementKind.System,
+                typeID,
+                remove ? current.collectionIndex!.Value : members.Count
+            )
         );
         return null;
     }

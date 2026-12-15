@@ -48,7 +48,11 @@ public sealed partial class SceneEdits
                 return ValueTask.FromResult(remoteFailure);
             }
             return SubmitPlaySubtree(
-                remote, targets, ScriptExecutionSceneEditOperation.DuplicateSubtree, HISTORY_NAME, cancellationToken
+                remote,
+                targets,
+                ScriptExecutionSceneEditOperation.DuplicateSubtree,
+                HISTORY_NAME,
+                cancellationToken
             );
         }
         if (PrepareDuplicate(targets, out GameObject[] roots) is { } failure)
@@ -292,7 +296,10 @@ public sealed partial class SceneEdits
         if (assignments is null || assignments.Count is 0 or > ScenePropertyAssignments.MAX_ASSIGNMENTS
             || assignments.Any(static assignment => string.IsNullOrWhiteSpace(assignment.property))
         ) {
-            return new(SceneEditStatus.Rejected, $"Between 1 and {ScenePropertyAssignments.MAX_ASSIGNMENTS} named property assignments are required.");
+            return new(
+                SceneEditStatus.Rejected,
+                $"Between 1 and {ScenePropertyAssignments.MAX_ASSIGNMENTS} named property assignments are required."
+            );
         }
         remote = PlayOwnerFor(targets[0].reference);
         if (remote is not null)

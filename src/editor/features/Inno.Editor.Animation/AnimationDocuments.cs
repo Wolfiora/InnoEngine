@@ -165,7 +165,8 @@ public sealed partial class AnimationDocuments : EditorModule
         {
             SceneObjectKind.Component when snapshot.typeID == animatorTypeID => [selected],
             SceneObjectKind.Object => [.. queries.GetComponents(selected, count: 1000)
-                .Where(component => component.typeID == animatorTypeID).Select(component => component.reference)],
+                .Where(component => component.typeID == animatorTypeID)
+                .Select(component => component.reference)],
             _ => []
         };
         interest.SetTargets(animators);
@@ -188,11 +189,14 @@ public sealed partial class AnimationDocuments : EditorModule
     /// A detached playback sample, or null until a compatible sample is available.
     /// </returns>
     [ScriptingApiIgnore]
-    public AnimationPlaybackView? GetPlayback(SceneQueries queries, EditorObjectReference reference, Guid assetID)
-    {
+    public AnimationPlaybackView? GetPlayback(
+        SceneQueries queries,
+        EditorObjectReference reference,
+        Guid assetID
+    ) {
         if (queries.playPropertyVersion is null || queries.FindHierarchyTarget(reference) is not { isMissing: false } target
-            || target.typeID != m_types.GetTypeRef(typeof(PropertyAnimator)).stableID)
-        {
+            || target.typeID != m_types.GetTypeRef(typeof(PropertyAnimator)).stableID
+        ) {
             return null;
         }
         ScenePropertySnapshot? row = queries.GetProperties(reference)

@@ -41,19 +41,40 @@ public sealed partial class SceneHistoryTests
         Transform second = scene.CreateObject("Second").transform;
         first.localPosition = new(1, 2, 3);
         second.localPosition = new(4, 5, 6);
-        Assert.Equal(SceneEditStatus.Applied, (await SetSelectionProperty(
-            first, second, "localPosition", """{"x":9,"y":2,"z":3}""", "x"
-        )).status);
+        Assert.Equal(
+            SceneEditStatus.Applied,
+            (await SetSelectionProperty(
+                first,
+                second,
+                "localPosition",
+                """{"x":9,"y":2,"z":3}""",
+                "x"
+            )).status
+        );
         Assert.Equal(new Vector3(9, 5, 6), second.localPosition);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(new Vector3(4, 5, 6), second.localPosition);
-        Assert.Equal(SceneEditStatus.Applied, (await SetSelectionProperty(
-            first, second, "localPosition", """{"x":1,"y":2,"z":3}""", "x"
-        )).status);
+        Assert.Equal(
+            SceneEditStatus.Applied,
+            (await SetSelectionProperty(
+                first,
+                second,
+                "localPosition",
+                """{"x":1,"y":2,"z":3}""",
+                "x"
+            )).status
+        );
         Assert.Equal(new Vector3(1, 5, 6), second.localPosition);
-        Assert.Equal(SceneEditStatus.Rejected, (await SetSelectionProperty(
-            first, second, "localPosition", """{"x":0,"y":0,"z":0}""", "notAComponent"
-        )).status);
+        Assert.Equal(
+            SceneEditStatus.Rejected,
+            (await SetSelectionProperty(
+                first,
+                second,
+                "localPosition",
+                """{"x":0,"y":0,"z":0}""",
+                "notAComponent"
+            )).status
+        );
         Assert.Equal(new Vector3(1, 2, 3), first.localPosition);
     }
 
@@ -84,17 +105,27 @@ public sealed partial class SceneHistoryTests
         ScenePropertySnapshot property = queries.GetProperties(source).Single(item => item.inspection.name == name);
         return m_edits.SetPropertiesAsync(
             [queries.FindHierarchyTarget(source)!, queries.FindHierarchyTarget(EditorObjectReference.Capture(second))!],
-            [new ScenePropertyAssignment { property = name, valueContract = property.contracts[0].contract, json = json, componentName = componentName }]
+            [new ScenePropertyAssignment {
+                property = name,
+                valueContract = property.contracts[0].contract,
+                json = json,
+                componentName = componentName
+            }]
         );
     }
 
     private SceneObjectSnapshot Snapshot(EngineObject target)
         => GetModule<SceneQueries>(m_runtime).FindHierarchyTarget(EditorObjectReference.Capture(target))!;
 
-    private ValueTask<SceneEditResult> SetProperty(EngineObject target, string name, string json)
-    {
+    private ValueTask<SceneEditResult> SetProperty(
+        EngineObject target,
+        string name,
+        string json
+    ) {
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
-        ScenePropertySnapshot property = queries.GetProperties(EditorObjectReference.Capture(target)).Single(item => item.inspection.name == name);
+        ScenePropertySnapshot property = queries
+            .GetProperties(EditorObjectReference.Capture(target))
+            .Single(item => item.inspection.name == name);
         return m_edits.SetPropertiesAsync([queries.FindHierarchyTarget(property.target)!], [new ScenePropertyAssignment
         {
             property = property.inspection.name,
@@ -105,9 +136,11 @@ public sealed partial class SceneHistoryTests
     }
 
     private static string ReferenceJson(EditorObjectReference reference)
-        => JsonSerializer.Serialize(FormattableString.Invariant(
-            $"scene/{reference.runtimeIdentity.domainID.value}/{reference.runtimeIdentity.runtimeID}/{reference.persistentID:D}"
-        ));
+        => JsonSerializer.Serialize(
+            FormattableString.Invariant(
+                $"scene/{reference.runtimeIdentity.domainID.value}/{reference.runtimeIdentity.runtimeID}/{reference.persistentID:D}"
+            )
+        );
 
     [Fact]
     public void BatchDeleteNormalizesSelectedAncestorsAndRestoresEverySubtree()
@@ -120,10 +153,12 @@ public sealed partial class SceneHistoryTests
         Guid rootID = root.identity.persistentID;
         Guid childID = child.identity.persistentID;
         Guid otherID = other.identity.persistentID;
-        EditorActionResult deleted = m_runtime.interactions.Execute(new EditorActionRequest(
-            SceneActionIDs.DELETE_GAME_OBJECT,
-            [EditorObjectReference.Capture(child), EditorObjectReference.Capture(root), EditorObjectReference.Capture(other)]
-        ));
+        EditorActionResult deleted = m_runtime.interactions.Execute(
+            new EditorActionRequest(
+                SceneActionIDs.DELETE_GAME_OBJECT,
+                [EditorObjectReference.Capture(child), EditorObjectReference.Capture(root), EditorObjectReference.Capture(other)]
+            )
+        );
         Assert.True(deleted.succeeded, deleted.message);
         Assert.Null(IdentityAllocator.current.Get<GameObject>(rootID));
         Assert.Null(IdentityAllocator.current.Get<GameObject>(childID));
@@ -152,11 +187,17 @@ public sealed partial class SceneHistoryTests
         EditorObjectReference secondReference = EditorObjectReference.Capture(second);
         EditorObjectReference destinationReference = EditorObjectReference.Capture(destination);
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
-        Assert.True((await m_edits.MoveGameObjectsAsync(
-            [queries.FindHierarchyTarget(firstReference)!, queries.FindHierarchyTarget(childReference)!, queries.FindHierarchyTarget(secondReference)!],
-            queries.FindHierarchyTarget(destinationReference)!,
-            ScenePlacement.Inside
-        )).succeeded);
+        Assert.True(
+            (await m_edits.MoveGameObjectsAsync(
+                [
+                    queries.FindHierarchyTarget(firstReference)!,
+                    queries.FindHierarchyTarget(childReference)!,
+                    queries.FindHierarchyTarget(secondReference)!
+                ],
+                queries.FindHierarchyTarget(destinationReference)!,
+                ScenePlacement.Inside
+            )).succeeded
+        );
         Assert.Same(destination.transform, first.transform.parent);
         Assert.Same(destination.transform, second.transform.parent);
         Assert.Same(first.transform, child.transform.parent);
@@ -168,11 +209,14 @@ public sealed partial class SceneHistoryTests
         Assert.Same(first.transform, child.transform.parent);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Same(destination.transform, second.transform.parent);
-        Assert.Equal(SceneEditStatus.Rejected, (await m_edits.MoveGameObjectsAsync(
-            [queries.FindHierarchyTarget(destinationReference)!],
-            queries.FindHierarchyTarget(childReference)!,
-            ScenePlacement.Inside
-        )).status);
+        Assert.Equal(
+            SceneEditStatus.Rejected,
+            (await m_edits.MoveGameObjectsAsync(
+                [queries.FindHierarchyTarget(destinationReference)!],
+                queries.FindHierarchyTarget(childReference)!,
+                ScenePlacement.Inside
+            )).status
+        );
         Assert.Same(destination.transform, first.transform.parent);
     }
 }

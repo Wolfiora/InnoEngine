@@ -149,7 +149,12 @@ public sealed class SceneSubtreeSerialization
             survivors.Add(system, system.identity.persistentID);
         }
 
-        return SceneGraphReferenceMap.CanCaptureRetainedMembers(scene, survivors, serialization, m_assetSerializationContext.Create(assets));
+        return SceneGraphReferenceMap.CanCaptureRetainedMembers(
+            scene,
+            survivors,
+            serialization,
+            m_assetSerializationContext.Create(assets)
+        );
     }
 
     /// <summary>

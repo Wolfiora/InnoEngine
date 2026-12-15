@@ -434,8 +434,8 @@ public sealed class EditorPlayModeController :
         float zoom
     ) {
         if (world?.active is not { } identity || m_requestedViewports.scene is null
-            || !float.IsFinite(panX) || !float.IsFinite(panY) || !float.IsFinite(zoom))
-        {
+            || !float.IsFinite(panX) || !float.IsFinite(panY) || !float.IsFinite(zoom)
+        ) {
             return;
         }
         if (m_navigationIdentity != identity)

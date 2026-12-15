@@ -59,9 +59,11 @@ public sealed partial class SceneEdits
         {
             return ValueTask.FromResult(failure);
         }
-        return ValueTask.FromResult(CloseLocalScene(scene!)
-                                    ? new SceneEditResult(SceneEditStatus.Applied)
-                                    : new SceneEditResult(SceneEditStatus.TargetUnavailable, "The scene is no longer loaded."));
+        return ValueTask.FromResult(
+            CloseLocalScene(scene!)
+            ? new SceneEditResult(SceneEditStatus.Applied)
+            : new SceneEditResult(SceneEditStatus.TargetUnavailable, "The scene is no longer loaded.")
+        );
     }
 
     /// <summary>

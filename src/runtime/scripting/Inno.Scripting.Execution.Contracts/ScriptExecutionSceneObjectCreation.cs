@@ -17,8 +17,12 @@ namespace Inno.Scripting.Execution;
 /// <param name="z">
 /// The initial local Z position.
 /// </param>
-public readonly record struct ScriptExecutionSceneObjectCreation(string name, float x, float y, float z)
-{
+public readonly record struct ScriptExecutionSceneObjectCreation(
+    string name,
+    float x,
+    float y,
+    float z
+) {
     /// <summary>
     /// Gets whether the initial state is valid for submission.
     /// </summary>

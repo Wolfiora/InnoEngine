@@ -490,8 +490,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
     }
 
-    private sealed class Output(string id, ExecutionPresentationOutput binding, (int width, int height) initialSize)
-    {
+    private sealed class Output(
+        string id,
+        ExecutionPresentationOutput binding,
+        (int width, int height) initialSize
+    ) {
         internal string id { get; } = id;
         internal ExecutionPresentationOutput binding { get; } = binding;
         internal RenderTexture? target { get; } = binding.acquire is null ? null : new RenderTexture(id, ColorDescriptor(initialSize));

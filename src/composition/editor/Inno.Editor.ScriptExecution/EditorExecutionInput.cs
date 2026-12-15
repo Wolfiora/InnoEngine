@@ -38,13 +38,19 @@ public sealed class EditorExecutionInput
         DeviceState[] devices =
         [
             .. snapshot.devices.Select(static device => new DeviceState(
-                device.instance.runtimeID, device.typeID, device.controls
+                device.instance.runtimeID,
+                device.typeID,
+                device.controls
             ))
         ];
         DeviceChange[] deviceChanges =
         [
             .. snapshot.deviceChanges.Select(static change => new DeviceChange(
-                change.instance.runtimeID, change.typeID, change.kind, change.controlID, change.value
+                change.instance.runtimeID,
+                change.typeID,
+                change.kind,
+                change.controlID,
+                change.value
             ))
         ];
         return Encode(new Frame(snapshot, devices, deviceChanges));
@@ -131,8 +137,10 @@ public sealed class EditorExecutionInput
         return new Frame(snapshot, devices, deviceChanges);
     }
 
-    private static void WriteDevice(BinaryWriter writer, DeviceState device)
-    {
+    private static void WriteDevice(
+        BinaryWriter writer,
+        DeviceState device
+    ) {
         writer.Write(RequireSlot(device.slot));
         WriteText(writer, RequireDeviceName(device.typeID));
         writer.Write(RequireCount(device.controls.Count));
@@ -159,8 +167,10 @@ public sealed class EditorExecutionInput
         return new DeviceState(slot, typeID, controls);
     }
 
-    private static void WriteDeviceChange(BinaryWriter writer, DeviceChange change)
-    {
+    private static void WriteDeviceChange(
+        BinaryWriter writer,
+        DeviceChange change
+    ) {
         writer.Write(RequireSlot(change.slot));
         WriteText(writer, RequireDeviceName(change.typeID));
         writer.Write((int)RequireDefined(change.kind));
@@ -270,11 +280,25 @@ public sealed class EditorExecutionInput
         writer.Write(text);
     }
 
-    internal readonly record struct Frame(InputSnapshot input, DeviceState[] devices, DeviceChange[] deviceChanges);
+    internal readonly record struct Frame(
+        InputSnapshot input,
+        DeviceState[] devices,
+        DeviceChange[] deviceChanges
+    );
 
-    internal readonly record struct DeviceState(int slot, string typeID, IReadOnlyDictionary<string, double> controls);
+    internal readonly record struct DeviceState(
+        int slot,
+        string typeID,
+        IReadOnlyDictionary<string, double> controls
+    );
 
-    internal readonly record struct DeviceChange(int slot, string typeID, InputDeviceChangeKind kind, string? control, double value);
+    internal readonly record struct DeviceChange(
+        int slot,
+        string typeID,
+        InputDeviceChangeKind kind,
+        string? control,
+        double value
+    );
 
     private static void WritePoint(
         BinaryWriter writer,

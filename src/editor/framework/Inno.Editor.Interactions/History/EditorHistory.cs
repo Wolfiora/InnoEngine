@@ -251,8 +251,8 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         try
         {
             if (m_transactions.Count != 0 && TryGetHandler(change.kind, out EditorHistoryHandler? handler)
-                && handler is { requiresAsyncInternal: true })
-            {
+                && handler is { requiresAsyncInternal: true }
+            ) {
                 throw new InvalidOperationException("An asynchronous history entry cannot join a synchronous transaction.");
             }
             Record(new DataOperation(this, name, change));

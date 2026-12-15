@@ -132,14 +132,12 @@ public sealed record ScriptExecutionHierarchy(
     internal static ScriptExecutionHierarchy Decode(
         ReadOnlySpan<byte> bytes,
         ScriptExecutionIdentity identity
-    )
-        => Validate(JsonSerializer.Deserialize(bytes, SceneEditJsonContext.Default.ScriptExecutionHierarchy), identity);
+    ) => Validate(JsonSerializer.Deserialize(bytes, SceneEditJsonContext.Default.ScriptExecutionHierarchy), identity);
 
     internal static ScriptExecutionHierarchy Validate(
         ScriptExecutionHierarchy? snapshot,
         ScriptExecutionIdentity identity
-    )
-    {
+    ) {
         if (snapshot is null || snapshot.identity != identity || snapshot.sequence <= 0 || snapshot.scenes.IsDefault
             || snapshot.scenes.Length > ScriptExecutionSceneSet.SCENE_LIMIT
         ) {

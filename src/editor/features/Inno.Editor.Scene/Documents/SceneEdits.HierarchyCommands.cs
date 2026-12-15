@@ -176,8 +176,8 @@ public sealed partial class SceneEdits
             return new(SceneEditStatus.Rejected, "Select a supported number of objects to move.");
         }
         if (m_queries.FindHierarchyTarget(destination.reference) is not { } current
-            || m_queries.FindHierarchyTarget(current.scene) is not { } scene)
-        {
+            || m_queries.FindHierarchyTarget(current.scene) is not { } scene
+        ) {
             return new(SceneEditStatus.TargetUnavailable, "The move destination has retired.");
         }
         if (current.scene != destination.scene || scene.hierarchyRevision != destination.hierarchyRevision)
@@ -201,8 +201,8 @@ public sealed partial class SceneEdits
                 return HierarchyConflict();
             }
             if (!source.isEditable || !selected.Add(target.reference)
-                || target.reference.runtimeIdentity.domainID != destination.reference.runtimeIdentity.domainID)
-            {
+                || target.reference.runtimeIdentity.domainID != destination.reference.runtimeIdentity.domainID
+            ) {
                 return new(SceneEditStatus.Rejected, "Select distinct editable objects from the destination world.");
             }
         }
@@ -214,14 +214,15 @@ public sealed partial class SceneEdits
                 parent = current.kind == SceneObjectKind.Object ? current : null;
                 break;
             case ScenePlacement.Before or ScenePlacement.After when index is null
-                && current.siblingIndex is int sibling && !selected.Contains(current.reference):
+            && current.siblingIndex is int sibling && !selected.Contains(current.reference):
                 parent = current.parent is { } owner && owner != scene.reference ? m_queries.FindHierarchyTarget(owner) : null;
                 if (current.parent != (parent?.reference ?? scene.reference))
                 {
                     return new(SceneEditStatus.TargetUnavailable, "The destination parent has retired.");
                 }
-                int removed = targets.Count(source =>
-                    source.scene == scene.reference && source.parent == current.parent && source.siblingIndex < sibling
+                int removed = targets.Count(
+                    source =>
+                        source.scene == scene.reference && source.parent == current.parent && source.siblingIndex < sibling
                 );
                 index = sibling - removed + (placement == ScenePlacement.After ? 1 : 0);
                 break;
@@ -229,8 +230,8 @@ public sealed partial class SceneEdits
                 return new(SceneEditStatus.Rejected, "The placement is not valid for the destination.");
         }
         for (SceneObjectSnapshot? ancestor = parent; ancestor is { kind: SceneObjectKind.Object };
-             ancestor = ancestor.parent is { } owner ? m_queries.FindHierarchyTarget(owner) : null)
-        {
+             ancestor = ancestor.parent is { } owner ? m_queries.FindHierarchyTarget(owner) : null
+        ) {
             if (selected.Contains(ancestor.reference))
             {
                 return new(SceneEditStatus.Rejected, "A selection cannot be moved beneath itself.");
@@ -269,17 +270,25 @@ public sealed partial class SceneEdits
             ScriptExecutionSceneEditState.Applied => new(SceneEditStatus.Applied, requestID: receipt.requestID),
             ScriptExecutionSceneEditState.NoChange => new(SceneEditStatus.NoChange, requestID: receipt.requestID),
             ScriptExecutionSceneEditState.Conflict => new(
-                SceneEditStatus.Conflict, "The scene edit preconditions no longer match the worker's state.", receipt.requestID
+                SceneEditStatus.Conflict,
+                "The scene edit preconditions no longer match the worker's state.",
+                receipt.requestID
             ),
             ScriptExecutionSceneEditState.TargetUnavailable => new(
-                SceneEditStatus.TargetUnavailable, "A worker-owned target has retired.", receipt.requestID
+                SceneEditStatus.TargetUnavailable,
+                "A worker-owned target has retired.",
+                receipt.requestID
             ),
             ScriptExecutionSceneEditState.Rejected => new(
-                SceneEditStatus.Rejected, "The worker did not admit the edit.", receipt.requestID
+                SceneEditStatus.Rejected,
+                "The worker did not admit the edit.",
+                receipt.requestID
             ),
             ScriptExecutionSceneEditState.Canceled => Canceled() with { requestID = receipt.requestID },
             ScriptExecutionSceneEditState.OutcomeUnknown => new(
-                SceneEditStatus.OutcomeUnknown, $"The worker could not confirm scene edit {receipt.requestID:D}.", receipt.requestID
+                SceneEditStatus.OutcomeUnknown,
+                $"The worker could not confirm scene edit {receipt.requestID:D}.",
+                receipt.requestID
             ),
             _ => new(SceneEditStatus.Fault, "The worker failed to execute the edit.", receipt.requestID)
         };

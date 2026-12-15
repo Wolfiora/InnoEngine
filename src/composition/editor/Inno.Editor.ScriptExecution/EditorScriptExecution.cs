@@ -281,7 +281,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ) {
                 bool isPlay = session == world;
                 ScriptExecutionSceneSet? checkpoint = Capture(
-                    session, viewports, isPlay ? input : null, playback, isPlay && !running, cancellationToken
+                    session,
+                    viewports,
+                    isPlay ? input : null,
+                    playback,
+                    isPlay && !running,
+                    cancellationToken
                 );
                 m_frames.ReplyToCaptureAsync(
                     channel,
@@ -480,7 +485,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         PrepareRendering(present: true);
                         rendering?.NavigateScene(sceneNavigation);
                         presentedViewports = rendering?.RefreshPaused(
-                            world, ReadFrame(), requestedViewports, presentedViewports, out presentationPending
+                            world,
+                            ReadFrame(),
+                            requestedViewports,
+                            presentedViewports,
+                            out presentationPending
                         ) ?? default;
                         break;
                     case ScriptExecutionOperation.Step when !running:
@@ -506,7 +515,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         throw new InvalidDataException("The requested barrier conflicts with the Play clock.");
                 }
                 var receipt = new ScriptExecutionReceipt(
-                    ReadFrame(), UpdateHierarchy(), presentedViewports, input.textInput, presentationPending
+                    ReadFrame(),
+                    UpdateHierarchy(),
+                    presentedViewports,
+                    input.textInput,
+                    presentationPending
                 );
                 control.ReplyAsync(channel, receipt, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
@@ -591,7 +604,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             running
                         );
                         m_frames.ReplyToSceneEditAsync(channel, result, changed, control, cancellationToken)
-                            .AsTask().GetAwaiter().GetResult();
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadHierarchy)
@@ -599,7 +614,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
                         ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
                         m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
-                            .AsTask().GetAwaiter().GetResult();
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
                         previousHierarchy = current;
                         continue;
                     }
@@ -766,8 +783,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     private static ScriptExecutionWorldState? ReadWorldState(
         RuntimeSession world,
         bool clockStopped = false
-    )
-    {
+    ) {
         IReadOnlyList<GameScene> loaded = world.scenes.loadedScenes;
         if (loaded.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
         {
@@ -889,8 +905,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
         }
 
-        private ForwardedDevice Connect(int slot, string typeID)
-        {
+        private ForwardedDevice Connect(
+            int slot,
+            string typeID
+        ) {
             if (m_devices.TryGetValue(slot, out ForwardedDevice? existing))
             {
                 return existing.typeID == typeID
@@ -910,14 +928,19 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
         }
 
-        private static void SetControl(ForwardedDevice device, string control, double value)
-        {
+        private static void SetControl(
+            ForwardedDevice device,
+            string control,
+            double value
+        ) {
             device.connection.SetValue(control, value);
             device.controls[control] = value;
         }
 
-        private sealed record ForwardedDevice(string typeID, InputDeviceConnection connection)
-        {
+        private sealed record ForwardedDevice(
+            string typeID,
+            InputDeviceConnection connection
+        ) {
             internal Dictionary<string, double> controls { get; } = new(StringComparer.Ordinal);
         }
     }

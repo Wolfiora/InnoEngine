@@ -19,8 +19,7 @@ internal sealed partial class WorkerSceneEdits(
     ScriptExecutionIdentity identity,
     SerializationRegistry serialization,
     EditorValueCodec valueCodec
-)
-{
+) {
     private const int RECEIPT_LIMIT = 256;
 
     private readonly Dictionary<Guid, (byte[] fingerprint, ScriptExecutionSceneEditReceipt receipt)> m_receipts = [];
@@ -60,18 +59,28 @@ internal sealed partial class WorkerSceneEdits(
                 {
                     return null;
                 }
-                entries.Add(new(
-                    CaptureTarget(gameObject),
-                    gameObject.transform.parent is { } parent ? CaptureTarget(parent.gameObject) : null,
-                    gameObject.name,
-                    gameObject.transform.siblingIndex,
-                    gameObject.activeSelf,
-                    gameObject.tag,
-                    gameObject.layer.index,
-                    components
-                ));
+                entries.Add(
+                    new(
+                        CaptureTarget(gameObject),
+                        gameObject.transform.parent is { } parent ? CaptureTarget(parent.gameObject) : null,
+                        gameObject.name,
+                        gameObject.transform.siblingIndex,
+                        gameObject.activeSelf,
+                        gameObject.tag,
+                        gameObject.layer.index,
+                        components
+                    )
+                );
             }
-            scenes.Add(new(new(CaptureTarget(scene), scene.hierarchyRevision), scene.name, entries.MoveToImmutable(), systems, scene.elementRevision));
+            scenes.Add(
+                new(
+                    new(CaptureTarget(scene), scene.hierarchyRevision),
+                    scene.name,
+                    entries.MoveToImmutable(),
+                    systems,
+                    scene.elementRevision
+                )
+            );
         }
         return new(identity, checked(++m_projectionSequence), owner.scenes.activeScene?.identity.persistentID, scenes.MoveToImmutable());
 
@@ -127,14 +136,19 @@ internal sealed partial class WorkerSceneEdits(
                                                       ScriptExecutionSceneEditOperation.Move => Move(edit),
                                                       ScriptExecutionSceneEditOperation.Place => Place(edit),
                                                       ScriptExecutionSceneEditOperation.SetProperties => SetProperties(edit),
-                                                      ScriptExecutionSceneEditOperation.SetAnimationParameter => SetAnimationParameter(edit),
+                                                      ScriptExecutionSceneEditOperation.SetAnimationParameter => SetAnimationParameter(
+                                                          edit
+                                                      ),
                                                       ScriptExecutionSceneEditOperation.SetEnabled => SetEnabled(edit),
                                                       ScriptExecutionSceneEditOperation.SetMetadata => SetMetadata(edit),
-                                                      ScriptExecutionSceneEditOperation.CreateObject or ScriptExecutionSceneEditOperation.RestoreSubtree
-                                                          or ScriptExecutionSceneEditOperation.RemoveSubtree or ScriptExecutionSceneEditOperation.DuplicateSubtree
+                                                      ScriptExecutionSceneEditOperation.CreateObject
+                                                      or ScriptExecutionSceneEditOperation.RestoreSubtree
+                                                      or ScriptExecutionSceneEditOperation.RemoveSubtree
+                                                      or ScriptExecutionSceneEditOperation.DuplicateSubtree
                                                           => EditSubtree(edit),
-                                                      ScriptExecutionSceneEditOperation.AddElement or ScriptExecutionSceneEditOperation.RemoveElement
-                                                          or ScriptExecutionSceneEditOperation.RestoreElement => EditElement(edit),
+                                                      ScriptExecutionSceneEditOperation.AddElement
+                                                      or ScriptExecutionSceneEditOperation.RemoveElement
+                                                      or ScriptExecutionSceneEditOperation.RestoreElement => EditElement(edit),
                                                       _ => new(edit.requestID, ScriptExecutionSceneEditState.Rejected, [])
                                                   };
         byte[] output = receipt.Encode();
@@ -211,11 +225,13 @@ internal sealed partial class WorkerSceneEdits(
         var changes = ImmutableArray.CreateBuilder<ScriptExecutionScenePlacementChange>(placements.Count);
         foreach (SceneObjectPlacementChange placement in placements)
         {
-            changes.Add(new(
-                CaptureTarget(world.FindCommitted<GameObject>(placement.before.objectID)!),
-                CapturePlacement(placement.before),
-                CapturePlacement(placement.after)
-            ));
+            changes.Add(
+                new(
+                    CaptureTarget(world.FindCommitted<GameObject>(placement.before.objectID)!),
+                    CapturePlacement(placement.before),
+                    CapturePlacement(placement.after)
+                )
+            );
         }
         return new(edit.requestID, ScriptExecutionSceneEditState.Applied, changes.MoveToImmutable());
     }
@@ -231,8 +247,8 @@ internal sealed partial class WorkerSceneEdits(
                 || Resolve<GameScene>(item.before.scene) is null
                 || Resolve<GameScene>(item.after.scene) is null
                 || item.before.parent is { } oldParent && Resolve<GameObject>(oldParent) is null
-                || item.after.parent is { } newParent && Resolve<GameObject>(newParent) is null)
-            {
+                || item.after.parent is { } newParent && Resolve<GameObject>(newParent) is null
+            ) {
                 return new(edit.requestID, ScriptExecutionSceneEditState.TargetUnavailable, []);
             }
             var current = new ScriptExecutionScenePlacement(
@@ -245,7 +261,9 @@ internal sealed partial class WorkerSceneEdits(
                 return new(edit.requestID, ScriptExecutionSceneEditState.Conflict, []);
             }
             changed |= current != item.after;
-            destination.Add(new(item.after.scene.persistentID, item.target.persistentID, item.after.parent?.persistentID, item.after.index));
+            destination.Add(
+                new(item.after.scene.persistentID, item.target.persistentID, item.after.parent?.persistentID, item.after.index)
+            );
         }
         if (!changed)
         {
@@ -334,6 +352,9 @@ internal sealed partial class WorkerSceneEdits(
         => new(owner.identities.domainID, target.runtimeID);
 
     private static ScriptExecutionSceneTarget CaptureTarget(EngineObject target)
-        => new(target.identity.persistentID, target.identity.runtimeID
-               ?? throw new InvalidOperationException("A published hierarchy target is not registered."));
+        => new(
+            target.identity.persistentID,
+            target.identity.runtimeID
+            ?? throw new InvalidOperationException("A published hierarchy target is not registered.")
+        );
 }

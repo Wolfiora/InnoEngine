@@ -83,9 +83,12 @@ public sealed partial class SceneEdits
             : null;
         if (creation is { isValid: false })
         {
-            return ValueTask.FromResult(new SceneEditResult(
-                SceneEditStatus.Rejected, "An initial object needs a nonblank, bounded name and a finite local position."
-            ));
+            return ValueTask.FromResult(
+                new SceneEditResult(
+                    SceneEditStatus.Rejected,
+                    "An initial object needs a nonblank, bounded name and a finite local position."
+                )
+            );
         }
         if (CheckCreateGameObject(destination) is { } failure)
         {
@@ -111,8 +114,8 @@ public sealed partial class SceneEdits
 
         GameScene scene = ResolveLocalTarget<GameScene>(m_workspace.world, destination.scene);
         Transform? parent = destination.kind == SceneObjectKind.Object
-            ? ResolveLocalTarget<GameObject>(m_workspace.world, destination.reference).transform
-            : null;
+                            ? ResolveLocalTarget<GameObject>(m_workspace.world, destination.reference).transform
+                            : null;
         GameObject created = CreateLocalGameObject(scene, parent, initial);
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied)
         {
@@ -156,8 +159,10 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private SceneEditResult? CheckAuthoringTargets(IReadOnlyList<SceneObjectSnapshot> targets, SceneObjectKind kind)
-    {
+    private SceneEditResult? CheckAuthoringTargets(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind
+    ) {
         if (targets.Count == 0)
         {
             return new(SceneEditStatus.Rejected, "Select at least one target.");
@@ -258,15 +263,18 @@ public sealed partial class SceneEdits
         {
             return ValueTask.FromResult(failure);
         }
-        if (prefabID == Guid.Empty || !m_workspace.pipeline.TryLoad(prefabID, out PrefabAsset? prefab) || prefab is null || prefab.isMissing)
-        {
+        if (prefabID == Guid.Empty
+            || !m_workspace.pipeline.TryLoad(prefabID, out PrefabAsset? prefab)
+            || prefab is null
+            || prefab.isMissing
+        ) {
             return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "The prefab asset is unavailable."));
         }
         SceneWorld world = m_workspace.world;
         GameScene scene = ResolveLocalTarget<GameScene>(world, destination.scene);
         Transform? parent = destination.kind == SceneObjectKind.Object
-            ? ResolveLocalTarget<GameObject>(world, destination.reference).transform
-            : null;
+                            ? ResolveLocalTarget<GameObject>(world, destination.reference).transform
+                            : null;
         GameObject instance = InstantiateLocalPrefab(prefab, scene, parent);
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied)
         {

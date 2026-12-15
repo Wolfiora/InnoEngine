@@ -116,8 +116,10 @@ internal sealed partial class AvaloniaViewport
         CancelInteraction();
     }
 
-    private void OnSceneWindowDeactivated(object? sender, EventArgs args)
-    {
+    private void OnSceneWindowDeactivated(
+        object? sender,
+        EventArgs args
+    ) {
         SetPlaySceneInput(default);
         CancelInteraction();
     }
@@ -241,8 +243,8 @@ internal sealed partial class AvaloniaViewport
         if (m_playSceneInput != default)
         {
             if (m_sceneWindow is { IsActive: true } && m_interactions.TryGetModule(out AvaloniaViewportSession? session)
-                && session is { playing: true } && (session.sessionID, session.generation) == m_playSceneInput)
-            {
+                && session is { playing: true } && (session.sessionID, session.generation) == m_playSceneInput
+            ) {
                 DispatchPlayScenePointer(args, phase, wheel, session);
             }
             else

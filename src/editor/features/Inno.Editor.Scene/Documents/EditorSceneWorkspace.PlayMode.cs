@@ -135,8 +135,8 @@ internal sealed partial class EditorSceneWorkspace
             {
                 m_selectionHandoff = null;
                 if (editSelectionID is Guid id && workspace.m_selection is { selectedTarget: null } selection
-                    && hierarchy.FindInitialSelection(id) is { } target)
-                {
+                    && hierarchy.FindInitialSelection(id) is { } target
+                ) {
                     selection.SetSelection(target);
                 }
             }

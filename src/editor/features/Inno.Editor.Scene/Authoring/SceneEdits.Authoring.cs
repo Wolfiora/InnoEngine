@@ -84,10 +84,10 @@ public sealed partial class SceneEdits
             return new(SceneEditStatus.Conflict, "The queried target has changed.");
         }
         bool declared = snapshot.element is { } element
-            ? invocation.id.StartsWith(PROPERTY_COMMAND_PREFIX, StringComparison.Ordinal)
-              && manifest.types.Any(type => type.id == element.typeID
-                  && type.properties.ContainsKey(invocation.id[PROPERTY_COMMAND_PREFIX.Length..]))
-            : manifest.commands.Any(command => command.id == invocation.id);
+                        ? invocation.id.StartsWith(PROPERTY_COMMAND_PREFIX, StringComparison.Ordinal)
+                          && manifest.types.Any(type => type.id == element.typeID
+                                                        && type.properties.ContainsKey(invocation.id[PROPERTY_COMMAND_PREFIX.Length..]))
+                        : manifest.commands.Any(command => command.id == invocation.id);
         return declared ? null : new(SceneEditStatus.Rejected, "The command is not declared for this target.");
     }
 
@@ -143,8 +143,8 @@ public sealed partial class SceneEdits
         if (!ReferenceEquals(authoring, command.session)
             || command.session.manifest?.revision != command.query.generation
             || m_queries.CaptureAuthoringTarget(command.target) is not { } snapshot
-            || snapshot.document != command.query.document)
-        {
+            || snapshot.document != command.query.document
+        ) {
             return new(SceneEditStatus.Conflict, "The authoring command is stale.");
         }
         PreparedAuthoringResult prepared = command.preparation.GetAwaiter().GetResult();
@@ -162,8 +162,8 @@ public sealed partial class SceneEdits
         foreach (AuthoringEdit edit in prepared.edits)
         {
             if (!snapshot.properties.TryGetValue(edit.path, out ScenePropertySnapshot? property)
-                || property.contracts.FirstOrDefault() is not { } contract)
-            {
+                || property.contracts.FirstOrDefault() is not { } contract
+            ) {
                 return new(SceneEditStatus.Rejected, "The command addresses a property outside the queried target document.");
             }
             assignments.Add(new()
@@ -193,7 +193,10 @@ public sealed partial class SceneEdits
         await retired.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private sealed record PreparedAuthoringResult(AuthoringEdit[] edits, AuthoringElement? element);
+    private sealed record PreparedAuthoringResult(
+        AuthoringEdit[] edits,
+        AuthoringElement? element
+    );
 
     private sealed record PendingAuthoringCommand(
         EditorObjectReference target,

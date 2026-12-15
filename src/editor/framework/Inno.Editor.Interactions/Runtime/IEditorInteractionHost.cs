@@ -405,7 +405,10 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// The owner-thread lease that retires routing for this domain.
     /// </returns>
     [ScriptingApiIgnore]
-    IDisposable RegisterProjectedDomain(IdentityDomainID domain, Func<EditorObjectReference, bool> contains);
+    IDisposable RegisterProjectedDomain(
+        IdentityDomainID domain,
+        Func<EditorObjectReference, bool> contains
+    );
 
     /// <summary>
     /// Replaces the selection with an ordered set of exact local or projected references.
@@ -419,7 +422,10 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// <returns>
     /// False if any reference retired; the existing selection is unchanged in that case.
     /// </returns>
-    bool TrySetSelection(IReadOnlyList<EditorObjectReference> references, EditorObjectReference? anchor);
+    bool TrySetSelection(
+        IReadOnlyList<EditorObjectReference> references,
+        EditorObjectReference? anchor
+    );
 
     /// <summary>
     /// Resolves a persistent identity through one explicitly selected Editor identity domain.

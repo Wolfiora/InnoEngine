@@ -72,8 +72,8 @@ public sealed partial class SceneQueries
         using IDisposable operation = EnterQuery(0, 1);
         if (!m_workspace.canPersist
             || m_workspace.localWorld?.FindCommitted<EngineObject>(target.runtimeIdentity) is not { } instance
-            || instance.identity.persistentID != target.persistentID || !Capture(instance).isEditable)
-        {
+            || instance.identity.persistentID != target.persistentID || !Capture(instance).isEditable
+        ) {
             return null;
         }
         AuthoringElement? element = instance switch

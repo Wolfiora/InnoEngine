@@ -188,9 +188,10 @@ internal sealed partial class EditorActionRouter
         var resolved = new object[request.targets.Count];
         targets = Array.AsReadOnly(resolved);
         bool useReferences = index.TryGetValue(request.action, out EditorExtensionCatalog.ActionRegistration[]? registrations)
-                             && registrations.Any(registration =>
-                                 registration.targetType == typeof(EditorObjectReference)
-                                 && (registration.area is null || registration.area == request.area)
+                             && registrations.Any(
+                                 registration =>
+                                     registration.targetType == typeof(EditorObjectReference)
+                                     && (registration.area is null || registration.area == request.area)
                              );
         for (int index = 0; index < request.targets.Count; index++)
         {

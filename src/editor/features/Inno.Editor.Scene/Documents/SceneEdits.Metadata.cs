@@ -128,8 +128,8 @@ public sealed partial class SceneEdits
                 || assignment.name is null && assignment.tag is null && !assignment.layer.HasValue
                 || assignment.name is { } name && string.IsNullOrWhiteSpace(name)
                 || assignment.tag is { } tag && string.IsNullOrWhiteSpace(tag)
-                || !seen.Add(target.reference) || target.reference.runtimeIdentity.domainID != first.runtimeIdentity.domainID)
-            {
+                || !seen.Add(target.reference) || target.reference.runtimeIdentity.domainID != first.runtimeIdentity.domainID
+            ) {
                 return new(SceneEditStatus.Rejected, "Use distinct targets from one world and valid metadata fields for each target.");
             }
             if (m_queries.FindHierarchyTarget(target.reference) is not { } current || current.kind != target.kind)
@@ -141,14 +141,14 @@ public sealed partial class SceneEdits
                 return new(SceneEditStatus.Rejected, "Select editable scenes or objects.");
             }
             if (remote is null && (!m_workspace.canPersist
-                || m_workspace.localWorld?.FindCommitted<EngineObject>(target.reference.runtimeIdentity) is null))
-            {
+                                   || m_workspace.localWorld?.FindCommitted<EngineObject>(target.reference.runtimeIdentity) is null)
+            ) {
                 return new(SceneEditStatus.Rejected, "Select a target from the editable authoring world.");
             }
             if (assignment.name is not null && target.name != current.name
                 || assignment.tag is not null && target.tag != current.tag
-                || assignment.layer.HasValue && target.layerIndex != current.layerIndex)
-            {
+                || assignment.layer.HasValue && target.layerIndex != current.layerIndex
+            ) {
                 return new(SceneEditStatus.Conflict, "The captured metadata has changed. Read it again.");
             }
             if (remote is not null && !CaptureMetadataChange(assignment).isValid)
@@ -177,9 +177,14 @@ public sealed partial class SceneEdits
         {
             long sequence = remote.NextEditSequence();
             var request = new ScriptExecutionSceneEdit(
-                ScriptExecutionSceneEdit.CreateRequestID(sequence), sequence, ScriptExecutionSceneEditOperation.SetMetadata, [], [],
+                ScriptExecutionSceneEdit.CreateRequestID(sequence),
+                sequence,
+                ScriptExecutionSceneEditOperation.SetMetadata,
+                [],
+                [],
                 metadata: assignments.Select(static assignment => new ScriptExecutionSceneMetadataEdit(
-                    ToWorkerTarget(assignment.target.reference), CaptureMetadataChange(assignment)
+                    ToWorkerTarget(assignment.target.reference),
+                    CaptureMetadataChange(assignment)
                 )).ToImmutableArray()
             );
             return SubmitPlayEdit(remote, request, historyName, cancellationToken);

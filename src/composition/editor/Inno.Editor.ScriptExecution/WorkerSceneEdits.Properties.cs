@@ -47,12 +47,21 @@ internal sealed partial class WorkerSceneEdits
             {
                 InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
                 ImmutableArray<ScriptExecutionPropertyContract> contracts = valueCodec.Describe(property.propertyType, serialization)
-                    .Select(ToWireContract).ToImmutableArray();
+                    .Select(ToWireContract)
+                    .ToImmutableArray();
                 string value = valueCodec.WriteJson(property.GetValue(), property.propertyType, serialization);
                 return new(
-                    state.name, state.label, state.tooltip,
-                    state.isVisible && property.visibility != PropertyVisibility.RuntimeGet, state.minimum, state.maximum,
-                    state.conditionMembers.ToImmutableArray(), contracts, value, string.Empty, ReadOnlyReason(target, property, state, value)
+                    state.name,
+                    state.label,
+                    state.tooltip,
+                    state.isVisible && property.visibility != PropertyVisibility.RuntimeGet,
+                    state.minimum,
+                    state.maximum,
+                    state.conditionMembers.ToImmutableArray(),
+                    contracts,
+                    value,
+                    string.Empty,
+                    ReadOnlyReason(target, property, state, value)
                 );
             }
             catch (Exception failure) when (CanRejectProperty(failure))
@@ -108,8 +117,8 @@ internal sealed partial class WorkerSceneEdits
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
                 if (valueCodec.Describe(property.propertyType, serialization).FirstOrDefault()?.contract != change.contract
-                    || before != change.expectedJson)
-                {
+                    || before != change.expectedJson
+                ) {
                     return Reply(ScriptExecutionSceneEditState.Conflict);
                 }
                 object? replacement = valueCodec.ReadJson(change.json, property.propertyType, serialization);
@@ -117,14 +126,16 @@ internal sealed partial class WorkerSceneEdits
                 {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
-                prepared.Add(new(
-                    entry,
-                    target,
-                    property,
-                    valueCodec.ReadJson(before, property.propertyType, serialization),
-                    replacement,
-                    valueCodec.WriteJson(replacement, property.propertyType, serialization) != before
-                ));
+                prepared.Add(
+                    new(
+                        entry,
+                        target,
+                        property,
+                        valueCodec.ReadJson(before, property.propertyType, serialization),
+                        replacement,
+                        valueCodec.WriteJson(replacement, property.propertyType, serialization) != before
+                    )
+                );
             }
         }
         catch (Exception failure) when (CanRejectProperty(failure))
@@ -148,8 +159,8 @@ internal sealed partial class WorkerSceneEdits
                 string current = Read(item.property);
                 if (!ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target)
                     || current != item.entry.change.expectedJson || ReadOnlyReason(item.target, item.property, state, current).Length != 0
-                    || !state.AllowsValue(item.replacement))
-                {
+                    || !state.AllowsValue(item.replacement)
+                ) {
                     return RollBack(ScriptExecutionSceneEditState.Conflict);
                 }
                 if (!SceneIsUnchanged())
@@ -193,7 +204,10 @@ internal sealed partial class WorkerSceneEdits
                 return Reply(ScriptExecutionSceneEditState.NoChange);
             }
             var receipt = new ScriptExecutionSceneEditReceipt(
-                edit.requestID, ScriptExecutionSceneEditState.Applied, [], properties: changes.ToImmutable()
+                edit.requestID,
+                ScriptExecutionSceneEditState.Applied,
+                [],
+                properties: changes.ToImmutable()
             );
             // Swapping the before and after values does not change the encoded length.
             var replay = edit with { sequence = long.MaxValue, properties = receipt.properties, requireExactProperties = true };
@@ -231,8 +245,8 @@ internal sealed partial class WorkerSceneEdits
             try
             {
                 if (prepared.Any(item => !ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target)
-                    || Read(item.property) != item.entry.change.expectedJson))
-                {
+                                         || Read(item.property) != item.entry.change.expectedJson)
+                ) {
                     state = ScriptExecutionSceneEditState.OutcomeUnknown;
                 }
             }
@@ -277,8 +291,12 @@ internal sealed partial class WorkerSceneEdits
         bool changed
     );
 
-    private string ReadOnlyReason(EngineObject target, SerializedProperty property, InspectionPropertyState state, string value)
-    {
+    private string ReadOnlyReason(
+        EngineObject target,
+        SerializedProperty property,
+        InspectionPropertyState state,
+        string value
+    ) {
         const PropertyVisibility required = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
         if (!state.isVisible || state.isReadOnly || !property.canWrite || (property.visibility & required) != required)
         {
@@ -286,7 +304,7 @@ internal sealed partial class WorkerSceneEdits
         }
         bool transformChannel = target is Transform
                                 && property.name is nameof(Transform.localPosition)
-                                    or nameof(Transform.localRotation) or nameof(Transform.localScale);
+                                   or nameof(Transform.localRotation) or nameof(Transform.localScale);
         if (!transformChannel && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name))
         {
             return "The property is not marked PlayEditable.";
@@ -296,13 +314,15 @@ internal sealed partial class WorkerSceneEdits
                : "The property value exceeds the Play edit limit.";
     }
 
-    private static bool IsValidTransformValue(EngineObject target, object? value)
-        => target is not Transform || value switch
-        {
-            Vector3 number => float.IsFinite(number.x) && float.IsFinite(number.y) && float.IsFinite(number.z),
-            Quaternion rotation => IsUsableRotation(rotation),
-            _ => false
-        };
+    private static bool IsValidTransformValue(
+        EngineObject target,
+        object? value
+    ) => target is not Transform || value switch
+    {
+        Vector3 number => float.IsFinite(number.x) && float.IsFinite(number.y) && float.IsFinite(number.z),
+        Quaternion rotation => IsUsableRotation(rotation),
+        _ => false
+    };
 
     private static bool IsUsableRotation(Quaternion rotation)
     {
@@ -321,7 +341,10 @@ internal sealed partial class WorkerSceneEdits
             contract.elementContract,
             contract.keyContract,
             contract.members.Select(static member => new ScriptExecutionPropertyMember(
-                member.name, member.contract, member.canEncode, member.canDecode
+                member.name,
+                member.contract,
+                member.canEncode,
+                member.canDecode
             )).ToImmutableArray(),
             contract.names.ToImmutableArray(),
             contract.reason

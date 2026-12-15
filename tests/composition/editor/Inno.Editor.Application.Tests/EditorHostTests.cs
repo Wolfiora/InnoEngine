@@ -191,8 +191,10 @@ public sealed partial class EditorHostTests : IDisposable
 
         internal IdentityAllocator identities => product.identities;
 
-        internal TElement AddElement<TElement>(EngineObject owner, string action)
-            where TElement : EngineObject
+        internal TElement AddElement<TElement>(
+            EngineObject owner,
+            string action
+        ) where TElement : EngineObject
         {
             EditorActionRequest request = interactions.CreateRequest(
                 action,

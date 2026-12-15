@@ -52,7 +52,9 @@ public sealed partial class SceneEdits
         string contract = property.contracts[0].contract;
         if (m_editorValueCodec.Describe(type, serialization: null)[0].contract != contract)
         {
-            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "The proposed value does not match the property's declared type."));
+            return ValueTask.FromResult(
+                new SceneEditResult(SceneEditStatus.Rejected, "The proposed value does not match the property's declared type.")
+            );
         }
         string json;
         try
@@ -100,8 +102,10 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private SceneEditResult? CheckPropertyAssignment(EditorObjectReference reference, ScenePropertyAssignment assignment)
-    {
+    private SceneEditResult? CheckPropertyAssignment(
+        EditorObjectReference reference,
+        ScenePropertyAssignment assignment
+    ) {
         if (PlayOwnerFor(reference) is { } remote)
         {
             if (remote.Find(reference) is not { isMissing: false })
@@ -109,8 +113,8 @@ public sealed partial class SceneEdits
                 return new(SceneEditStatus.TargetUnavailable, "The target is not in the current Play projection.");
             }
             if (remote.FindProperty(reference, assignment.property) is not { json: { } value } row
-                || row.contracts.Count == 0)
-            {
+                || row.contracts.Count == 0
+            ) {
                 return new(SceneEditStatus.Rejected, "The property projection is not available.");
             }
             if (row.inspection.isReadOnly)
@@ -122,8 +126,8 @@ public sealed partial class SceneEdits
                 return new(SceneEditStatus.Conflict, "The projected property value or contract has changed.");
             }
             if (assignment.json is not { Length: > 0 and <= ScriptExecutionPropertyChange.VALUE_LIMIT }
-                || assignment.componentName is not null)
-            {
+                || assignment.componentName is not null
+            ) {
                 return new(SceneEditStatus.Rejected, "Play requires a bounded JSON replacement for the whole property.");
             }
             return CheckOwnerAdmission(reference);
@@ -190,7 +194,9 @@ public sealed partial class SceneEdits
         {
             if (FindLocalPropertyTarget(targets[index]) is not { } target)
             {
-                return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "The exact property owner has retired."));
+                return ValueTask.FromResult(
+                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "The exact property owner has retired.")
+                );
             }
             local[index] = target;
         }
@@ -206,8 +212,8 @@ public sealed partial class SceneEdits
         properties = default;
         if (assignments.Count == 0 || targets.Count > ScriptExecutionSceneEdit.PROPERTY_LIMIT / assignments.Count
             || targets.Distinct().Count() != targets.Count
-            || assignments.Select(static item => item.property).Distinct(StringComparer.Ordinal).Count() != assignments.Count)
-        {
+            || assignments.Select(static item => item.property).Distinct(StringComparer.Ordinal).Count() != assignments.Count
+        ) {
             return new(SceneEditStatus.Rejected, "Select a bounded set of distinct Play property replacements.");
         }
         if (targets.Any(target => PlayOwnerFor(target) != remote))
@@ -223,10 +229,12 @@ public sealed partial class SceneEdits
                 {
                     return failure;
                 }
-                builder.Add(new(
-                    ToWorkerTarget(target),
-                    new(assignment.property, assignment.valueContract, assignment.expectedJson!, assignment.json!)
-                ));
+                builder.Add(
+                    new(
+                        ToWorkerTarget(target),
+                        new(assignment.property, assignment.valueContract, assignment.expectedJson!, assignment.json!)
+                    )
+                );
             }
         }
         properties = builder.MoveToImmutable();
@@ -251,7 +259,9 @@ public sealed partial class SceneEdits
         );
         if (request.Encode().Length > ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT)
         {
-            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "The property replacements exceed the Play edit limit."));
+            return ValueTask.FromResult(
+                new SceneEditResult(SceneEditStatus.Rejected, "The property replacements exceed the Play edit limit.")
+            );
         }
         historyName ??= properties.Length == 1 ? "Change " + properties[0].change.name : "Change Properties";
         return SubmitPlayEdit(remote, request, historyName, cancellationToken);

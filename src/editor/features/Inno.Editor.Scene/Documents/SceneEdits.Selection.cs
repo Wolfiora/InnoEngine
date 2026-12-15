@@ -49,7 +49,11 @@ public sealed partial class SceneEdits
         if (PlayOwnerFor(targets[0].reference) is { } remote)
         {
             return SubmitPlaySubtree(
-                remote, targets, ScriptExecutionSceneEditOperation.RemoveSubtree, HISTORY_NAME, cancellationToken
+                remote,
+                targets,
+                ScriptExecutionSceneEditOperation.RemoveSubtree,
+                HISTORY_NAME,
+                cancellationToken
             );
         }
         SceneWorld world = m_workspace.world;
@@ -61,7 +65,9 @@ public sealed partial class SceneEdits
         {
             if (!DeleteLocalGameObject(target))
             {
-                return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected object retired during deletion."));
+                return ValueTask.FromResult(
+                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected object retired during deletion.")
+                );
             }
         }
         transaction.Commit();
@@ -93,8 +99,10 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private SceneEditResult? CheckPlaySubtree(PlaySceneHierarchy remote, IReadOnlyList<SceneObjectSnapshot> targets)
-    {
+    private SceneEditResult? CheckPlaySubtree(
+        PlaySceneHierarchy remote,
+        IReadOnlyList<SceneObjectSnapshot> targets
+    ) {
         if (targets.Count is 0 or > ScriptExecutionSceneEdit.TARGET_LIMIT)
         {
             return new(SceneEditStatus.Rejected, "Select a bounded, nonempty group of Play objects.");
@@ -116,16 +124,16 @@ public sealed partial class SceneEdits
                 return new(SceneEditStatus.Rejected, "Select editable Play objects from one scene.");
             }
             if (current.scene != source.scene || current.hierarchyRevision != source.hierarchyRevision
-                || current.parent != source.parent || current.siblingIndex != source.siblingIndex)
-            {
+                || current.parent != source.parent || current.siblingIndex != source.siblingIndex
+            ) {
                 return HierarchyConflict();
             }
         }
         foreach (SceneObjectSnapshot source in targets)
         {
             for (EditorObjectReference? parent = source.parent; parent is { } owner && owner != scene;
-                 parent = remote.Find(owner)?.parent)
-            {
+                 parent = remote.Find(owner)?.parent
+            ) {
                 if (seen.Contains(owner))
                 {
                     return new(SceneEditStatus.Rejected, "Select nonoverlapping Play subtrees.");

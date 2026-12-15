@@ -494,7 +494,12 @@ internal sealed partial class EditorActionRouter(
             EditorActionResult result = await completion.ConfigureAwait(false);
             if (result.status == EditorActionStatus.Running)
             {
-                return DescribeFailure(action, objectID, EditorActionStatus.Failed, "The action's completion reported another running result.");
+                return DescribeFailure(
+                    action,
+                    objectID,
+                    EditorActionStatus.Failed,
+                    "The action's completion reported another running result."
+                );
             }
             return result.succeeded || result.diagnostic is not null
                    ? result
@@ -522,8 +527,10 @@ internal sealed partial class EditorActionRouter(
         return result;
     }
 
-    private void PublishFailure(string action, Diagnostic diagnostic)
-    {
+    private void PublishFailure(
+        string action,
+        Diagnostic diagnostic
+    ) {
         if (index.ContainsKey(action))
         {
             interactions.PublishActionDiagnostic(action, diagnostic);

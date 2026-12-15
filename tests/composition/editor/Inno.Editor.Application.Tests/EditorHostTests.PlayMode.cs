@@ -241,12 +241,14 @@ public sealed partial class EditorHostTests
         Assert.Empty(host.interactions.eventJournal.Read(moveCursor, [EditorEventKinds.ACTION], 10).events);
         EditorActionResult moved = AwaitPlayAction(host, play, pending);
         Assert.True(moved.succeeded, moved.message);
-        Assert.True(SpinWait.SpinUntil(() =>
-        {
-            play.Tick(0f);
-            host.Update(0f);
-            return !queries.IsHierarchyCurrent(parentView);
-        }, TimeSpan.FromSeconds(10)));
+        Assert.True(
+            SpinWait.SpinUntil(() =>
+            {
+                play.Tick(0f);
+                host.Update(0f);
+                return !queries.IsHierarchyCurrent(parentView);
+            }, TimeSpan.FromSeconds(10))
+        );
         Assert.Equal(frame, QueryPlayMode(host).frameCount);
         Assert.False(queries.IsHierarchyCurrent(parentView));
         SceneObjectSnapshot movedChild = queries.GetObjects(scene).Single(item => item.reference == childView.reference);
@@ -254,11 +256,13 @@ public sealed partial class EditorHostTests
         Assert.Null(child.transform.parent);
 
         host.Update(0f);
-        EditorEventRecord completed = Assert.Single(host.interactions.eventJournal.Read(
-            moveCursor,
-            [EditorEventKinds.ACTION],
-            10
-        ).events);
+        EditorEventRecord completed = Assert.Single(
+            host.interactions.eventJournal.Read(
+                moveCursor,
+                [EditorEventKinds.ACTION],
+                10
+            ).events
+        );
         Assert.Equal(SceneActionIDs.MOVE_GAME_OBJECTS, completed.name);
         Assert.Equal(nameof(EditorActionStatus.Succeeded), completed.status);
 
@@ -416,19 +420,23 @@ public sealed partial class EditorHostTests
         }
     }
 
-    private static EditorObjectReference WaitForPlayScene(InteractionFixture host, EditorPlayModeLoop play)
-    {
+    private static EditorObjectReference WaitForPlayScene(
+        InteractionFixture host,
+        EditorPlayModeLoop play
+    ) {
         EditorObjectReference[] scenes = [];
-        Assert.True(SpinWait.SpinUntil(
-            () =>
-            {
-                play.Tick(1f / 60f);
-                host.Update(1f / 60f);
-                scenes = QueryPlayMode(host).scenes.ToArray();
-                return scenes.Length != 0;
-            },
-            TimeSpan.FromSeconds(10)
-        ));
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    play.Tick(1f / 60f);
+                    host.Update(1f / 60f);
+                    scenes = QueryPlayMode(host).scenes.ToArray();
+                    return scenes.Length != 0;
+                },
+                TimeSpan.FromSeconds(10)
+            )
+        );
         return Assert.Single(scenes);
     }
 
@@ -441,15 +449,17 @@ public sealed partial class EditorHostTests
         {
             return result;
         }
-        Assert.True(SpinWait.SpinUntil(
-            () =>
-            {
-                play.Tick(0f);
-                host.Update(0f);
-                return completion.IsCompleted;
-            },
-            TimeSpan.FromSeconds(10)
-        ));
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    play.Tick(0f);
+                    host.Update(0f);
+                    return completion.IsCompleted;
+                },
+                TimeSpan.FromSeconds(10)
+            )
+        );
         return completion.GetAwaiter().GetResult();
     }
 

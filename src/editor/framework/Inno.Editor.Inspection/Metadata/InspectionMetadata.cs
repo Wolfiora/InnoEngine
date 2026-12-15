@@ -80,8 +80,10 @@ public sealed class InspectionMetadata
     /// Whether the member has the Play editing annotation, before applying other permissions.
     /// </returns>
     [ScriptingApiIgnore]
-    public bool IsPlayEditable(Type ownerType, string memberName)
-        => Resolve(ownerType, memberName) is { } member && GetAttributes(member).Any(static item => item is PlayEditableAttribute);
+    public bool IsPlayEditable(
+        Type ownerType,
+        string memberName
+    ) => Resolve(ownerType, memberName) is { } member && GetAttributes(member).Any(static item => item is PlayEditableAttribute);
 
     /// <summary>
     /// Reads the standard visibility, editability and value constraints of an authoring member.

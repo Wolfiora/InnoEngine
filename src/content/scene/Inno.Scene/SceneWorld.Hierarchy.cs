@@ -57,8 +57,10 @@ public sealed partial class SceneWorld
         {
             throw new InvalidOperationException("The destination parent belongs to another scene.");
         }
-        GameObject[] unique = targets.Distinct().Select(identity =>
-            FindCommitted<GameObject>(identity) ?? throw new InvalidOperationException("A selected GameObject is unavailable in this world.")
+        GameObject[] unique = targets.Distinct().Select(
+            identity =>
+                FindCommitted<GameObject>(identity)
+                ?? throw new InvalidOperationException("A selected GameObject is unavailable in this world.")
         ).ToArray();
         var selected = new HashSet<GameObject>(unique, ReferenceEqualityComparer.Instance);
         if (parentObject is not null && (selected.Contains(parentObject) || HasSelectedAncestor(parentObject, selected)))
@@ -72,8 +74,9 @@ public sealed partial class SceneWorld
         }
         Transform? destinationParent = parentObject?.transform;
         int siblingCount = destinationParent?.children.Count ?? scene.rootCount;
-        int movingSiblings = origins.Count(origin =>
-            ReferenceEquals(origin.scene, scene) && ReferenceEquals(origin.parent, destinationParent)
+        int movingSiblings = origins.Count(
+            origin =>
+                ReferenceEquals(origin.scene, scene) && ReferenceEquals(origin.parent, destinationParent)
         );
         int start = Math.Min(insertionIndex, siblingCount - movingSiblings);
         if (movingSiblings == origins.Length
@@ -100,20 +103,22 @@ public sealed partial class SceneWorld
             {
                 origins[index].target.transform.SetSiblingIndex(start);
             }
-            return Array.AsReadOnly(origins.Select(static origin => new SceneObjectPlacementChange(
-                new SceneObjectPlacement(
-                    origin.scene.identity.persistentID,
-                    origin.target.identity.persistentID,
-                    origin.parent?.gameObject.identity.persistentID,
-                    origin.siblingIndex
-                ),
-                new SceneObjectPlacement(
-                    origin.target.scene.identity.persistentID,
-                    origin.target.identity.persistentID,
-                    origin.target.transform.parent?.gameObject.identity.persistentID,
-                    origin.target.transform.siblingIndex
-                )
-            )).ToArray());
+            return Array.AsReadOnly(
+                origins.Select(static origin => new SceneObjectPlacementChange(
+                    new SceneObjectPlacement(
+                        origin.scene.identity.persistentID,
+                        origin.target.identity.persistentID,
+                        origin.parent?.gameObject.identity.persistentID,
+                        origin.siblingIndex
+                    ),
+                    new SceneObjectPlacement(
+                        origin.target.scene.identity.persistentID,
+                        origin.target.identity.persistentID,
+                        origin.target.transform.parent?.gameObject.identity.persistentID,
+                        origin.target.transform.siblingIndex
+                    )
+                )).ToArray()
+            );
         }
         catch (Exception failure)
         {
@@ -158,7 +163,8 @@ public sealed partial class SceneWorld
             GameScene scene = FindCommitted<GameScene>(placement.sceneID)
                               ?? throw new InvalidOperationException("The placement scene is not available.");
             GameObject? parent = placement.parentID is Guid id
-                                 ? FindCommitted<GameObject>(id) ?? throw new InvalidOperationException("The placement parent is not available.")
+                                 ? FindCommitted<GameObject>(id)
+                                   ?? throw new InvalidOperationException("The placement parent is not available.")
                                  : null;
             if (!roots.Add(target) || placement.siblingIndex < 0 || parent is not null && !ReferenceEquals(parent.scene, scene))
             {
@@ -166,11 +172,12 @@ public sealed partial class SceneWorld
             }
             destinations.Add(new(target, scene, parent?.transform, placement.siblingIndex));
         }
-        if (destinations.Any(destination =>
-                HasSelectedAncestor(destination.target, roots)
-                || destination.parent is not null
-                && (roots.Contains(destination.parent.gameObject) || HasSelectedAncestor(destination.parent.gameObject, roots))
-            )
+        if (destinations.Any(
+            destination =>
+                    HasSelectedAncestor(destination.target, roots)
+                    || destination.parent is not null
+                       && (roots.Contains(destination.parent.gameObject) || HasSelectedAncestor(destination.parent.gameObject, roots))
+        )
         ) {
             throw new InvalidOperationException("The placement requires disjoint roots and stable parents.");
         }

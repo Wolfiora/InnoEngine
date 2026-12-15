@@ -138,8 +138,21 @@ internal sealed partial class PlaySceneHierarchy(
     {
         EditorObjectReference scene = Reference(source.scene.scene);
         var snapshot = new SceneObjectSnapshot(
-            scene, scene, null, SceneObjectKind.Scene, types.GetTypeRef(typeof(GameScene)).stableID,
-            typeof(GameScene).FullName!, source.name, true, false, false, null, null, null, null, source.scene.revision,
+            scene,
+            scene,
+            null,
+            SceneObjectKind.Scene,
+            types.GetTypeRef(typeof(GameScene)).stableID,
+            typeof(GameScene).FullName!,
+            source.name,
+            true,
+            false,
+            false,
+            null,
+            null,
+            null,
+            null,
+            source.scene.revision,
             source.elementRevision
         );
         m_targets.Add(scene, snapshot);
@@ -151,9 +164,22 @@ internal sealed partial class PlaySceneHierarchy(
             ScriptExecutionHierarchyObject item = source.objects[index];
             EditorObjectReference target = Reference(item.target);
             var member = new SceneObjectSnapshot(
-                target, scene, item.parent is { } parent ? Reference(parent) : scene,
-                SceneObjectKind.Object, objectType, typeof(GameObject).FullName!, item.name, true, false, false,
-                item.isEnabled, item.tag, item.layerIndex, item.index, source.scene.revision, source.elementRevision
+                target,
+                scene,
+                item.parent is { } parent ? Reference(parent) : scene,
+                SceneObjectKind.Object,
+                objectType,
+                typeof(GameObject).FullName!,
+                item.name,
+                true,
+                false,
+                false,
+                item.isEnabled,
+                item.tag,
+                item.layerIndex,
+                item.index,
+                source.scene.revision,
+                source.elementRevision
             );
             objects[index] = member;
             m_targets.Add(target, member);
@@ -177,8 +203,22 @@ internal sealed partial class PlaySceneHierarchy(
             ScriptExecutionHierarchyMember member = source[index];
             EditorObjectReference target = Reference(member.target);
             var snapshot = new SceneObjectSnapshot(
-                target, scene, owner, kind, member.typeID, member.typeName, member.typeName,
-                false, false, member.isMissing, member.isEnabled, null, null, index, hierarchyRevision, elementRevision
+                target,
+                scene,
+                owner,
+                kind,
+                member.typeID,
+                member.typeName,
+                member.typeName,
+                false,
+                false,
+                member.isMissing,
+                member.isEnabled,
+                null,
+                null,
+                index,
+                hierarchyRevision,
+                elementRevision
             );
             members[index] = snapshot;
             m_targets.Add(target, snapshot);

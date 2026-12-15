@@ -98,7 +98,9 @@ public sealed class AnimationPlayExecutionTests
             Assert.True(actions.TryGetModule(out SceneQueries? queries));
             Assert.True(actions.TryGetModule(out AnimationDocuments? animation));
             using ScenePropertyProjectionInterest animationInterest = queries!.TrackPropertyProjection();
-            EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)]));
+            EditorActionResult created = actions.Execute(
+                new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)])
+            );
             Assert.True(created.succeeded, created.message);
             GameObject owner = Assert.IsType<GameObject>(product.identities.Get<GameObject>(Assert.Single(created.objects).persistentID));
             EditorActionResult added = actions.Execute(
@@ -143,7 +145,9 @@ public sealed class AnimationPlayExecutionTests
                 initial.CreateEdit(speed with { defaultFloat = 9f })
             );
             EditorActionRequest request = actions.CreateRequest(
-                "animation/set-playback-parameter", edit, [initial.reference]
+                "animation/set-playback-parameter",
+                edit,
+                [initial.reference]
             );
             EditorActionResult change = FinishAction(request);
             Assert.True(change.succeeded, change.message);
@@ -188,13 +192,16 @@ public sealed class AnimationPlayExecutionTests
 
             AnimationPlaybackView? ReadPlayback()
             {
-                SceneObjectSnapshot? projected = queries!.GetScenes().SelectMany(row => queries.GetObjects(row.reference))
+                SceneObjectSnapshot? projected = queries!.GetScenes()
+                    .SelectMany(row => queries.GetObjects(row.reference))
                     .Where(row => row.reference.persistentID == owner.identity.persistentID)
                     .SelectMany(row => queries.GetComponents(row.reference))
                     .SingleOrDefault(row => row.reference.persistentID == animatorID);
                 animationInterest.SetTargets(projected is null ? [] : [projected.reference]);
                 return projected is null ? null : animation!.GetPlayback(
-                    queries, projected.reference, animator.controller!.identity.persistentID
+                    queries,
+                    projected.reference,
+                    animator.controller!.identity.persistentID
                 );
             }
 

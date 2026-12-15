@@ -46,8 +46,8 @@ internal sealed record ScriptExecutionHierarchyDelta(
             {
                 ScriptExecutionHierarchyObject item = scene.objects[index];
                 ScriptExecutionHierarchyObject old = previousObjects is null
-                    ? before.objects[index]
-                    : previousObjects.GetValueOrDefault(item.target);
+                                                     ? before.objects[index]
+                                                     : previousObjects.GetValueOrDefault(item.target);
                 if (item with { components = old.components } != old
                     || !item.components.AsSpan().SequenceEqual(old.components.AsSpan())
                 ) {
@@ -58,11 +58,20 @@ internal sealed record ScriptExecutionHierarchyDelta(
                                                                      ? default
                                                                      : scene.systems;
             if (!ordered || objects.Count != 0 || !systems.IsDefault || before.scene != scene.scene
-                || before.name != scene.name || before.elementRevision != scene.elementRevision)
-            {
-                changed.Add(new(
-                    scene.scene, scene.name, scene.elementRevision, ordered ? default : ReadOrder(scene.objects), objects.ToImmutable(), systems
-                ));
+                || before.name != scene.name || before.elementRevision != scene.elementRevision
+            ) {
+                changed.Add(
+                    new(
+                        scene.scene,
+                        scene.name,
+                        scene.elementRevision,
+                        ordered
+                        ? default
+                        : ReadOrder(scene.objects),
+                        objects.ToImmutable(),
+                        systems
+                    )
+                );
             }
         }
         return new(
@@ -85,7 +94,10 @@ internal sealed record ScriptExecutionHierarchyDelta(
         ScriptExecutionIdentity identity,
         ScriptExecutionHierarchy baseline
     ) {
-        ScriptExecutionHierarchyDelta? delta = JsonSerializer.Deserialize(bytes, SceneEditJsonContext.Default.ScriptExecutionHierarchyDelta);
+        ScriptExecutionHierarchyDelta? delta = JsonSerializer.Deserialize(
+            bytes,
+            SceneEditJsonContext.Default.ScriptExecutionHierarchyDelta
+        );
         if (delta is null || delta.identity != identity || baseline.identity != identity
             || delta.baseSequence <= 0 || delta.sequence <= delta.baseSequence || delta.sequence - delta.baseSequence != 1
             || delta.sceneOrder.IsDefault || delta.sceneOrder.Length > ScriptExecutionSceneSet.SCENE_LIMIT
@@ -198,8 +210,8 @@ internal sealed record ScriptExecutionHierarchyDelta(
                     if (!replacements.Remove(id, out ScriptExecutionHierarchyObject replacement))
                     {
                         replacement = retained.target.runtimeID > 0
-                            ? retained
-                            : throw new InvalidDataException("The hierarchy order references a missing object.");
+                                      ? retained
+                                      : throw new InvalidDataException("The hierarchy order references a missing object.");
                     }
                     nextObjects.Add(replacement);
                 }

@@ -366,8 +366,10 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         return m_workspace.types.AcquireOperation("Editor scene query");
     }
 
-    private T? FindLocalTarget<T>(EditorObjectReference reference, bool refresh = false)
-        where T : EngineObject
+    private T? FindLocalTarget<T>(
+        EditorObjectReference reference,
+        bool refresh = false
+    ) where T : EngineObject
     {
         RuntimeIdentity address = reference.runtimeIdentity;
         RuntimeSession authoring = m_workspace.authoringSession;

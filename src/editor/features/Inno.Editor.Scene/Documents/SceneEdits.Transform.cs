@@ -36,11 +36,13 @@ public sealed partial class SceneEdits
         CancellationToken cancellationToken = default
     ) => SetTransformAsync(target, assignment, Guid.Empty, cancellationToken);
 
-    internal SceneEditResult? CheckTransform(SceneObjectSnapshot target, SceneTransformAssignment assignment)
-        => ValidateTransform(target, assignment)
-           ?? (PlayOwnerFor(target.reference) is { } remote
-               ? PreparePlayTransform(remote, target, assignment, out _)
-               : PrepareLocalTransform(target, assignment, out _));
+    internal SceneEditResult? CheckTransform(
+        SceneObjectSnapshot target,
+        SceneTransformAssignment assignment
+    ) => ValidateTransform(target, assignment)
+         ?? (PlayOwnerFor(target.reference) is { } remote
+             ? PreparePlayTransform(remote, target, assignment, out _)
+             : PrepareLocalTransform(target, assignment, out _));
 
     internal ValueTask<SceneEditResult> SetTransformAsync(
         SceneObjectSnapshot target,
@@ -61,7 +63,10 @@ public sealed partial class SceneEdits
             return PreparePlayTransform(remote, target, assignment, out var properties) is { } rejected
                    ? ValueTask.FromResult(rejected)
                    : SubmitPlayProperties(
-                       remote, properties, cancellationToken, "Change Transform",
+                       remote,
+                       properties,
+                       cancellationToken,
+                       "Change Transform",
                        new ScriptExecutionSceneRevision(ToWorkerTarget(target.scene), target.hierarchyRevision)
                    );
         }
@@ -102,8 +107,10 @@ public sealed partial class SceneEdits
         return ValueTask.FromResult(new SceneEditResult(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange));
     }
 
-    private static SceneEditResult? ValidateTransform(SceneObjectSnapshot target, SceneTransformAssignment assignment)
-    {
+    private static SceneEditResult? ValidateTransform(
+        SceneObjectSnapshot target,
+        SceneTransformAssignment assignment
+    ) {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(assignment);
         if (target.kind != SceneObjectKind.Component
@@ -154,7 +161,10 @@ public sealed partial class SceneEdits
         }
         return PreparePlayProperties(remote, [target.reference], replacements, out properties);
 
-        bool Add<T>(string name, T? value) where T : struct
+        bool Add<T>(
+            string name,
+            T? value
+        ) where T : struct
         {
             if (!value.HasValue)
             {

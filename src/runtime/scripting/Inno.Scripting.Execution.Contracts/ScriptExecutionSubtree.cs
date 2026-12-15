@@ -18,8 +18,11 @@ namespace Inno.Scripting.Execution;
 /// <param name="proof">
 /// The issuing worker's authentication of the contents and stable placement.
 /// </param>
-public sealed record ScriptExecutionSubtree(ImmutableArray<Guid> rootIDs, string content, string proof)
-{
+public sealed record ScriptExecutionSubtree(
+    ImmutableArray<Guid> rootIDs,
+    string content,
+    string proof
+) {
     /// <summary>
     /// Maximum base64url characters in one subtree replay.
     /// </summary>

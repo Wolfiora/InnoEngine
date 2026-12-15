@@ -380,9 +380,13 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
             else if (text != target.name)
             {
-                QueueInspectorAction(SceneActionIDs.RENAME, text, [target.reference], () =>
-                    IsInspectorVisible() && selectionIsCurrent() && m_context.modules.Get<IEditorPlayMode>().isPaused
-                    && FindSceneInspectorTarget(target.reference) is { isEditable: true } current && current.name == target.name
+                QueueInspectorAction(
+                    SceneActionIDs.RENAME,
+                    text,
+                    [target.reference],
+                    () =>
+                        IsInspectorVisible() && selectionIsCurrent() && m_context.modules.Get<IEditorPlayMode>().isPaused
+                        && FindSceneInspectorTarget(target.reference) is { isEditable: true } current && current.name == target.name
                 );
             }
         }, submitOnCommit: workerOwned);
@@ -457,9 +461,15 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             };
             header.Children.Add(classification);
 
-            void SetMetadataAvailability(ComboBox field, string action, object value, string label)
-            {
-                EditorActionAvailability availability = m_interactions.Query(m_interactions.CreateRequest(action, value, [target.reference]));
+            void SetMetadataAvailability(
+                ComboBox field,
+                string action,
+                object value,
+                string label
+            ) {
+                EditorActionAvailability availability = m_interactions.Query(
+                    m_interactions.CreateRequest(action, value, [target.reference])
+                );
                 field.IsEnabled = availability.canExecute;
                 ToolTip.SetTip(field, availability.canExecute ? label : availability.reason);
                 ToolTip.SetShowOnDisabled(field, true);
@@ -549,7 +559,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             bool component = item.kind == SceneObjectKind.Component;
             var reset = new EditorActionRequest(component ? SceneActionIDs.RESET_COMPONENT : SceneActionIDs.RESET_SYSTEM, [item.reference]);
-            var remove = new EditorActionRequest(component ? SceneActionIDs.REMOVE_COMPONENT : SceneActionIDs.REMOVE_SYSTEM, [item.reference]);
+            var remove = new EditorActionRequest(
+                component ? SceneActionIDs.REMOVE_COMPONENT : SceneActionIDs.REMOVE_SYSTEM,
+                [item.reference]
+            );
             if (!item.isMissing && m_interactions.Query(reset).canExecute)
             {
                 menu = new MenuFlyout();

@@ -314,7 +314,7 @@ public sealed class WindowsX64EditorComposition
 
                 ExecutionPresentationOutput? Open(string viewportID)
                     => viewportID == ScriptExecutionViewports.GAME
-                       ? new ExecutionPresentationOutput(surface.Prepare, Complete, null, static () => { })
+                       ? new ExecutionPresentationOutput(surface.Prepare, Complete, null, static () => {})
                        : null;
 
                 bool Complete()

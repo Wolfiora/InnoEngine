@@ -86,12 +86,15 @@ internal sealed partial class PlaySceneHierarchy
             ScriptExecutionInspection? result = pending.read.IsCompletedSuccessfully ? pending.read.Result : null;
             _ = pending.read.Exception;
             if (m_inspections.TryGetValue(pending.reference, out InspectionInterest? interest)
-                && ReferenceEquals(interest, pending.interest))
-            {
+                && ReferenceEquals(interest, pending.interest)
+            ) {
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {
-                    interest.snapshot = result is null ? null : Array.AsReadOnly(result.properties
-                        .Select(property => Capture(pending.reference, property)).ToArray());
+                    interest.snapshot = result is null ? null : Array.AsReadOnly(
+                        result.properties
+                            .Select(property => Capture(pending.reference, property))
+                            .ToArray()
+                    );
                     interest.fingerprint = result?.fingerprint;
                     interest.received = true;
                     inspectionVersion++;
@@ -109,16 +112,17 @@ internal sealed partial class PlaySceneHierarchy
         {
             if (interest.sampled < oldest && (interest.sampled == 0
                 || (interest.frame != execution.acknowledgedFrame && Stopwatch.GetElapsedTime(interest.sampled, now) >= s_resampleInterval)
-                || interest.editVersion != execution.sceneEditVersion))
-            {
+                || interest.editVersion != execution.sceneEditVersion)
+            ) {
                 oldest = interest.sampled;
                 next = reference;
             }
         }
         if (next is { } target && execution.TryReadSceneInspection(
-                identity, new(target.persistentID, target.runtimeIdentity.runtimeID)
-            ) is { } read)
-        {
+            identity,
+            new(target.persistentID, target.runtimeIdentity.runtimeID)
+        ) is { } read
+        ) {
             InspectionInterest interest = m_inspections[target];
             interest.sampled = now;
             interest.frame = execution.acknowledgedFrame;
@@ -144,30 +148,44 @@ internal sealed partial class PlaySceneHierarchy
         }
     }
 
-    internal ScenePropertySnapshot? FindProperty(EditorObjectReference target, string name)
-        => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
+    internal ScenePropertySnapshot? FindProperty(
+        EditorObjectReference target,
+        string name
+    ) => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
 
-    private static ScenePropertySnapshot Capture(EditorObjectReference target, ScriptExecutionProperty property)
-        => new(
-            target,
-            new InspectionPropertyState(
-                property.name, property.label, property.tooltip, property.isVisible, property.readOnlyReason.Length != 0,
-                property.minimum, property.maximum, property.conditionMembers
-            ),
-            Array.AsReadOnly(property.contracts.Select(static contract => new EditorActionValueContract(
+    private static ScenePropertySnapshot Capture(
+        EditorObjectReference target,
+        ScriptExecutionProperty property
+    ) => new(
+        target,
+        new InspectionPropertyState(
+            property.name,
+            property.label,
+            property.tooltip,
+            property.isVisible,
+            property.readOnlyReason.Length != 0,
+            property.minimum,
+            property.maximum,
+            property.conditionMembers
+        ),
+        Array.AsReadOnly(
+            property.contracts.Select(static contract => new EditorActionValueContract(
                 contract.contract,
                 Enum.Parse<EditorActionValueKind>(contract.kind),
                 contract.elementContract,
                 contract.keyContract,
-                contract.members.Select(static member => new EditorActionValueMember(member.name, member.contract, member.canEncode, member.canDecode)),
+                contract.members.Select(
+                    static member => new EditorActionValueMember(member.name, member.contract, member.canEncode, member.canDecode)
+                ),
                 contract.names,
                 contract.reason
-            )).ToArray()),
-            property.json,
-            property.unavailableReason,
-            readOnlyReason: property.readOnlyReason,
-            requiresPausedPlay: true
-        );
+            )).ToArray()
+        ),
+        property.json,
+        property.unavailableReason,
+        readOnlyReason: property.readOnlyReason,
+        requiresPausedPlay: true
+    );
 
     private sealed class InspectionLease(
         PlaySceneHierarchy owner,

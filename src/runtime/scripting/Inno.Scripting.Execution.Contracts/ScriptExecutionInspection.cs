@@ -46,8 +46,8 @@ public sealed record ScriptExecutionInspection(
     ) {
         ScriptExecutionInspection? inspection = JsonSerializer.Deserialize(bytes, SceneEditJsonContext.Default.ScriptExecutionInspection);
         if (inspection is null || inspection.identity != identity || inspection.target != target
-            || inspection.properties.IsDefault || inspection.properties.Length > PROPERTY_LIMIT)
-        {
+            || inspection.properties.IsDefault || inspection.properties.Length > PROPERTY_LIMIT
+        ) {
             throw new InvalidDataException("The inspection does not match the requested worker target.");
         }
         return inspection with { fingerprint = Convert.ToHexString(SHA256.HashData(bytes)) };

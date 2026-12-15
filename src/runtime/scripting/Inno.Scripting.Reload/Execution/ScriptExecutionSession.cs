@@ -443,8 +443,8 @@ public sealed class ScriptExecutionSession : IDisposable
         ScriptExecutionSceneNavigation sceneNavigation = default
     ) {
         if (m_running || m_frozen || m_sceneAdmissionClosed || m_active is not { } identity
-            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
-        {
+            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
             return false;
         }
         CompleteSample();
@@ -459,7 +459,10 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         m_pausedPresentation = state;
         m_sample = m_supervisor.ControlAsync(
-            identity, ScriptExecutionOperation.Present, viewports: viewports, sceneNavigation: sceneNavigation
+            identity,
+            ScriptExecutionOperation.Present,
+            viewports: viewports,
+            sceneNavigation: sceneNavigation
         );
         return true;
     }
@@ -594,8 +597,10 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <remarks>
     /// Presentation queries must use the asynchronous inspection projection instead.
     /// </remarks>
-    public ScriptExecutionInspection? ReadSceneInspection(ScriptExecutionIdentity identity, ScriptExecutionSceneTarget target)
-    {
+    public ScriptExecutionInspection? ReadSceneInspection(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneTarget target
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         return m_active == identity && !m_running
                ? m_supervisor.ReadSceneInspectionAsync(identity, target).AsTask().GetAwaiter().GetResult()
@@ -632,11 +637,13 @@ public sealed class ScriptExecutionSession : IDisposable
         bool lookup = request.operation == ScriptExecutionSceneEditOperation.Lookup;
         if (m_active != identity)
         {
-            return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(
-                request.requestID,
-                lookup ? ScriptExecutionSceneEditState.OutcomeUnknown : ScriptExecutionSceneEditState.TargetUnavailable,
-                []
-            ));
+            return ValueTask.FromResult(
+                new ScriptExecutionSceneEditReceipt(
+                    request.requestID,
+                    lookup ? ScriptExecutionSceneEditState.OutcomeUnknown : ScriptExecutionSceneEditState.TargetUnavailable,
+                    []
+                )
+            );
         }
         if (cancellationToken.IsCancellationRequested
             || HasPendingSceneMutationOrHierarchy()
@@ -648,8 +655,8 @@ public sealed class ScriptExecutionSession : IDisposable
             ScriptExecutionSceneEditState state = cancellationToken.IsCancellationRequested
                                                   ? ScriptExecutionSceneEditState.Canceled
                                                   : lookup
-                                                      ? ScriptExecutionSceneEditState.OutcomeUnknown
-                                                      : ScriptExecutionSceneEditState.Rejected;
+                                                    ? ScriptExecutionSceneEditState.OutcomeUnknown
+                                                    : ScriptExecutionSceneEditState.Rejected;
             return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(request.requestID, state, []));
         }
         CompleteCapture();
@@ -688,8 +695,8 @@ public sealed class ScriptExecutionSession : IDisposable
             return new(pending.WaitAsync(cancellationToken));
         }
         if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange()
-            || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
-        {
+            || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
             return ValueTask.FromResult<ScriptExecutionHierarchy?>(null);
         }
         ObserveHierarchy();
@@ -714,8 +721,8 @@ public sealed class ScriptExecutionSession : IDisposable
         ObserveSceneEdit();
         ObserveHierarchy();
         if (m_active is not { } identity || m_sceneAdmissionClosed
-            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
-        {
+            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
             return;
         }
         CompleteCapture();
@@ -748,8 +755,8 @@ public sealed class ScriptExecutionSession : IDisposable
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange()
-            || m_hierarchyDirty || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
-        {
+            || m_hierarchyDirty || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
             return null;
         }
         m_inspectionRead = m_supervisor.ReadSceneInspectionAsync(identity, target).AsTask();

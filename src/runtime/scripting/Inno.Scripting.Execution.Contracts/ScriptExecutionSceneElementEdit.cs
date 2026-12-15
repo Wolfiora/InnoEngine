@@ -31,8 +31,11 @@ public enum ScriptExecutionSceneElementKind
 /// <param name="proof">
 /// The issuing worker's authentication of the state and its placement.
 /// </param>
-public sealed record ScriptExecutionSceneElementReplay(Guid persistentID, string content, string proof)
-{
+public sealed record ScriptExecutionSceneElementReplay(
+    Guid persistentID,
+    string content,
+    string proof
+) {
     /// <summary>
     /// The maximum base64url length of a detached element state.
     /// </summary>

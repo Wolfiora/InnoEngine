@@ -64,7 +64,8 @@ internal sealed partial class WorkerSceneEdits
             return Reply(ScriptExecutionSceneEditState.Conflict);
         }
         if (edit.subtree is { } replay && !CryptographicOperations.FixedTimeEquals(
-            Base64Url.DecodeFromChars(replay.proof), ProveSubtree(replay.rootIDs, replay.content, placements)
+            Base64Url.DecodeFromChars(replay.proof),
+            ProveSubtree(replay.rootIDs, replay.content, placements)
         )) {
             return Reply(ScriptExecutionSceneEditState.Rejected);
         }
@@ -121,9 +122,11 @@ internal sealed partial class WorkerSceneEdits
             }
             catch (Exception)
             {
-                return Reply(scene.presentationRevision == revision
-                             ? ScriptExecutionSceneEditState.Fault
-                             : ScriptExecutionSceneEditState.OutcomeUnknown);
+                return Reply(
+                    scene.presentationRevision == revision
+                    ? ScriptExecutionSceneEditState.Fault
+                    : ScriptExecutionSceneEditState.OutcomeUnknown
+                );
             }
             if (scene.presentationRevision != revision)
             {
@@ -173,14 +176,14 @@ internal sealed partial class WorkerSceneEdits
             created = data is not null
                       ? m_subtrees.RestoreSelection(scene, data, serialization, owner.assets, destinations)
                       : edit.creation is { } initial
-                          ? [scene.CreateObject(initial.name, new Vector3(initial.x, initial.y, initial.z), destinations[0].parent)]
-                          : [scene.CreateObject(parent: destinations[0].parent)];
+                        ? [scene.CreateObject(initial.name, new Vector3(initial.x, initial.y, initial.z), destinations[0].parent)]
+                        : [scene.CreateObject(parent: destinations[0].parent)];
             revision = scene.presentationRevision;
             string content = Base64Url.EncodeToString(m_subtrees.CaptureSelection(created, serialization, owner.assets));
             if (scene.presentationRevision != revision || content.Length > ScriptExecutionSubtree.CONTENT_LIMIT
                 || (edit.subtree is { } expected && (content != expected.content
-                    || !created.Select(static root => root.identity.persistentID).SequenceEqual(expected.rootIDs))))
-            {
+                || !created.Select(static root => root.identity.persistentID).SequenceEqual(expected.rootIDs)))
+            ) {
                 return RollBackCreation();
             }
             for (int i = 0; i < created.Count; i++)
@@ -190,8 +193,12 @@ internal sealed partial class WorkerSceneEdits
                     return RollBackCreation();
                 }
             }
-            return new(edit.requestID, ScriptExecutionSceneEditState.Applied, [],
-                       subtreeChange: CaptureTransition(created, content, existsAfter: true));
+            return new(
+                edit.requestID,
+                ScriptExecutionSceneEditState.Applied,
+                [],
+                subtreeChange: CaptureTransition(created, content, existsAfter: true)
+            );
         }
         catch (Exception)
         {
@@ -231,13 +238,18 @@ internal sealed partial class WorkerSceneEdits
         }
     }
 
-    private static bool MatchesPlacement(GameObject root, GameScene scene, ScriptExecutionScenePlacement expected)
-        => root.isRuntimeValid && root.scene == scene && root.transform.siblingIndex == expected.index
-           && (root.transform.parent is { } parent ? CaptureTarget(parent.gameObject) : (ScriptExecutionSceneTarget?)null)
-           == expected.parent;
+    private static bool MatchesPlacement(
+        GameObject root,
+        GameScene scene,
+        ScriptExecutionScenePlacement expected
+    ) => root.isRuntimeValid && root.scene == scene && root.transform.siblingIndex == expected.index
+         && (root.transform.parent is { } parent ? CaptureTarget(parent.gameObject) : (ScriptExecutionSceneTarget?)null)
+            == expected.parent;
 
-    private static bool CanInsert(GameScene scene, (Transform? parent, int index)[] destinations)
-    {
+    private static bool CanInsert(
+        GameScene scene,
+        (Transform? parent, int index)[] destinations
+    ) {
         foreach (IGrouping<Transform?, (Transform? parent, int index)> siblings in destinations.GroupBy(static entry => entry.parent))
         {
             int count = CountSiblings(scene, siblings.Key);
@@ -252,8 +264,10 @@ internal sealed partial class WorkerSceneEdits
         return true;
     }
 
-    private static int CountSiblings(GameScene scene, Transform? parent)
-        => parent?.children.Count ?? scene.GetObjects().Count(static gameObject => gameObject.transform.parent is null);
+    private static int CountSiblings(
+        GameScene scene,
+        Transform? parent
+    ) => parent?.children.Count ?? scene.GetObjects().Count(static gameObject => gameObject.transform.parent is null);
 
     private byte[] ProveSubtree(
         ImmutableArray<Guid> rootIDs,
@@ -264,9 +278,11 @@ internal sealed partial class WorkerSceneEdits
         for (int i = 0; i < placements.Length; i++)
         {
             ScriptExecutionScenePlacement placement = placements[i];
-            message.Append(FormattableString.Invariant(
-                $"{rootIDs[i]:N}:{placement.scene.persistentID:N}:{placement.parent?.persistentID:N}:{placement.index};"
-            ));
+            message.Append(
+                FormattableString.Invariant(
+                    $"{rootIDs[i]:N}:{placement.scene.persistentID:N}:{placement.parent?.persistentID:N}:{placement.index};"
+                )
+            );
         }
         message.Append(content);
         return HMACSHA256.HashData(m_structureProofKey, Encoding.UTF8.GetBytes(message.ToString()));

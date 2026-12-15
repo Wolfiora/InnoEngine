@@ -65,19 +65,19 @@ internal sealed record PlaySceneHistoryData(
                   || !data.metadata.All(static entry => entry.isValid)
                   || data.metadata.Select(static entry => entry.targetID).Distinct().Count() != data.metadata.Length
                 : data.elementChange is { } element
-                ? data.subtreeChange is not null || data.valueTargetID.HasValue
-                  || !data.placements.IsEmpty || !data.properties.IsEmpty || data.CountValueChanges() != 0
-                  || !element.isValid
-                : data.subtreeChange is { } change
-                ? data.valueTargetID.HasValue
-                  || !data.placements.IsEmpty || !data.properties.IsEmpty || data.CountValueChanges() != 0
-                  || !change.isValid
-                : !data.properties.IsEmpty
-                ? data.valueTargetID.HasValue || !data.placements.IsEmpty || data.CountValueChanges() != 0
-                  || data.properties.Any(static entry => entry.targetID == Guid.Empty || entry.change is null)
-                : data.valueTargetID.HasValue
-                ? data.CountValueChanges() != 1 || !data.placements.IsEmpty
-                : data.placements.IsEmpty || data.CountValueChanges() != 0 || data.placements.Any(static item => !item.isValid))
+                  ? data.subtreeChange is not null || data.valueTargetID.HasValue
+                    || !data.placements.IsEmpty || !data.properties.IsEmpty || data.CountValueChanges() != 0
+                    || !element.isValid
+                  : data.subtreeChange is { } change
+                    ? data.valueTargetID.HasValue
+                      || !data.placements.IsEmpty || !data.properties.IsEmpty || data.CountValueChanges() != 0
+                      || !change.isValid
+                    : !data.properties.IsEmpty
+                      ? data.valueTargetID.HasValue || !data.placements.IsEmpty || data.CountValueChanges() != 0
+                        || data.properties.Any(static entry => entry.targetID == Guid.Empty || entry.change is null)
+                      : data.valueTargetID.HasValue
+                        ? data.CountValueChanges() != 1 || !data.placements.IsEmpty
+                        : data.placements.IsEmpty || data.CountValueChanges() != 0 || data.placements.Any(static item => !item.isValid))
         ) {
             throw new JsonException("Invalid Play scene history payload.");
         }
@@ -86,17 +86,26 @@ internal sealed record PlaySceneHistoryData(
 
     private int CountValueChanges() => (animationParameter is null ? 0 : 1) + (enabled.HasValue ? 1 : 0);
 
-    internal readonly record struct PropertyChange(Guid targetID, ScriptExecutionPropertyChange change);
+    internal readonly record struct PropertyChange(
+        Guid targetID,
+        ScriptExecutionPropertyChange change
+    );
 
-    internal readonly record struct MetadataChange(Guid targetID, ScriptExecutionSceneMetadataChange change)
-    {
+    internal readonly record struct MetadataChange(
+        Guid targetID,
+        ScriptExecutionSceneMetadataChange change
+    ) {
         internal bool isValid => targetID != Guid.Empty && change.isValid
                                  && (change.beforeTag != change.afterTag || change.beforeLayer != change.afterLayer
                                      || change.beforeName != change.afterName);
     }
 
-    internal sealed record ElementChange(Guid sceneID, Guid ownerID, ScriptExecutionSceneElementEdit edit, bool existsAfter)
-    {
+    internal sealed record ElementChange(
+        Guid sceneID,
+        Guid ownerID,
+        ScriptExecutionSceneElementEdit edit,
+        bool existsAfter
+    ) {
         internal bool isValid => sceneID != Guid.Empty && ownerID != Guid.Empty
                                  && edit is { replay: { } replay, typeID: var typeID, index: >= 0 }
                                  && typeID != Guid.Empty && Enum.IsDefined(edit.kind)
@@ -106,8 +115,11 @@ internal sealed record PlaySceneHistoryData(
                                  && Base64Url.IsValid(replay.content) && replay.proof is { Length: 43 } && Base64Url.IsValid(replay.proof);
     }
 
-    internal sealed record SubtreeChange(ScriptExecutionSubtree subtree, ImmutableArray<Placement> placements, bool existsAfter)
-    {
+    internal sealed record SubtreeChange(
+        ScriptExecutionSubtree subtree,
+        ImmutableArray<Placement> placements,
+        bool existsAfter
+    ) {
         internal bool isValid => !placements.IsDefaultOrEmpty && placements.Length <= ScriptExecutionSceneEdit.TARGET_LIMIT
                                  && placements.All(placement => placement.isValid && placement.sceneID == placements[0].sceneID)
                                  && placements.Distinct().Count() == placements.Length
@@ -118,16 +130,22 @@ internal sealed record PlaySceneHistoryData(
                                  && Base64Url.IsValid(content) && proof.Length == 43 && Base64Url.IsValid(proof);
     }
 
-    internal readonly record struct Placement(Guid sceneID, Guid? parentID, int index)
-    {
+    internal readonly record struct Placement(
+        Guid sceneID,
+        Guid? parentID,
+        int index
+    ) {
         internal bool isValid => sceneID != Guid.Empty && (parentID is not { } parent || parent != Guid.Empty) && index >= 0;
 
         internal static Placement Capture(ScriptExecutionScenePlacement placement)
             => new(placement.scene.persistentID, placement.parent?.persistentID, placement.index);
     }
 
-    internal readonly record struct PlacementChange(Guid targetID, Placement before, Placement after)
-    {
+    internal readonly record struct PlacementChange(
+        Guid targetID,
+        Placement before,
+        Placement after
+    ) {
         internal bool isValid => targetID != Guid.Empty && before.isValid && after.isValid;
     }
 }
