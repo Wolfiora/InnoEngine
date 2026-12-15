@@ -73,6 +73,10 @@ On `56072d9c2` plus the integration test blob `223386cef4037705182c7aa68f36694b9
 
 On `b69dd6c16` plus Action blob `d7a7217ece7ae7a1afbc45a01d701465e59662fb` and Edit test blob `d4cc79d88beb92d3e056083bdec5882acd621075`, the same Edit and real-worker filters above passed (4/4 and 2/2) on macOS ARM64 Debug with .NET 10.0.402. The Load Scene Action uses the SceneEdits persistence gate. Edit can load a current asset without adding Undo and rejects an asset deleted after discovery. Paused Play still rejects Load without writing History or changing either world. The two changed C# files have zero findings under `style check --paths-from /tmp/inno-scene-play.gALlGy/load-owner-paths.txt`; `git diff --check` passed.
 
+### Prefab overrides through a missing-source round trip
+
+On `2f115341f` plus Scene test blob `c1091eafc6bb87ea88ca98915d92f2a1b35c774b`, the Prefab filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. One connected instance had a property override and a replaced child. With the source asset and metadata absent, the restored scene retained the Missing connection, source asset ID, root ID, and overrides. Saving in this state and restoring after the source returned preserved the persistent root, component and child IDs, the overridden value, and the replacement child. The unchanged Edit ordering and persistence tests passed again (3/3). The one-file style check using `--paths-from /tmp/inno-scene-play.gALlGy/missing-override-paths.txt` reported zero findings.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)
