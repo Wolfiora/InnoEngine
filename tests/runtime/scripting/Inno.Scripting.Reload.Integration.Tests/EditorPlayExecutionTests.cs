@@ -454,6 +454,9 @@ public sealed class EditorPlayExecutionTests
             long before = State().frameCount;
             Assert.True(before > 1);
             Assert.Equal(before.ToString(), File.ReadAllText(trace));
+            EditorHistorySnapshot beforeReload = actions.GetHistory();
+            Assert.True(beforeReload.undoCount > 0);
+            Assert.True(beforeReload.redoCount > 0);
             Execute("resume");
             string gate = Path.Combine(project, "Library", "IDE", "References", "projection.lock");
             string solution = Path.Combine(project, "InnoProject.sln");
@@ -499,6 +502,13 @@ public sealed class EditorPlayExecutionTests
             Assert.Contains("worker generation", retiredHistory.undoUnavailableReason);
             Assert.False(retiredHistory.canRedo);
             Assert.Contains("worker generation", retiredHistory.redoUnavailableReason);
+            Assert.Equal(beforeReload.undoCount, retiredHistory.undoCount);
+            Assert.Equal(beforeReload.redoCount, retiredHistory.redoCount);
+            long retiredHistoryFrame = world.acknowledgedFrame;
+            AssertPlayEditRejected(new EditorActionRequest("editor/undo"), EditorActionStatus.Unavailable);
+            AssertPlayEditRejected(new EditorActionRequest("editor/redo"), EditorActionStatus.Unavailable);
+            Assert.Equal(retiredHistory.redoCount, actions.GetHistory().redoCount);
+            Assert.Equal(retiredHistoryFrame, world.acknowledgedFrame);
             Assert.Equal(
                 EditorActionStatus.TargetUnavailable,
                 actions.Execute(

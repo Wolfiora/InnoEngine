@@ -65,6 +65,10 @@ dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check
 
 Global Save delegates scene persistence to SceneEdits, without changing independent document saving or adding an Undo entry. Paused Play still rejects Save and preserves the authoring asset bytes. The first test compilation used the action-only interface for History; the corrected assertion uses the fixture's public interactions query. All three changed C# files pass the scoped style check; full branch and hosted validation were not established.
 
+### History after worker replacement
+
+On `56072d9c2` plus the integration test blob `223386cef4037705182c7aa68f36694b91012fd4`, the real-worker filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. Both History stacks were nonempty before replacement. Once the successor was paused with its own projection, the public Undo and Redo Actions reported unavailable and refused execution. Replacement and the rejected actions left both stack depths unchanged, and the actions did not advance the acknowledged frame. This verifies rejection, not History rebinding to a new worker. The one-file style check under `--paths-from /tmp/inno-scene-play.gALlGy/scene-document-commands-paths.txt` reports the same 50 existing findings, none on changed lines.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)
