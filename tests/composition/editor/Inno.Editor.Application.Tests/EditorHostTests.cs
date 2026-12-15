@@ -46,6 +46,9 @@ public sealed partial class EditorHostTests : IDisposable
         mixed.MoveGameObjects([parent], ScenePlacement.Inside);
         Assert.Equal(SceneEditStatus.Rejected, edits.Query(mixed).refusal?.status);
         Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(mixed)).status);
+        Assert.Equal(parent.hierarchyRevision, scene.hierarchyRevision);
+        Assert.Single(queries.GetObjects(destination.reference));
+        Assert.Equal(1, host.interactions.GetHistory().undoCount);
         var batch = new SceneEditBatch(parent);
         SceneObjectDraft draft = batch.CreateGameObject();
         draft.name = "Initialized Child";

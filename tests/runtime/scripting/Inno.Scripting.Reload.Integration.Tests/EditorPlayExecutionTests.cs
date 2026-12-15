@@ -1033,6 +1033,15 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(editVersion, world.sceneEditVersion);
                 Assert.Equal(creationHistory, actions.GetHistory().undoCount);
 
+                var mixed = new SceneEditBatch(destination);
+                mixed.CreateGameObject().name = "Lamp";
+                mixed.SetProperties([new ScenePropertyAssignment { property = "missing", json = "1" }]);
+                Assert.Equal(SceneEditStatus.Rejected, AssertBatchRefused(mixed));
+                Assert.Equal(objectCount, playQueries.GetObjects(playing).Count);
+                Assert.Equal(destination.hierarchyRevision, playQueries.FindHierarchyTarget(player)!.hierarchyRevision);
+                Assert.Equal(editVersion, world.sceneEditVersion);
+                Assert.Equal(creationHistory, actions.GetHistory().undoCount);
+
                 var createBatch = new SceneEditBatch(destination);
                 SceneObjectDraft draft = createBatch.CreateGameObject();
                 draft.name = CHILD_NAME;
