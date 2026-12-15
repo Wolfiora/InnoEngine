@@ -47,6 +47,48 @@ public sealed partial class EditorRuntimeTests
     }
 
     [Fact]
+    public void SelectionBoundPanelRefreshesAndDiscardsItsPreviousCallbacks()
+    {
+        var first = new SelectionQueueTarget();
+        var second = new SelectionQueueTarget();
+        Assert.True(m_identities.Register(first));
+        Assert.True(m_identities.Register(second));
+        m_runtime.interactions.SetSelection(first);
+
+        var panel = new SelectionContentPanel();
+        EditorContext context = m_runtime.context;
+        panel.Attach(context);
+        try
+        {
+            panel.UpdateVisibility(context);
+            EditorPanelContent original = Assert.IsType<EditorPanelContent>(panel.content);
+            Action previous = ObserveClick(original, first.identity.persistentID.ToString());
+            panel.UpdateVisibility(context);
+            Assert.Same(original, panel.content);
+
+            previous();
+            m_runtime.interactions.SetSelection(second);
+            panel.Draw(context);
+            Assert.Null(panel.activatedTarget);
+
+            panel.UpdateVisibility(context);
+            EditorPanelContent replacement = Assert.IsType<EditorPanelContent>(panel.content);
+            Assert.NotSame(original, replacement);
+            previous();
+            panel.Draw(context);
+            Assert.Null(panel.activatedTarget);
+
+            ObserveClick(replacement, second.identity.persistentID.ToString())();
+            panel.Draw(context);
+            Assert.Equal(EditorObjectReference.Capture(second), panel.activatedTarget);
+        }
+        finally
+        {
+            panel.Detach(context);
+        }
+    }
+
+    [Fact]
     public void PanelCloseActionRetiresItsClientOutsideActionDispatchAndReopensWithNewResources()
     {
         EditorPanelExtension panel = Assert.Single(m_runtime.panels, value => value.id == "tests.panel");
@@ -143,11 +185,13 @@ public sealed partial class EditorRuntimeTests
         Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
     }
 
-    private static Action ObserveClick(EditorPanelContent content)
-    {
+    private static Action ObserveClick(
+        EditorPanelContent content,
+        string expectedLabel = "Panel"
+    ) {
         Action? click = null;
         content.Present(
-            text => Assert.Equal("Panel", text),
+            text => Assert.Equal(expectedLabel, text),
             (
                 label,
                 activate
@@ -168,6 +212,20 @@ public sealed partial class EditorRuntimeTests
         {
             ui.AddLabel("Panel");
             ui.AddButton("Click", () => clickCount++);
+        }
+    }
+
+    private sealed class SelectionContentPanel : EditorContentPanel
+    {
+        public EditorObjectReference? activatedTarget { get; private set; }
+
+        protected override bool refreshOnSelectionChange => true;
+
+        protected override void BuildContent(EditorContext context)
+        {
+            EditorObjectReference? target = context.queries.GetSelection().primaryReference;
+            ui.AddLabel(target?.persistentID.ToString() ?? "No selection");
+            ui.AddButton("Click", () => activatedTarget = target);
         }
     }
 }
