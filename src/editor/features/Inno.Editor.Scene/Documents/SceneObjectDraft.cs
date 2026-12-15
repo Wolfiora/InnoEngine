@@ -1,4 +1,6 @@
 using Inno.Core.Mathematics;
+using Inno.Scene;
+using Inno.Scene.Layers;
 
 namespace Inno.Editor.Scene;
 
@@ -22,4 +24,14 @@ public sealed class SceneObjectDraft
     /// Gets or sets the finite position relative to the captured destination.
     /// </summary>
     public Vector3 localPosition { get; set; }
+
+    /// <summary>
+    /// Gets or sets the nonblank initial tag. Submission trims surrounding whitespace.
+    /// </summary>
+    public string tag { get; set; } = GameObject.DEFAULT_TAG;
+
+    /// <summary>
+    /// Gets or sets the initial layer, defaulting to the built-in layer at slot zero.
+    /// </summary>
+    public GameLayer layer { get; set; }
 }

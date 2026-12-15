@@ -349,6 +349,8 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     var batch = new SceneEditBatch(parent);
                     SceneObjectDraft child = batch.CreateGameObject();
                     child.name = "Child";
+                    child.tag = "Lamp";
+                    child.layer = new InnoEngine.Scene.GameLayer(3);
                     return batch;
                 }
 

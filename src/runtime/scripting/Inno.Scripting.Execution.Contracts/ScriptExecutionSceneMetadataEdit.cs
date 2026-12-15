@@ -68,7 +68,7 @@ public readonly record struct ScriptExecutionSceneMetadataChange(
 
     internal bool isChange => beforeTag != afterTag || beforeLayer != afterLayer || beforeName != afterName;
 
-    private static bool IsTag(string? value)
+    internal static bool IsTag(string? value)
         => value is { Length: > 0 and <= TAG_LIMIT }
            && !char.IsWhiteSpace(value[0]) && !char.IsWhiteSpace(value[^1]);
 }

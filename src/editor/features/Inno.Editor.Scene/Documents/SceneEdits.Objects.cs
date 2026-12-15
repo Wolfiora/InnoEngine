@@ -175,7 +175,7 @@ public sealed partial class SceneEdits
         Transform? parent = destination.kind == SceneObjectKind.Object
                             ? ResolveLocalTarget<GameObject>(m_workspace.world, destination.reference).transform
                             : null;
-        GameObject created = CreateLocalGameObject(scene, parent, creation.name, new Vector3(creation.x, creation.y, creation.z));
+        GameObject created = CreateLocalGameObject(scene, parent, creation);
         return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied)
         {
             createdObjects = Array.AsReadOnly(new[] { EditorObjectReference.Capture(created) })
@@ -226,14 +226,19 @@ public sealed partial class SceneEdits
     private GameObject CreateLocalGameObject(
         GameScene scene,
         Transform? parent,
-        string name,
-        Vector3 localPosition
+        ScriptExecutionSceneObjectCreation creation
     ) {
         const string HISTORY_NAME = "Create GameObject";
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
         Guid? selectedBefore = GetSelectionID();
-        GameObject gameObject = scene.CreateObject(name, localPosition, parent);
+        GameObject gameObject = scene.CreateObject(
+            creation.name,
+            new Vector3(creation.x, creation.y, creation.z),
+            parent,
+            creation.tag,
+            new GameLayer(creation.layer)
+        );
         RecordWithRollback(
             () =>
             {

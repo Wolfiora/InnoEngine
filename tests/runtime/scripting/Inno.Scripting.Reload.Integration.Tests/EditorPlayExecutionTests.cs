@@ -1023,10 +1023,19 @@ public sealed class EditorPlayExecutionTests
                 SceneObjectDraft draft = createBatch.CreateGameObject();
                 draft.name = CHILD_NAME;
                 draft.localPosition = new Vector3(2, 3, 4);
+                draft.tag = " ";
+                Assert.Equal(SceneEditStatus.Rejected, edits.SubmitAsync(createBatch).Result.status);
+                Assert.Equal(objectCount, playQueries.GetObjects(playing).Count);
+                Assert.Equal(destination.hierarchyRevision, playQueries.FindHierarchyTarget(player)!.hierarchyRevision);
+                Assert.Equal(creationHistory, actions.GetHistory().undoCount);
+                draft.tag = " Lamp ";
+                draft.layer = new Scene.Layers.GameLayer(3);
                 Assert.True(edits.Query(createBatch).canSubmit);
                 Assert.Equal(editVersion, world.sceneEditVersion);
                 System.Threading.Tasks.Task<SceneEditResult> creation = edits.SubmitAsync(createBatch).AsTask();
                 draft.name = "Changed after admission";
+                draft.tag = "Other";
+                draft.layer = default;
                 PumpUntil(() => creation.IsCompleted);
                 SceneEditResult create = creation.GetAwaiter().GetResult();
                 Assert.True(create.succeeded, create.message);
@@ -1044,6 +1053,8 @@ public sealed class EditorPlayExecutionTests
                 SceneObjectSnapshot restoredChild = playQueries.GetObjects(playing)
                     .Single(item => item.reference.persistentID == created.persistentID);
                 Assert.Equal(CHILD_NAME, restoredChild.name);
+                Assert.Equal("Lamp", restoredChild.tag);
+                Assert.Equal(3, restoredChild.layerIndex);
                 EditorObjectReference restoredTransform = Assert.Single(playQueries.GetComponents(restoredChild.reference)).reference;
                 ScenePropertySnapshot childPosition = ReadProjectedProperty(restoredTransform, "localPosition", CHILD_POSITION);
                 EditorObjectReference parentTransform = playQueries.GetComponents(player)

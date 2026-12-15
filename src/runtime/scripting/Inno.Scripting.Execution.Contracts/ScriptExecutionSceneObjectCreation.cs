@@ -17,11 +17,19 @@ namespace Inno.Scripting.Execution;
 /// <param name="z">
 /// The initial local Z position.
 /// </param>
+/// <param name="tag">
+/// The normalized object tag.
+/// </param>
+/// <param name="layer">
+/// The layer slot validated by the scene owner.
+/// </param>
 public readonly record struct ScriptExecutionSceneObjectCreation(
     string name,
     float x,
     float y,
-    float z
+    float z,
+    string tag,
+    int layer
 ) {
     /// <summary>
     /// Gets whether the initial state is valid for submission.
@@ -29,5 +37,6 @@ public readonly record struct ScriptExecutionSceneObjectCreation(
     [JsonIgnore]
     public bool isValid
         => !string.IsNullOrWhiteSpace(name) && name.Length <= ScriptExecutionSceneMetadataChange.NAME_LIMIT
+           && ScriptExecutionSceneMetadataChange.IsTag(tag) && layer >= 0
            && float.IsFinite(x) && float.IsFinite(y) && float.IsFinite(z);
 }

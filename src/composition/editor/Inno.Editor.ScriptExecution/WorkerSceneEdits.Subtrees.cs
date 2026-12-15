@@ -8,6 +8,7 @@ using System.Text;
 using Inno.Core.Mathematics;
 using Inno.Scene;
 using Inno.Scene.Components;
+using Inno.Scene.Layers;
 using Inno.Scripting.Execution;
 
 namespace Inno.Editor.ScriptExecution;
@@ -175,14 +176,32 @@ internal sealed partial class WorkerSceneEdits
             }
             data = Base64Url.DecodeFromChars(before.content);
         }
+        if (edit.creation is { layer: >= GameLayer.MAX_COUNT })
+        {
+            return Reply(ScriptExecutionSceneEditState.Rejected);
+        }
         IReadOnlyList<GameObject> created = [];
         try
         {
-            created = data is not null
-                      ? m_subtrees.RestoreSelection(scene, data, serialization, owner.assets, destinations)
-                      : edit.creation is { } initial
-                        ? [scene.CreateObject(initial.name, new Vector3(initial.x, initial.y, initial.z), destinations[0].parent)]
-                        : [scene.CreateObject(parent: destinations[0].parent)];
+            if (data is not null)
+            {
+                created = m_subtrees.RestoreSelection(scene, data, serialization, owner.assets, destinations);
+            }
+            else if (edit.creation is { } initial)
+            {
+                GameObject child = scene.CreateObject(
+                    initial.name,
+                    new Vector3(initial.x, initial.y, initial.z),
+                    destinations[0].parent,
+                    initial.tag,
+                    new GameLayer(initial.layer)
+                );
+                created = [child];
+            }
+            else
+            {
+                created = [scene.CreateObject(parent: destinations[0].parent)];
+            }
             revision = scene.presentationRevision;
             string content = Base64Url.EncodeToString(m_subtrees.CaptureSelection(created, serialization, owner.assets));
             if (scene.presentationRevision != revision || content.Length > ScriptExecutionSubtree.CONTENT_LIMIT

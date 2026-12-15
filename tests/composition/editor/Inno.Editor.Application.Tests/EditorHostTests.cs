@@ -18,6 +18,7 @@ using Inno.Editor.Project;
 using Inno.Editor.Scene;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scene.Layers;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Application.Tests;
@@ -49,6 +50,8 @@ public sealed partial class EditorHostTests : IDisposable
         SceneObjectDraft draft = batch.CreateGameObject();
         draft.name = "Initialized Child";
         draft.localPosition = position;
+        draft.tag = "  Lamp  ";
+        draft.layer = new GameLayer(3);
         Assert.True(edits.Query(batch).canSubmit);
         draft.name = string.Empty;
         Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(batch)).status);
@@ -68,6 +71,8 @@ public sealed partial class EditorHostTests : IDisposable
         GameObject restored = Assert.IsType<GameObject>(host.identities.Get<GameObject>(child.persistentID));
         Assert.Same(root.transform, restored.transform.parent);
         Assert.Equal(position, restored.transform.localPosition);
+        Assert.Equal("Lamp", restored.tag);
+        Assert.Equal(3, restored.layer.index);
         EditorObjectReference restoredReference = EditorObjectReference.Capture(restored);
         var rename = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(restoredReference)));
         rename.SetMetadata(name: "Renamed");

@@ -123,7 +123,7 @@ public sealed class GameScene : EngineObject, ISerializable
     ) => CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent);
 
     /// <summary>
-    /// Creates an object with a validated initial position before it enters the committed object store.
+    /// Creates an object with validated metadata and a local position before it enters the committed object store.
     /// </summary>
     /// <param name="name">
     /// The initial object name.
@@ -134,24 +134,33 @@ public sealed class GameScene : EngineObject, ISerializable
     /// <param name="parent">
     /// An optional parent in this scene.
     /// </param>
+    /// <param name="tag">
+    /// The nonblank initial tag.
+    /// </param>
+    /// <param name="layer">
+    /// The initial object layer.
+    /// </param>
     /// <returns>
     /// The initialized object.
     /// </returns>
     /// <exception cref="ArgumentException">
-    /// The name is blank or a position coordinate is not finite.
+    /// The name or tag is blank or a position coordinate is not finite.
     /// </exception>
     [ScriptingApiIgnore]
     public GameObject CreateObject(
         string name,
         Vector3 localPosition,
-        Transform? parent = null
+        Transform? parent = null,
+        string tag = GameObject.DEFAULT_TAG,
+        GameLayer layer = default
     ) {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         if (!float.IsFinite(localPosition.x) || !float.IsFinite(localPosition.y) || !float.IsFinite(localPosition.z))
         {
             throw new ArgumentException("An initial position must be finite.", nameof(localPosition));
         }
-        return CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent, localPosition);
+        return CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent, localPosition, tag, layer);
     }
 
     /// <summary>
@@ -1122,7 +1131,9 @@ public sealed class GameScene : EngineObject, ISerializable
         Guid? transformPersistentID,
         bool invokeReset,
         Transform? parent = null,
-        Vector3? localPosition = null
+        Vector3? localPosition = null,
+        string tag = GameObject.DEFAULT_TAG,
+        GameLayer layer = default
     ) {
         EnsureCanRegisterMember();
         if (parent is not null)
@@ -1138,6 +1149,8 @@ public sealed class GameScene : EngineObject, ISerializable
             AddComponent(gameObject, typeof(Transform), transformPersistentID, invokeReset);
             if (localPosition is { } position)
             {
+                gameObject.tag = tag;
+                gameObject.layer = layer;
                 gameObject.transform.localPosition = position;
             }
             if (parent is not null)

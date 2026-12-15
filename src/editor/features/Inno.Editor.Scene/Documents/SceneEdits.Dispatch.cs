@@ -132,10 +132,17 @@ public sealed partial class SceneEdits
     ) {
         SceneObjectDraft draft = create.draft;
         Vector3 position = draft.localPosition;
-        creation = new ScriptExecutionSceneObjectCreation(draft.name, position.x, position.y, position.z);
+        creation = new ScriptExecutionSceneObjectCreation(
+            draft.name,
+            position.x,
+            position.y,
+            position.z,
+            draft.tag?.Trim() ?? string.Empty,
+            draft.layer.index
+        );
         return creation.isValid
                ? CheckCreationDestination(create.destination)
-               : new SceneEditResult(SceneEditStatus.Rejected, "Use a nonblank, bounded name and a finite local position.");
+               : new SceneEditResult(SceneEditStatus.Rejected, "Use a nonblank, bounded name and tag and a finite local position.");
     }
 
     private static SceneEditResult InvalidOperation()
