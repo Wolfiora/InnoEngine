@@ -1214,6 +1214,8 @@ public sealed class EditorPlayExecutionTests
                 Assert.Equal(markerIndex, added.collectionIndex);
                 Assert.Null(added.siblingIndex);
                 Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
+                PumpUntil(() => world.canSubmitSceneEdit);
+                Assert.True(actions.Query(actions.CreateRequest(SceneActionIDs.SET_ENABLED, false, [addedMarker])).canExecute);
                 Assert.Equal(EditorActionStatus.Conflict, FinishAction(add).status);
                 Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest(SceneActionIDs.REMOVE_COMPONENT, [addedMarker]));
@@ -1237,6 +1239,12 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(systemAddition.succeeded, systemAddition.message);
                 EditorObjectReference addedSystem = Assert.Single(systemAddition.objects);
                 PumpUntil(() => playQueries.FindHierarchyTarget(addedSystem) is not null);
+                EditorActionRequest disableSystem = actions.CreateRequest(SceneActionIDs.SET_ENABLED, false, [addedSystem]);
+                FinishEdit(disableSystem);
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedSystem)?.isEnabled == false);
+                Assert.Equal(baseline + 4, actions.GetHistory().undoCount);
+                FinishEdit(undo);
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedSystem)?.isEnabled == true);
                 FinishEdit(undo);
                 PumpUntil(() => playQueries.GetSystems(playing).Count == 0);
                 FinishEdit(redo);

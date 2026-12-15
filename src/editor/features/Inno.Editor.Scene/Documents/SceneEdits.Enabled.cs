@@ -44,7 +44,8 @@ public sealed partial class SceneEdits
             return new(SceneEditStatus.Rejected, "Select at least one activation target.");
         }
         EditorObjectReference first = targets[0].reference;
-        if (PlayOwnerFor(first) is not null && targets.Count != 1)
+        bool isPlay = PlayOwnerFor(first) is not null;
+        if (isPlay && targets.Count != 1)
         {
             return new(SceneEditStatus.Rejected, "Play activation accepts only one target.");
         }
@@ -59,8 +60,9 @@ public sealed partial class SceneEdits
             {
                 return new(SceneEditStatus.TargetUnavailable, "An activation target has retired.");
             }
-            if (!current.isEditable || current.isMissing || !current.isEnabled.HasValue || !seen.Add(current.reference))
-            {
+            if (!current.isEnabled.HasValue || current.isMissing || !seen.Add(current.reference)
+                || !isPlay && !current.isEditable
+            ) {
                 return new(SceneEditStatus.Rejected, "Select distinct editable members with an activation flag.");
             }
             if (current.isEnabled != target.isEnabled)
