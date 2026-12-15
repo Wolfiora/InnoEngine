@@ -316,7 +316,9 @@ internal sealed class ScriptingFixture : IDisposable
                 ..Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
                 EditorModuleRegistration.Create(static () => new SceneReloadProbe()),
                 EditorModuleRegistration.Create(static () => new ScriptingCompilationProbe()),
-                ..(previews is null ? Array.Empty<EditorModuleRegistration>() : new[] { Inno.Editor.PlayMode.PlayModeModuleRegistrations.preview })
+                ..(previews is null
+                   ? Array.Empty<EditorModuleRegistration>()
+                   : new[] { Inno.Editor.PlayMode.PlayModeModuleRegistrations.preview })
             ]
         );
     }

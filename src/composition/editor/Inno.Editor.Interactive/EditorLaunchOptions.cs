@@ -53,7 +53,11 @@ public sealed class EditorLaunchOptions
     /// Gets the factory transferring an owner-thread presentation runtime to the Editor.
     /// It receives the active surface context and a function to create the interaction runtime with presentation-owned services.
     /// </summary>
-    public required Func<IPresentationContext, Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime>, EditorPresentationRuntime>
+    public required Func<
+        IPresentationContext,
+        Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime>,
+        EditorPresentationRuntime
+    >
         createPresentation { get; init; }
 
     /// <summary>

@@ -42,8 +42,14 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     {
         RuntimeModuleRegistration[] modules =
         [
-            RuntimeModuleRegistration.Create(static () => new Consumer()),
-            RuntimeModuleRegistration.Create(static () => new Provider())
+            new RuntimeModuleRegistration(
+                new RuntimeModuleAttribute("test.consumer") { lifetime = RuntimeModuleLifetime.Host, order = -100 },
+                static _ => new Consumer()
+            ) { implementation = typeof(Consumer) },
+            new RuntimeModuleRegistration(
+                new RuntimeModuleAttribute("test.provider") { lifetime = RuntimeModuleLifetime.Host },
+                static _ => new Provider()
+            ) { implementation = typeof(Provider) }
         ];
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline(modules));
         Assert.Contains(typeof(List<string>).FullName!, error.Message);
@@ -193,7 +199,6 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         requirement = requirement
     });
 
-    [RuntimeModule("test.consumer", lifetime = RuntimeModuleLifetime.Host, order = -100)]
     private sealed class Consumer : RuntimeModule
     {
         protected override void OnStart(RuntimeContext context) => context.modules.Get<Provider>();
@@ -206,7 +211,6 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         }
     }
 
-    [RuntimeModule("test.provider", lifetime = RuntimeModuleLifetime.Host)]
     private sealed class Provider : RuntimeModule
     {
         protected override void OnStart(RuntimeContext context) => context.backends.Get<List<string>>();

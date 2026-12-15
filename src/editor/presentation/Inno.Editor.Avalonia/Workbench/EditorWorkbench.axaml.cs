@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -99,31 +100,34 @@ internal sealed partial class EditorWorkbench : UserControl
         );
         m_inspector = CreateInspector();
         m_moduleInspector = CreateInspector();
-        m_moduleInspector.VerticalScrollBarVisibility = global::Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
+        m_moduleInspector.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
         m_editorModules = new AvaloniaEditorModules(
             runtime => DescribeModules(context, runtime),
             id =>
             {
                 m_moduleInspector.FinishInspectorEdit();
                 m_moduleInspector.ClearPropertyDrawers();
-                return id is not null && m_moduleInspector.TryRefreshModule(ModulesPanel.SELECTION_PREFIX + id) ? m_moduleInspector.panel : null;
+                return id is not null && m_moduleInspector.TryRefreshModule(ModulesPanel.SELECTION_PREFIX + id)
+                       ? m_moduleInspector.panel
+                       : null;
             }
         );
-        AvaloniaInspector CreateInspector() => new(
-            context,
-            interactions,
-            presentation,
-            m_pending.Enqueue,
-            (
-                request,
-                confirmation
-            ) => Execute(request, confirmation),
-            () => m_refreshPending = true,
-            () => Status.Text,
-            message => Status.Text = message,
-            m_fileBrowser.ResolveDraggedAsset,
-            OpenCodeAsset
-        );
+        AvaloniaInspector CreateInspector()
+            => new(
+                context,
+                interactions,
+                presentation,
+                m_pending.Enqueue,
+                (
+                    request,
+                    confirmation
+                ) => Execute(request, confirmation),
+                () => m_refreshPending = true,
+                () => Status.Text,
+                message => Status.Text = message,
+                m_fileBrowser.ResolveDraggedAsset,
+                OpenCodeAsset
+            );
         this.sceneView = scene;
         this.gameView = game;
         m_dock = new AvaloniaWorkbenchDock(
@@ -147,22 +151,6 @@ internal sealed partial class EditorWorkbench : UserControl
     internal AvaloniaHierarchy hierarchy => m_hierarchy;
 
     internal AvaloniaInspector inspector => m_inspector;
-
-    private IReadOnlyList<EditorModuleInfo> DescribeModules(EditorContext context, bool runtime)
-    {
-        if (!runtime) return m_interactions.DescribeModules();
-        if (context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
-        {
-            return loop.modules?.Select(row => new EditorModuleInfo(
-                row.id, row.name, row.typeName, row.assembly, row.source, row.status,
-                row.lifetime, row.position, row.dependencies, row.isModule
-            )).ToArray() ?? [];
-        }
-        return context.services.Get<Inno.Runtime.RuntimeSession>().DescribeModules().Select(row => new EditorModuleInfo(
-            row.id, row.name, row.typeName, row.assembly, row.source, row.status,
-            row.lifetime, row.position, row.dependencies, row.isModule
-        )).ToArray();
-    }
 
     internal AvaloniaEditorModules editorModules => m_editorModules;
 
@@ -364,6 +352,40 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             m_statistics.Advance(context);
         }
+    }
+
+    private IReadOnlyList<EditorModuleInfo> DescribeModules(
+        EditorContext context,
+        bool runtime
+    ) {
+        if (!runtime) return m_interactions.DescribeModules();
+        if (context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
+        {
+            return loop.modules?.Select(row => new EditorModuleInfo(
+                row.id,
+                row.name,
+                row.typeName,
+                row.assembly,
+                row.source,
+                row.status,
+                row.lifetime,
+                row.position,
+                row.dependencies,
+                row.isModule
+            )).ToArray() ?? [];
+        }
+        return context.services.Get<Inno.Runtime.RuntimeSession>().DescribeModules().Select(row => new EditorModuleInfo(
+            row.id,
+            row.name,
+            row.typeName,
+            row.assembly,
+            row.source,
+            row.status,
+            row.lifetime,
+            row.position,
+            row.dependencies,
+            row.isModule
+        )).ToArray();
     }
 
     private void UpdateSidePane(

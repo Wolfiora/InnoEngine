@@ -26,6 +26,8 @@ public sealed class TestModule : EditorModule
     [SerializableProperty(PropertyVisibility.Hide)]
     public int configuration { get; set; }
 
+    internal static bool rebuildDuringStart { get; set; }
+
     protected override void Capture(EditorState state)
     {
         if (captureFailure)
@@ -45,8 +47,6 @@ public sealed class TestModule : EditorModule
         rebuildDuringRestore = false;
         m_types!.Rebuild();
     }
-
-    internal static bool rebuildDuringStart { get; set; }
 
     protected override void OnStart(EditorContext context)
     {

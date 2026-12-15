@@ -36,7 +36,11 @@ internal sealed class EditorLayer : Layer
         IPresentationContext presentation,
         EditorContext context,
         LogRouter logs,
-        Func<IPresentationContext, Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime>, EditorPresentationRuntime> createPresentation,
+        Func<
+            IPresentationContext,
+            Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime>,
+            EditorPresentationRuntime
+        > createPresentation,
         IReadOnlyList<object> hostServices
     ) {
         ArgumentNullException.ThrowIfNull(productSession);
@@ -51,11 +55,17 @@ internal sealed class EditorLayer : Layer
             m_runtime = m_resources.Own(
                 createPresentation(
                     presentation,
-                    (services, modules) => productSession.CreateInteractionRuntime(
+                    (
+                        services,
+                        modules
+                    ) => productSession.CreateInteractionRuntime(
                         [.. hostServices, m_playModeLoop, .. services],
-                        [..modules, ..Inno.Editor.Application.ApplicationModuleRegistrations.modules,
+                        [
+                            ..modules,
+                            ..Inno.Editor.Application.ApplicationModuleRegistrations.modules,
                             ..Inno.Editor.ProjectTests.ProjectTestsModuleRegistrations.modules,
-                            ..Inno.Editor.Automation.AutomationModuleRegistrations.modules]
+                            ..Inno.Editor.Automation.AutomationModuleRegistrations.modules
+                        ]
                     )
                 )
             );

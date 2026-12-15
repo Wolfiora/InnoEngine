@@ -141,7 +141,10 @@ internal sealed record ScriptExecutionHierarchyDelta(
             throw new InvalidDataException("The hierarchy contains a change for an absent scene.");
         }
         return ScriptExecutionHierarchy.Validate(
-            new ScriptExecutionHierarchy(identity, delta.sequence, delta.activeSceneID, scenes.MoveToImmutable()) { modules = baseline.modules },
+            new ScriptExecutionHierarchy(identity, delta.sequence, delta.activeSceneID, scenes.MoveToImmutable())
+            {
+                modules = baseline.modules
+            },
             identity
         );
     }

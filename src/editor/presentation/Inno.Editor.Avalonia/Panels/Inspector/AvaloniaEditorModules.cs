@@ -27,18 +27,32 @@ internal sealed class AvaloniaEditorModules : Grid
     private bool m_dirty = true;
     private long m_nextRead;
 
-    internal AvaloniaEditorModules(Func<bool, IReadOnlyList<EditorModuleInfo>> read, Func<string?, Control?> configuration)
-    {
+    internal AvaloniaEditorModules(
+        Func<bool, IReadOnlyList<EditorModuleInfo>> read,
+        Func<string?, Control?> configuration
+    ) {
         m_read = read;
         m_configuration = configuration;
         RowDefinitions = new RowDefinitions("Auto,*");
         AutomationProperties.SetName(this, "Modules");
         var toolbar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,2*,Auto"), Margin = new Thickness(8, 4) };
         var refresh = new Button { Content = "Refresh" };
-        m_editor.Click += (_, _) => Switch(false);
-        m_runtime.Click += (_, _) => Switch(true);
-        refresh.Click += (_, _) => Reload();
-        m_search.TextChanged += (_, _) => Rebuild();
+        m_editor.Click += (
+            _,
+            _
+        ) => Switch(false);
+        m_runtime.Click += (
+            _,
+            _
+        ) => Switch(true);
+        refresh.Click += (
+            _,
+            _
+        ) => Reload();
+        m_search.TextChanged += (
+            _,
+            _
+        ) => Rebuild();
         SetColumn(m_runtime, 1);
         SetColumn(m_search, 3);
         SetColumn(refresh, 4);
@@ -57,7 +71,10 @@ internal sealed class AvaloniaEditorModules : Grid
         SetRow(body, 1);
         body.Children.AddRange([m_tree, splitter, details]);
         Children.Add(body);
-        m_tree.SelectionChanged += (_, _) => ShowDetails();
+        m_tree.SelectionChanged += (
+            _,
+            _
+        ) => ShowDetails();
     }
 
     internal void Refresh()
@@ -66,9 +83,15 @@ internal sealed class AvaloniaEditorModules : Grid
         if (Environment.TickCount64 < m_nextRead && !m_dirty) return;
         m_nextRead = Environment.TickCount64 + 500;
         IReadOnlyList<EditorModuleInfo> rows = m_read(m_runtimeView);
-        if (!m_dirty && rows.Count == m_rows.Count && rows.Zip(m_rows).All(pair =>
-            pair.First with { dependencies = pair.Second.dependencies } == pair.Second
-            && pair.First.dependencies.SequenceEqual(pair.Second.dependencies))) return;
+        if (!m_dirty
+            && rows.Count == m_rows.Count
+            && rows.Zip(m_rows).All(pair => (
+                pair.First with { dependencies = pair.Second.dependencies } == pair.Second
+                && pair.First.dependencies.SequenceEqual(pair.Second.dependencies)
+            ))
+        ) {
+            return;
+        }
         m_rows = rows;
         m_dirty = false;
         Rebuild();
@@ -106,7 +129,11 @@ internal sealed class AvaloniaEditorModules : Grid
                 string label = $"{row.name} {row.id} {row.source} {row.status} {row.typeName}";
                 if (!label.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,2*,Auto,Auto"), ColumnSpacing = 8 };
-                Grid title = EditorIcon.Label(EditorIcon.Resolve(modules ? IconIDs.LAYER : IconIDs.SETTINGS), row.name, out TextBlock glyph);
+                Grid title = EditorIcon.Label(
+                    EditorIcon.Resolve(modules ? IconIDs.LAYER : IconIDs.SETTINGS),
+                    row.name,
+                    out TextBlock glyph
+                );
                 glyph.Classes.Add("editor-module-icon");
                 header.Children.Add(title);
                 AddLabel(row.id, 1, true);
@@ -120,9 +147,17 @@ internal sealed class AvaloniaEditorModules : Grid
                 first ??= item;
                 if (selected == row.id) match = item;
 
-                void AddLabel(string text, int column, bool secondary)
-                {
-                    var value = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                void AddLabel(
+                    string text,
+                    int column,
+                    bool secondary
+                ) {
+                    var value = new TextBlock
+                    {
+                        Text = text,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
                     if (secondary) value.Classes.Add("secondary");
                     SetColumn(value, column);
                     header.Children.Add(value);
@@ -156,8 +191,10 @@ internal sealed class AvaloniaEditorModules : Grid
         }
     }
 
-    private void AddField(string label, string value)
-    {
+    private void AddField(
+        string label,
+        string value
+    ) {
         var field = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*") };
         field.Children.Add(new TextBlock { Text = label, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap });
         var text = new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap };
@@ -166,13 +203,18 @@ internal sealed class AvaloniaEditorModules : Grid
         m_details.Children.Add(field);
     }
 
-    private void AddLinks(string label, IEnumerable<string> ids)
-    {
+    private void AddLinks(
+        string label,
+        IEnumerable<string> ids
+    ) {
         var links = new WrapPanel();
         foreach (string id in ids)
         {
             var link = new Button { Content = id };
-            link.Click += (_, _) =>
+            link.Click += (
+                _,
+                _
+            ) =>
             {
                 m_search.Text = string.Empty;
                 Rebuild();

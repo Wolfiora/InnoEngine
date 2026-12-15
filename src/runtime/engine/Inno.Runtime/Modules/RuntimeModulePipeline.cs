@@ -58,6 +58,16 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     }
 
     /// <summary>
+    /// Gets the active immutable module descriptors in execution order.
+    /// </summary>
+    public IReadOnlyList<RuntimeModuleDescriptor> descriptors => m_entries.Select(static entry => entry.descriptor).ToArray();
+
+    /// <summary>
+    /// Gets immutable diagnostics for unavailable optional modules; no exception or extension instance is retained.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> startupDiagnostics => Array.AsReadOnly(m_startupDiagnostics.ToArray());
+
+    /// <summary>
     /// Captures active and unavailable modules and the backends owned by this scope.
     /// </summary>
     /// <returns>
@@ -74,32 +84,40 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             Entry? active = index < 0 ? null : m_entries[index];
             Type? type = active?.module.GetType() ?? binding.implementation;
             string assembly = type?.Assembly.GetName().Name ?? string.Empty;
-            rows.Add(new RuntimeModuleInfo(
-                descriptor.id.value, type?.Name ?? descriptor.id.value, type?.FullName ?? string.Empty, assembly,
-                m_extensions.IsBuiltIn(binding) ? "Built-in" : assembly, active is null ? "Unavailable" : "Started",
-                descriptor.lifetime.ToString(), index + 1,
-                active is null ? [..descriptor.dependencies.Select(item => item.value)] : [..active.dependencies], true
-            ));
+            rows.Add(
+                new RuntimeModuleInfo(
+                    descriptor.id.value,
+                    type?.Name ?? descriptor.id.value,
+                    type?.FullName ?? string.Empty,
+                    assembly,
+                    m_extensions.IsBuiltIn(binding) ? "Built-in" : assembly,
+                    active is null ? "Unavailable" : "Started",
+                    descriptor.lifetime.ToString(),
+                    index + 1,
+                    active is null ? [..descriptor.dependencies.Select(item => item.value)] : [..active.dependencies],
+                    true
+                )
+            );
         }
         foreach (Type type in m_backends.types)
         {
-            rows.Add(new RuntimeModuleInfo(
-                type.FullName ?? type.Name, type.Name, type.FullName ?? type.Name, type.Assembly.GetName().Name ?? string.Empty,
-                "Built-in", "Started", m_context.lifetime.ToString(), 0, [], false
-            ));
+            rows.Add(
+                new RuntimeModuleInfo(
+                    type.FullName ?? type.Name,
+                    type.Name,
+                    type.FullName ?? type.Name,
+                    type.Assembly.GetName().Name ?? string.Empty,
+                    "Built-in",
+                    "Started",
+                    m_context.lifetime.ToString(),
+                    0,
+                    [],
+                    false
+                )
+            );
         }
         return rows.AsReadOnly();
     }
-
-    /// <summary>
-    /// Gets the active immutable module descriptors in execution order.
-    /// </summary>
-    public IReadOnlyList<RuntimeModuleDescriptor> descriptors => m_entries.Select(static entry => entry.descriptor).ToArray();
-
-    /// <summary>
-    /// Gets immutable diagnostics for unavailable optional modules; no exception or extension instance is retained.
-    /// </summary>
-    public IReadOnlyList<Diagnostic> startupDiagnostics => Array.AsReadOnly(m_startupDiagnostics.ToArray());
 
     /// <summary>
     /// Resolves the unique active module that implements the requested contract.

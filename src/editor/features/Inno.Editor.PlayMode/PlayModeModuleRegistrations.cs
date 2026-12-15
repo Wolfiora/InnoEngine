@@ -23,6 +23,5 @@ public sealed class PlayModeModuleRegistrations
     /// <summary>
     /// Gets factories for a fresh feature generation.
     /// </summary>
-    public static IReadOnlyList<EditorModuleRegistration> modules
-        => [play, preview];
+    public static IReadOnlyList<EditorModuleRegistration> modules => [play, preview];
 }

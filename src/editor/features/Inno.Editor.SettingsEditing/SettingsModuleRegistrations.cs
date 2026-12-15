@@ -14,8 +14,11 @@ public sealed class SettingsModuleRegistrations
     /// Gets the full interactive settings module set.
     /// </summary>
     public static IReadOnlyList<EditorModuleRegistration> modules
-        => [..consumers, EditorModuleRegistration.Create(static () => new EditorFramePacingModule()),
-            EditorModuleRegistration.Create(static () => new SettingsWindowModule())];
+        => [
+            ..consumers,
+            EditorModuleRegistration.Create(static () => new EditorFramePacingModule()),
+            EditorModuleRegistration.Create(static () => new SettingsWindowModule())
+        ];
 
     /// <summary>
     /// Gets the modules that apply console and job budget changes.

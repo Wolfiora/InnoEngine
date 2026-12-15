@@ -551,8 +551,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> schedule =
                 [
                     ..world.DescribeModules().Select(row => new ScriptExecutionModuleInfo(
-                        row.id, row.name, row.typeName, row.assembly, row.source, row.status,
-                        row.lifetime, row.position, row.dependencies, row.isModule
+                        row.id,
+                        row.name,
+                        row.typeName,
+                        row.assembly,
+                        row.source,
+                        row.status,
+                        row.lifetime,
+                        row.position,
+                        row.dependencies,
+                        row.isModule
                     ))
                 ];
                 while (true)

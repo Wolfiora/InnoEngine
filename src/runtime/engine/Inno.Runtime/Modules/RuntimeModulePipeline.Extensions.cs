@@ -16,7 +16,6 @@ public sealed partial class RuntimeModulePipeline
     ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
         private readonly AssemblyClassifier m_classifier = new();
-        internal bool IsBuiltIn(RuntimeModuleRegistration binding) => configured.Contains(binding);
 
         internal RuntimeModuleRegistration[] ordered => current.ordered;
 
@@ -154,6 +153,8 @@ public sealed partial class RuntimeModulePipeline
                 throw new AggregateException("Plugin module retirement failed.", snapshot.failures);
             }
         }
+
+        internal bool IsBuiltIn(RuntimeModuleRegistration binding) => configured.Contains(binding);
     }
 
     private sealed class Generation(

@@ -159,7 +159,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void ModuleProjectionSurvivesRetirementWithObservedEdges()
     {
-        var rows = m_runtime.interactions.DescribeModules();
+        System.Collections.Generic.IReadOnlyList<EditorModuleInfo> rows = m_runtime.interactions.DescribeModules();
         m_runtime.Dispose();
         EditorModuleInfo dependent = rows.Single(row => row.name == nameof(ChainDependentModule));
         EditorModuleInfo dependency = rows.Single(row => row.name == nameof(ChainDependencyModule));

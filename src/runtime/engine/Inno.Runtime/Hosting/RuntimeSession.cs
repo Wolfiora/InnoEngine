@@ -29,14 +29,6 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly AssetExecutionContext m_assetExecutionContext = new();
     private readonly LogSessionContext m_logContext = new();
     private readonly CancellationTokenSource m_bindingLifetime = new();
-    /// <summary>
-    /// Captures the current host and session schedules on the owner thread.
-    /// </summary>
-    /// <returns>
-    /// Detached module and backend descriptions for inspection.
-    /// </returns>
-    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => [..m_host.DescribeHostModules(), ..modules.Describe()];
-
     private readonly EngineHost m_host;
     private readonly Logger m_animationPropertyLog;
     private readonly IdentityAllocator m_identities;
@@ -148,6 +140,14 @@ public sealed partial class RuntimeSession : IDisposable
         => m_assets ?? throw new InvalidOperationException(
             "This runtime session was created without a deployed asset database."
         );
+
+    /// <summary>
+    /// Captures the current host and session schedules on the owner thread.
+    /// </summary>
+    /// <returns>
+    /// Detached module and backend descriptions for inspection.
+    /// </returns>
+    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => [..m_host.DescribeHostModules(), ..modules.Describe()];
 
     /// <summary>
     /// Binds this session's script façades to the current asynchronous execution context.

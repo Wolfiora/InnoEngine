@@ -28,11 +28,6 @@ public sealed record ScriptExecutionHierarchy(
     ImmutableArray<ScriptExecutionHierarchyScene> scenes
 ) {
     /// <summary>
-    /// Gets the module schedule reported with the worker generation baseline.
-    /// </summary>
-    public ImmutableArray<ScriptExecutionModuleInfo> modules { get; init; } = [];
-
-    /// <summary>
     /// Caps the number of GameObjects in a hierarchy baseline.
     /// </summary>
     public const int OBJECT_LIMIT = 16 * 1024;
@@ -43,6 +38,11 @@ public sealed record ScriptExecutionHierarchy(
     public const int MEMBER_LIMIT = 32 * 1024;
 
     internal const int BYTE_LIMIT = ScriptExecutionChannel.FRAME_LIMIT;
+
+    /// <summary>
+    /// Gets the module schedule reported with the worker generation baseline.
+    /// </summary>
+    public ImmutableArray<ScriptExecutionModuleInfo> modules { get; init; } = [];
 
     internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionHierarchy);
 

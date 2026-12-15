@@ -48,7 +48,10 @@ internal sealed class EditorExtensionActivator
         }
         var activeTypeSet = new HashSet<Type>(activeTypes);
         var retained = new HashSet<object>(
-            previous.instances.Where(instance => activeTypeSet.Contains(instance.GetType()) && m_builtIns?.ContainsKey(instance.GetType()) != true),
+            previous.instances.Where(instance => (
+                activeTypeSet.Contains(instance.GetType())
+                && m_builtIns?.ContainsKey(instance.GetType()) != true
+            )),
             ReferenceEqualityComparer.Instance
         );
 
@@ -176,8 +179,8 @@ internal sealed class EditorExtensionActivator
                 return module;
             }
             ConstructorInfo constructor = typeof(EditorModule).IsAssignableFrom(type)
-                ? type.GetConstructor(Type.EmptyTypes)!
-                : SelectConstructor(type);
+                                          ? type.GetConstructor(Type.EmptyTypes)!
+                                          : SelectConstructor(type);
             ParameterInfo[] parameters = constructor.GetParameters();
             var arguments = new object?[parameters.Length];
             for (int i = 0; i < parameters.Length; i++)

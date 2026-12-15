@@ -265,21 +265,41 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         {
             Type type = registration.type;
             string id = registration.attribute.id;
-            string status = snapshot.quarantinedModules.Contains(registration.module) ? "Quarantined"
+            string status = snapshot.quarantinedModules.Contains(registration.module)
+                            ? "Quarantined"
                             : IsModuleAvailable(snapshot, registration.module) ? "Started" : "Stopped";
-            rows.Add(new EditorModuleInfo(
-                id, registration.projectName ?? type.Name, type.FullName ?? type.Name, type.Assembly.GetName().Name ?? string.Empty,
-                registration.pluginID ?? (registration.isBuiltIn ? "Built-in" : "Project"), status, "Generation",
-                status == "Started" ? ++position : 0, [..snapshot.moduleGraph.GetDependencies(id)], true
-            ));
+            rows.Add(
+                new EditorModuleInfo(
+                    id,
+                    registration.projectName ?? type.Name,
+                    type.FullName ?? type.Name,
+                    type.Assembly.GetName().Name ?? string.Empty,
+                    registration.pluginID ?? (registration.isBuiltIn ? "Built-in" : "Project"),
+                    status,
+                    "Generation",
+                    status == "Started" ? ++position : 0,
+                    [..snapshot.moduleGraph.GetDependencies(id)],
+                    true
+                )
+            );
         }
         foreach (object service in m_hostServices)
         {
             Type type = service.GetType();
-            rows.Add(new EditorModuleInfo(
-                type.FullName ?? type.Name, type.Name, type.FullName ?? type.Name, type.Assembly.GetName().Name ?? string.Empty,
-                "Built-in", "Started", "Host", 0, [], false
-            ));
+            rows.Add(
+                new EditorModuleInfo(
+                    type.FullName ?? type.Name,
+                    type.Name,
+                    type.FullName ?? type.Name,
+                    type.Assembly.GetName().Name ?? string.Empty,
+                    "Built-in",
+                    "Started",
+                    "Host",
+                    0,
+                    [],
+                    false
+                )
+            );
         }
         return rows.AsReadOnly();
     }
@@ -555,6 +575,29 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return false;
     }
 
+    private ModuleRegistration CreateModuleRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        var classifier = new AssemblyClassifier();
+        Assembly assembly = type.Assembly;
+        bool classified = classifier.TryGetClassification(assembly, out AssemblyDomain domain, out _);
+        string? pluginID = null;
+        if (classified && domain == AssemblyDomain.InnoPlugin)
+        {
+            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
+                       ?? assembly.GetName().Name;
+        }
+        return new ModuleRegistration(
+            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
+            type,
+            activator.CreateModule(type),
+            m_builtIns.ContainsKey(type),
+            pluginID
+        );
+    }
+
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)
     {
         foreach (ModuleRegistration registration in snapshot.hostModules)
@@ -649,29 +692,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         {
             failures.Add(exception);
         }
-    }
-
-    private ModuleRegistration CreateModuleRegistration(
-        Type type,
-        EditorExtensionActivator activator
-    ) {
-        var classifier = new AssemblyClassifier();
-        Assembly assembly = type.Assembly;
-        bool classified = classifier.TryGetClassification(assembly, out AssemblyDomain domain, out _);
-        string? pluginID = null;
-        if (classified && domain == AssemblyDomain.InnoPlugin)
-        {
-            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
-                       ?? assembly.GetName().Name;
-        }
-        return new ModuleRegistration(
-            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
-            type,
-            activator.CreateModule(type),
-            m_builtIns.ContainsKey(type),
-            pluginID
-        );
     }
 
     private static bool IsModuleAvailable(

@@ -16,8 +16,6 @@ public sealed class RuntimeBackendSet(IEnumerable<object> backends) : IRuntimeBa
 {
     private readonly object[] m_backends = backends.ToArray();
 
-    internal IEnumerable<Type> types => m_backends.Select(static backend => backend.GetType());
-
     /// <inheritdoc/>
     public T Get<T>()
         where T : class
@@ -36,4 +34,6 @@ public sealed class RuntimeBackendSet(IEnumerable<object> backends) : IRuntimeBa
         };
         return value is not null;
     }
+
+    internal IEnumerable<Type> types => m_backends.Select(static backend => backend.GetType());
 }
