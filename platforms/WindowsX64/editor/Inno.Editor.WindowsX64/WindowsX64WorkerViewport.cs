@@ -123,8 +123,18 @@ internal sealed class WindowsX64WorkerViewport(
         m_identity = default;
         m_presented = null;
         m_error = null;
-        m_staging?.Dispose();
-        m_staging = null;
+        if (m_staging is { } staging)
+        {
+            m_staging = null;
+            if (m_transfer is { IsCompleted: false } transfer)
+            {
+                m_transfer = RetireStagingAsync(transfer, staging);
+            }
+            else
+            {
+                staging.Dispose();
+            }
+        }
         ObserveTransfer();
     }
 
@@ -147,6 +157,20 @@ internal sealed class WindowsX64WorkerViewport(
 
     /// <inheritdoc/>
     public override void Dispose() => Detach();
+
+    private static async Task RetireStagingAsync(
+        Task transfer,
+        WindowsX64WorkerImageStaging staging
+    ) {
+        try
+        {
+            await transfer;
+        }
+        finally
+        {
+            staging.Dispose();
+        }
+    }
 
     private void ObserveTransfer()
     {
