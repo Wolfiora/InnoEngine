@@ -6,10 +6,10 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using Inno.Core.Identity;
 using Inno.Editor.Annotations;
+using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
-using Inno.Scene;
+using Inno.Editor.Scene;
 
 using EngineMatrix = Inno.Core.Mathematics.Matrix;
 using EngineVector3 = Inno.Core.Mathematics.Vector3;
@@ -56,32 +56,37 @@ internal sealed partial class AvaloniaViewport
         {
             return false;
         }
-        Identity[] owners = m_gizmos.HitTestIcons(position)
-            .Where(static identity => identity.Resolve<GameObject>() is { isDestroyed: false })
-            .DistinctBy(static identity => identity.runtimeIdentity)
-            .ToArray();
-        if (owners.Length == 0)
+        if (!m_interactions.TryGetModule(out SceneQueries? queries) || queries is null)
         {
             return false;
         }
-        if (owners.Length == 1)
+        List<SceneObjectSnapshot> owners = [];
+        foreach (EditorObjectReference reference in m_gizmos.HitTestIcons(position).Distinct())
         {
-            return SelectGizmoOwner(owners[0]);
+            if (queries.FindHierarchyTarget(reference) is { kind: SceneObjectKind.Object } owner)
+            {
+                owners.Add(owner);
+            }
+        }
+        if (owners.Count == 0)
+        {
+            return false;
+        }
+        if (owners.Count == 1)
+        {
+            return SelectGizmoOwner(owners[0].reference);
         }
 
         m_gizmoMenu?.Close();
         var menu = new ContextMenu { Placement = PlacementMode.Pointer };
-        foreach (Identity identity in owners)
+        foreach (SceneObjectSnapshot owner in owners)
         {
-            if (identity.Resolve<GameObject>() is not { isDestroyed: false } owner)
-            {
-                continue;
-            }
+            EditorObjectReference reference = owner.reference;
             var item = new MenuItem { Header = owner.name };
             item.Click += (
                 _,
                 _
-            ) => SelectGizmoOwner(identity);
+            ) => SelectGizmoOwner(reference);
             menu.Items.Add(item);
         }
         m_gizmoMenu = menu;
@@ -89,8 +94,8 @@ internal sealed partial class AvaloniaViewport
         return true;
     }
 
-    private bool SelectGizmoOwner(Identity identity)
-        => identity.Resolve<GameObject>() is { isDestroyed: false } owner && m_interactions.For("editor/global", owner).Select();
+    private bool SelectGizmoOwner(EditorObjectReference reference)
+        => m_interactions.TrySetSelection([reference], reference);
 
     private sealed class GizmoOverlay : Control
     {
@@ -101,7 +106,7 @@ internal sealed partial class AvaloniaViewport
         private static readonly Pen SHADOW = new(new ImmutableSolidColorBrush(Color.FromArgb(192, 0, 0, 0)), 3.5);
         private static readonly Vector SHADOW_OFFSET = new(1, 1);
         private readonly List<(Point start, Point end)> m_lines = [];
-        private readonly List<(Point center, Identity owner, string glyph)> m_icons = [];
+        private readonly List<(Point center, EditorObjectReference owner, string glyph)> m_icons = [];
         private Rect m_region;
 
         /// <inheritdoc/>
@@ -157,9 +162,11 @@ internal sealed partial class AvaloniaViewport
             }
             foreach (EditorGizmoIcon icon in frame.icons)
             {
-                if (TryProject(icon.position, out Point center))
-                {
-                    m_icons.Add((center, icon.owner, ResolveGlyph(icon.iconID)));
+                if (icon.owner.runtimeIdentity is { } runtime && icon.owner.persistentID != Guid.Empty
+                    && TryProject(icon.position, out Point center)
+                ) {
+                    var owner = new EditorObjectReference(runtime, icon.owner.persistentID);
+                    m_icons.Add((center, owner, ResolveGlyph(icon.iconID)));
                 }
             }
             if (hadGeometry || m_icons.Count != 0 || m_lines.Count != 0)
@@ -185,7 +192,7 @@ internal sealed partial class AvaloniaViewport
             }
         }
 
-        internal IEnumerable<Identity> HitTestIcons(Point position)
+        internal IEnumerable<EditorObjectReference> HitTestIcons(Point position)
             => m_icons.Where(icon =>
             {
                 Point offset = icon.center - position;
