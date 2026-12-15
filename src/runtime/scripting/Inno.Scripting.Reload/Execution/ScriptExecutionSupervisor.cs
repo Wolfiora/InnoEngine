@@ -21,6 +21,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly ScriptExecutionFrame m_frames = new();
     private readonly ScriptWorkerBudget m_workerBudget;
     private readonly Func<ProcessStartInfo> m_launch;
+    private readonly Action<ScriptExecutionIdentity, Process, ReadOnlyMemory<byte>>? m_receivePresentation;
+    private readonly Action<ScriptExecutionIdentity>? m_retirePresentation;
     private readonly SemaphoreSlim m_commands = new(1, 1);
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
@@ -57,16 +59,27 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// <param name="workerBudget">
     /// The project-owned budget shared with the Authoring role.
     /// </param>
+    /// <param name="receivePresentation">
+    /// Optional platform consumer of opaque presentation metadata from the authenticated worker.
+    /// The process is borrowed only during the callback.
+    /// </param>
+    /// <param name="retirePresentation">
+    /// Drops pending presentation for a generation after its process has exited.
+    /// </param>
     public ScriptExecutionSupervisor(
         Guid productBuildID,
         Func<ProcessStartInfo> launch,
-        ScriptWorkerBudget workerBudget
+        ScriptWorkerBudget workerBudget,
+        Action<ScriptExecutionIdentity, Process, ReadOnlyMemory<byte>>? receivePresentation = null,
+        Action<ScriptExecutionIdentity>? retirePresentation = null
     ) {
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(workerBudget);
         m_workerBudget = workerBudget;
         m_productBuildID = productBuildID;
         m_launch = launch;
+        m_receivePresentation = receivePresentation;
+        m_retirePresentation = retirePresentation;
     }
 
     /// <summary>
@@ -937,7 +950,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 leaseOwnsSlot = true;
                 try
                 {
-                    ScriptExecutionChannel channel = await slot.process.ConnectAsync(identity, preparation.Token).ConfigureAwait(false);
+                    ScriptExecutionChannel channel = await slot.process
+                        .ConnectAsync(identity, m_receivePresentation, m_retirePresentation, preparation.Token)
+                        .ConfigureAwait(false);
                     await prepare(channel, preparation.Token).ConfigureAwait(false);
                     if (checkpoint is not null)
                     {

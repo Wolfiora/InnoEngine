@@ -161,7 +161,7 @@ public sealed class WindowsX64EditorComposition
         return (device, programs);
     }
 
-    private Task<int> RunProjectAsync(
+    private async Task<int> RunProjectAsync(
         string[] arguments,
         Func<string, CancellationToken, Task> switchProject,
         EditorExecutionWorkerLaunch executionWorker,
@@ -176,7 +176,8 @@ public sealed class WindowsX64EditorComposition
         _ = m_locations.userDataRoot;
         string project = Path.GetFullPath(command.projectDirectory);
         string persistentRoot = Path.Combine(project, "Library", "PersistentData");
-        IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot);
+        using var workerFrames = new WindowsX64WorkerFrames();
+        IAuthoringAdapterCatalog adapters = CreateAdapterCatalog(persistentRoot, workerFrames);
         BuildCompositionContext buildContext = m_standardBuildEnvironment.Capture(
             Path.GetDirectoryName(typeof(WindowsX64EditorComposition).Assembly.Location)!,
             WindowsX64BuildModule.target.id,
@@ -187,7 +188,11 @@ public sealed class WindowsX64EditorComposition
         {
             defaultBuildTarget = WindowsX64BuildModule.target.id,
             projectDirectory = project,
-            executionWorker = executionWorker,
+            executionWorker = executionWorker with
+            {
+                receivePresentation = workerFrames.Receive,
+                retirePresentation = workerFrames.Retire
+            },
             automationDiscoveryDirectory = EditorAutomationSessions.defaultDirectory,
             keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl"),
             adapterCatalog = adapters,
@@ -239,11 +244,13 @@ public sealed class WindowsX64EditorComposition
             createHostLogSink = () => new ConsoleLogSink(useColors: true),
             smokeFrameLimit = command.smokeFrameLimit
         };
-        return new EditorApplication().RunAsync(launch, cancellationToken);
+        return await new EditorApplication().RunAsync(launch, cancellationToken);
     }
 
-    private IAuthoringAdapterCatalog CreateAdapterCatalog(string persistentRoot)
-        => new DefaultAuthoringAdapterCatalog(
+    private IAuthoringAdapterCatalog CreateAdapterCatalog(
+        string persistentRoot,
+        WindowsX64WorkerFrames workerFrames
+    ) => new DefaultAuthoringAdapterCatalog(
             new DefaultAdapterCatalogOptions
             {
                 platform = new PlatformBackendCatalog(
@@ -258,21 +265,21 @@ public sealed class WindowsX64EditorComposition
                     static device => ((BgfxDevice)device).DescribeTexture,
                     static device => descriptor => new WindowsX64EditorSharedImage((BgfxDevice)device, descriptor),
                     static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
-                    static viewportID => viewportID == ScriptExecutionViewports.GAME ? new WindowsX64GameSurface() : null
+                    viewportID => new WindowsX64WorkerViewport(workerFrames, viewportID)
                 )
             ]
         );
 
     /// <summary>
-    /// Owns the native surface for one worker until its renderer has shut down.
+    /// Creates the worker's offscreen D3D11 renderer and per-output shared texture pools.
     /// </summary>
     public sealed class ExecutionPresentation : IDisposable
     {
-        private WindowsX64ExecutionSurface? m_surface;
+        private bool m_created;
         private bool m_disposed;
 
         /// <summary>
-        /// Creates the interactive worker's primary renderer and one generation-owned surface.
+        /// Creates the interactive worker's renderer without a display window.
         /// </summary>
         /// <param name="sessionID">
         /// The execution session of the containing Editor.
@@ -281,7 +288,10 @@ public sealed class WindowsX64EditorComposition
         /// The worker's unique generation in that session.
         /// </param>
         /// <param name="size">
-        /// The initial requested drawable extent in physical pixels.
+        /// The initial requested output extent in physical pixels.
+        /// </param>
+        /// <param name="channel">
+        /// The authenticated worker channel which carries NT handle offers.
         /// </param>
         /// <returns>
         /// The selected renderer, programs and frame callbacks for the worker.
@@ -289,53 +299,38 @@ public sealed class WindowsX64EditorComposition
         public ExecutionPresentationDevice Create(
             Guid sessionID,
             long generation,
-            (int width, int height) size
+            (int width, int height) size,
+            ScriptExecutionChannel channel
         ) {
             ObjectDisposedException.ThrowIf(m_disposed, this);
-            if (m_surface is not null)
+            if (m_created)
             {
                 throw new InvalidOperationException("A worker generation already has a presentation surface.");
             }
             var backend = new BgfxRenderingBackendProvider(new WindowsX64BgfxSurfaceIntegration());
             IRenderLayerCompositionProgramProvider programs = backend.CreateCompositionProgramProvider();
-            var surface = new WindowsX64ExecutionSurface(sessionID, generation);
-            try
+            BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
             {
-                surface.Prepare(size.width, size.height);
-                BgfxDevice device = (BgfxDevice)backend.CreateDevice(new RenderingBackendOptions
-                {
-                    window = surface,
-                    preferredGraphicsApi = GraphicsApi.direct3D11,
-                    verticalSync = false,
-                    forceSingleThreaded = true
-                });
-                m_surface = surface;
-                return new ExecutionPresentationDevice(device, programs, Open);
+                preferredGraphicsApi = GraphicsApi.direct3D11,
+                verticalSync = false,
+                forceSingleThreaded = true
+            });
+            m_created = true;
+            return new ExecutionPresentationDevice(device, programs, Open);
 
-                ExecutionPresentationOutput? Open(string viewportID)
-                    => viewportID == ScriptExecutionViewports.GAME
-                       ? new ExecutionPresentationOutput(surface.Prepare, Complete, null, static () => {})
-                       : null;
-
-                (bool published, ulong resourceEpoch, ulong sequence) Complete()
-                {
-                    surface.Complete(device);
-                    return (true, 0, 0);
-                }
-            }
-            catch
+            ExecutionPresentationOutput Open(string viewportID)
             {
-                surface.Dispose();
-                throw;
+                var pool = new WindowsX64WorkerTexturePool(
+                    device,
+                    new PresentationOutputAddress(sessionID, viewportID),
+                    generation,
+                    offer => WindowsX64WorkerFrames.Publish(channel, offer)
+                );
+                return new ExecutionPresentationOutput(pool.Prepare, pool.Complete, pool.Acquire, pool.Dispose);
             }
         }
 
         /// <inheritdoc/>
-        public void Dispose()
-        {
-            m_surface?.Dispose();
-            m_surface = null;
-            m_disposed = true;
-        }
+        public void Dispose() => m_disposed = true;
     }
 }

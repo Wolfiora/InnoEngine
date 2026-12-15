@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Editor.Avalonia;
@@ -70,16 +69,7 @@ internal sealed class WindowsX64EditorSharedImage : AvaloniaSharedImage
         {
             throw new InvalidOperationException("The renderer must acquire the shared image before presenting it.");
         }
-        m_import ??= interop.ImportImage(
-            new PlatformHandle(m_native.sharedHandle, KnownPlatformGraphicsExternalImageHandleTypes.D3D11TextureGlobalSharedHandle),
-            new PlatformGraphicsExternalImageProperties
-            {
-                Width = descriptor.width,
-                Height = descriptor.height,
-                Format = PlatformGraphicsExternalImageFormat.R8G8B8A8UNorm,
-                TopLeftOrigin = true
-            }
-        );
+        m_import ??= WindowsX64CompositionImage.Import(interop, m_native, descriptor);
         // Avalonia calls PresentAsync only after the BGFX copy's 1×1 fence completes.
         // Import and update are queued together before the surface can retire.
         m_native.Release(COMPOSITOR_KEY);

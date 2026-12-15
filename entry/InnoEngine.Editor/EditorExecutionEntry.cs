@@ -37,8 +37,13 @@ internal sealed class EditorExecutionEntry
             DesktopComposition.CreateExecutionRendering,
             (
                 identity,
-                size
+                size,
+                channel
+#if INNO_HOST_WINDOWS_X64
+            ) => presentation.Create(identity.sessionID, identity.generation, size, channel),
+#else
             ) => presentation.Create(identity.sessionID, identity.generation, size),
+#endif
             createPlayAudio: (
                 session,
                 settings

@@ -67,7 +67,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// The explicit platform factory for a worker-owned offscreen device and its composition programs.
     /// </param>
     /// <param name="createPresentation">
-    /// Creates the generation-owned interactive surface. Preparation and completion run on the worker thread.
+    /// Creates the generation-owned interactive surface. The authenticated channel carries optional platform offers.
+    /// Preparation and completion run on the worker thread.
     /// </param>
     /// <param name="createPlayAudio">
     /// Composes audio for this Play generation inside the worker. Non-audio execution hosts may omit it.
@@ -81,7 +82,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
-        Func<ScriptExecutionIdentity, (int width, int height), ExecutionPresentationDevice>? createPresentation = null,
+        Func<ScriptExecutionIdentity, (int width, int height), ScriptExecutionChannel, ExecutionPresentationDevice>? createPresentation = null,
         Func<RuntimeSession, AudioProjectSettings, RuntimeSubsystemBinding>? createPlayAudio = null,
         CancellationToken cancellationToken = default
     ) {
@@ -343,7 +344,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
                 if (present && createPresentation is not null)
                 {
-                    ExecutionPresentationDevice presentation = createPresentation(identity, size);
+                    ExecutionPresentationDevice presentation = createPresentation(identity, size, channel);
                     rendering = new EditorExecutionRendering(
                         identity,
                         host,

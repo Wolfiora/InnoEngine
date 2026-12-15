@@ -79,7 +79,9 @@ public sealed class EditorProductSession : IDisposable
             execution = new ScriptExecutionSupervisor(
                 worker.productBuildID,
                 () => worker.createStartInfo(project.projectDirectory),
-                m_workerBudget
+                m_workerBudget,
+                worker.receivePresentation,
+                worker.retirePresentation
             );
             _ = resources.Own(new ExecutionRetirement(execution));
         }
