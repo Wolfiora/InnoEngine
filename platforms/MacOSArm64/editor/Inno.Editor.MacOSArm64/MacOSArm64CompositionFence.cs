@@ -10,6 +10,7 @@ internal sealed class MacOSArm64CompositionFence : IAsyncDisposable
 {
     private const string OBJC = "/usr/lib/libobjc.A.dylib";
     private const string EVENT_TYPE = KnownPlatformGraphicsExternalSemaphoreHandleTypes.MetalSharedEvent;
+    private const int FENCE_POLL_MILLISECONDS = 1;
 
     private readonly nint m_produced;
     private readonly nint m_consumed;
@@ -67,17 +68,16 @@ internal sealed class MacOSArm64CompositionFence : IAsyncDisposable
         await surface.UpdateWithTimelineSemaphoresAsync(image, m_producedImport, sequence, m_consumedImport, sequence);
 
         // Avalonia submits the copy before returning. Only Metal's signal permits source reuse.
-        await Task.Run(() =>
+        nint signaledValue = GetSelector("signaledValue");
+        while (GetValue(m_consumed, signaledValue) < sequence)
         {
-            nint wait = GetSelector("waitUntilSignaledValue:timeoutMS:");
-            while (!Wait(m_consumed, wait, sequence, 100))
+            if (interop.IsLost)
             {
-                if (interop.IsLost)
-                {
-                    throw new InvalidOperationException("The Metal compositor lost its device during frame transfer.");
-                }
+                throw new InvalidOperationException("The Metal compositor lost its device during frame transfer.");
             }
-        });
+
+            await Task.Delay(FENCE_POLL_MILLISECONDS).ConfigureAwait(false);
+        }
     }
 
     private void ReleaseEvents()
@@ -110,11 +110,8 @@ internal sealed class MacOSArm64CompositionFence : IAsyncDisposable
     );
 
     [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    [return: MarshalAs(UnmanagedType.I1)]
-    private static extern bool Wait(
+    private static extern ulong GetValue(
         nint receiver,
-        nint selector,
-        ulong value,
-        ulong milliseconds
+        nint selector
     );
 }

@@ -73,23 +73,21 @@ internal sealed class MacOSArm64SharedTexture
 
     internal nint surface => m_surface;
 
-    internal async Task RetireAsync(
+    internal Task RetireProducerAsync() => RetireAsync(null);
+
+    internal Task RetireWithCompositorAsync(
         Task consumer,
-        Func<Task>? releaseImports = null
-    ) {
+        Func<Task> releaseImports
+    ) => RetireAsync(() => ReleaseConsumerAsync(consumer, releaseImports));
+
+    private async Task RetireAsync(Func<Task>? releaseConsumer)
+    {
         await m_device.DestroyExternalTextureAsync(texture);
         try
         {
-            try
+            if (releaseConsumer is not null)
             {
-                await consumer;
-            }
-            finally
-            {
-                if (releaseImports is not null)
-                {
-                    await releaseImports();
-                }
+                await releaseConsumer();
             }
         }
         finally
@@ -105,6 +103,20 @@ internal sealed class MacOSArm64SharedTexture
         if (m_surface != 0)
         {
             ReleaseCoreFoundation(m_surface);
+        }
+    }
+
+    private static async Task ReleaseConsumerAsync(
+        Task consumer,
+        Func<Task> releaseImports
+    ) {
+        try
+        {
+            await consumer;
+        }
+        finally
+        {
+            await releaseImports();
         }
     }
 

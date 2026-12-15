@@ -58,7 +58,8 @@ internal sealed class MacOSArm64EditorSharedImage : AvaloniaSharedImage
     }
 
     /// <inheritdoc/>
-    public override Task RetireAsync(Task presentation) => m_texture.RetireAsync(presentation, ReleaseImportsAsync);
+    public override Task RetireAsync(Task presentation)
+        => m_texture.RetireWithCompositorAsync(presentation, ReleaseImportsAsync);
 
     private async Task ReleaseImportsAsync()
     {

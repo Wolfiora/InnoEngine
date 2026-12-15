@@ -168,7 +168,8 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
                 _ = m_device.CancelTextureReadback(slot.completion);
             }
         }
-        m_retiring = Task.WhenAll(m_slots.ConvertAll(static slot => slot.image.RetireAsync(Task.CompletedTask)));
+        // Queued Mach rights and the compositor's import hold their own IOSurface leases.
+        m_retiring = Task.WhenAll(m_slots.ConvertAll(static slot => slot.image.RetireProducerAsync()));
         m_slots.Clear();
     }
 
