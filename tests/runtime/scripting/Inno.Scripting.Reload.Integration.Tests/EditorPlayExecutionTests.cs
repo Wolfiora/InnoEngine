@@ -723,6 +723,10 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(authoringHistory.redoName, restoredHistory.redoName);
             AssertEditPanel(available: true);
             Assert.Null(world.active);
+            Assert.Null(world.hierarchy);
+            Assert.Null(playQueries.FindHierarchyTarget(activeCounter));
+            Assert.Equal(ScenePropertyProjectionState.Retired, playQueries.GetPropertyProjectionState(activeCounter));
+            Assert.Throws<ArgumentException>(() => playQueries.GetProperties(activeCounter));
             Assert.True(playQueries.FindHierarchyTarget(EditorObjectReference.Capture(owner))!.isEditable);
             Assert.Same(owner, Assert.Single(scene.GetObjects()));
             Assert.Equal(authoredName, owner.name);
@@ -769,6 +773,7 @@ public sealed class EditorPlayExecutionTests
                     [player, playing]
                 );
                 int beforeMove = actions.GetHistory().undoCount;
+                long moveFrame = world.acknowledgedFrame;
                 FinishEdit(move);
                 PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == playing);
                 Assert.Equal(beforeMove + 1, actions.GetHistory().undoCount);
@@ -793,6 +798,7 @@ public sealed class EditorPlayExecutionTests
                 PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == playing);
 
                 int retainedHistory = actions.GetHistory().undoCount;
+                Assert.Equal(moveFrame, world.ReadState().frameCount);
                 Assert.Equal(beforeMove + 1, retainedHistory);
                 Assert.Equal(0, actions.GetHistory().redoCount);
                 ScriptExecutionHierarchyScene beforeBlockedDelete = ReadHierarchy(first).scenes.Single(

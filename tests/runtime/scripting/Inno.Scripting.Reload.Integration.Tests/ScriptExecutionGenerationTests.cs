@@ -605,6 +605,11 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal(first, world.active);
             Assert.False(world.canSubmitSceneEdit);
             Assert.Equal(ScriptExecutionSceneEditState.Applied, admitted.GetAwaiter().GetResult().state);
+            ScriptExecutionSceneEdit late = edit with { requestID = ScriptExecutionSceneEdit.CreateRequestID(2), sequence = 2 };
+            Assert.Equal(
+                ScriptExecutionSceneEditState.Rejected,
+                world.ExchangeSceneEditAsync(first, late, handoff.Token).GetAwaiter().GetResult().state
+            );
             Assert.True(SpinWaitForPublication());
 
             ScriptExecutionIdentity second = Assert.IsType<ScriptExecutionIdentity>(world.active);
