@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Core.Serialization;
 using Inno.Scene;
 
 namespace Inno.Scene;
@@ -46,6 +47,35 @@ internal sealed class SceneGraphReferenceMap : SceneReferenceScope
         ) {
             throw new InvalidOperationException($"Duplicate scene graph local identity '{sourceID}'.");
         }
+    }
+
+    internal static bool CanCaptureRetainedMembers(
+        GameScene scene,
+        IReadOnlyDictionary<EngineObject, Guid> survivors,
+        SerializationRegistry serialization,
+        SerializationContext context
+    ) {
+        var references = new SceneGraphReferenceMap(scene, survivors);
+        using IDisposable scope = references.Enter();
+        try
+        {
+            foreach (EngineObject survivor in survivors.Keys)
+            {
+                if (survivor is MissingGameComponent or MissingGameSystem)
+                {
+                    return false;
+                }
+                if (survivor is GameComponent or GameSystem)
+                {
+                    _ = serialization.CapturePropertiesData((ISerializable)survivor, context);
+                }
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+        return true;
     }
 
     internal Dictionary<Guid, Guid> CaptureRemappedAliases()

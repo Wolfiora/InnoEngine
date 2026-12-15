@@ -7,7 +7,7 @@ namespace Inno.Editor.Scene;
 /// </summary>
 /// <remarks>
 /// This mutable request value belongs to its caller. CreateRequest copies it through Core Serialization before queueing or sharing it.
-/// Obtain encoded values through SceneEdits.CreatePropertyAssignment, or supply JSON using the property query's contract.
+/// Supply JSON using the property query's contract.
 /// Execution revalidates the current property before changing any target.
 /// </remarks>
 public struct ScenePropertyAssignment : ISerializable
@@ -37,15 +37,13 @@ public struct ScenePropertyAssignment : ISerializable
     public string? componentName { get; set; }
 
     /// <summary>
-    /// Gets or sets caller-owned Core Serialization bytes for the proposed value.
-    /// </summary>
-    [SerializableProperty]
-    public byte[] data { get; set; } = [];
-
-    /// <summary>
-    /// Gets or sets structured JSON instead of data. Exactly one representation is required.
+    /// Gets or sets structured JSON for the proposed value.
     /// Scene and asset references use tokens returned by the owning SceneQueries property capture.
     /// </summary>
     [SerializableProperty]
     public string? json { get; set; }
+
+    /// <summary>Gets or sets the observed JSON value required by a paused Play replacement.</summary>
+    [SerializableProperty]
+    public string? expectedJson { get; set; }
 }

@@ -718,7 +718,7 @@ internal sealed partial class EditorPreviewModule(
     {
         RuntimeSession session = preview.session!;
         _ = preview.resources.Own(interactions.RegisterIdentityDomain(session.identities));
-        if (interactions.TryGetModule(out IEditorRuntimeWorlds? worlds))
+        if (interactions.TryGetModule(out IEditorPreviewWorlds? worlds))
         {
             _ = preview.resources.Own(worlds!.Register(session, () => RefreshPresentation(preview)));
         }

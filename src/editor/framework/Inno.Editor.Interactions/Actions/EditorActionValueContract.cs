@@ -13,7 +13,16 @@ namespace Inno.Editor.Interactions;
 /// </remarks>
 public sealed class EditorActionValueContract
 {
-    internal EditorActionValueContract(
+    /// <summary>Creates a structural declaration from detached metadata.</summary>
+    /// <param name="contract">The exact value contract identity.</param>
+    /// <param name="kind">The value shape.</param>
+    /// <param name="elementContract">The element, contained or map value contract.</param>
+    /// <param name="keyContract">The map key contract.</param>
+    /// <param name="members">Copied object members.</param>
+    /// <param name="names">Copied enum names.</param>
+    /// <param name="reason">Why the declaration could not be fully described.</param>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public EditorActionValueContract(
         string contract,
         EditorActionValueKind kind,
         string elementContract = "",

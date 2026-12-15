@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Execution;
+using Inno.Core.Identity;
 using Inno.Core.Logging;
-using Inno.Editor.Audio;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
@@ -14,12 +14,10 @@ using Inno.Extensibility.Reload;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
-using Inno.Runtime.Contracts;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
-using Inno.UI.Runtime;
 
 namespace Inno.Editor.PlayMode;
 
@@ -28,7 +26,7 @@ namespace Inno.Editor.PlayMode;
 /// </summary>
 /// <remarks>
 /// The editor host advances transitions at frame-safe points. Editable scenes remain owned by the
-/// scene workspace while the controller owns only the isolated runtime session.
+/// scene workspace while the controller owns the connection to the Play worker.
 /// </remarks>
 public sealed class EditorPlayModeController :
     IEditorPlayMode,
@@ -38,32 +36,31 @@ public sealed class EditorPlayModeController :
     private readonly EventDispatcher m_stateDispatcher = new();
     private readonly EventHub m_stateEvents;
     private readonly IEditorHistoryIsolation m_history;
-    private readonly IEditorAudioHost? m_audio;
     private readonly EngineHost m_engineHost;
     private readonly Logger m_log;
-    private readonly RuntimeSessionOptions m_runtimeOptions;
     private readonly IEditorScenePlayMode m_scenes;
     private readonly IEditorScriptCompilation m_scripting;
 
     private IDisposable? m_historyIsolation;
     private IDisposable? m_sceneLease;
-    private IDisposable? m_generationLease;
+    private LifetimeScope? m_hostPlayResources;
     private IDisposable? m_retirementReservation;
     private RetirementBarrier? m_retirement;
     private List<Exception>? m_retirementFailures;
     private bool m_entryFailed;
     private Exception? m_startupRetirementFailure;
     private IScriptCompilationTicket? m_compilationTicket;
-    private RuntimeSession? m_runtimeSession;
-    private RuntimeSession? m_presentation;
-    private IDisposable? m_presentationSuspension;
-    private (int width, int height)? m_outputSize;
+    private IdentityAllocator? m_inputIdentities;
+    private EventDispatcher? m_inputEvents;
+    private InputRuntime? m_inputRuntime;
+    private ScriptExecutionViewports m_requestedViewports;
+    private ScriptExecutionIdentity? m_navigationIdentity;
+    private ScriptExecutionSceneNavigation m_sceneNavigation;
     private ScriptExecutionSession? m_execution;
     private IDisposable? m_liveCompilation;
     private EditorExecutionInputBridge? m_input;
     private InputSnapshot m_snapshot = InputSnapshot.empty;
     private EditorPlayModeState m_state;
-    private float m_playTime;
     private long m_frameCount;
     private bool m_paused;
     private bool m_startClock;
@@ -76,13 +73,10 @@ public sealed class EditorPlayModeController :
     /// Creates a Play Mode controller around the runtime host, scene snapshot, scripting, and history boundaries.
     /// </summary>
     /// <param name="engineHost">
-    /// The application host that owns every isolated Play Mode runtime session.
-    /// </param>
-    /// <param name="runtimeOptions">
-    /// The validated Play Mode storage and timing policy used for every accepted request.
+    /// The application host that coordinates authoring generation changes.
     /// </param>
     /// <param name="scenes">
-    /// The scene workspace that creates isolated runtime scene sessions.
+    /// The scene workspace that supplies detached authoring state for the worker.
     /// </param>
     /// <param name="scripting">
     /// The script compilation service that publishes generation readiness.
@@ -93,39 +87,24 @@ public sealed class EditorPlayModeController :
     /// <param name="logs">
     /// The application log router that receives Play Mode lifecycle failures.
     /// </param>
-    /// <param name="audio">
-    /// Optional Editor audio host that creates an isolated backend generation for Play Mode.
-    /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when any dependency is <see langword="null"/>.
     /// </exception>
     public EditorPlayModeController(
         EngineHost engineHost,
-        RuntimeSessionOptions runtimeOptions,
         IEditorScenePlayMode scenes,
         IEditorScriptCompilation scripting,
         IEditorHistoryIsolation history,
-        LogRouter logs,
-        IEditorAudioHost? audio = null
+        LogRouter logs
     ) {
         ArgumentNullException.ThrowIfNull(engineHost);
-        ArgumentNullException.ThrowIfNull(runtimeOptions);
         ArgumentNullException.ThrowIfNull(scenes);
         ArgumentNullException.ThrowIfNull(scripting);
         ArgumentNullException.ThrowIfNull(history);
         m_engineHost = engineHost;
-        m_runtimeOptions = runtimeOptions;
-        if (runtimeOptions.kind != RuntimeSessionKind.Play)
-        {
-            throw new ArgumentException(
-                "Editor Play Mode requires RuntimeSessionKind.Play options.",
-                nameof(runtimeOptions)
-            );
-        }
         m_scenes = scenes;
         m_scripting = scripting;
         m_history = history;
-        m_audio = audio;
         ArgumentNullException.ThrowIfNull(logs);
         m_log = logs.CreateLogger<EditorPlayModeController>();
         m_stateEvents = m_stateDispatcher.CreateHub();
@@ -152,12 +131,6 @@ public sealed class EditorPlayModeController :
     public long frameCount => m_frameCount;
 
     /// <summary>
-    /// Gets the active Play session, or <see langword="null"/> while no Play world is simulating.
-    /// </summary>
-    [ScriptingApiIgnore]
-    public RuntimeSession? session => m_state == EditorPlayModeState.Playing ? m_runtimeSession : null;
-
-    /// <summary>
     /// Gets the most recent transition or simulation failure.
     /// </summary>
     public string? lastFailure => m_lastFailure;
@@ -168,19 +141,22 @@ public sealed class EditorPlayModeController :
     public LogSessionID activeSessionID => m_activeSessionID;
 
     /// <inheritdoc/>
-    bool IEditorReloadGuard.canRequestReload => !m_disposed && (m_state == EditorPlayModeState.Editing || isLive);
+    bool IEditorReloadGuard.canRequestReload => !m_disposed && (canReloadAuthoring || isLive);
 
     /// <inheritdoc/>
     bool IEditorReloadGuard.canActivateReload
-        => !m_disposed
-           && m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling
-           && m_runtimeSession is null && m_sceneLease is null && m_generationLease is null;
+        => !m_disposed && canReloadAuthoring;
 
     /// <inheritdoc/>
     string? IEditorReloadGuard.blockingReason
-        => m_state == EditorPlayModeState.Editing
+        => canReloadAuthoring
            ? null
            : "Stop Play Mode and wait for its runtime session to retire before replacing the authoring generation.";
+
+    private bool canReloadAuthoring
+        => m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Failed
+           && m_execution is null && m_sceneLease is null && m_retirementReservation is null
+           && m_engineHost.generations.state == GenerationState.Ready;
 
     /// <inheritdoc/>
     public IDisposable ListenStateChanges(Action<EditorPlayModeState> listener)
@@ -295,7 +271,7 @@ public sealed class EditorPlayModeController :
     }
 
     /// <summary>
-    /// Pumps the isolated worker input and presentation, or advances the local runtime session.
+    /// Pumps the worker input and presentation.
     /// </summary>
     /// <param name="deltaTime">
     /// The elapsed editor frame time in seconds.
@@ -303,9 +279,20 @@ public sealed class EditorPlayModeController :
     [ScriptingApiIgnore]
     public void Tick(float deltaTime)
     {
-        if (world is { } current && Recover(current))
+        if (world is { } current)
         {
-            return;
+            if (Recover(current))
+            {
+                return;
+            }
+            if (m_paused)
+            {
+                current.PumpHierarchy();
+                if (current.PresentPaused(m_requestedViewports, ReadSceneNavigation(current)))
+                {
+                    m_sceneNavigation = default;
+                }
+            }
         }
         if (!m_paused)
         {
@@ -374,17 +361,9 @@ public sealed class EditorPlayModeController :
         {
             return false;
         }
-        if (world is not null)
-        {
-            long expected = checked(m_frameCount + frames);
-            Simulate(m_runtimeOptions.fixedDeltaTime, frames);
-            return isPlaying && m_frameCount == expected;
-        }
-        for (int frame = 0; frame < frames && m_state == EditorPlayModeState.Playing; frame++)
-        {
-            Simulate(m_runtimeOptions.fixedDeltaTime);
-        }
-        return m_state == EditorPlayModeState.Playing;
+        long expected = checked(m_frameCount + frames);
+        Simulate(0f, frames);
+        return isPlaying && m_frameCount == expected;
     }
 
     /// <summary>
@@ -402,7 +381,7 @@ public sealed class EditorPlayModeController :
         }
         try
         {
-            if (m_runtimeSession is not null || m_execution is not null)
+            if (m_execution is not null)
             {
                 SetState(EditorPlayModeState.Stopping);
             }
@@ -429,15 +408,52 @@ public sealed class EditorPlayModeController :
 
     internal ScriptExecutionSession? world => isLive ? m_execution : null;
 
-    internal InputSnapshot inputSnapshot
-        => m_state == EditorPlayModeState.Playing && m_runtimeSession is not null
-           ? m_runtimeSession.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot
-           : m_snapshot;
+    internal InputSnapshot inputSnapshot => m_snapshot;
 
-    internal void RequestGameOutput(
+    internal void RequestOutput(
+        string viewportID,
         int width,
         int height
-    ) => m_outputSize = world is not null && width > 0 && height > 0 ? (width, height) : null;
+    ) {
+        (int, int)? size = world is not null && width > 0 && height > 0 ? (width, height) : null;
+        m_requestedViewports = viewportID switch
+        {
+            ScriptExecutionViewports.GAME => m_requestedViewports with { game = size },
+            ScriptExecutionViewports.SCENE => m_requestedViewports with { scene = size },
+            _ => throw new ArgumentOutOfRangeException(nameof(viewportID))
+        };
+        if (viewportID == ScriptExecutionViewports.SCENE && size is null)
+        {
+            m_sceneNavigation = default;
+        }
+    }
+
+    internal void NavigateScene(
+        float panX,
+        float panY,
+        float zoom
+    ) {
+        if (world?.active is not { } identity || m_requestedViewports.scene is null
+            || !float.IsFinite(panX) || !float.IsFinite(panY) || !float.IsFinite(zoom))
+        {
+            return;
+        }
+        if (m_navigationIdentity != identity)
+        {
+            m_navigationIdentity = identity;
+            m_sceneNavigation = default;
+        }
+        m_sceneNavigation = new ScriptExecutionSceneNavigation(
+            Bound(m_sceneNavigation.panX + panX),
+            Bound(m_sceneNavigation.panY + panY),
+            Bound(m_sceneNavigation.zoom + zoom)
+        );
+
+        static float Bound(float value) => Math.Clamp(value, -ScriptExecutionSceneNavigation.LIMIT, ScriptExecutionSceneNavigation.LIMIT);
+    }
+
+    private ScriptExecutionSceneNavigation ReadSceneNavigation(ScriptExecutionSession current)
+        => current.active == m_navigationIdentity && m_requestedViewports.scene is not null ? m_sceneNavigation : default;
 
     internal void Quiesce()
     {
@@ -480,31 +496,6 @@ public sealed class EditorPlayModeController :
         }
     }
 
-    internal IDisposable? EnterPresentationScope()
-    {
-        if (m_state != EditorPlayModeState.Playing || m_runtimeSession is not RuntimeSession session)
-        {
-            return null;
-        }
-        IDisposable? sessionScope = null;
-        IDisposable? audioScope = null;
-        IDisposable? uiScope = null;
-        try
-        {
-            sessionScope = session.EnterExecutionScope();
-            audioScope = m_audio?.EnterExecutionScope(session);
-            uiScope = session.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope();
-            return new PresentationScope(sessionScope, audioScope, uiScope);
-        }
-        catch
-        {
-            uiScope?.Dispose();
-            audioScope?.Dispose();
-            sessionScope?.Dispose();
-            throw;
-        }
-    }
-
     private bool isLive => isPlaying && m_execution is not null;
 
     private bool Recover(ScriptExecutionSession current)
@@ -532,57 +523,45 @@ public sealed class EditorPlayModeController :
 
     private void Synchronize(ScriptExecutionSession current)
     {
-        m_playTime += (current.acknowledgedFrame - m_frameCount) * m_runtimeOptions.fixedDeltaTime;
         m_frameCount = current.acknowledgedFrame;
         m_input!.Apply(current.textInput, current.active!.Value.generation);
-        if (current.CaptureChangedScenes() is { } snapshot)
-        {
-            m_scenes.RefreshPlayMode(snapshot.capturedState!.sceneIDs, snapshot.activeSceneID, snapshot.scenes);
-        }
     }
 
     private void Simulate(
         float deltaTime,
         int frames = 0
     ) {
-        if (!isPlaying)
+        if (world is not { } current)
         {
             return;
         }
         try
         {
-            if (m_execution is { } current)
+            if (m_startClock)
             {
-                if (m_startClock)
-                {
-                    m_startClock = false;
-                    current.Resume();
-                }
-                if (frames == 0 && !current.Poll())
+                m_startClock = false;
+                current.Resume();
+            }
+            if (frames == 0)
+            {
+                current.PumpHierarchy();
+                if (!current.Poll())
                 {
                     return;
                 }
-                m_snapshot = m_input!.Capture(current.acknowledgedFrame, deltaTime);
-                ReadOnlyMemory<byte> sample = execution!.encodeInput(m_snapshot);
-                if (frames > 0)
-                {
-                    current.Step(frames, sample, m_outputSize);
-                }
-                Synchronize(current);
-                if (frames == 0)
-                {
-                    current.Sample(sample, m_outputSize);
-                }
-                return;
             }
-            else
+            m_snapshot = m_input!.Capture(current.acknowledgedFrame, deltaTime);
+            ReadOnlyMemory<byte> sample = execution!.encodeInput(m_snapshot);
+            if (frames > 0)
             {
-                RuntimeSession session = m_runtimeSession ?? throw new InvalidOperationException("Play has no active runtime session.");
-                using var ui = new RuntimeUIScope(session);
-                session.Tick(deltaTime);
+                current.Step(frames, sample, m_requestedViewports);
             }
-            m_playTime += Math.Max(0f, deltaTime);
-            m_frameCount++;
+            Synchronize(current);
+            if (frames == 0)
+            {
+                current.Sample(sample, m_requestedViewports, ReadSceneNavigation(current));
+                m_sceneNavigation = default;
+            }
         }
         catch (Exception exception)
         {
@@ -628,55 +607,39 @@ public sealed class EditorPlayModeController :
 
     private void PrepareRuntimeSession()
     {
+        if (execution is not { } services || m_scripting is not IEditorLiveCompilation liveCompilation)
+        {
+            Fail("Play Mode requires an isolated execution worker.");
+            return;
+        }
         try
         {
             m_historyIsolation ??= m_history.BeginHistoryIsolation();
-            if (execution is not null)
+            if (m_execution is null)
             {
-                if (m_execution is null)
-                {
-                    ScriptCompilationResult result = m_compilationTicket?.result
-                                                     ?? throw new InvalidOperationException("Play requires a completed compilation.");
-                    m_execution = execution.createSession();
-                    m_execution.PrepareInitial(result, m_scenes.CaptureStartSceneSet, m_randomSeed ?? m_runtimeOptions.randomSeed);
-                }
-                if (!m_execution.TryPublish())
-                {
-                    return;
-                }
-                m_presentation = m_engineHost.CreateSession(new RuntimeSessionOptions
-                {
-                    kind = RuntimeSessionKind.Play,
-                    applicationID = m_runtimeOptions.applicationID,
-                    jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                    assetLookup = m_runtimeOptions.assetLookup,
-                    referenceResolvers = m_runtimeOptions.referenceResolvers,
-                    createSubsystems = _ =>
-                    [
-                        RuntimeSubsystemBinding.For(owner => new InputRuntime(execution.createInput(), owner.identities, owner.events))
-                    ]
-                });
-                m_presentationSuspension = m_presentation.scenes.SuspendLifecycle();
-                m_sceneLease = m_scenes.BeginPlayMode(m_presentation, m_execution.InspectObject);
-                m_input = new EditorExecutionInputBridge(m_presentation.subsystems.GetRequiredSubsystem<InputRuntime>());
-                m_liveCompilation = ((IEditorLiveCompilation)m_scripting).BindExecution(m_execution);
-                m_activeSessionID = LogSessionID.Create();
-                m_startClock = true;
+                ScriptCompilationResult result = m_compilationTicket?.result
+                                                 ?? throw new InvalidOperationException("Play requires a completed compilation.");
+                m_execution = services.createSession();
+                m_execution.PrepareInitial(result, m_scenes.CaptureStartSceneSet, m_randomSeed);
             }
-            else
+            if (!m_execution.TryPublish())
             {
-                m_runtimeSession = m_engineHost.CreateSession(
-                    m_randomSeed is null ? m_runtimeOptions : m_runtimeOptions with { randomSeed = m_randomSeed }
-                );
-                m_generationLease = m_engineHost.generations.AcquireRead("active Play Mode session");
-                using (m_runtimeSession.EnterExecutionScope())
-                using (var ui = new RuntimeUIScope(m_runtimeSession))
-                {
-                    m_sceneLease = m_scenes.BeginPlayMode(m_runtimeSession);
-                }
-                m_activeSessionID = m_runtimeSession.sessionID;
+                return;
             }
-            m_playTime = 0f;
+            m_sceneLease = m_scenes.BeginPlayMode(m_execution);
+            m_inputIdentities = new();
+            m_inputEvents = new();
+            m_inputRuntime = new(services.createInput(), m_inputIdentities, m_inputEvents);
+            m_inputRuntime.Attach();
+            m_input = new EditorExecutionInputBridge(m_inputRuntime);
+            m_liveCompilation = liveCompilation.BindExecution(m_execution);
+            if (services.beginPublishedPlay is { } beginPublishedPlay)
+            {
+                m_hostPlayResources = new LifetimeScope();
+                beginPublishedPlay(m_hostPlayResources);
+            }
+            m_activeSessionID = LogSessionID.Create();
+            m_startClock = true;
             m_frameCount = 0;
             m_paused = false;
             SetState(EditorPlayModeState.Playing);
@@ -732,10 +695,7 @@ public sealed class EditorPlayModeController :
         {
             throw m_startupRetirementFailure;
         }
-        // The owner thread hands admission to the retirement reservation before it can process another frame.
-        m_generationLease?.Dispose();
-        m_generationLease = null;
-        if (m_sceneLease is null && m_runtimeSession is null && m_historyIsolation is null)
+        if (m_sceneLease is null && m_execution is null && m_historyIsolation is null && m_hostPlayResources is null)
         {
             return;
         }
@@ -762,14 +722,15 @@ public sealed class EditorPlayModeController :
             DisposeResource(ref m_liveCompilation, ref m_retirementFailures);
             execution!.releaseOutput();
             DisposeResource(ref m_input, ref m_retirementFailures);
-            m_outputSize = null;
+            DisposeResource(ref m_inputRuntime, ref m_retirementFailures);
+            DisposeResource(ref m_inputEvents, ref m_retirementFailures);
+            DisposeResource(ref m_inputIdentities, ref m_retirementFailures);
+            m_requestedViewports = default;
             m_snapshot = InputSnapshot.empty;
         }
         DisposeResource(ref m_sceneLease, ref m_retirementFailures);
-        DisposeResource(ref m_presentation, ref m_retirementFailures);
-        DisposeResource(ref m_presentationSuspension, ref m_retirementFailures);
         DisposeResource(ref m_execution, ref m_retirementFailures);
-        DisposeResource(ref m_runtimeSession, ref m_retirementFailures);
+        DisposeResource(ref m_hostPlayResources, ref m_retirementFailures);
         DisposeResource(ref m_historyIsolation, ref m_retirementFailures);
         if (m_retirementFailures is not null)
         {
@@ -790,7 +751,6 @@ public sealed class EditorPlayModeController :
     {
         m_compilationTicket = null;
         m_activeSessionID = LogSessionID.none;
-        m_playTime = 0f;
         SetState(EditorPlayModeState.Editing);
     }
 
@@ -859,42 +819,4 @@ public sealed class EditorPlayModeController :
         internal List<Exception> failures { get; } = [];
     }
 
-    private sealed class PresentationScope(
-        IDisposable sessionScope,
-        IDisposable? audioScope,
-        IDisposable uiScope
-    ) : IDisposable
-    {
-        private IDisposable? m_sessionScope = sessionScope;
-        private IDisposable? m_audioScope = audioScope;
-        private IDisposable? m_uiScope = uiScope;
-
-        /// <summary>
-        /// Releases the UI, audio, and session execution scopes in reverse acquisition order.
-        /// </summary>
-        public void Dispose()
-        {
-            IDisposable? session = m_sessionScope;
-            IDisposable? audio = m_audioScope;
-            IDisposable? ui = m_uiScope;
-            m_sessionScope = null;
-            m_audioScope = null;
-            m_uiScope = null;
-            try
-            {
-                ui?.Dispose();
-            }
-            finally
-            {
-                try
-                {
-                    audio?.Dispose();
-                }
-                finally
-                {
-                    session?.Dispose();
-                }
-            }
-        }
-    }
 }

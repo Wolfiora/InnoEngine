@@ -10,24 +10,29 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
 {
     private const int SLOT_COUNT = 3;
 
-    private readonly MacOSArm64RemoteLayer m_remote = new();
-    private readonly List<MacOSArm64EditorSharedImage> m_slots = new(SLOT_COUNT);
+    private readonly MacOSArm64RemoteLayer m_remote;
+    private readonly List<Slot> m_slots = new(SLOT_COUNT);
     private readonly Guid m_sessionID;
     private readonly long m_generation;
     private readonly BgfxDevice m_device;
     private readonly CompiledRenderGraph m_completion;
-    private MacOSArm64EditorSharedImage? m_selected;
+    private ulong? m_registryID;
+    private PersistentTextureHandle m_completionTexture;
+    private Slot? m_selected;
     private RenderTextureDescriptor? m_descriptor;
+    private Task? m_retiring;
     private bool m_disposed;
 
     internal MacOSArm64ExecutionSurface(
         Guid sessionID,
         long generation,
+        string viewportID,
         BgfxDevice device
     ) {
         m_sessionID = sessionID;
         m_generation = generation;
         m_device = device;
+        m_remote = new MacOSArm64RemoteLayer(viewportID);
         try
         {
             m_remote.Connect();
@@ -50,11 +55,26 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         m_disposed = true;
         try
         {
-            RetireSlots();
+            BeginRetiringSlots();
+            while (m_retiring is { IsCompleted: false })
+            {
+                Submit();
+            }
+            ObserveRetirement();
         }
         finally
         {
-            m_remote.Dispose();
+            try
+            {
+                if (m_completionTexture.isValid)
+                {
+                    m_device.DestroyTexture(m_completionTexture);
+                }
+            }
+            finally
+            {
+                m_remote.Dispose();
+            }
         }
     }
 
@@ -73,60 +93,97 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
             RenderTextureFormat.RGBA8Srgb,
             RenderTextureUsage.CopyDestination
         );
-        RetireSlots();
+        BeginRetiringSlots();
         m_descriptor = descriptor;
     }
 
     internal PersistentTextureHandle Acquire()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        m_selected = m_slots.Find(slot => m_remote.Available(slot.surface));
+        ObserveRetirement();
+        // Drop frames during a resize rather than draining the renderer on the Play loop.
+        // The existing frame submissions advance retirement without growing the pool.
+        if (m_retiring is not null)
+        {
+            return default;
+        }
+        m_registryID ??= MacOSArm64MetalDevice.GetRegistryID(m_device.BorrowNativeContext());
+        if (!m_completionTexture.isValid)
+        {
+            m_completionTexture = m_device.CreateTexture(
+                new RenderTextureDescriptor(1, 1, RenderTextureFormat.RGBA8, RenderTextureUsage.Readback),
+                "Worker viewport completion"
+            );
+        }
+        m_selected = m_slots.Find(slot => FinishCopy(slot) && m_remote.Available(slot.image.surface));
         if (m_selected is null && m_slots.Count < SLOT_COUNT)
         {
-            m_selected = new MacOSArm64EditorSharedImage(m_device, m_descriptor!);
+            m_selected = new Slot(new MacOSArm64SharedTexture(m_device, m_descriptor!));
             m_slots.Add(m_selected);
         }
-        return m_selected?.texture ?? default;
+        return m_selected?.image.texture ?? default;
     }
 
     internal bool Complete()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_selected is not { } selected)
+        if (m_selected is not { } selected || m_registryID is not { } registryID)
         {
             return false;
         }
         m_selected = null;
-        // The selected single-threaded renderer submits at the next flip. Its Metal
-        // completion handler returns one of three queue permits after the GPU finishes.
-        const int METAL_QUEUE_CAPACITY = 3;
-        for (int index = 0; index < METAL_QUEUE_CAPACITY; index++)
+        Submit(selected, startReadback: true);
+        const int SUBMISSION_LIMIT = 3;
+        for (int index = 0; index < SUBMISSION_LIMIT; index++)
         {
-            Submit();
+            if (Submit(selected))
+            {
+                return m_remote.Publish(m_sessionID, m_generation, registryID, selected.image.surface);
+            }
         }
-        return m_remote.Publish(m_sessionID, m_generation, selected.surface);
+        return false;
     }
 
-    private void RetireSlots()
+    private bool FinishCopy(Slot slot)
+    {
+        if (slot.completion.isValid && !m_device.TryGetTextureReadback(slot.completion, out _))
+        {
+            return false;
+        }
+        slot.completion = default;
+        return true;
+    }
+
+    private void BeginRetiringSlots()
     {
         m_selected = null;
         if (m_slots.Count == 0)
         {
             return;
         }
-        Task retirement = Task.WhenAll(m_slots.ConvertAll(slot => slot.RetireAsync(Task.CompletedTask)));
-        while (!retirement.IsCompleted)
+        foreach (Slot slot in m_slots)
         {
-            Submit();
+            if (slot.completion.isValid)
+            {
+                _ = m_device.CancelTextureReadback(slot.completion);
+            }
         }
-        retirement.GetAwaiter().GetResult();
+        m_retiring = Task.WhenAll(m_slots.ConvertAll(static slot => slot.image.RetireAsync(Task.CompletedTask)));
         m_slots.Clear();
+    }
+
+    private void ObserveRetirement()
+    {
+        if (m_retiring is { IsCompleted: true } retirement)
+        {
+            retirement.GetAwaiter().GetResult();
+            m_retiring = null;
+        }
     }
 
     private CompiledRenderGraph CreateCompletionPass()
     {
-        // Empty submissions touch the missing headless backbuffer. Give each
-        // permit an offscreen render pass so Metal commits a real command buffer.
+        // Empty submissions touch the missing headless backbuffer.
         var graph = new RenderGraphBuilder(1, m_device.capabilities);
         RenderTextureHandle target = graph.CreateTexture(
             "Remote layer completion",
@@ -143,16 +200,39 @@ internal sealed class MacOSArm64ExecutionSurface : IDisposable
         return result.graph ?? throw new InvalidOperationException(string.Join(Environment.NewLine, result.diagnostics));
     }
 
-    private void Submit()
+    private bool Submit(
+        Slot? slot = null,
+        bool startReadback = false
+    )
     {
         m_device.BeginFrame();
         try
         {
+            bool ready = false;
+            if (slot is not null)
+            {
+                if (startReadback)
+                {
+                    // The marker orders the copy on the producer queue without reading viewport pixels.
+                    slot.completion = m_device.BeginTextureReadback(m_completionTexture);
+                }
+                else
+                {
+                    ready = FinishCopy(slot);
+                }
+            }
             m_device.Execute(m_completion, 1);
+            return ready;
         }
         finally
         {
             m_device.EndFrame();
         }
+    }
+
+    private sealed class Slot(MacOSArm64SharedTexture image)
+    {
+        internal readonly MacOSArm64SharedTexture image = image;
+        internal RenderTextureReadbackHandle completion;
     }
 }

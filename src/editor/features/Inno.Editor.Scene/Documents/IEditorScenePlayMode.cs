@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Inno.Runtime;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
 /// <summary>
-/// Creates isolated runtime scene sessions from the current editable scene set.
+/// Supplies the authoring scene set and presents detached Play projections.
 /// </summary>
 public interface IEditorScenePlayMode
 {
@@ -35,47 +35,9 @@ public interface IEditorScenePlayMode
     );
 
     /// <summary>
-    /// Captures the editable scene set and materializes independent runtime copies in the supplied session.
+    /// Presents the detached projections of the published worker generation without creating a local scene world.
     /// </summary>
-    /// <param name="runtimeSession">
-    /// The isolated Play Mode session that receives the immutable start snapshot and owns editor-side
-    /// operations performed against the runtime copies.
-    /// </param>
-    /// <param name="inspectObject">
-    /// Optional remote Play owner. Empty input reads an object's properties. Nonempty input applies property changes.
-    /// The owner must reject unavailable objects by throwing and remain available until the lease is released.
-    /// </param>
-    /// <returns>
-    /// A lease that presents the runtime copies to editor features, prevents their persistence, and
-    /// restores the Edit presentation when disposed.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="runtimeSession"/> is null.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// Thrown when another Play Mode lease is active, the target world is not empty, or the snapshot
-    /// cannot be materialized atomically.
-    /// </exception>
-    IDisposable BeginPlayMode(
-        RuntimeSession runtimeSession,
-        Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
-    );
-
-    /// <summary>
-    /// Updates the suspended Play presentation from the running world's hierarchy at a frame boundary.
-    /// </summary>
-    /// <param name="sceneIDs">
-    /// Persistent scene identities in the same order as the payloads.
-    /// </param>
-    /// <param name="activeSceneID">
-    /// The active scene in the running world.
-    /// </param>
-    /// <param name="payloads">
-    /// Detached scene graphs captured between frames.
-    /// </param>
-    void RefreshPlayMode(
-        IReadOnlyList<Guid> sceneIDs,
-        Guid? activeSceneID,
-        IReadOnlyList<ReadOnlyMemory<byte>> payloads
-    );
+    /// <param name="execution">The Play execution session whose published worker owns the runtime world.</param>
+    /// <returns>A lease that restores the Edit presentation when disposed.</returns>
+    IDisposable BeginPlayMode(ScriptExecutionSession execution);
 }

@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -9,35 +8,22 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Resets the target game systems to their default property values."
 )]
-internal sealed class ResetSystemCommand(SceneEdits edits) : EditorAction<GameSystem>
+internal sealed class ResetSystemCommand(
+    SceneEdits edits,
+    SceneQueries queries
+) : EditorAction<EditorObjectReference>
 {
-    /// <summary>
-    /// Evaluates whether the requested change can be applied to the current generation.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The validated editor action state that represents the completed operation.
-    /// </returns>
-    protected override EditorActionAvailability Query(EditorActionContext<GameSystem> context)
-        => !context.target.isDestroyed
-           && context.target is not MissingGameSystem
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Only an available, undestroyed system can be reset.");
+    private readonly SceneEditActionOutcome m_outcome = new();
 
-    /// <summary>
-    /// Executes the prepared operation and publishes only a completed result.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The operation outcome and any produced identities.
-    /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<GameSystem> context)
-    {
-        edits.ResetSystem(context.target);
-        return EditorActionResult.Success();
-    }
+    /// <inheritdoc/>
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference> context)
+        => queries.FindActionTargets(context.targets) is { } targets
+           ? m_outcome.Availability(edits.CheckResetElements(targets, SceneObjectKind.System))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose current systems.");
+
+    /// <inheritdoc/>
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference> context)
+        => queries.FindActionTargets(context.targets) is { } targets
+           ? m_outcome.Complete(edits.ResetSystemsAsync(targets, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "Choose current systems.");
 }

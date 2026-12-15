@@ -15,9 +15,9 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject first = edits!.CreateGameObject(scene);
-        GameObject second = edits.CreateGameObject(scene);
-        GameObject unrelated = edits.CreateGameObject(scene);
+        GameObject first = host.CreateObject(scene);
+        GameObject second = host.CreateObject(scene);
+        GameObject unrelated = host.CreateObject(scene);
         string originalTag = first.tag;
         int historyCount = host.interactions.GetHistory().undoCount;
         host.interactions.SetSelection(unrelated);
@@ -26,7 +26,7 @@ public sealed partial class EditorHostTests
         Guid operation = client.BeginEdit("Configure selected objects").operationID;
         foreach ((string action, object value) in new (string, object)[]
         {
-            (SceneActionIDs.SET_OBJECT_ACTIVE, false),
+            (SceneActionIDs.SET_ENABLED, false),
             (SceneActionIDs.SET_OBJECT_TAG, "Enemy"),
             (SceneActionIDs.SET_OBJECT_LAYER, 3)
         }) {
@@ -52,7 +52,9 @@ public sealed partial class EditorHostTests
         Assert.Equal("Enemy", second.tag);
         Assert.Equal(3, second.layer.index);
         EditorActionRequest invalid = host.interactions.CreateRequest(SceneActionIDs.SET_OBJECT_LAYER, 32, targets);
-        Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(invalid).status);
+        EditorActionResult rejected = host.interactions.Execute(invalid);
+        Assert.Equal(EditorActionStatus.Rejected, rejected.status);
+        Assert.Equal("The layer index is out of range.", rejected.message);
         Assert.Equal(3, first.layer.index);
         Assert.Equal(historyCount + 1, host.interactions.GetHistory().undoCount);
     }
@@ -63,10 +65,10 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject owner = edits!.CreateGameObject(scene);
-        GameObject other = edits.CreateGameObject(scene);
-        ActionWorkflowComponent first = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
-        ActionWorkflowComponent second = (ActionWorkflowComponent)edits.AddComponent(other, typeof(ActionWorkflowComponent));
+        GameObject owner = host.CreateObject(scene);
+        GameObject other = host.CreateObject(scene);
+        ActionWorkflowComponent first = host.AddElement<ActionWorkflowComponent>(owner, SceneActionIDs.ADD_COMPONENT);
+        ActionWorkflowComponent second = host.AddElement<ActionWorkflowComponent>(other, SceneActionIDs.ADD_COMPONENT);
         first.amount = 12;
         second.amount = 34;
         EditorObjectReference[] targets = [EditorObjectReference.Capture(first), EditorObjectReference.Capture(second)];
@@ -100,8 +102,8 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameSystem first = edits!.AddSystem(scene, typeof(ActionWorkflowSystem));
-        GameSystem second = edits.AddSystem(scene, typeof(OtherActionWorkflowSystem));
+        GameSystem first = host.AddElement<ActionWorkflowSystem>(scene, SceneActionIDs.ADD_SYSTEM);
+        GameSystem second = host.AddElement<OtherActionWorkflowSystem>(scene, SceneActionIDs.ADD_SYSTEM);
         EditorActionRequest reorder = host.interactions.CreateRequest(
             SceneActionIDs.SET_SYSTEM_INDEX,
             0,

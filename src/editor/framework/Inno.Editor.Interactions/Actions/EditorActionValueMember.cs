@@ -5,7 +5,13 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorActionValueMember
 {
-    internal EditorActionValueMember(
+    /// <summary>Creates a structural member from detached metadata.</summary>
+    /// <param name="name">The exact member key.</param>
+    /// <param name="contract">The exact member value contract.</param>
+    /// <param name="canEncode">Whether encoding reads the member.</param>
+    /// <param name="canDecode">Whether decoding restores the member.</param>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public EditorActionValueMember(
         string name,
         string contract,
         bool canEncode,

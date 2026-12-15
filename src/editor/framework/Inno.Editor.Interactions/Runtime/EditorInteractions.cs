@@ -589,6 +589,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     internal void Update()
     {
         ResolveGenerationTargets();
+        m_history.PumpTransitions();
         actions.Flush(m_actionSerialization);
     }
 
@@ -649,6 +650,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_documents.Shutdown();
         m_history.Dispose();
         m_identityDomains.Clear();
+        m_projectedDomains.Clear();
         m_identityDomainsRetired = true;
     }
 
@@ -850,6 +852,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
             }
             active.EnsureOwnerThread();
             active.m_identityDomains.Remove(domain);
+            active.m_projectedDomains.Remove(domain);
             m_owner = null;
         }
     }

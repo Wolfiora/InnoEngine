@@ -26,7 +26,7 @@ public sealed class ScriptExecutionSceneSetTests
             simulationState = new byte[] { 5, 6 },
             animationState = new byte[] { 7, 8 },
             inputState = new byte[] { 9 },
-            outputSize = (1280, 720)
+            viewports = new ScriptExecutionViewports((1280, 720), (800, 600))
         };
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
         response.Position = 0;
@@ -37,7 +37,7 @@ public sealed class ScriptExecutionSceneSetTests
 
         Assert.NotNull(received);
         Assert.Equal(sceneSet.activeSceneID, received.activeSceneID);
-        Assert.Equal(sceneSet.outputSize, received.outputSize);
+        Assert.Equal(sceneSet.viewports, received.viewports);
         Assert.Null(received.randomSeed);
         Assert.Equal(sceneSet.animationState.ToArray(), received.animationState.ToArray());
         Assert.Equal(sceneSet.inputState.ToArray(), received.inputState.ToArray());
@@ -115,7 +115,7 @@ public sealed class ScriptExecutionSceneSetTests
 
         Assert.NotNull(received);
         Assert.Equal(seed, received.randomSeed);
-        Assert.Null(received.outputSize);
+        Assert.Equal(default, received.viewports);
         Assert.True(received.simulationState.IsEmpty);
     }
 

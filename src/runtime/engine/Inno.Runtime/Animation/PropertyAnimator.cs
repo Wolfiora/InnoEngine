@@ -6,6 +6,7 @@ using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene;
+using Inno.Scripting.Api;
 
 namespace Inno.Runtime;
 
@@ -41,6 +42,11 @@ public sealed class PropertyAnimator : GameBehavior, IAnimationControllerPlayer,
 
     /// <inheritdoc/>
     public AnimationControllerStatus playbackStatus => m_playback?.status ?? default;
+
+    /// <summary>Gets a detached sample of the playback without advancing or initializing it.</summary>
+    [ScriptingApiIgnore]
+    [SerializableProperty(PropertyVisibility.RuntimeGet)]
+    public AnimationPlaybackProjection? playbackProjection => m_playback?.CaptureProjection();
 
     /// <summary>
     /// Updates a Boolean input to the running controller.

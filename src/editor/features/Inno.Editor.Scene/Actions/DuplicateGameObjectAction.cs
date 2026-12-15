@@ -1,6 +1,4 @@
-using System.Linq;
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -10,20 +8,37 @@ namespace Inno.Editor.Scene;
     description = "Duplicates each target GameObject subtree under the same parent with new identities as one History entry; "
                   + "references inside the subtree point at the duplicate."
 )]
-internal sealed class DuplicateGameObjectAction(SceneEdits edits) : EditorAction<GameObject>
+internal sealed class DuplicateGameObjectAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : EditorAction<EditorObjectReference>
 {
-    /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameObject> context)
-        => context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject.scene))
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Every target must be a GameObject in an editable scene.");
+    private readonly SceneEditActionOutcome m_outcome = new();
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameObject> context)
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference> context)
+        => CaptureTargets(context) is { } targets
+           ? m_outcome.Availability(edits.CheckDuplicate(targets))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "A duplicate source has retired.");
+
+    /// <inheritdoc/>
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference> context)
+        => CaptureTargets(context) is { } targets
+           ? m_outcome.Complete(edits.DuplicateGameObjectsAsync(targets, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "A duplicate source has retired.");
+
+    private SceneObjectSnapshot[]? CaptureTargets(EditorActionContext<EditorObjectReference> context)
     {
-        context.cancellationToken.ThrowIfCancellationRequested();
-        return EditorActionResult.Success(
-            edits.DuplicateGameObjects(context.targets.Cast<GameObject>().ToArray()).Select(EditorObjectReference.Capture).ToArray()
-        );
+        var targets = new SceneObjectSnapshot[context.targets.Count];
+        for (int index = 0; index < targets.Length; index++)
+        {
+            if (context.targets[index] is not EditorObjectReference reference
+                || queries.FindHierarchyTarget(reference) is not { } snapshot)
+            {
+                return null;
+            }
+            targets[index] = snapshot;
+        }
+        return targets;
     }
 }

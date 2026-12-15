@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Serialization;
 
 namespace Inno.Animation;
 
@@ -21,15 +22,16 @@ namespace Inno.Animation;
 /// Normalized elapsed time of the current transition.
 /// </param>
 public readonly record struct AnimationControllerStatus(
-    Guid state,
-    double stateSeconds,
-    Guid destinationState,
-    Guid transition,
-    float transitionProgress
+    [property: SerializableProperty] Guid state,
+    [property: SerializableProperty] double stateSeconds,
+    [property: SerializableProperty] Guid destinationState,
+    [property: SerializableProperty] Guid transition,
+    [property: SerializableProperty] float transitionProgress
 ) {
     /// <summary>
     /// Gets the logical playback identity preserved by a successful checkpoint restore.
     /// A fresh playback of the same controller has a distinct identity.
     /// </summary>
+    [SerializableProperty]
     public Guid playbackID { get; internal init; }
 }

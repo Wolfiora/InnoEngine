@@ -164,12 +164,10 @@ public sealed partial class EditorRuntimeTests
     {
         internal int clickCount { get; private set; }
 
-        protected override void BuildContent(
-            EditorPanelContent content,
-            EditorContext context
-        ) {
-            content.AddLabel("Panel");
-            content.AddButton("Click", () => clickCount++);
+        protected override void BuildContent(EditorContext context)
+        {
+            ui.AddLabel("Panel");
+            ui.AddButton("Click", () => clickCount++);
         }
     }
 }

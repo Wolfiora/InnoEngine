@@ -371,6 +371,7 @@ public sealed class GraphDocumentControllerTests : IDisposable
     private sealed class RecordingHistory : IEditorHistory
     {
         public List<EditorHistoryChange> changes { get; } = [];
+        public bool canRecordIndependentChange => true;
         public bool canUndo => false;
         public bool canRedo => false;
         public bool isFaulted => false;
@@ -400,6 +401,12 @@ public sealed class GraphDocumentControllerTests : IDisposable
         public EditorHistoryResult Undo() => throw new NotSupportedException();
 
         public EditorHistoryResult Redo() => throw new NotSupportedException();
+
+        public IDisposable ReserveIndependentChange() => throw new NotSupportedException();
+
+        public System.Threading.Tasks.ValueTask<EditorHistoryResult> UndoAsync() => throw new NotSupportedException();
+
+        public System.Threading.Tasks.ValueTask<EditorHistoryResult> RedoAsync() => throw new NotSupportedException();
 
         public void DisposeChanges()
         {

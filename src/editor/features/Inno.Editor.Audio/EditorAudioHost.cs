@@ -15,7 +15,7 @@ using Inno.Scene;
 namespace Inno.Editor.Audio;
 
 /// <summary>
-/// Owns Editor audio devices, previews, diagnostics, and isolated Play Mode audio generations.
+/// Owns audio devices, previews, and diagnostics for local Editor worlds.
 /// </summary>
 public sealed class EditorAudioHost : IEditorAudioHost
 {
@@ -37,7 +37,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// Active type catalog used for provider and mixer extension generations.
     /// </param>
     /// <param name="artifacts">
-    /// Authoring artifact lookup shared by Edit and isolated Play sessions.
+    /// Authoring artifact lookup used by Edit and local Preview sessions.
     /// </param>
     /// <param name="diagnostics">
     /// Shared Editor diagnostic hub that owns current audio issues.
@@ -72,7 +72,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     }
 
     /// <summary>
-    /// Creates the reusable feature factory used by Edit and Play runtime sessions.
+    /// Creates the reusable feature factory used by Edit and local Preview sessions.
     /// </summary>
     /// <param name="session">
     /// The explicit session owner; it is never exposed through subsystem contracts.
@@ -80,9 +80,17 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <returns>
     /// A factory that creates and releases one isolated audio generation per session.
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The session is not an Edit or local Preview session.
+    /// </exception>
     public RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentNullException.ThrowIfNull(session);
+        if (session.options.kind is not (RuntimeSessionKind.Edit or RuntimeSessionKind.Preview))
+        {
+            throw new ArgumentException("Editor audio can only bind Edit and local Preview sessions.", nameof(session));
+        }
         return RuntimeSubsystemBinding.For(context =>
         {
             AudioRuntime runtime = CreateRuntime(session, context);
@@ -101,6 +109,26 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// A strict last-in-first-out execution scope.
     /// </returns>
     public IDisposable EnterExecutionScope(RuntimeSession session) => GetRuntime(session).EnterExecutionScope();
+
+    /// <summary>
+    /// Suspends audio in Edit sessions without changing local Preview audio.
+    /// </summary>
+    /// <param name="playResources">
+    /// The active Play lifetime. It owns each acquired suspension immediately and removes only the
+    /// Play suspension when retired, even if a later Edit session fails to suspend.
+    /// </param>
+    public void SuspendEditAudio(LifetimeScope playResources)
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentNullException.ThrowIfNull(playResources);
+        foreach ((RuntimeSession session, AudioRuntime runtime) in m_sessions)
+        {
+            if (session.options.kind == RuntimeSessionKind.Edit)
+            {
+                playResources.Own(runtime.SuspendOutput());
+            }
+        }
+    }
 
     /// <summary>
     /// Starts an Editor-owned preview voice through an active Edit Mode session.
@@ -214,12 +242,6 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new InvalidOperationException("The runtime session already owns an Editor audio generation.");
         }
-        if (session.options.kind == RuntimeSessionKind.Play
-            && m_sessions.Keys.Any(static active => active.options.kind == RuntimeSessionKind.Play)
-        ) {
-            throw new InvalidOperationException("Only one isolated Play Mode audio generation may be active.");
-        }
-
         AudioProjectSettings settings = m_settingsProvider()
                                         ?? throw new InvalidOperationException("The audio settings provider returned null.");
         DiagnosticReporter diagnostics = context.resources.Own(
@@ -255,10 +277,6 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 throw new InvalidOperationException("The configured Editor master audio volume could not be applied.");
             }
             m_sessions.Add(session, runtime);
-            if (session.options.kind == RuntimeSessionKind.Play)
-            {
-                SetEditModePaused(true);
-            }
             return runtime;
         }
         catch (Exception failure)
@@ -332,23 +350,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
             return;
         }
         runtime.Dispose();
-        bool wasPlayMode = session.options.kind == RuntimeSessionKind.Play;
-        if (wasPlayMode)
-        {
-            SetEditModePaused(false);
-        }
         m_sessions.Remove(session);
-    }
-
-    private void SetEditModePaused(bool paused)
-    {
-        foreach ((RuntimeSession session, AudioRuntime runtime) in m_sessions)
-        {
-            if (session.options.kind == RuntimeSessionKind.Edit)
-            {
-                _ = runtime.SetBusPaused(AudioBusID.master, paused);
-            }
-        }
     }
 
     private sealed class SessionAudioRegistration(

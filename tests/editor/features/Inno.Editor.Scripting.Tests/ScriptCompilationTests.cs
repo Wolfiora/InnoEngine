@@ -340,18 +340,15 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
             """;
         const string EDITOR_SOURCE = """
-            using InnoEditor.Interactions;
             using InnoEditor.Scene;
 
             public sealed class FixtureScenePlacement
             {
                 public SceneObjectMove PlaceUnder(SceneObjectSnapshot parent)
                 {
-                    EditorObjectReference owner = parent.scene;
                     return new SceneObjectMove
                     {
-                        scene = owner.persistentID,
-                        parent = parent.reference.persistentID,
+                        placement = ScenePlacement.Inside,
                         expectedHierarchyRevision = parent.hierarchyRevision
                     };
                 }

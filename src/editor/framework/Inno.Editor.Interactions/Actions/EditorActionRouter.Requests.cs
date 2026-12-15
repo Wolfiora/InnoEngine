@@ -187,18 +187,22 @@ internal sealed partial class EditorActionRouter
     ) {
         var resolved = new object[request.targets.Count];
         targets = Array.AsReadOnly(resolved);
+        bool useReferences = index.TryGetValue(request.action, out EditorExtensionCatalog.ActionRegistration[]? registrations)
+                             && registrations.Any(registration =>
+                                 registration.targetType == typeof(EditorObjectReference)
+                                 && (registration.area is null || registration.area == request.area)
+                             );
         for (int index = 0; index < request.targets.Count; index++)
         {
             EditorObjectReference reference = request.targets[index];
-            if (!interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
-                || target is null || target.identity.persistentID != reference.persistentID
-            ) {
+            if (interactions.ResolveReference(reference) is not { } target)
+            {
                 return EditorActionResult.Failure(
                     EditorActionStatus.TargetUnavailable,
                     "An explicit target is no longer owned by this Editor session."
                 );
             }
-            resolved[index] = target;
+            resolved[index] = useReferences ? reference : target;
         }
         return null;
     }

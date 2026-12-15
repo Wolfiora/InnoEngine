@@ -1,24 +1,19 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using Inno.Core.Events;
 using Inno.Core.Logging;
-using Inno.Editor.Audio;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Runtime;
-using Inno.Scene;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
 
 [EditorModule("play-mode", order: 220)]
-internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
+internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPanelModeSource
 {
     private readonly EditorPlayModeController m_controller;
-    private readonly IEditorScenePlayMode m_scenes;
     private readonly EditorPlayModeLoop m_loop;
     private readonly EditorReloadCoordinator m_reloads;
 
@@ -31,30 +26,25 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
     internal EditorPlayModeModule(
         EditorPlayModeLoop loop,
         EngineHost engineHost,
-        RuntimeSessionOptions runtimeOptions,
         IEditorScenePlayMode scenes,
         IEditorScriptCompilation scripting,
         IEditorInteractionHost interactions,
         EditorViewportInputs viewportInputs,
-        EditorReloadCoordinator reloads,
-        IEditorAudioHost audio
+        EditorReloadCoordinator reloads
     ) {
         ArgumentNullException.ThrowIfNull(loop);
         ArgumentNullException.ThrowIfNull(viewportInputs);
         ArgumentNullException.ThrowIfNull(reloads);
         m_loop = loop;
-        m_scenes = scenes;
         m_reloads = reloads;
         m_interactions = interactions;
         m_viewportInputs = viewportInputs;
         m_controller = new EditorPlayModeController(
             engineHost,
-            runtimeOptions,
             scenes,
             scripting,
             interactions,
-            engineHost.logs,
-            audio
+            engineHost.logs
         ) { execution = loop.execution };
     }
 
@@ -76,6 +66,10 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
 
     /// <inheritdoc/>
     public bool isPaused => m_controller.isPaused;
+
+    /// <inheritdoc/>
+    public EditorPanelModes panelMode
+        => state is EditorPlayModeState.Playing or EditorPlayModeState.Stopping ? EditorPanelModes.Play : EditorPanelModes.Edit;
 
     /// <inheritdoc/>
     public long frameCount => m_controller.frameCount;
@@ -117,8 +111,6 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
 
     /// <inheritdoc/>
     public bool Step(int frames) => m_controller.Step(frames);
-
-    internal RuntimeSession? session => m_controller.session;
 
     internal ScriptExecutionSession? world => m_controller.world;
 
@@ -204,17 +196,6 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode
         m_controller.Dispose();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
-    }
-
-    internal IReadOnlyList<GameScene> PresentedScenes(IReadOnlyList<Guid>? loaded = null)
-    {
-        if (world is null)
-        {
-            return session?.scenes.loadedScenes ?? [];
-        }
-        IEditorSceneWorkspace workspace = (IEditorSceneWorkspace)m_scenes;
-        Dictionary<Guid, GameScene> scenes = workspace.scenes.ToDictionary(static scene => scene.identity.persistentID);
-        return (loaded ?? world.ReadState().sceneIDs).Where(scenes.ContainsKey).Select(id => scenes[id]).ToArray();
     }
 
     internal bool EnterPlayMode(int? randomSeed) => m_controller.EnterPlayMode(randomSeed);

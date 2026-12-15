@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
@@ -10,6 +11,7 @@ using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Editor.Animation;
 using Inno.Editor.Application;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
@@ -31,7 +33,7 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 public sealed class AnimationPlayExecutionTests
 {
     [Fact]
-    public void PausedWorkerRebindsClipAndRejectsHistoryAfterControllerRestart()
+    public void PausedWorkerRebindsClipAndRetiresAnimationHistoryOnReload()
     {
         string project = Directory.CreateTempSubdirectory("InnoAnimationPlay").FullName;
         string script = Path.Combine(Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName, "Probe.cs");
@@ -93,7 +95,12 @@ public sealed class AnimationPlayExecutionTests
             Compile(ScriptCompilationTicketState.Succeeded);
             GameScene scene = product.scenes.LoadNewSceneAdditive();
             Assert.True(actions.TryGetModule(out SceneEdits? edits));
-            GameObject owner = edits!.CreateGameObject(scene);
+            Assert.True(actions.TryGetModule(out SceneQueries? queries));
+            Assert.True(actions.TryGetModule(out AnimationDocuments? animation));
+            using ScenePropertyProjectionInterest animationInterest = queries!.TrackPropertyProjection();
+            EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)]));
+            Assert.True(created.succeeded, created.message);
+            GameObject owner = Assert.IsType<GameObject>(product.identities.Get<GameObject>(Assert.Single(created.objects).persistentID));
             EditorActionResult added = actions.Execute(
                 actions.CreateRequest(
                     SceneActionIDs.ADD_COMPONENT,
@@ -127,67 +134,68 @@ public sealed class AnimationPlayExecutionTests
             ScriptExecutionIdentity first = world!.active!.Value;
             long paused = State().frameCount;
             Assert.Equal("7", world.ReadProperty(probe, "sample"));
-            PropertyAnimator live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
-            AnimationControllerStatus status = live.playbackStatus;
+            AnimationPlaybackView initial = ReadAnimator(2f);
+            AnimationControllerStatus status = initial.status;
             Assert.NotEqual(Guid.Empty, status.playbackID);
             Assert.Equal(blend.id, status.transition);
             Assert.True(status.transitionProgress > 0f);
-            EditorActionResult change = actions.Execute(
-                actions.CreateRequest(
-                    "animation/set-playback-parameter",
-                    speed with { defaultFloat = 9f },
-                    [EditorObjectReference.Capture(live)]
-                )
+            AnimationPlaybackParameterEdit edit = Assert.IsType<AnimationPlaybackParameterEdit>(
+                initial.CreateEdit(speed with { defaultFloat = 9f })
             );
+            EditorActionRequest request = actions.CreateRequest(
+                "animation/set-playback-parameter", edit, [initial.reference]
+            );
+            EditorActionResult change = FinishAction(request);
             Assert.True(change.succeeded, change.message);
 
             WriteScript("invalid +");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
             Assert.Equal(first, world.active);
-            Assert.Equal(status, ReadAnimator(9f));
+            Assert.Equal(status, ReadAnimator(9f).status);
             WriteScript("2");
             PumpUntil(() => world.isPreparing);
-            Assert.True(actions.history.Undo().succeeded);
-            Assert.Equal(status, ReadAnimator(2f));
             PumpUntil(() => world.active != first && scripting!.state == EditorScriptCompilationState.Ready);
             Assert.Equal(paused, State().frameCount);
-            Assert.Equal(status, ReadAnimator(2f));
-            Assert.True(actions.history.Redo().succeeded);
-            Assert.Equal(status, ReadAnimator(9f));
-            Assert.True(actions.history.Undo().succeeded);
-            Assert.Equal(status, ReadAnimator(2f));
-            Assert.True(actions.history.Redo().succeeded);
+            Assert.Equal(status, ReadAnimator(9f).status);
+            Assert.False(FinishAction(request).succeeded);
+            Assert.False(FinishAction(new EditorActionRequest("editor/undo")).succeeded);
 
             Execute("step");
             // The repaired binding doubles the frozen key. A restarted clip would also double the key itself.
             Assert.Equal("14", world.ReadProperty(probe, "sample"));
-            Assert.True(ReadAnimator(9f).transitionProgress > status.transitionProgress);
-            Assert.NotNull(edits.AccessPlayComponent(animatorID, Restart));
-            AnimationControllerStatus restarted = ReadAnimator(9f);
-            Assert.NotEqual(status.playbackID, restarted.playbackID);
-            Assert.Equal("Set Animation Parameter", actions.history.undoName);
-            Assert.False(actions.history.canUndo);
-            Assert.False(actions.history.Undo().succeeded);
-            Assert.Equal("Set Animation Parameter", actions.history.undoName);
-            Assert.Equal(restarted, ReadAnimator(9f));
+            PumpUntil(() => ReadPlayback()?.status.transitionProgress > status.transitionProgress);
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
 
-            bool Restart(GameComponent component)
+            EditorActionResult FinishAction(EditorActionRequest action)
             {
-                PropertyAnimator player = Assert.IsType<PropertyAnimator>(component);
-                AnimationAsset? sameController = player.controller;
-                player.controller = null;
-                player.controller = sameController;
-                return player.SetFloat(speed.id, 9f);
+                EditorActionResult result = actions.Execute(action);
+                if (result.completion is not { } completion)
+                {
+                    return result;
+                }
+                PumpUntil(() => completion.IsCompleted);
+                return completion.GetAwaiter().GetResult();
             }
 
-            AnimationControllerStatus ReadAnimator(float expected)
+            AnimationPlaybackView ReadAnimator(float expected)
             {
-                PropertyAnimator player = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
-                Assert.True(player.TryGetFloat(speed.id, out float actual));
-                Assert.Equal(expected, actual);
-                return player.playbackStatus;
+                AnimationPlaybackView? view = null;
+                PumpUntil(() => (view = ReadPlayback()) is not null
+                                && view.TryGetFloat(speed.id, out float actual) && actual == expected);
+                return view!;
+            }
+
+            AnimationPlaybackView? ReadPlayback()
+            {
+                SceneObjectSnapshot? projected = queries!.GetScenes().SelectMany(row => queries.GetObjects(row.reference))
+                    .Where(row => row.reference.persistentID == owner.identity.persistentID)
+                    .SelectMany(row => queries.GetComponents(row.reference))
+                    .SingleOrDefault(row => row.reference.persistentID == animatorID);
+                animationInterest.SetTargets(projected is null ? [] : [projected.reference]);
+                return projected is null ? null : animation!.GetPlayback(
+                    queries, projected.reference, animator.controller!.identity.persistentID
+                );
             }
 
             void Compile(ScriptCompilationTicketState expected)

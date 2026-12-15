@@ -289,23 +289,21 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
     ) : EditorContentPanel
     {
         /// <inheritdoc/>
-        protected override void BuildContent(
-            EditorPanelContent content,
-            EditorContext context
-        ) {
+        protected override void BuildContent(EditorContext context)
+        {
             if (declaration.preview is { } preview)
             {
                 EditorActionRequest request = factory!.CreatePreview(context, preview.initializer, preview.initialState, preview.paused);
-                content.StartPreview(context.actions, request);
+                ui.StartPreview(context.actions, request);
             }
             for (int index = 0; index < contracts.Length; index++)
             {
                 AuthoringReference field = declaration.references![index];
-                content.AddAssetReference(contracts[index], field.label, null, _ => {});
+                ui.AddAssetReference(contracts[index], field.label, null, _ => {});
             }
             foreach (string label in declaration.labels)
             {
-                content.AddLabel(label);
+                ui.AddLabel(label);
             }
         }
     }

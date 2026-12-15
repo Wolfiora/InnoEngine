@@ -9,6 +9,7 @@ using Inno.Adapter.Default;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Platform;
 using Inno.Adapter.Presentation;
+using Inno.Scripting.Execution;
 using Inno.Adapter.Rendering;
 using Inno.Adapter.Rendering.Bgfx;
 using Inno.Adapter.Serialization.DotNet;
@@ -257,7 +258,7 @@ public sealed class WindowsX64EditorComposition
                     static device => ((BgfxDevice)device).DescribeTexture,
                     static device => descriptor => new WindowsX64EditorSharedImage((BgfxDevice)device, descriptor),
                     static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
-                    static () => new WindowsX64GameSurface()
+                    static viewportID => viewportID == ScriptExecutionViewports.GAME ? new WindowsX64GameSurface() : null
                 )
             ]
         );
@@ -285,14 +286,7 @@ public sealed class WindowsX64EditorComposition
         /// <returns>
         /// The selected renderer, programs and frame callbacks for the worker.
         /// </returns>
-        public (
-            IRenderDevice device,
-            IRenderLayerCompositionProgramProvider programs,
-            Action<int, int> prepare,
-            Func<bool> complete,
-            Func<PersistentTextureHandle>? acquire,
-            Action? retire
-        ) Create(
+        public ExecutionPresentationDevice Create(
             Guid sessionID,
             long generation,
             (int width, int height) size
@@ -316,7 +310,12 @@ public sealed class WindowsX64EditorComposition
                     forceSingleThreaded = true
                 });
                 m_surface = surface;
-                return (device, programs, surface.Prepare, Complete, null, null);
+                return new ExecutionPresentationDevice(device, programs, Open);
+
+                ExecutionPresentationOutput? Open(string viewportID)
+                    => viewportID == ScriptExecutionViewports.GAME
+                       ? new ExecutionPresentationOutput(surface.Prepare, Complete, null, static () => { })
+                       : null;
 
                 bool Complete()
                 {

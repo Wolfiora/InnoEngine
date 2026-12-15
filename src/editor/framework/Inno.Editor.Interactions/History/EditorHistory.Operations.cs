@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.Interactions;
 
@@ -127,6 +128,19 @@ internal sealed partial class EditorHistory
         /// The validated editor history result that represents the completed operation.
         /// </returns>
         protected override EditorHistoryResult Redo() => m_owner.Apply(m_change, EditorHistoryDirection.Redo);
+
+        internal ValueTask<EditorHistoryResult>? StartAsync(EditorHistoryDirection direction)
+        {
+            EditorHistoryAvailability availability = m_owner.Query(m_change, direction);
+            if (!availability.isAvailable)
+            {
+                return ValueTask.FromResult(EditorHistoryResult.Failure(availability.message));
+            }
+            EditorHistoryHandler handler = m_owner.m_handlers[m_change.kind];
+            return handler.requiresAsyncInternal
+                   ? handler.ApplyAsyncInternal(m_owner.m_context!, m_change, direction)
+                   : null;
+        }
 
         /// <summary>
         /// Attempts to merge without changing state when the operation cannot complete.

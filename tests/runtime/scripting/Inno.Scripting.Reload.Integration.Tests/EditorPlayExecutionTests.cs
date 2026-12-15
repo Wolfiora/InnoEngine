@@ -13,6 +13,8 @@ using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Core.Mathematics;
+using Inno.Editor.Animation;
 using Inno.Editor.Application;
 using Inno.Editor.Audio;
 using Inno.Editor.Core;
@@ -26,6 +28,7 @@ using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
+using Inno.Scene.Components;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload.Integration.Tests;
@@ -133,7 +136,11 @@ public sealed class EditorPlayExecutionTests
             }
             GameScene scene = product.scenes.LoadNewSceneAdditive();
             Assert.True(actions.TryGetModule(out SceneEdits? edits));
-            GameObject owner = edits!.CreateGameObject(scene);
+            EditorActionResult created = actions.Execute(new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)]));
+            Assert.True(created.succeeded, created.message);
+            GameObject owner = Assert.IsType<GameObject>(product.identities.Get<GameObject>(Assert.Single(created.objects).persistentID));
+            owner.transform.localPosition = new Vector3(2, 0, 0);
+            string authoredName = owner.name;
             EditorActionResult added = actions.Execute(
                 actions.CreateRequest(
                     SceneActionIDs.ADD_COMPONENT,
@@ -165,6 +172,13 @@ public sealed class EditorPlayExecutionTests
             PropertyAnimator animator = owner.AddComponent<PropertyAnimator>();
             animator.controller = product.project.assets.Load<AnimationAsset>(path);
             Guid animatorID = animator.identity.persistentID;
+            EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE));
+            Assert.True(saved.succeeded, saved.message);
+            string sceneAsset = Assert.Single(Directory.GetFiles(Path.Combine(project, "Assets"), "*.iscene"));
+            byte[] authoredScene = File.ReadAllBytes(sceneAsset);
+            Assert.True(actions.TryGetModule(out IEditorGameScenePresentation? presentation));
+            actions.SetSelection(owner);
+            AssertEditPanel(available: true);
             Execute("enter");
             PumpUntil(() => State().state == EditorPlayModeState.Playing);
             PumpUntil(() => runtime.context.statistics.GetSnapshot().Any(
@@ -180,30 +194,84 @@ public sealed class EditorPlayExecutionTests
             DateTime old = DateTime.UtcNow.AddDays(-8);
             Directory.SetLastWriteTimeUtc(activeDirectory, old);
             Directory.SetLastWriteTimeUtc(expired, old);
-            Assert.Equal(scene.identity.persistentID, Assert.Single(State().scenes).persistentID);
             Execute("pause");
+            PumpUntil(() => State().scenes.Count == 1);
+            Assert.Equal(scene.identity.persistentID, Assert.Single(State().scenes).persistentID);
             Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
+            Assert.True(actions.TryGetModule(out AnimationDocuments? animation));
+            using ScenePropertyProjectionInterest propertyInterest = playQueries!.TrackPropertyProjection();
+            using ScenePropertyProjectionInterest animationInterest = playQueries.TrackPropertyProjection();
             EditorObjectReference playing = Assert.Single(State().scenes);
-            Assert.NotEqual(EditorObjectReference.Capture(scene), playing);
+            SceneObjectSnapshot sourceScene = Assert.Single(playQueries!.GetAuthoringScenes());
+            Assert.Equal(EditorObjectReference.Capture(scene), sourceScene.reference);
+            Assert.NotEqual(sourceScene.reference, playing);
+            Assert.False(sourceScene.isEditable);
+            AssertEditPanel(available: false);
+            Assert.Equal(EditorObjectReference.Capture(owner), Assert.Single(playQueries.GetObjects(sourceScene.reference)).reference);
+            ScenePropertySnapshot sourceCount = playQueries.GetProperties(editCounter).Single(row => row.inspection.name == "count");
+            Assert.Equal("0", sourceCount.json);
+            Assert.Equal(EditorActionStatus.Rejected, actions.Execute(PropertyEdit(sourceCount, "72")).status);
+            Assert.Equal(
+                EditorActionStatus.Rejected,
+                actions.Execute(actions.CreateRequest(SceneActionIDs.SET_SCENE_INDEX, 0, [playing])).status
+            );
             EditorObjectReference player = Assert.Single(playQueries!.GetObjects(playing)).reference;
+            PumpUntil(() => Equals(actions.selection.selectedTarget, player));
+            using (var content = presentation!.Capture())
+            {
+                Assert.Empty(content.contents);
+            }
+            Assert.False(actions.TryResolveIdentity(player.runtimeIdentity, out _));
             EditorObjectReference counter = playQueries.GetComponents(player)
                 .Single(item => item.reference.persistentID == editCounter.persistentID)
                 .reference;
             Guid target = counter.persistentID;
+            var markerType = new Guid("33da2da8-c0be-4660-aa50-947b19e4d6ea");
+            ExercisePausedElementEdits();
             using EditorActionClient client = actions.CreateClient();
             routing.ReportOutput(EditorViewportInputs.GAME_VIEW, 1, 640, 360);
             Assert.True(Inject(EditorRuntimeInputKind.FocusAcquire, 1).succeeded);
             Assert.True(Inject(EditorRuntimeInputKind.KeyDown, 1).succeeded);
+            int historyBeforeScriptStep = actions.GetHistory().undoCount;
             Execute("step");
             Assert.Equal("1", File.ReadAllText(trace));
             Assert.Equal("True", File.ReadAllText(trace + ".pressed"));
+            PumpUntil(() => playQueries.GetObjects(playing).Any(static item => item.name == "Runtime"));
             SceneObjectSnapshot spawned = Assert.Single(playQueries.GetObjects(playing), item => item.name == "Runtime");
             Assert.Single(playQueries.GetComponents(spawned.reference));
             Assert.Equal(spawned.reference, playQueries.GetObjects(playing).Single(item => item.reference == player).parent);
             SceneObjectSnapshot extra = Assert.Single(playQueries.GetScenes(), item => item.name == "Extra");
             Assert.Equal(extra.reference.persistentID, world.ReadState().activeSceneID);
             Assert.Contains(extra.reference, State().scenes);
-            Assert.Equal("1", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            Assert.Empty(playQueries.GetProperties(counter));
+            Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(counter));
+            propertyInterest.SetTargets([counter]);
+            Assert.Equal(ScenePropertyProjectionState.Pending, playQueries.GetPropertyProjectionState(counter));
+            ScenePropertySnapshot initialCount = ReadProjectedProperty(counter, "count", "1");
+            using (ScenePropertyProjectionInterest secondInterest = playQueries.TrackPropertyProjection())
+            {
+                secondInterest.SetTargets([counter]);
+                propertyInterest.SetTargets([]);
+                Assert.Equal(ScenePropertyProjectionState.Ready, playQueries.GetPropertyProjectionState(counter));
+            }
+            Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(counter));
+            Assert.Empty(playQueries.GetProperties(counter));
+            Assert.Equal("1", initialCount.json);
+            Assert.Equal(historyBeforeScriptStep, actions.GetHistory().undoCount);
+            const string PLAY_NAME = "Worker-edited Player";
+            ScriptExecutionSceneEdit previousEdit = ExercisePausedSceneEdits();
+            PumpUntil(() => world.hierarchy?.scenes.SelectMany(static item => item.objects)
+                .Any(item => item.target.persistentID == player.persistentID && item.name == PLAY_NAME) == true);
+            Assert.Equal(
+                EditorActionStatus.Rejected,
+                actions.Execute(new EditorActionRequest(SceneActionIDs.SET_ACTIVE_SCENE, [playing])).status
+            );
+            Assert.Equal(
+                EditorActionStatus.Unavailable,
+                actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE)).status
+            );
+            Assert.Equal(extra.reference.persistentID, world.ReadState().activeSceneID);
+            Assert.Equal(1, world.acknowledgedFrame);
             Execute("step");
             Assert.Equal("False", File.ReadAllText(trace + ".pressed"));
             Assert.Equal(first, world.active);
@@ -212,29 +280,119 @@ public sealed class EditorPlayExecutionTests
             Assert.Single(world.ReadState().sceneIDs);
             Assert.Null(world.ReadProperty(target, "checkpoint"));
             Assert.Equal("2", world.ReadProperty(target, "count"));
+            ScriptExecutionHierarchyScene beforeFailedCopy = Assert.Single(ReadHierarchy(first).scenes);
+            ScriptExecutionHierarchyObject copySource = Assert.Single(beforeFailedCopy.objects);
+            int historyBeforeFailedCopy = actions.GetHistory().undoCount;
+            long removeSequence = previousEdit.sequence + 1;
+            Assert.Equal(ScriptExecutionSceneEditState.Fault, RemoveProjectedComponent(counter, removeSequence));
+            ScriptExecutionHierarchyScene afterFailedRemoval = Assert.Single(ReadHierarchy(first).scenes);
+            Assert.Equal(beforeFailedCopy.elementRevision, afterFailedRemoval.elementRevision);
+            Assert.Equal(copySource.components, Assert.Single(afterFailedRemoval.objects).components.AsEnumerable());
+            Assert.Equal(historyBeforeFailedCopy, actions.GetHistory().undoCount);
+            long copySequence = removeSequence + 1;
+            var rejectedCopy = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(copySequence), copySequence, ScriptExecutionSceneEditOperation.DuplicateSubtree,
+                [copySource.target], [beforeFailedCopy.scene], destination: beforeFailedCopy.scene.scene,
+                subtreePlacements: [new(beforeFailedCopy.scene.scene, copySource.parent, copySource.index + 1)],
+                sourcePlacements: [new(beforeFailedCopy.scene.scene, copySource.parent, copySource.index)]
+            );
+            Assert.Equal(ScriptExecutionSceneEditState.Fault, Exchange(first, rejectedCopy).state);
+            ScriptExecutionHierarchyScene afterFailedCopy = Assert.Single(ReadHierarchy(first).scenes);
+            Assert.Equal(beforeFailedCopy.scene.revision, afterFailedCopy.scene.revision);
+            Assert.Equal(copySource.target, Assert.Single(afterFailedCopy.objects).target);
+            Assert.Equal(historyBeforeFailedCopy, actions.GetHistory().undoCount);
             Execute("step");
+            PumpUntil(() => playQueries.FindHierarchyTarget(extra.reference) is null);
             Assert.Equal(playing, Assert.Single(playQueries.GetScenes()).reference);
             Assert.Throws<ArgumentException>(() => playQueries.GetObjects(extra.reference));
             SceneObjectSnapshot survivor = Assert.Single(playQueries.GetObjects(playing));
             Assert.Equal(player, survivor.reference);
             Assert.Equal(playing, survivor.parent);
             Assert.Throws<ArgumentException>(() => playQueries.GetComponents(spawned.reference));
-            Assert.Equal("3", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            Assert.Equal("3", ReadProjectedProperty(counter, "count", "3").json);
+            ScriptExecutionHierarchyScene beforeRollback = Assert.Single(ReadHierarchy(first).scenes);
+            long rollbackSequence = copySequence + 1;
+            var copyWithFailingSetter = rejectedCopy with
+            {
+                requestID = ScriptExecutionSceneEdit.CreateRequestID(rollbackSequence),
+                sequence = rollbackSequence,
+                revisions = [beforeRollback.scene]
+            };
+            Assert.Equal(ScriptExecutionSceneEditState.OutcomeUnknown, Exchange(first, copyWithFailingSetter).state);
+            ScriptExecutionHierarchyScene afterRollback = Assert.Single(ReadHierarchy(first).scenes);
+            Assert.Equal(copySource.target, Assert.Single(afterRollback.objects).target);
+            Assert.Equal(historyBeforeFailedCopy, actions.GetHistory().undoCount);
+            long restoreSequence = ExerciseFailedElementRestore(afterRollback, rollbackSequence + 1);
             Execute("step");
+            PumpUntil(() => playQueries.GetComponents(player).Any(item => item.typeID == markerType));
             EditorObjectReference marker = Assert.Single(
                 playQueries.GetComponents(player),
-                item => item.typeID == new Guid("33da2da8-c0be-4660-aa50-947b19e4d6ea")
+                item => item.typeID == markerType
             ).reference;
+            int historyBeforeReferencedRemove = actions.GetHistory().undoCount;
+            long referencedRemoveSequence = restoreSequence + 1;
+            Assert.Equal(ScriptExecutionSceneEditState.Conflict, RemoveProjectedComponent(marker, referencedRemoveSequence));
+            Assert.Equal(historyBeforeReferencedRemove, actions.GetHistory().undoCount);
+            Assert.NotNull(playQueries.FindHierarchyTarget(marker));
             Execute("step");
+            PumpUntil(() => playQueries.GetSystems(playing).Count == 1);
             EditorObjectReference system = Assert.Single(playQueries.GetSystems(playing)).reference;
-            Assert.Equal("4", playQueries.GetProperties(marker).Single(row => row.inspection.name == "created").json);
+            ScenePropertySnapshot readOnly = ReadProjectedProperty(marker, "created", "4");
+            Assert.True(readOnly.inspection.isReadOnly);
+            long readOnlySequence = referencedRemoveSequence + 1;
+            var denied = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(readOnlySequence),
+                readOnlySequence,
+                ScriptExecutionSceneEditOperation.SetProperties,
+                [],
+                [],
+                properties: [
+                    new(new(marker.persistentID, marker.runtimeIdentity.runtimeID), new("created", readOnly.contracts[0].contract, "4", "91"))
+                ]
+            );
+            Assert.Equal(ScriptExecutionSceneEditState.Rejected, Exchange(first, denied).state);
+            Assert.Equal("4", world.ReadProperty(marker.persistentID, "created"));
+            string beforeBatch = Assert.IsType<string>(world.ReadProperty(target, "count"));
+            ScenePropertySnapshot countProperty = ReadProjectedProperty(counter, "count", beforeBatch);
+            ScenePropertySnapshot limitProperty = ReadProjectedProperty(counter, "limit", "0");
+            long conflictSequence = readOnlySequence + 1;
+            var counterTarget = new ScriptExecutionSceneTarget(counter.persistentID, counter.runtimeIdentity.runtimeID);
+            var conflictingBatch = denied with
+            {
+                requestID = ScriptExecutionSceneEdit.CreateRequestID(conflictSequence),
+                sequence = conflictSequence,
+                properties = [
+                    new(counterTarget, new("count", countProperty.contracts[0].contract, beforeBatch, "500")),
+                    new(counterTarget, new("limit", limitProperty.contracts[0].contract, "1", "8"))
+                ]
+            };
+            Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, conflictingBatch).state);
+            Assert.Equal(beforeBatch, world.ReadProperty(target, "count"));
+            Assert.Equal("0", world.ReadProperty(target, "limit"));
+            long replaySequence = conflictSequence + 1;
+            var unachievableReplay = conflictingBatch with
+            {
+                requestID = ScriptExecutionSceneEdit.CreateRequestID(replaySequence),
+                sequence = replaySequence,
+                properties = [
+                    conflictingBatch.properties[0],
+                    new(counterTarget, new("limit", limitProperty.contracts[0].contract, "0", "20"))
+                ],
+                requireExactProperties = true
+            };
+            Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, unachievableReplay).state);
+            Assert.Equal(beforeBatch, world.ReadProperty(target, "count"));
+            Assert.Equal("0", world.ReadProperty(target, "limit"));
             Execute("step");
+            PumpUntil(() => playQueries.FindHierarchyTarget(marker) is null);
             Assert.Throws<ArgumentException>(() => playQueries.GetProperties(marker));
+            Assert.Equal(ScenePropertyProjectionState.Retired, playQueries.GetPropertyProjectionState(marker));
             Assert.Equal(system, Assert.Single(playQueries.GetSystems(playing)).reference);
             Execute("step");
+            PumpUntil(() => playQueries.FindHierarchyTarget(system) is null);
             Assert.Throws<ArgumentException>(() => playQueries.GetProperties(system));
             Assert.Empty(playQueries.GetSystems(playing));
-            Assert.Equal("7", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            Assert.Equal("7", ReadProjectedProperty(counter, "count", "7").json);
             Assert.Equal(first, world.active);
             Execute("resume");
             long startFrame = loop.acknowledgedFrame;
@@ -260,6 +418,7 @@ public sealed class EditorPlayExecutionTests
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Failed);
             Assert.False(compilationModal.TryGetProgress(out _));
             Assert.Equal(first, world.active);
+            Assert.Equal(ScenePropertyProjectionState.Ready, playQueries.GetPropertyProjectionState(counter));
             Assert.False(Directory.Exists(expired));
             Assert.True(Directory.Exists(activeDirectory));
             Execute("pause");
@@ -295,6 +454,31 @@ public sealed class EditorPlayExecutionTests
             Assert.True(Directory.Exists(activeDirectory));
             Assert.Equal(first.sessionID, world.active!.Value.sessionID);
             Assert.True(world.active.Value.generation > first.generation);
+            PumpUntil(() => world.hierarchy?.identity == world.active);
+            Assert.NotEqual(first, world.hierarchy!.identity);
+            ScriptExecutionHierarchy inherited = ReadHierarchy(world.active.Value);
+            Assert.Equal(world.active.Value, inherited.identity);
+            Assert.Equal(PLAY_NAME, Assert.Single(
+                inherited.scenes.SelectMany(static scene => scene.objects),
+                item => item.target.persistentID == player.persistentID
+            ).name);
+            EditorHistorySnapshot retiredHistory = actions.GetHistory();
+            Assert.False(retiredHistory.canUndo);
+            Assert.Contains("worker generation", retiredHistory.undoUnavailableReason);
+            Assert.False(retiredHistory.canRedo);
+            Assert.Contains("worker generation", retiredHistory.redoUnavailableReason);
+            Assert.Equal(EditorActionStatus.TargetUnavailable, actions.Execute(new EditorActionRequest(
+                SceneActionIDs.RENAME, [player]
+            )).status);
+            Assert.Equal(
+                ScriptExecutionSceneEditState.TargetUnavailable,
+                Exchange(first, previousEdit).state
+            );
+            Assert.Equal(ScenePropertyProjectionState.Retired, playQueries.GetPropertyProjectionState(counter));
+            counter = playQueries.GetComponents(
+                playQueries.GetObjects(Assert.Single(playQueries.GetScenes()).reference)
+                    .Single(item => item.reference.persistentID == player.persistentID).reference
+            ).Single(item => item.reference.persistentID == target).reference;
             routing.ReportOutput(EditorViewportInputs.GAME_VIEW, 2, 640, 360);
             Assert.False(Inject(EditorRuntimeInputKind.KeyDown, 1).succeeded);
             long reloadedFrame = State().frameCount;
@@ -332,39 +516,47 @@ public sealed class EditorPlayExecutionTests
             Compile(ScriptCompilationTicketState.Succeeded);
             Assert.True(File.Exists(solution));
             Assert.Equal(published, world.active);
-            ScenePropertySnapshot current = playQueries.GetProperties(counter).Single(row => row.inspection.name == "count");
+            ScenePropertySnapshot current = ReadProjectedProperty(counter, "count", (continued + 40).ToString());
             Assert.Equal((continued + 40).ToString(), current.json);
-            Assert.False(edits.CanEdit(owner));
+            Assert.False(playQueries.FindHierarchyTarget(EditorObjectReference.Capture(owner))!.isEditable);
             object? compilation = scripting.lastCompilation;
             SetParameter(speed with { defaultFloat = 7f });
             SetParameter(running with { defaultBool = true });
             AnimationControllerStatus playback = ReadAnimator(7f, true);
             Assert.Equal(blend.id, playback.transition);
             Assert.True(playback.transitionProgress > 0f);
-            Assert.True(actions.history.Undo().succeeded);
+            FinishEdit(new EditorActionRequest("editor/undo", []));
             Assert.Equal(playback, ReadAnimator(7f, false));
-            Assert.True(actions.history.Undo().succeeded);
+            FinishEdit(new EditorActionRequest("editor/undo", []));
             Assert.Equal(playback, ReadAnimator(2f, false));
-            Assert.True(actions.history.Redo().succeeded);
-            Assert.True(actions.history.Redo().succeeded);
-            EditorActionResult updated = actions.Execute(
-                actions.CreateRequest(
-                    SceneActionIDs.SET_PROPERTY,
-                    new ScenePropertyAssignment { property = "count", valueContract = current.contracts[0].contract, json = "500" },
-                    [counter]
-                )
-            );
-            Assert.True(updated.succeeded, updated.message);
+            FinishEdit(new EditorActionRequest("editor/redo", []));
+            FinishEdit(new EditorActionRequest("editor/redo", []));
+            ScenePropertySnapshot limit = ReadProjectedProperty(counter, "limit", "0");
+            int undoCount = actions.GetHistory().undoCount;
+            long batchFrame = State().frameCount;
+            FinishEdit(PropertyBatch(current.json!, "0"));
+            Assert.Equal(undoCount, actions.GetHistory().undoCount);
+            Assert.Equal(EditorActionStatus.Fault, FinishAction(PropertyBatch("500", "-1")).status);
+            Assert.Equal(current.json, world.ReadProperty(target, "count"));
+            Assert.Equal("0", world.ReadProperty(target, "limit"));
+            Assert.Equal(undoCount, actions.GetHistory().undoCount);
+            FinishEdit(PropertyBatch("500", "20"));
             Assert.Equal("500", world.ReadProperty(target, "count"));
-            EditorHistoryResult undo = actions.history.Undo();
-            Assert.True(undo.succeeded, undo.message);
+            Assert.Equal("8", world.ReadProperty(target, "limit"));
+            Assert.Equal(undoCount + 1, actions.GetHistory().undoCount);
+            FinishEdit(new EditorActionRequest("editor/undo", []));
             Assert.Equal((continued + 40).ToString(), world.ReadProperty(target, "count"));
-            EditorHistoryResult redo = actions.history.Redo();
-            Assert.True(redo.succeeded, redo.message);
+            Assert.Equal("0", world.ReadProperty(target, "limit"));
+            FinishEdit(new EditorActionRequest("editor/redo", []));
             Assert.Equal("500", world.ReadProperty(target, "count"));
+            Assert.Equal("8", world.ReadProperty(target, "limit"));
+            Assert.Equal(batchFrame, State().frameCount);
             Execute("step");
             Assert.Equal("510", File.ReadAllText(trace));
-            Assert.Equal("510", playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json);
+            ScenePropertySnapshot edited = ReadProjectedProperty(counter, "count", "510");
+            EditorActionResult conflict = FinishAction(new EditorActionRequest("editor/undo", []));
+            Assert.False(conflict.succeeded);
+            Assert.Equal("510", world.ReadProperty(target, "count"));
             Assert.Equal(published, world.active);
             Assert.Same(compilation, scripting.lastCompilation);
             playback = ReadAnimator(7f, true);
@@ -374,56 +566,652 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(published, world.active);
             Assert.Equal(pausedFrame, State().frameCount);
             Assert.Equal(playback, ReadAnimator(7f, true));
+            Assert.True(State().paused);
+            Assert.Equal("510", world.ReadProperty(target, "count"));
             WriteScript("20");
             PumpUntil(() => world.isPreparing);
-            Assert.True(actions.history.Undo().succeeded);
-            Assert.True(actions.history.Redo().succeeded);
+            SetProjectedProperty(edited, "500");
             SetParameter(speed with { defaultFloat = 9f });
             Assert.Equal("500", world.ReadProperty(target, "count"));
             PumpUntil(() => world.active != published);
             Assert.Equal(pausedFrame, State().frameCount);
             Assert.Equal(playback, ReadAnimator(9f, true));
             Assert.Equal("500", world.ReadProperty(target, "count"));
+            AssertRetiredProperty(edited);
             Execute("step");
             Assert.Equal("520", File.ReadAllText(trace));
-            AnimationControllerStatus advanced = ReadAnimator(9f, true);
-            Assert.True(advanced.transitionProgress > playback.transitionProgress);
-            Assert.True(actions.history.Undo().succeeded);
-            Assert.Equal(advanced, ReadAnimator(7f, true));
-            Assert.True(actions.history.Redo().succeeded);
+            AnimationControllerStatus advanced = ReadAnimator(9f, true, playback.transitionProgress);
+            Assert.False(FinishAction(new EditorActionRequest("editor/undo", [])).succeeded);
             Assert.Equal(advanced, ReadAnimator(9f, true));
             PumpUntil(() => scripting.state == EditorScriptCompilationState.Ready);
+            EditorObjectReference activeCounter = Assert.Single(
+                playQueries.GetComponents(Assert.Single(
+                    playQueries.GetScenes().SelectMany(scene => playQueries.GetObjects(scene.reference)),
+                    item => item.reference.persistentID == owner.identity.persistentID
+                ).reference),
+                item => item.reference.persistentID == target
+            ).reference;
+            ScenePropertySnapshot unrestorable = ReadProjectedProperty(activeCounter, "limit", "8");
+            undoCount = actions.GetHistory().undoCount;
+            Assert.Equal(EditorActionStatus.OutcomeUnknown, FinishAction(PropertyEdit(unrestorable, "-2")).status);
+            Assert.Equal("-2", world.ReadProperty(target, "limit"));
+            Assert.Equal(undoCount, actions.GetHistory().undoCount);
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
+            AssertEditPanel(available: true);
             Assert.Null(world.active);
-            Assert.True(edits.CanEdit(owner));
+            Assert.True(playQueries.FindHierarchyTarget(EditorObjectReference.Capture(owner))!.isEditable);
             Assert.Same(owner, Assert.Single(scene.GetObjects()));
+            Assert.Equal(authoredName, owner.name);
             Assert.Null(owner.transform.parent);
             Assert.Equal("0", playQueries.GetProperties(editCounter).Single(row => row.inspection.name == "count").json);
+            Assert.Equal(authoredScene, File.ReadAllBytes(sceneAsset));
 
             Assert.Equal(default, animator.playbackStatus);
             Assert.True(animator.TryGetFloat(speed.id, out float authored));
             Assert.Equal(2f, authored);
 
+            void AssertEditPanel(bool available)
+            {
+                EditorPanelExtension panel = Assert.Single(runtime.panels, item => item.id == "tests.scene-edit");
+                Assert.True(panel.isOpen);
+                Assert.Equal(available ? null : "Only available in Edit mode.", panel.modeUnavailableReason);
+                Assert.True(panel.TryPresent<EditorContentPanel>(view => Assert.Equal(available, view.content is not null)));
+            }
+
+            ScriptExecutionSceneEdit ExercisePausedSceneEdits()
+            {
+                const string DEFAULT_POSITION = """{"x":0,"y":0,"z":0}""";
+                const string DEFAULT_SCALE = """{"x":1,"y":1,"z":1}""";
+                const string DEFAULT_ROTATION = """{"x":0,"y":0,"z":0,"w":1}""";
+                const string ROTATED = """{"x":0.70710677,"y":0.70710677,"z":0,"w":0}""";
+                ScriptExecutionHierarchy before = ReadHierarchy(first);
+                Assert.Equal(first, before.identity);
+                ScriptExecutionHierarchyScene playingScene = Assert.Single(
+                    before.scenes, item => item.scene.scene.persistentID == playing.persistentID
+                );
+                ScriptExecutionHierarchyObject moving = Assert.Single(
+                    playingScene.objects, item => item.target.persistentID == player.persistentID
+                );
+                Assert.Equal(spawned.reference.persistentID, moving.parent?.persistentID);
+
+                EditorActionRequest move = actions.CreateRequest(
+                    SceneActionIDs.MOVE_GAME_OBJECTS,
+                    new SceneObjectMove { expectedHierarchyRevision = playingScene.scene.revision },
+                    [player, playing]
+                );
+                FinishEdit(move);
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == playing);
+                ScriptExecutionHierarchyScene moved = ReadHierarchy(first).scenes.Single(
+                    item => item.scene.scene == playingScene.scene.scene
+                );
+                Assert.Null(moved.objects.Single(item => item.target == moving.target).parent);
+
+                PumpUntil(() => actions.history.canUndo);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == spawned.reference);
+                Assert.Equal(moving.parent, ReadHierarchy(first).scenes.SelectMany(static scene => scene.objects)
+                    .Single(item => item.target == moving.target).parent);
+                PumpUntil(() => actions.history.canRedo);
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == playing);
+
+                int retainedHistory = actions.GetHistory().undoCount;
+                ScriptExecutionHierarchyScene beforeBlockedDelete = ReadHierarchy(first).scenes.Single(
+                    item => item.scene.scene == playingScene.scene.scene
+                );
+                EditorActionResult blockedDelete = FinishAction(
+                    new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [spawned.reference])
+                );
+                Assert.Equal(EditorActionStatus.Conflict, blockedDelete.status);
+                Assert.NotNull(playQueries.FindHierarchyTarget(spawned.reference));
+                ScriptExecutionHierarchyScene afterBlockedDelete = ReadHierarchy(first).scenes.Single(
+                    item => item.scene.scene == playingScene.scene.scene
+                );
+                Assert.Equal(beforeBlockedDelete.scene.revision, afterBlockedDelete.scene.revision);
+                Assert.Equal(retainedHistory, actions.GetHistory().undoCount);
+
+                FinishEdit(actions.CreateRequest(SceneActionIDs.RENAME, PLAY_NAME, [player]));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.name == PLAY_NAME);
+                PumpUntil(() => actions.history.canUndo);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.name == moving.name);
+                PumpUntil(() => actions.history.canRedo);
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.name == PLAY_NAME);
+
+                int activationHistory = actions.GetHistory().undoCount;
+                EditorActionRequest disable = actions.CreateRequest(SceneActionIDs.SET_ENABLED, false, [player]);
+                FinishEdit(disable);
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.isEnabled == false);
+                Assert.False(ReadHierarchy(first).scenes.SelectMany(static scene => scene.objects)
+                    .Single(item => item.target == moving.target).isEnabled);
+                FinishEdit(disable);
+                Assert.Equal(activationHistory + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.isEnabled == true);
+
+                const string PLAY_TAG = "Play Only";
+                int metadataHistory = actions.GetHistory().undoCount;
+                EditorActionRequest tagChange = actions.CreateRequest(SceneActionIDs.SET_OBJECT_TAG, PLAY_TAG, [player, spawned.reference]);
+                FinishEdit(tagChange);
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.tag == PLAY_TAG
+                                && playQueries.FindHierarchyTarget(spawned.reference)?.tag == PLAY_TAG);
+                FinishEdit(tagChange);
+                Assert.Equal(metadataHistory + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.tag == moving.tag
+                                && playQueries.FindHierarchyTarget(spawned.reference)?.tag == spawned.tag);
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.tag == PLAY_TAG);
+
+                int newLayer = (moving.layerIndex + 1) % 2;
+                FinishEdit(actions.CreateRequest(SceneActionIDs.SET_OBJECT_LAYER, newLayer, [player]));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.layerIndex == newLayer);
+                Assert.Equal(metadataHistory + 2, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player)?.layerIndex == moving.layerIndex);
+                PumpUntil(() => world.canSubmitSceneEdit);
+                int beforeBatch = actions.GetHistory().undoCount;
+                SceneObjectSnapshot metadataTarget = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
+                SceneObjectSnapshot sceneMetadataTarget = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(playing));
+                var batch = edits!.SetMetadataAsync(
+                    [
+                        new(metadataTarget, name: "Batch Object", tag: "Batch Tag", layer: new(newLayer)),
+                        new(sceneMetadataTarget, name: "Batch Scene")
+                    ]
+                );
+                PumpUntil(() => batch.IsCompleted);
+                Assert.Equal(SceneEditStatus.Applied, batch.GetAwaiter().GetResult().status);
+                PumpUntil(() => playQueries.FindHierarchyTarget(player) is { name: "Batch Object", tag: "Batch Tag" } changed
+                                && changed.layerIndex == newLayer && playQueries.FindHierarchyTarget(playing)?.name == "Batch Scene");
+                Assert.Equal(beforeBatch + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(player) is { name: PLAY_NAME, tag: PLAY_TAG } restored
+                                && restored.layerIndex == moving.layerIndex
+                                && playQueries.FindHierarchyTarget(playing)?.name == sceneMetadataTarget.name);
+                Assert.Equal(moving.tag, owner.tag);
+                Assert.Equal(moving.layerIndex, owner.layer.index);
+
+                const string CHILD_NAME = "Initialized Play Child";
+                const string CHILD_POSITION = """{"x":2,"y":3,"z":4}""";
+                int creationHistory = actions.GetHistory().undoCount;
+                var destination = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
+                int objectCount = playQueries.GetObjects(playing).Count;
+                ulong editVersion = world.sceneEditVersion;
+                SceneEditResult rejectedCreation = edits!.CreateGameObjectAsync(
+                    destination, CHILD_NAME, new Vector3(float.NaN, 3, 4)
+                ).Result;
+                Assert.Equal(SceneEditStatus.Rejected, rejectedCreation.status);
+                Assert.Equal(objectCount, playQueries.GetObjects(playing).Count);
+                Assert.Equal(destination.hierarchyRevision, playQueries.FindHierarchyTarget(player)!.hierarchyRevision);
+                Assert.Equal(editVersion, world.sceneEditVersion);
+                Assert.Equal(creationHistory, actions.GetHistory().undoCount);
+
+                var creation = edits.CreateGameObjectAsync(
+                    destination, CHILD_NAME, new Vector3(2, 3, 4)
+                ).AsTask();
+                PumpUntil(() => creation.IsCompleted);
+                SceneEditResult create = creation.GetAwaiter().GetResult();
+                Assert.True(create.succeeded, create.message);
+                EditorObjectReference created = Assert.Single(create.createdObjects);
+                PumpUntil(() => playQueries.FindHierarchyTarget(created) is { name: CHILD_NAME } child && child.parent == player);
+                EditorObjectReference createdTransform = Assert.Single(playQueries.GetComponents(created)).reference;
+                _ = ReadProjectedProperty(createdTransform, "localPosition", CHILD_POSITION);
+                Assert.False(actions.TryResolveIdentity(created.runtimeIdentity, out _));
+                Assert.Equal(creationHistory + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(created) is null);
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                PumpUntil(() => playQueries.GetObjects(playing).Any(item => item.reference.persistentID == created.persistentID));
+                Assert.Null(playQueries.FindHierarchyTarget(created));
+                SceneObjectSnapshot restoredChild = playQueries.GetObjects(playing)
+                    .Single(item => item.reference.persistentID == created.persistentID);
+                Assert.Equal(CHILD_NAME, restoredChild.name);
+                EditorObjectReference restoredTransform = Assert.Single(playQueries.GetComponents(restoredChild.reference)).reference;
+                _ = ReadProjectedProperty(restoredTransform, "localPosition", CHILD_POSITION);
+                SceneObjectSnapshot playerSnapshot = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(player));
+                Assert.Equal(
+                    SceneEditStatus.Rejected,
+                    edits!.DuplicateGameObjectsAsync([playerSnapshot, restoredChild]).Result.status
+                );
+                Assert.Equal(creationHistory + 1, actions.GetHistory().undoCount);
+                int spawnedIndex = playQueries.FindHierarchyTarget(spawned.reference)!.siblingIndex!.Value;
+                int playerIndex = playQueries.FindHierarchyTarget(player)!.siblingIndex!.Value;
+                EditorActionResult copy = FinishAction(new EditorActionRequest(SceneActionIDs.DUPLICATE_GAME_OBJECT, [player, spawned.reference]));
+                Assert.True(copy.succeeded, copy.message);
+                Assert.Equal(2, copy.objects.Count);
+                Guid[] copyIDs = copy.objects.Select(static item => item.persistentID).ToArray();
+                Assert.DoesNotContain(player.persistentID, copyIDs);
+                Assert.DoesNotContain(spawned.reference.persistentID, copyIDs);
+                PumpUntil(() => playQueries.FindHierarchyTarget(copy.objects[0])?.siblingIndex == playerIndex + 2);
+                Assert.Equal(spawnedIndex + 1, playQueries.FindHierarchyTarget(copy.objects[1])?.siblingIndex);
+                Assert.Equal(playing, playQueries.FindHierarchyTarget(copy.objects[1])?.parent);
+                ScriptExecutionSceneRevision copiedRevision = ReadHierarchy(first).scenes
+                    .Single(item => item.scene.scene == playingScene.scene.scene).scene;
+                EditorActionResult referencedCopy = FinishAction(new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [copy.objects[1]]));
+                Assert.Equal(EditorActionStatus.Conflict, referencedCopy.status);
+                Assert.Equal(copiedRevision, ReadHierarchy(first).scenes.Single(item => item.scene.scene == playingScene.scene.scene).scene);
+                Assert.Equal(creationHistory + 2, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, copy.objects));
+                PumpUntil(() => copy.objects.All(item => playQueries.FindHierarchyTarget(item) is null));
+                Assert.Equal(creationHistory + 3, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => ReadCopies().Length == 2);
+                Assert.Equal(new int?[] { spawnedIndex + 1, playerIndex + 2 }, ReadCopies().Select(static item => item.siblingIndex).Order());
+                Assert.All(copy.objects, item => Assert.Null(playQueries.FindHierarchyTarget(item)));
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                PumpUntil(() => ReadCopies().Length == 0);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => ReadCopies().Length == 2);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => ReadCopies().Length == 0);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.GetObjects(playing).All(item => item.reference.persistentID != created.persistentID));
+
+                SceneObjectSnapshot[] ReadCopies() => playQueries.GetObjects(playing)
+                    .Where(item => copyIDs.Contains(item.reference.persistentID)).ToArray();
+
+                EditorActionResult createRoot = FinishAction(
+                    new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [playing])
+                );
+                Assert.True(createRoot.succeeded, createRoot.message);
+                EditorObjectReference root = Assert.Single(createRoot.objects);
+                PumpUntil(() => playQueries.FindHierarchyTarget(root) is not null);
+                Assert.Equal(playing, playQueries.FindHierarchyTarget(root)?.parent);
+                Assert.Equal(2, playQueries.FindHierarchyTarget(root)?.siblingIndex);
+                EditorObjectReference transform = Assert.Single(playQueries.GetComponents(root)).reference;
+                SceneObjectSnapshot transformSnapshot = Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(transform));
+                _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
+                int transformHistory = actions.GetHistory().undoCount;
+                Assert.Equal(SceneEditStatus.Rejected, edits!.SetTransformAsync(
+                    transformSnapshot, new SceneTransformAssignment { position = new Vector3(float.NaN, 0, 0) }
+                ).Result.status);
+                Assert.Equal(SceneEditStatus.Rejected, edits.SetTransformAsync(
+                    transformSnapshot, new SceneTransformAssignment { rotation = default(Quaternion) }
+                ).Result.status);
+                Assert.Equal(SceneEditStatus.Rejected, edits.SetTransformAsync(
+                    transformSnapshot, new SceneTransformAssignment { worldSpace = true, position = Vector3.ZERO }
+                ).Result.status);
+                Assert.Equal(transformHistory, actions.GetHistory().undoCount);
+                FinishEdit(actions.CreateRequest(
+                    SceneActionIDs.SET_TRANSFORM,
+                    new SceneTransformAssignment
+                    {
+                        position = new Vector3(2, 3, 4),
+                        rotation = new Quaternion(1, 1, 0, 0),
+                        scale = new Vector3(2, 2, 2)
+                    },
+                    [transform]
+                ));
+                _ = ReadProjectedProperty(transform, "localPosition", """{"x":2,"y":3,"z":4}""");
+                _ = ReadProjectedProperty(transform, "localRotation", ROTATED);
+                _ = ReadProjectedProperty(transform, "localScale", """{"x":2,"y":2,"z":2}""");
+                Assert.Equal(transformHistory + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                _ = ReadProjectedProperty(transform, "localPosition", DEFAULT_POSITION);
+                _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
+                _ = ReadProjectedProperty(transform, "localScale", DEFAULT_SCALE);
+                FinishEdit(new EditorActionRequest("editor/redo", []));
+                _ = ReadProjectedProperty(transform, "localRotation", ROTATED);
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                FinishEdit(new EditorActionRequest("editor/undo", []));
+                PumpUntil(() => playQueries.FindHierarchyTarget(root) is null);
+                Assert.Equal(SceneEditStatus.TargetUnavailable, edits.SetTransformAsync(
+                    transformSnapshot, new SceneTransformAssignment { position = Vector3.ZERO }
+                ).Result.status);
+
+                const long DIRECT_EDIT_SEQUENCE = 64;
+                const long COPY_SEQUENCE = DIRECT_EDIT_SEQUENCE - 4;
+                const long METADATA_SEQUENCE = COPY_SEQUENCE - 1;
+                PumpUntil(() => world.canSubmitSceneEdit);
+                int historyBeforeMetadataConflict = actions.GetHistory().undoCount;
+                ScriptExecutionSceneTarget spawnedTarget = playingScene.objects
+                    .Single(item => item.target.persistentID == spawned.reference.persistentID).target;
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, new(
+                    ScriptExecutionSceneEdit.CreateRequestID(METADATA_SEQUENCE), METADATA_SEQUENCE,
+                    ScriptExecutionSceneEditOperation.SetMetadata, [], [],
+                    metadata:
+                    [
+                        new(moving.target, new(null, null, moving.layerIndex, newLayer, PLAY_NAME, "Do not apply")),
+                        new(spawnedTarget, new(spawned.tag, "Do not apply", null, null))
+                    ]
+                )).state);
+                ScriptExecutionHierarchyObject unchanged = ReadHierarchy(first).scenes.SelectMany(static item => item.objects)
+                    .Single(item => item.target == moving.target);
+                Assert.Equal(PLAY_NAME, unchanged.name);
+                Assert.Equal(moving.layerIndex, unchanged.layerIndex);
+                Assert.Equal(historyBeforeMetadataConflict, actions.GetHistory().undoCount);
+
+                ScriptExecutionHierarchyScene beforeCopy = ReadHierarchy(first).scenes.Single(item => item.scene.scene == playingScene.scene.scene);
+                ScriptExecutionHierarchyObject source = beforeCopy.objects.Single(item => item.target.persistentID == spawned.reference.persistentID);
+                ScriptExecutionHierarchyObject rootSource = beforeCopy.objects.Single(item => item.target == moving.target);
+                int rootIndex = beforeCopy.objects.Count(static item => item.parent is null);
+                ScriptExecutionSceneTarget sceneTarget = beforeCopy.scene.scene;
+                var placedCopy = new ScriptExecutionSceneEdit(
+                    ScriptExecutionSceneEdit.CreateRequestID(COPY_SEQUENCE + 2),
+                    COPY_SEQUENCE + 2,
+                    ScriptExecutionSceneEditOperation.DuplicateSubtree,
+                    [source.target, rootSource.target],
+                    [beforeCopy.scene],
+                    destination: sceneTarget,
+                    subtreePlacements: [new(sceneTarget, moving.target, 0), new(sceneTarget, null, rootIndex)],
+                    sourcePlacements:
+                    [
+                        new(sceneTarget, source.parent, source.index),
+                        new(sceneTarget, rootSource.parent, rootSource.index)
+                    ]
+                );
+                int historyBeforeCopy = actions.GetHistory().undoCount;
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, placedCopy with
+                {
+                    requestID = ScriptExecutionSceneEdit.CreateRequestID(COPY_SEQUENCE),
+                    sequence = COPY_SEQUENCE,
+                    sourcePlacements = placedCopy.sourcePlacements.SetItem(0, new(sceneTarget, moving.target, source.index))
+                }).state);
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, placedCopy with
+                {
+                    requestID = ScriptExecutionSceneEdit.CreateRequestID(COPY_SEQUENCE + 1),
+                    sequence = COPY_SEQUENCE + 1,
+                    subtreePlacements = placedCopy.subtreePlacements.SetItem(1, new(sceneTarget, null, beforeCopy.objects.Length + 1))
+                }).state);
+                ScriptExecutionHierarchyScene afterConflicts = ReadHierarchy(first).scenes.Single(item => item.scene.scene == beforeCopy.scene.scene);
+                Assert.Equal(beforeCopy.scene, afterConflicts.scene);
+                Assert.Equal(historyBeforeCopy, actions.GetHistory().undoCount);
+                PumpUntil(() => world.canSubmitSceneEdit);
+                ScriptExecutionSceneEditReceipt copyReceipt = Exchange(first, placedCopy);
+                Assert.Equal(ScriptExecutionSceneEditState.Applied, copyReceipt.state);
+                ScriptExecutionSubtreeChange placed = Assert.IsType<ScriptExecutionSubtreeChange>(copyReceipt.subtreeChange);
+                ScriptExecutionHierarchyScene afterCopy = ReadHierarchy(first).scenes.Single(item => item.scene.scene == beforeCopy.scene.scene);
+                Assert.Equal(placedCopy.subtreePlacements.ToArray(), placed.placements.ToArray());
+                Assert.Equal(2, placed.targets.Length);
+                for (int index = 0; index < placed.targets.Length; index++)
+                {
+                    ScriptExecutionHierarchyObject copied = afterCopy.objects.Single(item => item.target == placed.targets[index]);
+                    Assert.NotEqual(placedCopy.targets[index].persistentID, copied.target.persistentID);
+                    Assert.Equal(
+                        (placed.placements[index].parent, placed.placements[index].index),
+                        (copied.parent, copied.index)
+                    );
+                    ScriptExecutionHierarchyObject original = afterCopy.objects.Single(item => item.target == placedCopy.targets[index]);
+                    Assert.Equal(
+                        (placedCopy.sourcePlacements[index].parent, placedCopy.sourcePlacements[index].index),
+                        (original.parent, original.index)
+                    );
+                }
+                var removePlacedCopy = new ScriptExecutionSceneEdit(
+                    ScriptExecutionSceneEdit.CreateRequestID(COPY_SEQUENCE + 3),
+                    COPY_SEQUENCE + 3,
+                    ScriptExecutionSceneEditOperation.RemoveSubtree,
+                    placed.targets,
+                    [afterCopy.scene],
+                    destination: afterCopy.scene.scene,
+                    subtree: placed.subtree,
+                    subtreePlacements: placed.placements
+                );
+                PumpUntil(() => world.canSubmitSceneEdit);
+                Assert.Equal(ScriptExecutionSceneEditState.Applied, Exchange(first, removePlacedCopy).state);
+                Assert.DoesNotContain(
+                    ReadHierarchy(first).scenes.SelectMany(static scene => scene.objects),
+                    item => placed.targets.Contains(item.target)
+                );
+
+                PumpUntil(() => world.canSubmitSceneEdit);
+                var replayable = new ScriptExecutionSceneEdit(
+                    ScriptExecutionSceneEdit.CreateRequestID(DIRECT_EDIT_SEQUENCE),
+                    DIRECT_EDIT_SEQUENCE,
+                    ScriptExecutionSceneEditOperation.SetMetadata,
+                    [], [], metadata: [new(moving.target, new(null, null, null, null, PLAY_NAME, PLAY_NAME))]
+                );
+                var lookup = new ScriptExecutionSceneEdit(replayable.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
+                Assert.Equal(ScriptExecutionSceneEditState.NoChange, Exchange(first, replayable).state);
+                Assert.Equal(ScriptExecutionSceneEditState.NoChange, Exchange(first, lookup).state);
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, Exchange(first, replayable with
+                {
+                    metadata = [new(moving.target, new(null, null, null, null, PLAY_NAME, "Different"))]
+                }).state);
+                ScriptExecutionHierarchy after = ReadHierarchy(first);
+                ScriptExecutionHierarchyScene updatedScene = after.scenes.Single(item => item.scene.scene == playingScene.scene.scene);
+                ScriptExecutionHierarchyObject updated = Assert.Single(
+                    updatedScene.objects, item => item.target == moving.target
+                );
+                Assert.Equal(PLAY_NAME, updated.name);
+                Assert.Null(updated.parent);
+                Assert.NotEqual(updatedScene.scene.revision, playingScene.scene.revision);
+                ScriptExecutionSceneTarget playerTransform = updated.components.Single(item => item.typeName == typeof(Transform).FullName).target;
+                EditorObjectReference playerTransformReference = playQueries.GetComponents(player)
+                    .Single(item => item.reference.persistentID == playerTransform.persistentID).reference;
+                ScenePropertySnapshot playerPosition = ReadProjectedProperty(
+                    playerTransformReference, "localPosition", """{"x":2,"y":0,"z":0}"""
+                );
+                const long STALE_EDIT_SEQUENCE = DIRECT_EDIT_SEQUENCE + 1;
+                var staleEdit = new ScriptExecutionSceneEdit(
+                    ScriptExecutionSceneEdit.CreateRequestID(STALE_EDIT_SEQUENCE),
+                    STALE_EDIT_SEQUENCE,
+                    ScriptExecutionSceneEditOperation.SetProperties,
+                    [], [playingScene.scene],
+                    properties:
+                    [
+                        new(playerTransform, new(
+                            "localPosition", playerPosition.contracts[0].contract, playerPosition.json!, DEFAULT_POSITION
+                        ))
+                    ]
+                );
+                ScriptExecutionSceneEditReceipt conflict = Exchange(first, staleEdit);
+                Assert.Equal(ScriptExecutionSceneEditState.Conflict, conflict.state);
+                Assert.True(conflict.properties.IsDefaultOrEmpty);
+                Assert.Equal(playerPosition.json, world.ReadProperty(playerTransform.persistentID, "localPosition"));
+                Assert.Equal(1, world.ReadState().frameCount);
+                return staleEdit;
+            }
+
+            ScriptExecutionSceneEditState RemoveProjectedComponent(EditorObjectReference reference, long sequence)
+            {
+                ScriptExecutionHierarchyScene captured = Assert.Single(ReadHierarchy(first).scenes);
+                ScriptExecutionHierarchyObject collection = Assert.Single(captured.objects, item => item.target.persistentID == player.persistentID);
+                ScriptExecutionHierarchyMember member = Assert.Single(collection.components, item => item.target.persistentID == reference.persistentID);
+                return Exchange(first, new ScriptExecutionSceneEdit(
+                    ScriptExecutionSceneEdit.CreateRequestID(sequence),
+                    sequence,
+                    ScriptExecutionSceneEditOperation.RemoveElement,
+                    [collection.target, member.target],
+                    [captured.scene with { elementRevision = captured.elementRevision }],
+                    element: new(ScriptExecutionSceneElementKind.Component, member.typeID, collection.components.IndexOf(member))
+                )).state;
+            }
+
+            long ExerciseFailedElementRestore(ScriptExecutionHierarchyScene before, long sequence)
+            {
+                int history = actions.GetHistory().undoCount;
+                var element = new ScriptExecutionSceneElementEdit(
+                    ScriptExecutionSceneElementKind.System, new Guid("18a3aecf-89d6-4cb0-9017-41b9c076a03f"), before.systems.Length
+                );
+                ScriptExecutionSceneEditReceipt addition = Submit(ScriptExecutionSceneEditOperation.AddElement, element);
+                Assert.Equal(ScriptExecutionSceneEditState.Applied, addition.state);
+                ScriptExecutionSceneElementChange added = Assert.IsType<ScriptExecutionSceneElementChange>(addition.elementChange);
+                sequence++;
+                ScriptExecutionSceneEditReceipt removal = Submit(ScriptExecutionSceneEditOperation.RemoveElement, element, added.target);
+                Assert.Equal(ScriptExecutionSceneEditState.Applied, removal.state);
+                ScriptExecutionSceneElementChange removed = Assert.IsType<ScriptExecutionSceneElementChange>(removal.elementChange);
+                sequence++;
+                Assert.Equal(
+                    ScriptExecutionSceneEditState.OutcomeUnknown,
+                    Submit(ScriptExecutionSceneEditOperation.RestoreElement, removed.element).state
+                );
+                ScriptExecutionHierarchyScene after = Assert.Single(ReadHierarchy(first).scenes);
+                Assert.Equal(before.systems, after.systems.AsEnumerable());
+                Assert.Equal(history, actions.GetHistory().undoCount);
+                return sequence;
+
+                ScriptExecutionSceneEditReceipt Submit(
+                    ScriptExecutionSceneEditOperation operation,
+                    ScriptExecutionSceneElementEdit edit,
+                    ScriptExecutionSceneTarget? member = null
+                ) {
+                    ScriptExecutionHierarchyScene captured = Assert.Single(ReadHierarchy(first).scenes);
+                    PumpUntil(() => world.canSubmitSceneEdit);
+                    return Exchange(first, new ScriptExecutionSceneEdit(
+                        ScriptExecutionSceneEdit.CreateRequestID(sequence), sequence, operation,
+                        member is { } target ? [captured.scene.scene, target] : [captured.scene.scene],
+                        [captured.scene with { elementRevision = captured.elementRevision }],
+                        element: edit
+                    ));
+                }
+            }
+
+            void ExercisePausedElementEdits()
+            {
+                long frame = State().frameCount;
+                int baseline = actions.GetHistory().undoCount;
+                int markerIndex = playQueries.GetComponents(player).Count;
+                SceneObjectSnapshot capturedOwner = playQueries.FindHierarchyTarget(player)!;
+                EditorObjectReference transform = playQueries.GetComponents(player)[0].reference;
+                Assert.Equal(EditorActionStatus.Rejected, FinishAction(new EditorActionRequest(SceneActionIDs.REMOVE_COMPONENT, [transform])).status);
+                var undo = new EditorActionRequest("editor/undo", []);
+                var redo = new EditorActionRequest("editor/redo", []);
+                EditorActionRequest add = actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(markerType), [player]);
+                EditorActionResult addition = FinishAction(add);
+                Assert.True(addition.succeeded, addition.message);
+                EditorObjectReference addedMarker = Assert.Single(addition.objects);
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedMarker) is not null);
+                SceneObjectSnapshot added = playQueries.GetComponents(player)[markerIndex];
+                Assert.Equal(addedMarker, added.reference);
+                Assert.Equal(markerIndex, added.collectionIndex);
+                Assert.Null(added.siblingIndex);
+                Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
+                Assert.Equal(EditorActionStatus.Conflict, FinishAction(add).status);
+                Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
+                FinishEdit(new EditorActionRequest(SceneActionIDs.REMOVE_COMPONENT, [addedMarker]));
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedMarker) is null);
+                Assert.Equal(baseline + 2, actions.GetHistory().undoCount);
+                FinishEdit(undo);
+                PumpUntil(() => playQueries.GetComponents(player).Any(item => item.typeID == markerType));
+                EditorObjectReference restoredMarker = playQueries.GetComponents(player)[markerIndex].reference;
+                Assert.Equal(addedMarker.persistentID, restoredMarker.persistentID);
+                Assert.NotEqual(addedMarker.runtimeIdentity, restoredMarker.runtimeIdentity);
+                FinishEdit(redo);
+                PumpUntil(() => playQueries.FindHierarchyTarget(restoredMarker) is null);
+                Assert.Equal(capturedOwner.hierarchyRevision, playQueries.FindHierarchyTarget(player)!.hierarchyRevision);
+                Assert.Equal(
+                    SceneEditStatus.Conflict,
+                    edits!.AddComponentAsync(capturedOwner, new TypeRef(markerType)).GetAwaiter().GetResult().status
+                );
+
+                var systemType = new TypeRef(new Guid("241d3df7-3690-4c11-8a47-77c090cc5084"));
+                EditorActionResult systemAddition = FinishAction(actions.CreateRequest(SceneActionIDs.ADD_SYSTEM, systemType, [playing]));
+                Assert.True(systemAddition.succeeded, systemAddition.message);
+                EditorObjectReference addedSystem = Assert.Single(systemAddition.objects);
+                PumpUntil(() => playQueries.FindHierarchyTarget(addedSystem) is not null);
+                FinishEdit(undo);
+                PumpUntil(() => playQueries.GetSystems(playing).Count == 0);
+                FinishEdit(redo);
+                PumpUntil(() => playQueries.GetSystems(playing).Count == 1);
+                EditorObjectReference restoredSystem = Assert.Single(playQueries.GetSystems(playing)).reference;
+                Assert.Equal(addedSystem.persistentID, restoredSystem.persistentID);
+                Assert.NotEqual(addedSystem.runtimeIdentity, restoredSystem.runtimeIdentity);
+                FinishEdit(new EditorActionRequest(SceneActionIDs.REMOVE_SYSTEM, [restoredSystem]));
+                PumpUntil(() => playQueries.GetSystems(playing).Count == 0);
+                Assert.Equal(baseline + 4, actions.GetHistory().undoCount);
+                Assert.Equal(frame, State().frameCount);
+                Assert.Empty(scene.GetSystems());
+                Assert.DoesNotContain(owner.GetComponents(), item => item.GetType().Name == "Marker");
+            }
+
+            void FinishEdit(EditorActionRequest request)
+            {
+                EditorActionResult result = FinishAction(request);
+                Assert.True(result.succeeded, result.message);
+            }
+
+            EditorActionResult FinishAction(EditorActionRequest request)
+            {
+                PumpUntil(() => world.canSubmitSceneEdit);
+                EditorActionResult result = actions.Execute(request);
+                if (result.completion is { } completion)
+                {
+                    PumpUntil(() => completion.IsCompleted);
+                    result = completion.GetAwaiter().GetResult();
+                }
+                return result;
+            }
+
+            ScenePropertySnapshot ReadProjectedProperty(EditorObjectReference reference, string name, string value)
+            {
+                propertyInterest.SetTargets([reference]);
+                ScenePropertySnapshot? row = null;
+                PumpUntil(() =>
+                {
+                    row = playQueries.GetProperties(reference).SingleOrDefault(item => item.inspection.name == name);
+                    return row?.json == value;
+                });
+                return row!;
+            }
+
+            void SetProjectedProperty(ScenePropertySnapshot property, string json)
+                => FinishEdit(PropertyEdit(property, json));
+
+            EditorActionRequest PropertyBatch(string countJson, string limitJson) => actions.CreateRequest(
+                SceneActionIDs.SET_PROPERTIES,
+                new ScenePropertyAssignments { assignments = [Assign(current, countJson), Assign(limit, limitJson)] },
+                [current.target]
+            );
+
+            EditorActionRequest PropertyEdit(ScenePropertySnapshot property, string json)
+                => actions.CreateRequest(SceneActionIDs.SET_PROPERTY, Assign(property, json), [property.target]);
+
+            static ScenePropertyAssignment Assign(ScenePropertySnapshot property, string json) => new()
+            {
+                property = property.inspection.name,
+                valueContract = property.contracts[0].contract,
+                expectedJson = property.json,
+                json = json
+            };
+
+            void AssertRetiredProperty(ScenePropertySnapshot property)
+            {
+                var result = edits!.SetPropertyAsync(property, 600);
+                Assert.True(result.IsCompletedSuccessfully);
+                Assert.Equal(SceneEditStatus.TargetUnavailable, result.GetAwaiter().GetResult().status);
+            }
+
+            ScriptExecutionHierarchy ReadHierarchy(ScriptExecutionIdentity generation)
+                => Assert.IsType<ScriptExecutionHierarchy>(world.ReadHierarchyAsync(generation).AsTask().GetAwaiter().GetResult());
+
+            ScriptExecutionSceneEditReceipt Exchange(ScriptExecutionIdentity generation, ScriptExecutionSceneEdit request)
+                => world.ExchangeSceneEditAsync(generation, request).AsTask().GetAwaiter().GetResult();
+
             AnimationControllerStatus ReadAnimator(
                 float expectedSpeed,
-                bool expectedRunning
+                bool expectedRunning,
+                float? previousProgress = null
             ) {
-                PropertyAnimator live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
-                Assert.True(live.TryGetFloat(speed.id, out float actual));
-                Assert.Equal(expectedSpeed, actual);
-                Assert.True(live.TryGetBool(running.id, out bool flag));
-                Assert.Equal(expectedRunning, flag);
-                return live.playbackStatus;
+                AnimationPlaybackView? playbackView = null;
+                PumpUntil(() => ReadPlayback() is { } view
+                    && view.TryGetFloat(speed.id, out float actual) && actual == expectedSpeed
+                    && view.TryGetBool(running.id, out bool flag) && flag == expectedRunning
+                    && (!previousProgress.HasValue || view.status.transitionProgress > previousProgress.Value)
+                    && (playbackView = view) is not null);
+                return playbackView!.status;
             }
 
             void SetParameter(AnimationParameter parameter)
             {
-                GameComponent live = Assert.IsType<PropertyAnimator>(edits.AccessPlayComponent(animatorID));
-                EditorActionResult change = actions.Execute(
-                    actions.CreateRequest("animation/set-playback-parameter", parameter, [EditorObjectReference.Capture(live)])
+                AnimationPlaybackView? view = null;
+                PumpUntil(() => (view = ReadPlayback()) is not null);
+                AnimationPlaybackParameterEdit change = Assert.IsType<AnimationPlaybackParameterEdit>(view!.CreateEdit(parameter));
+                FinishEdit(actions.CreateRequest("animation/set-playback-parameter", change, [view.reference]));
+            }
+
+            AnimationPlaybackView? ReadPlayback()
+            {
+                SceneObjectSnapshot? animatorRow = playQueries.GetScenes().SelectMany(sceneRow => playQueries.GetObjects(sceneRow.reference))
+                    .Where(row => row.reference.persistentID == owner.identity.persistentID)
+                    .SelectMany(row => playQueries.GetComponents(row.reference))
+                    .SingleOrDefault(row => row.reference.persistentID == animatorID);
+                animationInterest.SetTargets(animatorRow is null ? [] : [animatorRow.reference]);
+                return animatorRow is null ? null : animation!.GetPlayback(
+                    playQueries, animatorRow.reference, animator.controller!.identity.persistentID
                 );
-                Assert.True(change.succeeded, change.message);
             }
 
             void VerifyPreviewActions()
@@ -580,6 +1368,7 @@ public sealed class EditorPlayExecutionTests
         {
             string path = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(trace, quote: true);
             File.WriteAllText(script, $$"""
+                using InnoEditor.Annotations;
                 using InnoEngine.Input;
                 using InnoEngine.Reflection;
                 using InnoEngine.Scene;
@@ -595,11 +1384,54 @@ public sealed class EditorPlayExecutionTests
                 [StableTypeID("241d3df7-3690-4c11-8a47-77c090cc5084")]
                 public sealed class TemporarySystem : GameSystem { }
 
+                [StableTypeID("18a3aecf-89d6-4cb0-9017-41b9c076a03f")]
+                public sealed class RestoreFailureSystem : GameSystem
+                {
+                    [SerializableProperty]
+                    public bool rejectRestoration
+                    {
+                        get => true;
+                        set
+                        {
+                            if (value)
+                            {
+                                throw new System.InvalidOperationException("Cannot restore the captured value.");
+                            }
+                        }
+                    }
+                }
+
                 [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
                 public sealed class Counter : GameBehavior
                 {
-                    [SerializableProperty]
+                    [SerializableProperty, PlayEditable]
                     public int count { get; set; }
+
+                    private int maximum;
+
+                    [SerializableProperty, PlayEditable]
+                    public int limit
+                    {
+                        get => maximum;
+                        set
+                        {
+                            if (value == -2)
+                            {
+                                maximum = value;
+                            }
+                            if (value < 0 || maximum == -2)
+                            {
+                                throw new System.ArgumentOutOfRangeException(nameof(value));
+                            }
+                            maximum = System.Math.Min(value, 8);
+                        }
+                    }
+
+                    [SerializableProperty]
+                    public GameObject runtimeParent { get; set; }
+
+                    [SerializableProperty]
+                    public Marker currentMarker { get; set; }
 
                     private bool rejectCapture;
 
@@ -608,6 +1440,19 @@ public sealed class EditorPlayExecutionTests
                     {
                         get => rejectCapture ? throw new System.FormatException("Busy") : 0;
                         set { }
+                    }
+
+                    [SerializableProperty]
+                    public bool rejectRestoration
+                    {
+                        get => count == 3;
+                        set
+                        {
+                            if (value)
+                            {
+                                throw new System.InvalidOperationException("Cannot restore the captured value.");
+                            }
+                        }
                     }
 
                     protected override void Update()
@@ -620,19 +1465,22 @@ public sealed class EditorPlayExecutionTests
                         }
                         if (Input.snapshot.WasKeyPressed(KeyCode.A))
                         {
-                            gameObject.transform.SetParent(gameObject.scene.CreateObject("Runtime").transform);
+                            runtimeParent = gameObject.scene.CreateObject("Runtime");
+                            gameObject.transform.SetParent(runtimeParent.transform);
                             SceneManager.LoadNewSceneAdditive("Extra");
                         }
                         else if (gameObject.scene.FindObject("Runtime") is { } spawned)
                         {
                             gameObject.transform.SetParent(null);
+                            runtimeParent = null;
                             gameObject.scene.DestroyObject(spawned);
                             SceneManager.UnloadActiveScene();
                             rejectCapture = true;
                         }
                         else if (count == 4)
                         {
-                            gameObject.AddComponent<Marker>().created = count;
+                            currentMarker = gameObject.AddComponent<Marker>();
+                            currentMarker.created = count;
                         }
                         else if (count == 5)
                         {
@@ -640,6 +1488,7 @@ public sealed class EditorPlayExecutionTests
                         }
                         else if (count == 6)
                         {
+                            currentMarker = null;
                             gameObject.RemoveComponent(gameObject.GetComponent<Marker>());
                         }
                         else if (count == 7)
@@ -652,6 +1501,13 @@ public sealed class EditorPlayExecutionTests
                 }
                 """);
         }
+    }
+
+    [EditorPanel("tests.scene-edit", "Scene Edit", modes: EditorPanelModes.Edit)]
+    internal sealed class EditScenePanel : EditorContentPanel
+    {
+        protected override void BuildContent(EditorContext context)
+            => ui.AddLabel(context.modules.Get<SceneQueries>().GetAuthoringScenes().Count.ToString());
     }
 
     private static EditorHostOptions CreateOptions(string project)

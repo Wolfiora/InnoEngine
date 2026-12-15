@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.PlayMode;
 
@@ -20,10 +21,10 @@ internal sealed class RunUntilAction(
     EditorPreviewModule previews,
     EditorPlayModeModule playMode,
     SceneQueries queries
-) : EditorAction<EngineObject, EditorRunUntil>
+) : EditorAction<object, EditorRunUntil>
 {
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<EngineObject, EditorRunUntil> context)
+    protected override EditorActionResult Execute(EditorActionContext<object, EditorRunUntil> context)
     {
         EditorRunUntil request = context.argument;
         if (string.IsNullOrWhiteSpace(request.property)
@@ -39,24 +40,41 @@ internal sealed class RunUntilAction(
                 + " frames and a positive timeout."
             );
         }
-        EditorObjectReference subject = EditorObjectReference.Capture(context.target);
-        IReadOnlyList<GameScene> playing = playMode.PresentedScenes();
-        GameScene? scene = OwnerScene(context.target, playing.Concat(previews.OwnedScenes(context.clientID)));
-        if (scene is null)
+        var execution = playMode.world;
+        ScriptExecutionIdentity? generation = execution?.active;
+        GameScene? scene = null;
+        bool play;
+        EditorObjectReference subject;
+        if (context.target is EditorObjectReference projected
+            && generation.HasValue && queries.IsCurrentPlayReference(projected) && queries.FindHierarchyTarget(projected) is not null)
+        {
+            subject = projected;
+            play = true;
+        }
+        else if (context.target is EngineObject local)
+        {
+            subject = EditorObjectReference.Capture(local);
+            play = false;
+            scene = OwnerScene(local, previews.OwnedScenes(context.clientID));
+        }
+        else
+        {
+            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The exact target has retired.");
+        }
+        if (scene is null && !play)
         {
             return EditorActionResult.Failure(
                 EditorActionStatus.TargetUnavailable,
                 "The target does not belong to a preview or Play world."
             );
         }
-        bool play = playing.Contains(scene);
         if (play && !playMode.isPaused && !playMode.Pause())
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Play Mode is " + playMode.state + ".");
         }
         if (!play)
         {
-            EditorActionResult paused = previews.Control(context, scene, EditorPreviewActionIDs.PAUSE);
+            EditorActionResult paused = previews.Control(context, scene!, EditorPreviewActionIDs.PAUSE);
             if (!paused.succeeded) return paused;
         }
         string[] path = request.property.Split('.');
@@ -65,11 +83,18 @@ internal sealed class RunUntilAction(
         {
             string? propertyJson;
             string? unavailable = null;
-            if (play && playMode.world is { } world)
+            if (play && execution is not null && generation is { } identity)
             {
-                propertyJson = world.ReadProperty(subject.persistentID, path[0]);
+                ScriptExecutionInspection? snapshot = execution.ReadSceneInspection(
+                    identity, new(subject.persistentID, subject.runtimeIdentity.runtimeID)
+                );
+                if (snapshot is null)
+                {
+                    return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The exact Play target has retired.");
+                }
+                propertyJson = snapshot.properties.FirstOrDefault(property => property.name == path[0])?.json;
             }
-            else if (!play && previews.GetExecution(scene) is { } preview)
+            else if (!play && previews.GetExecution(scene!) is { } preview)
             {
                 propertyJson = preview.ReadProperty(subject.persistentID, path[0]);
             }
@@ -112,7 +137,7 @@ internal sealed class RunUntilAction(
                     new Dictionary<string, string>
                     {
                         ["frames"] = frames.ToString(CultureInfo.InvariantCulture),
-                        ["frame"] = (play ? playMode.frameCount : previews.GetExecution(scene)?.ReadState().frameCount)
+                        ["frame"] = (play ? playMode.frameCount : previews.GetExecution(scene!)?.ReadState().frameCount)
                             ?.ToString(CultureInfo.InvariantCulture) ?? frames.ToString(CultureInfo.InvariantCulture),
                         ["value"] = json
                     },
@@ -140,7 +165,7 @@ internal sealed class RunUntilAction(
                                             EditorActionStatus.Failed,
                                             playMode.lastFailure ?? "Play Mode stopped while running."
                                         )
-                                      : previews.Step(scene, context.clientID, 1);
+                                      : previews.Step(scene!, context.clientID, 1);
             if (!step.succeeded)
             {
                 return step;

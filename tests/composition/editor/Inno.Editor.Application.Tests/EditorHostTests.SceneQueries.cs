@@ -84,8 +84,7 @@ public sealed partial class EditorHostTests
         worker.Join();
         Assert.IsType<InvalidOperationException>(wrongThread);
         Assert.Throws<InvalidOperationException>(() => scene.DestroyObject(owner));
-        Assert.True(first.interactions.TryGetModule(out SceneEdits? edits));
-        Assert.True(edits!.DeleteGameObject(owner));
+        Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [ownerReference])).succeeded);
         Assert.Throws<ArgumentException>(() => queries.GetComponents(ownerReference));
         Assert.Equal("Captured", captured.name);
         other.Dispose();

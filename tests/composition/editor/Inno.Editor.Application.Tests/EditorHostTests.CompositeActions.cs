@@ -15,13 +15,13 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject parent = edits!.CreateGameObject(scene);
-        GameObject child = edits.CreateGameObject(scene, parent.transform);
-        GameObject outside = edits.CreateGameObject(scene);
-        ActionWorkflowComponent root = (ActionWorkflowComponent)edits.AddComponent(parent, typeof(ActionWorkflowComponent));
+        GameObject parent = host.CreateObject(scene);
+        GameObject child = host.CreateObject(parent);
+        GameObject outside = host.CreateObject(scene);
+        ActionWorkflowComponent root = host.AddElement<ActionWorkflowComponent>(parent, SceneActionIDs.ADD_COMPONENT);
         root.linked = child;
         root.amount = 5;
-        ActionWorkflowComponent nested = (ActionWorkflowComponent)edits.AddComponent(child, typeof(ActionWorkflowComponent));
+        ActionWorkflowComponent nested = host.AddElement<ActionWorkflowComponent>(child, SceneActionIDs.ADD_COMPONENT);
         nested.linked = outside;
         int before = host.interactions.GetHistory().undoCount;
 
@@ -53,10 +53,10 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject first = edits!.CreateGameObject(scene);
-        GameObject second = edits.CreateGameObject(scene);
-        ActionWorkflowComponent source = (ActionWorkflowComponent)edits.AddComponent(first, typeof(ActionWorkflowComponent));
-        ActionWorkflowComponent destination = (ActionWorkflowComponent)edits.AddComponent(second, typeof(ActionWorkflowComponent));
+        GameObject first = host.CreateObject(scene);
+        GameObject second = host.CreateObject(scene);
+        ActionWorkflowComponent source = host.AddElement<ActionWorkflowComponent>(first, SceneActionIDs.ADD_COMPONENT);
+        ActionWorkflowComponent destination = host.AddElement<ActionWorkflowComponent>(second, SceneActionIDs.ADD_COMPONENT);
         source.amount = 5;
         source.linked = first;
         int before = host.interactions.GetHistory().undoCount;
@@ -72,6 +72,13 @@ public sealed partial class EditorHostTests
         Assert.Equal("1", copied.values["changed"]);
         Assert.Equal(5, destination.amount);
         Assert.Same(first, destination.linked);
+        Assert.Equal(before + 1, host.interactions.GetHistory().undoCount);
+        EditorActionResult unchanged = host.interactions.Execute(new EditorActionRequest(
+            SceneActionIDs.COPY_COMPONENT_VALUES,
+            [EditorObjectReference.Capture(source), EditorObjectReference.Capture(destination)]
+        ));
+        Assert.True(unchanged.succeeded, unchanged.message);
+        Assert.Equal("0", unchanged.values["changed"]);
         Assert.Equal(before + 1, host.interactions.GetHistory().undoCount);
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(0, destination.amount);
@@ -90,11 +97,12 @@ public sealed partial class EditorHostTests
     public void SetPropertiesAppliesInOrderAsOneEntryAndRollsBackEveryAssignmentOnFailure()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject owner = edits!.CreateGameObject(scene);
-        GameObject other = edits.CreateGameObject(scene);
-        ActionWorkflowComponent target = (ActionWorkflowComponent)edits.AddComponent(owner, typeof(ActionWorkflowComponent));
+        GameObject owner = host.CreateObject(scene);
+        GameObject other = host.CreateObject(scene);
+        ActionWorkflowComponent target = host.AddElement<ActionWorkflowComponent>(owner, SceneActionIDs.ADD_COMPONENT);
+        EditorObjectReference reference = EditorObjectReference.Capture(target);
         int before = host.interactions.GetHistory().undoCount;
 
         EditorActionResult applied = host.interactions.Execute(
@@ -104,8 +112,8 @@ public sealed partial class EditorHostTests
                 {
                     assignments =
                     [
-                        edits.CreatePropertyAssignment(target, "amount", 9),
-                        edits.CreatePropertyAssignment(target, "linked", other)
+                        PropertyAssignment(queries!, reference, "amount", "9"),
+                        PropertyAssignment(queries!, reference, "linked", ReferenceJson(EditorObjectReference.Capture(other)))
                     ]
                 },
                 [EditorObjectReference.Capture(target)]
@@ -128,14 +136,14 @@ public sealed partial class EditorHostTests
                 {
                     assignments =
                     [
-                        edits.CreatePropertyAssignment(target, "amount", 7),
-                        edits.CreatePropertyAssignment(target, "amount", 42)
+                        PropertyAssignment(queries!, reference, "amount", "7"),
+                        PropertyAssignment(queries!, reference, "amount", "42")
                     ]
                 },
                 [EditorObjectReference.Capture(target)]
             )
         );
-        Assert.Equal(EditorActionStatus.Failed, rejected.status);
+        Assert.Equal(EditorActionStatus.Fault, rejected.status);
         Assert.Equal(0, target.amount);
         Assert.Equal(before, host.interactions.GetHistory().undoCount);
     }

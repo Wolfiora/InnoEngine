@@ -33,9 +33,21 @@ internal sealed partial class EditorSceneWorkspace
     /// </param>
     protected override void Capture(EditorState state)
     {
-        if (m_playModeSession is PlayModeLease playModeSession)
+        if (playHierarchy is not null)
         {
-            playModeSession.Capture(state);
+            state.Set(
+                "openScenes",
+                m_runtimeSession.scenes.loadedScenes
+                    .Select(scene => m_documents.GetValueOrDefault(scene.identity.persistentID)?.sourcePath)
+                    .OfType<string>()
+                    .Where(static path => !string.IsNullOrEmpty(path))
+                    .ToArray()
+            );
+            Guid? activeID = m_runtimeSession.scenes.activeScene?.identity.persistentID;
+            state.Set(
+                "activeScene",
+                activeID is Guid id ? m_documents.GetValueOrDefault(id)?.sourcePath ?? string.Empty : string.Empty
+            );
             return;
         }
         if (m_pendingScenePaths is not null)

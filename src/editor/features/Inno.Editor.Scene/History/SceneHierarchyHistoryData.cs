@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -62,10 +63,3 @@ internal sealed record SceneHierarchyHistoryData(
         }
     }
 }
-
-internal readonly record struct SceneObjectPlacement(
-    Guid sceneID,
-    Guid objectID,
-    Guid? parentID,
-    int siblingIndex
-);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -52,6 +53,10 @@ internal sealed partial class EditorWorkbench : UserControl
     private Point m_titlePressPosition;
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
+    private ulong? m_playHierarchyVersion;
+    private ulong? m_playPropertyVersion;
+    private PendingActionFeedback? m_pendingActionFeedback;
+    private PendingActionSelection? m_pendingActionSelection;
     private (long registrations, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
@@ -210,6 +215,7 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
+        m_inspector.UpdatePropertyProjection(null);
         m_inspector.ResetSelectionLock();
         m_inspector.DisposeAnimationInspector();
         m_inspector.DisposeShaderInspector();
@@ -224,6 +230,8 @@ internal sealed partial class EditorWorkbench : UserControl
         ClearPanels();
         m_projects.Retire();
         m_pending.Clear();
+        m_pendingActionFeedback = null;
+        m_pendingActionSelection = null;
     }
 
     internal void Advance(
@@ -255,6 +263,17 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
+        if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
+        {
+            ulong? hierarchy = sceneQueries!.playHierarchyVersion;
+            ulong? properties = sceneQueries.playPropertyVersion;
+            if (hierarchy != m_playHierarchyVersion || properties != m_playPropertyVersion)
+            {
+                m_playHierarchyVersion = hierarchy;
+                m_playPropertyVersion = properties;
+                m_refreshPending = true;
+            }
+        }
         AdvanceWorkspaceToolbar();
         m_inspector.AdvancePropertyDrawers(
             m_hierarchy.IsEnabled && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
@@ -268,6 +287,9 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             SyncSelection();
         }
+        AdvanceActionFeedback();
+        AdvanceActionSelection(sceneQueries);
+        m_inspector.UpdatePropertyProjection(sceneQueries);
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
@@ -382,17 +404,84 @@ internal sealed partial class EditorWorkbench : UserControl
         bool selectResult = false
     ) {
         m_inspector.FinishInspectorEdit();
+        if (selectResult)
+        {
+            m_pendingActionSelection = null;
+        }
         EditorActionResult result = m_interactions.Execute(request);
+        if (result.completion is { } completion)
+        {
+            Status.Text = "Working…";
+            m_pendingActionFeedback = new(
+                request.action,
+                confirmation,
+                selectResult ? m_interactions.selection.version : null,
+                completion
+            );
+            return;
+        }
+        m_pendingActionFeedback = null;
+        PresentActionResult(request.action, result, confirmation, selectResult);
+    }
+
+    private void AdvanceActionFeedback()
+    {
+        if (m_pendingActionFeedback is not { completion.IsCompletedSuccessfully: true } pending)
+        {
+            return;
+        }
+        m_pendingActionFeedback = null;
+        EditorActionResult result = pending.completion.Result;
+        PresentActionResult(pending.action, result, pending.confirmation, selectResult: false);
+        m_menuNeedsRefresh = true;
+        if (pending.selectionVersion is { } version && version == m_interactions.selection.version
+            && result.succeeded && result.objects.Count != 0)
+        {
+            m_pendingActionSelection = new(result.objects[0], version);
+        }
+    }
+
+    private void AdvanceActionSelection(SceneQueries? queries)
+    {
+        if (m_pendingActionSelection is not { } pending)
+        {
+            return;
+        }
+        if (!m_hierarchy.IsEnabled || pending.selectionVersion != m_interactions.selection.version)
+        {
+            m_pendingActionSelection = null;
+            return;
+        }
+        if (queries?.FindHierarchyTarget(pending.reference) is not null)
+        {
+            m_pendingActionSelection = null;
+            SelectActionResult(pending.reference);
+        }
+        else if (queries?.IsCurrentPlayReference(pending.reference) != true)
+        {
+            m_pendingActionSelection = null;
+        }
+    }
+
+    private void PresentActionResult(
+        string action,
+        EditorActionResult result,
+        string? confirmation,
+        bool selectResult
+    ) {
         Status.Text = result.succeeded ? confirmation : result.message;
-        if (result.succeeded && request.action == AssetActionIDs.OPEN && result.objects.Count == 1)
+        if (result.succeeded && action == AssetActionIDs.OPEN && result.objects.Count == 1)
         {
             OpenShaderGraph(result.objects[0]);
         }
         if (selectResult && result.succeeded && result.objects.Count != 0)
         {
-            _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.SELECT, [result.objects[0]]));
+            SelectActionResult(result.objects[0]);
         }
     }
+
+    private void SelectActionResult(EditorObjectReference reference)
+        => _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.SELECT, [reference]));
 
     private void OnTitleToolbarPressed(
         object? sender,
@@ -527,4 +616,16 @@ internal sealed partial class EditorWorkbench : UserControl
         object? sender,
         RoutedEventArgs args
     ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.REDO)));
+
+    private sealed record PendingActionFeedback(
+        string action,
+        string? confirmation,
+        ulong? selectionVersion,
+        Task<EditorActionResult> completion
+    );
+
+    private readonly record struct PendingActionSelection(
+        EditorObjectReference reference,
+        ulong selectionVersion
+    );
 }

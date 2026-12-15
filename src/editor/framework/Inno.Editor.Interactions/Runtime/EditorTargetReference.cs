@@ -27,6 +27,10 @@ internal sealed class EditorTargetReference
     {
         if (runtimeIdentity is RuntimeIdentity runtime)
         {
+            if (m_value is EditorObjectReference reference)
+            {
+                return interactions.IsProjectedReference(reference) ? reference : null;
+            }
             return interactions.TryResolveIdentity(runtime, out IdentityObject? target) ? target : null;
         }
         return m_target is not null ? m_target.TryGetTarget(out object? value) ? value : null : m_value;
@@ -34,7 +38,8 @@ internal sealed class EditorTargetReference
 
     internal EditorTargetReference Rebind(EditorInteractions interactions)
     {
-        if (runtimeIdentity is not RuntimeIdentity runtime || interactions.TryResolveIdentity(runtime, out _))
+        if (m_value is EditorObjectReference || runtimeIdentity is not RuntimeIdentity runtime
+            || interactions.TryResolveIdentity(runtime, out _))
         {
             return this;
         }
@@ -66,6 +71,10 @@ internal sealed class EditorTargetReference
             return new EditorTargetReference(runtime, target.identity.persistentID, null, null);
         }
 
+        if (value is EditorObjectReference reference)
+        {
+            return new EditorTargetReference(reference.runtimeIdentity, reference.persistentID, reference, null);
+        }
         if (value is null or string or decimal or Guid or DateTime or DateTimeOffset
             or DateOnly or TimeOnly or TimeSpan or Half or Int128 or UInt128
         ) {

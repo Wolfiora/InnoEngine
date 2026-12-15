@@ -3,9 +3,12 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Inno.Adapter.Audio;
+using Inno.Adapter.Default;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Editor.Application;
 using Inno.Editor.ScriptExecution;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Scripting.Execution;
 #if INNO_HOST_MACOS_ARM64
@@ -25,6 +28,7 @@ internal sealed class EditorExecutionEntry
         CancellationToken cancellationToken
     ) {
         using var presentation = new DesktopComposition.ExecutionPresentation();
+        AudioBackendCatalog audio = DefaultAdapterCatalog.CreateStandardAudioCatalog();
         new EditorScriptExecution().Run(
             launch.productBuildID,
             projectDirectory,
@@ -35,6 +39,14 @@ internal sealed class EditorExecutionEntry
                 identity,
                 size
             ) => presentation.Create(identity.sessionID, identity.generation, size),
+            createPlayAudio: (
+                session,
+                settings
+            ) => DefaultEngine.CreateDeployedAudioSubsystem(
+                session,
+                () => audio.CreateDevice(AudioBackendID.miniAudio, default),
+                () => settings
+            ),
             cancellationToken: cancellationToken
         );
         return 0;

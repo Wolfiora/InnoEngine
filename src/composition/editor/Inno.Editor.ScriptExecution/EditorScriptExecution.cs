@@ -2,11 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Adapter.Presentation;
 using Inno.Adapter.Storage;
 using Inno.Animation.Runtime;
 using Inno.Assets;
+using Inno.Audio;
 using Inno.Content;
 using Inno.Core.Execution;
 using Inno.Core.Input;
@@ -39,7 +42,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// </summary>
     public const string WORKER_ARGUMENT = ScriptExecutionWorker.ARGUMENT;
 
-    private readonly ScenePropertySerialization m_scenePropertySerialization = new();
     private readonly ContentPackReader m_contentPackReader = new();
 
     private readonly EditorValueCodec m_editorValueCodec = new();
@@ -66,6 +68,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// <param name="createPresentation">
     /// Creates the generation-owned interactive surface. Preparation and completion run on the worker thread.
     /// </param>
+    /// <param name="createPlayAudio">
+    /// Composes audio for this Play generation inside the worker. Non-audio execution hosts may omit it.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
@@ -75,14 +80,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         Func<EngineHost> createHost,
         Func<ScriptExecutionModule, string, IModuleSource> createModuleSource,
         Func<(IRenderDevice device, IRenderLayerCompositionProgramProvider programs)>? createRendering = null,
-        Func<ScriptExecutionIdentity, (int width, int height), (
-            IRenderDevice device,
-            IRenderLayerCompositionProgramProvider programs,
-            Action<int, int> prepare,
-            Func<bool> complete,
-            Func<PersistentTextureHandle>? acquire,
-            Action? retire
-        )>? createPresentation = null,
+        Func<ScriptExecutionIdentity, (int width, int height), ExecutionPresentationDevice>? createPresentation = null,
+        Func<RuntimeSession, AudioProjectSettings, RuntimeSubsystemBinding>? createPlayAudio = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
@@ -122,13 +121,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             using RuntimeScenePreparation preparation = world.BeginScenePreparation();
             Restore(sceneSet);
             EditorExecutionRendering? rendering = null;
-            (int width, int height)? outputSize = sceneSet.outputSize;
+            ScriptExecutionViewports requestedViewports = sceneSet.viewports;
+            (int width, int height)? captureSize = null;
             var control = new ScriptExecutionControl(identity);
+            var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
+            ScriptExecutionHierarchy? previousHierarchy = null;
             var clock = new Stopwatch();
             bool running = false;
             bool interactive = false;
             long frameNumber = 0;
-            (int width, int height)? presentedSize = null;
+            ScriptExecutionViewports presentedViewports = default;
             List<(GameScene scene, ulong revision)> hierarchy = [];
             GameScene? activeScene = null;
             _ = UpdateHierarchy();
@@ -155,7 +157,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 kind = kind,
                 contentStore = content,
                 randomSeed = seed,
-                createSubsystems = _ =>
+                createSubsystems = session =>
                 {
                     List<RuntimeSubsystemBinding> bindings =
                     [
@@ -167,6 +169,15 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         bindings.Add(
                             RuntimeSubsystemBinding.For(_ => new StorageRuntime(new TransientApplicationStorage()))
                         );
+                    }
+                    else if (createPlayAudio is not null)
+                    {
+                        AudioProjectSettings settings = ReadAudioSettings(
+                            content ?? throw new InvalidOperationException("Play audio requires deployed runtime content."),
+                            host.serialization,
+                            session.assets
+                        );
+                        bindings.Add(createPlayAudio(session, settings));
                     }
                     return bindings;
                 }
@@ -228,7 +239,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 switch (operation.command)
                 {
                     case ScriptExecutionWorldCommand.Capture:
-                        ReplyCapture(preview.session, null);
+                        ReplyCapture(preview.session, default);
                         break;
                     case ScriptExecutionWorldCommand.ReadState:
                         ReplyState(ReadWorldState(preview.session));
@@ -265,9 +276,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void ReplyCapture(
                 RuntimeSession session,
-                (int width, int height)? size
+                ScriptExecutionViewports viewports
             ) {
-                ScriptExecutionSceneSet? checkpoint = Capture(session, size, session == world ? input : null, playback, cancellationToken);
+                bool isPlay = session == world;
+                ScriptExecutionSceneSet? checkpoint = Capture(
+                    session, viewports, isPlay ? input : null, playback, isPlay && !running, cancellationToken
+                );
                 m_frames.ReplyToCaptureAsync(
                     channel,
                     checkpoint,
@@ -306,16 +320,15 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 bool present,
                 (int width, int height)? previewSize = null
             ) {
-                if ((previewSize ?? outputSize) is not { } size)
+                if ((present ? requestedViewports.game ?? requestedViewports.scene : previewSize ?? captureSize) is not { } size)
                 {
-                    presentedSize = null;
                     return;
                 }
                 if (rendering is not null && interactive != present)
                 {
                     rendering.Dispose();
                     rendering = null;
-                    presentedSize = null;
+                    presentedViewports = default;
                 }
                 interactive = present;
                 if (rendering is not null)
@@ -324,27 +337,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
                 if (present && createPresentation is not null)
                 {
-                    (
-                        IRenderDevice device,
-                        IRenderLayerCompositionProgramProvider programs,
-                        Action<int, int> prepare,
-                        Func<bool> complete,
-                        Func<PersistentTextureHandle>? acquire,
-                        Action? retire
-                    ) = createPresentation(identity, size);
+                    ExecutionPresentationDevice presentation = createPresentation(identity, size);
                     rendering = new EditorExecutionRendering(
                         identity,
                         host,
                         world,
                         content,
-                        device,
-                        programs,
+                        presentation.device,
+                        presentation.programs,
                         size,
-                        interactive: true,
-                        prepare,
-                        complete,
-                        acquire,
-                        retire
+                        presentation.openOutput
                     );
                 }
                 else if (!present && createRendering is not null)
@@ -367,8 +369,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void AcknowledgePreparation()
             {
-                presentedSize = null;
-                if (outputSize is { } size)
+                presentedViewports = default;
+                if (requestedViewports != default)
                 {
                     // Render the suspended checkpoint without ticking scripts or consuming input. A refresh
                     // can change visible data even when the paused simulation frame has not advanced.
@@ -377,8 +379,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         throw new InvalidOperationException("The visible Play generation requires a presentation device.");
                     }
-                    rendering.PresentCheckpoint(world, ReadFrame(), size, cancellationToken);
-                    presentedSize = size;
+                    presentedViewports = rendering.PresentCheckpoint(world, ReadFrame(), requestedViewports, cancellationToken);
                 }
                 ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
@@ -422,7 +423,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void AdvancePlay(
                 ReadOnlyMemory<byte> snapshot,
-                bool retainHeld = true
+                bool retainHeld = true,
+                ScriptExecutionSceneNavigation sceneNavigation = default
             ) {
                 input.retainHeld = retainHeld;
                 PrepareRendering(present: true);
@@ -430,19 +432,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     Tick(world, input, snapshot, world.options.fixedDeltaTime);
                 }
-                if (outputSize is { } size && rendering is not null)
-                {
-                    // A busy presentation queue can skip a submission while the previous image
-                    // still owns focus. Only acknowledge a new size after its first completed frame.
-                    if (rendering.Present(world, ReadFrame(), size))
-                    {
-                        presentedSize = size;
-                    }
-                    else if (presentedSize != size)
-                    {
-                        presentedSize = null;
-                    }
-                }
+                rendering?.NavigateScene(sceneNavigation);
+                presentedViewports = rendering?.Present(world, ReadFrame(), requestedViewports, presentedViewports) ?? default;
             }
 
             void HandleControl(ReadOnlyMemory<byte> message)
@@ -451,8 +442,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     ScriptExecutionOperation operation,
                     int frames,
                     ReadOnlyMemory<byte> sample,
-                    (int width, int height) size
+                    ScriptExecutionViewports viewports,
+                    ScriptExecutionSceneNavigation sceneNavigation
                 ) = control.Admit(message);
+                bool presentationPending = false;
                 switch (operation)
                 {
                     case ScriptExecutionOperation.Resume:
@@ -463,8 +456,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         running = false;
                         clock.Reset();
                         break;
+                    case ScriptExecutionOperation.Present when !running:
+                        requestedViewports = viewports;
+                        PrepareRendering(present: true);
+                        rendering?.NavigateScene(sceneNavigation);
+                        presentedViewports = rendering?.RefreshPaused(
+                            world, ReadFrame(), requestedViewports, presentedViewports, out presentationPending
+                        ) ?? default;
+                        break;
                     case ScriptExecutionOperation.Step when !running:
-                        outputSize = size == default ? null : size;
+                        requestedViewports = viewports;
                         for (int index = 0; index < frames; index++)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
@@ -472,7 +473,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         }
                         break;
                     case ScriptExecutionOperation.Sample when running:
-                        outputSize = size == default ? null : size;
+                        requestedViewports = viewports;
                         // Consume the sample once, at the next worker deadline. The Editor never waits for it in Tick.
                         int delay = Remaining();
                         if (delay > 0 && cancellationToken.WaitHandle.WaitOne(delay))
@@ -480,12 +481,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             cancellationToken.ThrowIfCancellationRequested();
                         }
                         clock.Restart();
-                        AdvancePlay(sample);
+                        AdvancePlay(sample, sceneNavigation: sceneNavigation);
                         break;
                     default:
                         throw new InvalidDataException("The requested barrier conflicts with the Play clock.");
                 }
-                var receipt = new ScriptExecutionReceipt(ReadFrame(), UpdateHierarchy(), presentedSize, input.textInput);
+                var receipt = new ScriptExecutionReceipt(
+                    ReadFrame(), UpdateHierarchy(), presentedViewports, input.textInput, presentationPending
+                );
                 control.ReplyAsync(channel, receipt, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
@@ -549,12 +552,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     if (request.command == ScriptExecutionWorldCommand.Capture)
                     {
-                        ReplyCapture(world, interactive && rendering is not null ? outputSize : null);
+                        ReplyCapture(world, interactive && rendering is not null ? requestedViewports : default);
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadState)
                     {
-                        ReplyState(ReadWorldState(world));
+                        ReplyState(ReadWorldState(world, clockStopped: !running));
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadProperty)
@@ -562,10 +565,30 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         ReplyProperty(world, request.input);
                         continue;
                     }
-                    if (request.command == ScriptExecutionWorldCommand.InspectObject)
+                    if (request.command == ScriptExecutionWorldCommand.SceneEdit)
                     {
-                        ReadOnlyMemory<byte>? result = InspectObject(host, world, control.AdmitInspection(request.input));
-                        m_frames.ReplyToInspectionAsync(channel, result, control, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        (ReadOnlyMemory<byte> result, bool changed) = sceneEdits.Exchange(
+                            control.AdmitSceneEdit(request.input).Span,
+                            running
+                        );
+                        m_frames.ReplyToSceneEditAsync(channel, result, changed, control, cancellationToken)
+                            .AsTask().GetAwaiter().GetResult();
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.ReadHierarchy)
+                    {
+                        long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
+                        ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
+                        m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
+                            .AsTask().GetAwaiter().GetResult();
+                        previousHierarchy = current;
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.ReadSceneInspection)
+                    {
+                        ScriptExecutionSceneTarget target = m_frames.DecodeSceneInspectionTarget(request.input.Span);
+                        ScriptExecutionInspection? inspection = sceneEdits.CaptureInspection(target);
+                        m_frames.ReplySceneInspectionAsync(channel, inspection, cancellationToken).AsTask().GetAwaiter().GetResult();
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)
@@ -584,7 +607,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         }
                         Restore(sceneSet);
                         _ = UpdateHierarchy();
-                        outputSize = sceneSet.outputSize;
+                        requestedViewports = sceneSet.viewports;
                         AcknowledgePreparation();
                         continue;
                     }
@@ -605,7 +628,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     input.retainHeld = false;
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
-                    outputSize = requestOutput ? request.size : null;
+                    captureSize = requestOutput ? request.size : null;
                     PrepareRendering(present: false);
                     using (IDisposable? graphics = rendering?.EnterExecutionScope())
                     {
@@ -622,61 +645,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         }
     }
 
-    private ReadOnlyMemory<byte>? InspectObject(
-        EngineHost host,
-        RuntimeSession world,
-        ReadOnlyMemory<byte> request
+    private static AudioProjectSettings ReadAudioSettings(
+        PackContentStore content,
+        SerializationRegistry serialization,
+        AssetDatabase assets
     ) {
-        using IDisposable scope = world.EnterExecutionScope();
-        var id = new Guid(request.Span[..16]);
-        EngineObject? target = world.scenes.Find<EngineObject>(id);
-        if (target is not ISerializable || target.isDestroyed)
-        {
-            return null;
-        }
-        IAssetReferenceResolver? assets = world.options.contentStore is null ? null : world.assets;
-        byte[] before;
-        try
-        {
-            before = m_scenePropertySerialization.CaptureProperties(target, host.serialization, assets);
-        }
-        catch (Exception failure) when (CanRejectSnapshot(failure))
-        {
-            return null;
-        }
-        if (before.Length > ScriptExecutionFrame.PROPERTY_BYTES_LIMIT)
-        {
-            return null;
-        }
-        if (request.Length == 16)
-        {
-            return before;
-        }
-        try
-        {
-            RestoreProperties(request.Span[16..]);
-            return ReadOnlyMemory<byte>.Empty;
-        }
-        catch (Exception failure) when (CanRejectSnapshot(failure))
-        {
-            // Only acknowledge rejection after restoring the state preceding the failed setter.
-            RestoreProperties(before);
-            return null;
-        }
-
-        void RestoreProperties(ReadOnlySpan<byte> data)
-        {
-            SerializationPropertyRestoreResult result = m_scenePropertySerialization.RestoreProperties(
-                target,
-                data,
-                host.serialization,
-                assets
-            );
-            if (!result.success || result.ignoredCount != 0 || result.restoredCount == 0)
-            {
-                throw new InvalidDataException("The running object rejected the serialized property changes.");
-            }
-        }
+        using ContentReadLease document = content.Acquire(new ContentKey(AudioProjectSettings.SETTING_PROTOCOL_ID));
+        using Stream stream = document.OpenRead();
+        var bytes = new byte[checked((int)document.entry.length)];
+        stream.ReadExactly(bytes);
+        return serialization.Deserialize<AudioProjectSettings>(bytes, new AssetSerializationContext().Create(assets));
     }
 
     private string? ReadProperty(
@@ -724,9 +702,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
     private static ScriptExecutionSceneSet? Capture(
         RuntimeSession world,
-        (int width, int height)? outputSize,
+        ScriptExecutionViewports viewports,
         FrameInputBackend? input,
         IExecutionAnimationSnapshot checkpoints,
+        bool clockStopped,
         CancellationToken cancellationToken
     ) {
         try
@@ -743,11 +722,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
             return new ScriptExecutionSceneSet(activeSceneID, payloads)
             {
-                capturedState = ReadWorldState(world),
+                capturedState = ReadWorldState(world, clockStopped),
                 simulationState = world.CaptureSimulationState(),
                 animationState = playback,
                 inputState = input?.CaptureHeld() ?? default,
-                outputSize = outputSize
+                viewports = viewports
             };
         }
         catch (Exception failure) when (CanRejectSnapshot(failure))
@@ -765,7 +744,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
            and not OperationCanceledException
            && RetirementPendingException.Find(failure) is null;
 
-    private static ScriptExecutionWorldState? ReadWorldState(RuntimeSession world)
+    private static ScriptExecutionWorldState? ReadWorldState(
+        RuntimeSession world,
+        bool clockStopped = false
+    )
     {
         IReadOnlyList<GameScene> loaded = world.scenes.loadedScenes;
         if (loaded.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
@@ -781,7 +763,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         return new ScriptExecutionWorldState(
             Time.frameCount,
             world.randomSeed,
-            world.isPaused,
+            clockStopped || world.isPaused,
             world.scenes.activeScene?.identity.persistentID,
             scenes
         );
@@ -790,12 +772,34 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     private sealed class FrameInputBackend : IInputBackend
     {
         private readonly EditorExecutionInput m_codec = new();
-        private InputSnapshot? m_previous;
+        private readonly Dictionary<int, ForwardedDevice> m_devices = [];
+        private EditorExecutionInput.Frame? m_previous;
+        private IInputDeviceSource? m_source;
+        private bool m_restorePending;
 
         InputSnapshot IInputBackend.Capture(long frameIndex)
-            => m_previous = m_codec.Decode(pending, frameIndex, retainHeld ? m_previous : null);
+        {
+            EditorExecutionInput.Frame frame = m_codec.Decode(pending, frameIndex, retainHeld ? m_previous : null);
+            if (m_restorePending && m_previous is { } restored)
+            {
+                foreach (EditorExecutionInput.DeviceState state in restored.devices)
+                {
+                    InputDeviceConnection connection = m_source!.RestoreDevice(state.typeID, state.controls);
+                    var device = new ForwardedDevice(state.typeID, connection);
+                    foreach ((string control, double value) in state.controls)
+                    {
+                        device.controls.Add(control, value);
+                    }
+                    m_devices.Add(state.slot, device);
+                }
+                m_restorePending = false;
+            }
+            ApplyDevices(frame);
+            m_previous = frame;
+            return frame.input;
+        }
 
-        void IInputBackend.AttachDevices(IInputDeviceSource source) {}
+        void IInputBackend.AttachDevices(IInputDeviceSource source) => m_source = source;
 
         void IInputBackend.SetTextInput(TextInputRequest? request)
             => textInput = request is null
@@ -808,7 +812,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                                request.area.height
                            );
 
-        void IDisposable.Dispose() => pending = default;
+        void IDisposable.Dispose()
+        {
+            pending = default;
+            m_previous = null;
+            m_devices.Clear();
+            m_source = null;
+        }
 
         internal bool retainHeld { private get; set; }
         internal ScriptExecutionTextInput? textInput { get; private set; }
@@ -817,6 +827,79 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         internal ReadOnlyMemory<byte> CaptureHeld()
             => m_previous is null ? default : m_codec.Encode(m_codec.Decode(default, 0, m_previous));
 
-        internal void Restore(ReadOnlyMemory<byte> input) => m_previous = m_codec.Decode(input, 0);
+        internal void Restore(ReadOnlyMemory<byte> input)
+        {
+            m_previous = m_codec.Decode(input, 0);
+            m_restorePending = true;
+        }
+
+        private void ApplyDevices(EditorExecutionInput.Frame frame)
+        {
+            foreach (EditorExecutionInput.DeviceChange change in frame.deviceChanges)
+            {
+                switch (change.kind)
+                {
+                    case InputDeviceChangeKind.Connected:
+                        _ = Connect(change.slot, change.typeID);
+                        break;
+                    case InputDeviceChangeKind.ValueChanged:
+                        SetControl(Connect(change.slot, change.typeID), change.control!, change.value);
+                        break;
+                    case InputDeviceChangeKind.Disconnected:
+                        Disconnect(change.slot);
+                        break;
+                }
+            }
+            foreach (int slot in m_devices.Keys.ToArray())
+            {
+                if (!Array.Exists(frame.devices, device => device.slot == slot))
+                {
+                    Disconnect(slot);
+                }
+            }
+            foreach (EditorExecutionInput.DeviceState state in frame.devices)
+            {
+                ForwardedDevice device = Connect(state.slot, state.typeID);
+                foreach ((string control, double value) in state.controls)
+                {
+                    if (!device.controls.TryGetValue(control, out double current) || current != value)
+                    {
+                        SetControl(device, control, value);
+                    }
+                }
+            }
+        }
+
+        private ForwardedDevice Connect(int slot, string typeID)
+        {
+            if (m_devices.TryGetValue(slot, out ForwardedDevice? existing))
+            {
+                return existing.typeID == typeID
+                       ? existing
+                       : throw new InvalidDataException("An active input slot cannot change its device protocol.");
+            }
+            var device = new ForwardedDevice(typeID, m_source!.ConnectDevice(typeID));
+            m_devices.Add(slot, device);
+            return device;
+        }
+
+        private void Disconnect(int slot)
+        {
+            if (m_devices.Remove(slot, out ForwardedDevice? device))
+            {
+                device.connection.Dispose();
+            }
+        }
+
+        private static void SetControl(ForwardedDevice device, string control, double value)
+        {
+            device.connection.SetValue(control, value);
+            device.controls[control] = value;
+        }
+
+        private sealed record ForwardedDevice(string typeID, InputDeviceConnection connection)
+        {
+            internal Dictionary<string, double> controls { get; } = new(StringComparer.Ordinal);
+        }
     }
 }

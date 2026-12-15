@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -9,37 +8,22 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Unloads the target scene from the Editor workspace."
 )]
-internal sealed class UnloadSceneCommand(SceneEdits edits) : EditorAction<GameScene>
+internal sealed class UnloadSceneCommand(
+    SceneEdits edits,
+    SceneQueries queries
+) : EditorAction<EditorObjectReference>
 {
-    /// <summary>
-    /// Evaluates whether the requested change can be applied to the current generation.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The validated editor action state that represents the completed operation.
-    /// </returns>
-    protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
-        => context.target is { isLoaded: true, isDestroyed: false }
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The scene is not loaded.");
+    private readonly SceneEditActionOutcome m_outcome = new();
 
-    /// <summary>
-    /// Executes the prepared operation and publishes only a completed result.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The operation outcome and any produced identities.
-    /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
-    {
-        if (!edits.CloseScene(context.target))
-        {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The scene could not be closed.");
-        }
-        return EditorActionResult.Success();
-    }
+    /// <inheritdoc/>
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference> context)
+        => queries.FindActionTargets(context.targets) is [SceneObjectSnapshot target]
+           ? m_outcome.Availability(edits.CheckSceneDocument(target))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose one current scene.");
+
+    /// <inheritdoc/>
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference> context)
+        => queries.FindActionTargets(context.targets) is [SceneObjectSnapshot target]
+           ? m_outcome.Complete(edits.CloseSceneAsync(target, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "Choose one current scene.");
 }

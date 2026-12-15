@@ -63,6 +63,38 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             m_transition.to == Guid.Empty ? 0f : (float)(m_transitionElapsed / m_transition.durationSeconds)
         ) { playbackID = m_playbackID };
 
+    /// <summary>Samples the controller for display without advancing its playback clocks.</summary>
+    /// <returns>The detached state, input values and active extension intervals.</returns>
+    [ScriptingApiIgnore]
+    public AnimationPlaybackProjection CaptureProjection()
+    {
+        var tracks = new Dictionary<string, AnimationExtensionSegment>(StringComparer.Ordinal);
+        if (GetExtensionMotion(out double seconds) is { } motion)
+        {
+            foreach (AnimationExtensionTrack track in motion.extensionTracks)
+            {
+                if (motion.TrySampleExtensionSegment(track.bindingId, seconds, out AnimationExtensionSegment segment))
+                {
+                    var interval = new AnimationExtensionSegment(
+                        AnimationPlaybackProjection.CopyKey(segment.left),
+                        AnimationPlaybackProjection.CopyKey(segment.right),
+                        segment.progress
+                    );
+                    tracks.Add(track.bindingId, interval);
+                }
+            }
+        }
+        return new()
+        {
+            controllerID = m_controller.identity.persistentID,
+            playbackStatus = status,
+            declarations = [.. m_controller.parameters],
+            flags = new(m_parameters),
+            floats = new(m_floats),
+            tracks = tracks
+        };
+    }
+
     /// <summary>
     /// Copies the clocks and parameter values without advancing the controller.
     /// </summary>
@@ -253,6 +285,16 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
         string bindingID,
         out AnimationExtensionSegment segment
     ) {
+        if (GetExtensionMotion(out double seconds) is { } motion)
+        {
+            return motion.TrySampleExtensionSegment(bindingID, seconds, out segment);
+        }
+        segment = default;
+        return false;
+    }
+
+    private AnimationMotion? GetExtensionMotion(out double seconds)
+    {
         bool destination = m_transition.to != Guid.Empty && m_transitionElapsed >= m_transition.durationSeconds * 0.5d;
         if (m_controller.TryGetState(destination ? m_transition.to : state, out AnimationState current))
         {
@@ -261,11 +303,12 @@ public sealed class AnimationControllerPlayback : IAnimationPlaybackParameters
             if (motion is not null)
             {
                 double elapsed = destination ? m_destinationElapsed : m_elapsed;
-                return motion.TrySampleExtensionSegment(bindingID, TimeAtPhase(motion, elapsed, blend.duration), out segment);
+                seconds = TimeAtPhase(motion, elapsed, blend.duration);
+                return motion;
             }
         }
-        segment = default;
-        return false;
+        seconds = 0d;
+        return null;
     }
 
     /// <summary>

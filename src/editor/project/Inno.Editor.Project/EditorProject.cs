@@ -135,7 +135,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
             );
             compiler.Prewarm();
             m_resources = resources;
-            m_executionContent = resources.Own(new EditorExecutionContent(projectRoot, assets, engineHost.serialization));
+            m_executionContent = resources.Own(new EditorExecutionContent(projectRoot, assets, settings, engineHost.serialization));
             this.projectDirectory = projectRoot;
             m_settings = settings;
             m_assets = assets;

@@ -17,12 +17,7 @@ public sealed partial class InputRuntime
     /// <inheritdoc/>
     public InputDeviceConnection ConnectDevice(string typeID)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(typeID);
-        EnsureInputThread();
-        ObjectDisposedException.ThrowIf(!m_accepting, this);
-        var device = new Connection(this, typeID);
-        m_identities.Register(device);
-        m_connections.Add(device);
+        Connection device = RegisterDevice(typeID);
         try
         {
             device.Publish(InputDeviceChangeKind.Connected);
@@ -33,6 +28,34 @@ public sealed partial class InputRuntime
             device.Dispose();
             throw;
         }
+    }
+
+    InputDeviceConnection IInputDeviceSource.RestoreDevice(
+        string typeID,
+        IReadOnlyDictionary<string, double> controls
+    ) {
+        ArgumentNullException.ThrowIfNull(controls);
+        var baseline = new Dictionary<string, double>(controls.Count, StringComparer.Ordinal);
+        foreach ((string control, double value) in controls)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(control);
+            if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(controls));
+            baseline.Add(control, value);
+        }
+        return RegisterDevice(typeID, baseline);
+    }
+
+    private Connection RegisterDevice(
+        string typeID,
+        Dictionary<string, double>? controls = null
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(typeID);
+        EnsureInputThread();
+        ObjectDisposedException.ThrowIf(!m_accepting, this);
+        var device = new Connection(this, typeID, controls ?? new Dictionary<string, double>(StringComparer.Ordinal));
+        m_identities.Register(device);
+        m_connections.Add(device);
+        return device;
     }
 
     private void EnsureInputThread()
@@ -58,10 +81,11 @@ public sealed partial class InputRuntime
 
     private sealed class Connection(
         InputRuntime source,
-        string typeID
+        string typeID,
+        Dictionary<string, double> controls
     ) : InputDeviceConnection
     {
-        private readonly Dictionary<string, double> m_controls = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, double> m_controls = controls;
         private InputRuntime? m_source = source;
         private InputDeviceState? m_cached;
 

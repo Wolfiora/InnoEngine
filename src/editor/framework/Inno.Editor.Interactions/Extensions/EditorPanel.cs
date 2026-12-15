@@ -46,6 +46,17 @@ public abstract class EditorPanel
     /// </summary>
     public bool isClosing => m_closing;
 
+    internal string? modeUnavailableReason { get; private set; }
+
+    internal void SetModeAvailability(string? unavailableReason)
+    {
+        modeUnavailableReason = unavailableReason;
+        if (unavailableReason is not null && m_opened)
+        {
+            m_closing = true;
+        }
+    }
+
     /// <summary>
     /// Records the host's requested visibility without invoking plugin callbacks during action dispatch.
     /// </summary>
@@ -94,7 +105,7 @@ public abstract class EditorPanel
         ArgumentNullException.ThrowIfNull(context);
         if (!m_ready) throw new InvalidOperationException("The panel has not completed attachment.");
         if (m_closing) Close(context);
-        if (!isOpen || m_opened) return;
+        if (!isOpen || m_opened || modeUnavailableReason is not null) return;
         m_opened = true;
         try
         {
@@ -206,7 +217,7 @@ public abstract class EditorPanel
         {
             throw new InvalidOperationException($"Editor panel '{GetType().FullName}' is not attached.");
         }
-        if (isOpen && m_opened && !m_closing) OnDraw(context);
+        if (isOpen && m_opened && !m_closing && modeUnavailableReason is null) OnDraw(context);
     }
 
     /// <summary>

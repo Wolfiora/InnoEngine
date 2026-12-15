@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
 using Inno.Core.Identity;
+using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene.Components;
@@ -91,12 +92,18 @@ public sealed class GameScene : EngineObject, ISerializable
     public ulong hierarchyRevision => m_hierarchy.revision;
 
     /// <summary>
+    /// Gets the scene-local revision of object and component registrations and system membership.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public ulong elementRevision => unchecked((ulong)structureRevision + m_systems.revision);
+
+    /// <summary>
     /// Gets the scene-local revision of the hierarchy, object metadata, components and systems.
     /// Compare only within this scene instance. Ordinary component property writes use separate inspection.
     /// </summary>
     [ScriptingApiIgnore]
     public ulong presentationRevision
-        => unchecked(hierarchyRevision + (ulong)structureRevision + m_metadataRevision + m_systems.revision);
+        => unchecked(hierarchyRevision + elementRevision + m_metadataRevision);
 
     /// <summary>
     /// Creates a game object with a mandatory transform component.
@@ -104,11 +111,38 @@ public sealed class GameScene : EngineObject, ISerializable
     /// <param name="name">
     /// Initial game object name.
     /// </param>
+    /// <param name="parent">
+    /// An optional parent in this scene. The new object keeps its initial local transform.
+    /// </param>
     /// <returns>
     /// The created game object.
     /// </returns>
-    public GameObject CreateObject(string name = "GameObject")
-        => CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true);
+    public GameObject CreateObject(
+        string name = "GameObject",
+        Transform? parent = null
+    ) => CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent);
+
+    /// <summary>
+    /// Creates an object with a validated initial position before it enters the committed object store.
+    /// </summary>
+    /// <param name="name">The initial object name.</param>
+    /// <param name="localPosition">The finite position relative to the destination parent.</param>
+    /// <param name="parent">An optional parent in this scene.</param>
+    /// <returns>The initialized object.</returns>
+    /// <exception cref="ArgumentException">The name is blank or a position coordinate is not finite.</exception>
+    [ScriptingApiIgnore]
+    public GameObject CreateObject(
+        string name,
+        Vector3 localPosition,
+        Transform? parent = null
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (!float.IsFinite(localPosition.x) || !float.IsFinite(localPosition.y) || !float.IsFinite(localPosition.z))
+        {
+            throw new ArgumentException("An initial position must be finite.", nameof(localPosition));
+        }
+        return CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent, localPosition);
+    }
 
     /// <summary>
     /// Creates a connected instance of an imported prefab in this loaded scene.
@@ -497,6 +531,7 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal SceneTypeCatalog typeCatalog => m_types;
     internal long structureRevision => m_store.structureRevision;
+    internal int rootCount => m_hierarchy.rootCount;
 
     internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed && m_ownerWorld is { canDispatchLifecycle: true };
 
@@ -1075,15 +1110,30 @@ public sealed class GameScene : EngineObject, ISerializable
         string name,
         Guid? persistentID,
         Guid? transformPersistentID,
-        bool invokeReset
+        bool invokeReset,
+        Transform? parent = null,
+        Vector3? localPosition = null
     ) {
         EnsureCanRegisterMember();
+        if (parent is not null)
+        {
+            EnsureOwned(parent.gameObject);
+        }
+        using IDisposable? publication = localPosition.HasValue ? BeginExecutionPhase() : null;
         var gameObject = new GameObject(this, name);
         gameObject.RegisterIdentity(persistentID);
         try
         {
             m_store.AddObject(gameObject);
             AddComponent(gameObject, typeof(Transform), transformPersistentID, invokeReset);
+            if (localPosition is { } position)
+            {
+                gameObject.transform.localPosition = position;
+            }
+            if (parent is not null)
+            {
+                SetParent(gameObject.transform, parent, worldPositionStays: false);
+            }
             return gameObject;
         }
         catch

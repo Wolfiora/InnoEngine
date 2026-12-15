@@ -16,6 +16,7 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Core.Identity;
 using Inno.Core.IO;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
@@ -37,14 +38,14 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 public sealed class ScriptExecutionGenerationTests
 {
     [Fact]
-    public void FrameInputEncodingRejectsDeviceConnectionsAndOverBudgetData()
+    public void FrameInputEncodingRejectsInvalidDeviceSlotsAndOverBudgetData()
     {
         var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
         var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
         InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
         Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedText));
         Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedChanges));
-        Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
+        Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(deviceChange));
     }
 
     [Fact]
@@ -142,7 +143,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             // This worker has no presentation device. It must reject a visible checkpoint before publication.
             await Assert.ThrowsAsync<InvalidDataException>(
-                () => StageAsync(second, sceneSet with { outputSize = (640, 360) })
+                () => StageAsync(second, sceneSet with { viewports = new ScriptExecutionViewports((640, 360), null) })
             );
             Assert.False(supervisor.TryPublish(second, first));
             Assert.True(supervisor.HasAuthority(first));
@@ -383,7 +384,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
             ScriptExecutionWorldState initial = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(first));
             Assert.Equal(0, initial.frameCount);
-            Assert.False(initial.isPaused);
+            Assert.True(initial.isPaused);
             Assert.Equal(Assert.Single(initial.sceneIDs), initial.activeSceneID);
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Equal("1", File.ReadAllText(trace));
@@ -527,6 +528,164 @@ public sealed class ScriptExecutionGenerationTests
             mainAssemblyPath = module.mainAssemblyPath
         });
         return SerializeAuthoredScene(source, out componentID);
+    }
+
+    [Fact]
+    public async Task PausedEditAfterCandidatePreparationRefreshesTheHandoffWithoutTicking()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoPausedHandoff").FullName;
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                ScriptExecutionTestHost.buildID,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            await VerifyHandoff(supervisor);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+
+        Task VerifyHandoff(ScriptExecutionSupervisor supervisor)
+        {
+            using EngineHost source = ScriptExecutionTestHost.CreateHost();
+            using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+            using var world = new ScriptExecutionSession(authoring, supervisor);
+            ScriptCompilationResult initial = Compile(1);
+            ScriptCompilationResult replacement = Compile(2);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            ScriptExecutionSceneSet sceneSet = CreateCompiledScene(initial, source, out Guid probe);
+            world.Prepare(initial, sceneSet);
+            Assert.True(SpinWaitForPublication());
+            world.Pause();
+            using var inputIdentities = new IdentityAllocator();
+            var pad = new InputDeviceState(
+                new RuntimeIdentity(inputIdentities.domainID, 1),
+                Gamepad.TYPE_ID,
+                new Dictionary<string, double> { [nameof(GamepadControl.South)] = 1 }
+            );
+            var pressed = new InputSnapshot(0, keysDown: [KeyCode.A], keysPressed: [KeyCode.A]);
+            world.Step(1, new EditorExecutionInput().Encode(pressed.WithDevices([pad], [])), default);
+            Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
+            Assert.Equal("1", world.ReadProperty(probe, "gamepadPresses"));
+            Assert.Equal("1", world.ReadProperty(probe, "keyPresses"));
+            ScriptExecutionIdentity first = Assert.IsType<ScriptExecutionIdentity>(world.active);
+            ScriptExecutionHierarchy before = Assert.IsType<ScriptExecutionHierarchy>(
+                world.ReadHierarchyAsync(first, timeout.Token).GetAwaiter().GetResult()
+            );
+            world.PumpHierarchy();
+            ScriptExecutionHierarchyObject target = Assert.Single(Assert.Single(before.scenes).objects);
+            long frame = world.ReadState().frameCount;
+            ulong editVersion = world.sceneEditVersion;
+
+            world.Prepare(replacement);
+            world.WaitForPreparation(timeout.Token);
+            Assert.True(world.canSubmitSceneEdit);
+            var edit = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(1),
+                1,
+                ScriptExecutionSceneEditOperation.SetMetadata,
+                [],
+                [],
+                metadata: [new(target.target, new(null, null, null, null, target.name, "Edited after checkpoint"))]
+            );
+            Task<ScriptExecutionSceneEditReceipt> admitted = world.ExchangeSceneEditAsync(first, edit, timeout.Token).AsTask();
+            Assert.False(world.TryPublish());
+            Assert.Equal(first, world.active);
+            Assert.False(world.canSubmitSceneEdit);
+            Assert.Equal(ScriptExecutionSceneEditState.Applied, admitted.GetAwaiter().GetResult().state);
+            Assert.True(SpinWaitForPublication());
+
+            ScriptExecutionIdentity second = Assert.IsType<ScriptExecutionIdentity>(world.active);
+            Assert.True(second.generation > first.generation);
+            Assert.Equal(editVersion + 1, world.sceneEditVersion);
+            Assert.False(world.canSubmitSceneEdit);
+            ScriptExecutionWorldState state = world.ReadState();
+            Assert.True(state.isPaused);
+            Assert.Equal(frame, state.frameCount);
+            ScriptExecutionHierarchy inherited = Assert.IsType<ScriptExecutionHierarchy>(
+                world.ReadHierarchyAsync(second, timeout.Token).GetAwaiter().GetResult()
+            );
+            world.PumpHierarchy();
+            Assert.True(world.canSubmitSceneEdit);
+            ScriptExecutionHierarchyObject renamed = Assert.Single(Assert.Single(inherited.scenes).objects);
+            Assert.Equal(target.target.persistentID, renamed.target.persistentID);
+            Assert.Equal("Edited after checkpoint", renamed.name);
+            Assert.Equal(
+                ScriptExecutionSceneEditState.TargetUnavailable,
+                world.ExchangeSceneEditAsync(first, edit, timeout.Token).GetAwaiter().GetResult().state
+            );
+
+            world.Resume();
+            Assert.True(SpinWait.SpinUntil(() => world.ReadState().frameCount > frame, TimeSpan.FromSeconds(5)));
+            world.Pause();
+            Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
+            Assert.Equal("1", world.ReadProperty(probe, "gamepadPresses"));
+            Assert.Equal("1", world.ReadProperty(probe, "keyPresses"));
+            var codec = new EditorExecutionInput();
+            world.Step(1, codec.Encode(InputSnapshot.empty), default);
+            Assert.Equal("false", world.ReadProperty(probe, "gamepadSouthDown"));
+            var reconnected = new InputDeviceState(
+                new RuntimeIdentity(inputIdentities.domainID, 2),
+                Gamepad.TYPE_ID,
+                pad.controls
+            );
+            world.Step(1, codec.Encode(InputSnapshot.empty.WithDevices([reconnected], [])), default);
+            Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
+            Assert.Equal("2", world.ReadProperty(probe, "gamepadPresses"));
+            return world.retirement;
+
+            bool SpinWaitForPublication()
+                => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
+
+            ScriptCompilationResult Compile(int revision)
+            {
+                File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
+                    using System.Linq;
+                    using InnoEngine.Input;
+                    using InnoEngine.Reflection;
+                    using InnoEngine.Scene;
+                    using InnoEngine.Serialization;
+
+                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                    public sealed class CheckpointBehavior : GameBehavior
+                    {
+                        [SerializableProperty]
+                        public bool gamepadSouthDown { get; set; }
+
+                        [SerializableProperty]
+                        public int gamepadPresses { get; set; }
+
+                        [SerializableProperty]
+                        public int keyPresses { get; set; }
+
+                        public int revision => {{revision}};
+
+                        protected override void Update()
+                        {
+                            gamepadSouthDown = Input.snapshot.devices.Any(device =>
+                                device.typeID == Gamepad.TYPE_ID
+                                && device.controls.TryGetValue(nameof(GamepadControl.South), out double value)
+                                && value == 1);
+                            gamepadPresses += Input.snapshot.deviceChanges.Count(change =>
+                                change.typeID == Gamepad.TYPE_ID
+                                && change.kind == InputDeviceChangeKind.ValueChanged
+                                && change.controlID == nameof(GamepadControl.South)
+                                && change.value == 1);
+                            if (Input.snapshot.WasKeyPressed(KeyCode.A))
+                            {
+                                keyPresses++;
+                            }
+                        }
+                    }
+                    """);
+                authoring.assets.Rescan();
+                ScriptCompilationResult compilation = authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
+                Assert.True(compilation.success, string.Join(Environment.NewLine, compilation.diagnostics));
+                return compilation;
+            }
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -23,6 +23,7 @@ public sealed partial class SceneEdits : EditorModule
     private readonly InspectionMetadata m_inspectionMetadata = new();
     private readonly EditorSceneWorkspace m_workspace;
     private readonly IEditorInteractionHost m_interactions;
+    private readonly SceneQueries m_queries;
 
     /// <summary>
     /// Creates the scene editing service used by editor actions and drag handlers.
@@ -33,27 +34,20 @@ public sealed partial class SceneEdits : EditorModule
     /// <param name="interactions">
     /// The current editor interaction runtime.
     /// </param>
+    /// <param name="queries">
+    /// The current Editor's hierarchy snapshot reader.
+    /// </param>
     internal SceneEdits(
         EditorSceneWorkspace workspace,
-        IEditorInteractionHost interactions
+        IEditorInteractionHost interactions,
+        SceneQueries queries
     ) {
         ArgumentNullException.ThrowIfNull(workspace);
         ArgumentNullException.ThrowIfNull(interactions);
         m_workspace = workspace;
         m_interactions = interactions;
+        m_queries = queries;
     }
-
-    /// <summary>
-    /// Gets whether the scene is editable in the current Edit or isolated Play world.
-    /// </summary>
-    /// <param name="scene">
-    /// The loaded scene to inspect.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when scene commands may change this scene. Play changes use
-    /// a temporary history branch and are discarded when the Play session ends.
-    /// </returns>
-    public bool CanEdit(GameScene scene) => m_workspace.CanEdit(scene);
 
     /// <summary>
     /// Gets whether a scene object belongs to an editable presented scene.
@@ -64,29 +58,19 @@ public sealed partial class SceneEdits : EditorModule
     /// <returns>
     /// <see langword="true"/> when its owning scene is writable.
     /// </returns>
-    public bool CanEdit(EngineObject target)
+    private bool CanEditLocal(EngineObject target)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (target.identity.runtimeIdentity is not { } registration
-            || !ReferenceEquals(m_workspace.world.FindCommitted<EngineObject>(registration), target)
+            || !ReferenceEquals(m_workspace.localWorld?.FindCommitted<EngineObject>(registration), target)
         ) {
             return false;
         }
         return m_workspace.CanEdit(ResolveOwnerScene(target));
     }
 
-    /// <summary>
-    /// Creates an additive scene and records a reversible document change.
-    /// </summary>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// The newly created active scene.
-    /// </returns>
-    public GameScene CreateScene(string historyName = "Create Scene")
+    private GameScene CreateLocalScene()
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         Guid? activeBefore = GetActiveSceneID();
         Guid? selectedBefore = GetSelectionID();
@@ -96,7 +80,7 @@ public sealed partial class SceneEdits : EditorModule
             {
                 EditorSceneWorkspace.SceneDocumentSnapshot snapshot = m_workspace.CaptureDocumentSnapshot(scene);
                 RecordDocument(
-                    historyName,
+                    "Create Scene",
                     existsBefore: false,
                     existsAfter: true,
                     snapshot,
@@ -118,24 +102,8 @@ public sealed partial class SceneEdits : EditorModule
         return scene;
     }
 
-    /// <summary>
-    /// Closes one loaded scene without deleting its source asset and records a reversible document change.
-    /// </summary>
-    /// <param name="scene">
-    /// The loaded scene to close.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the scene was closed and recorded.
-    /// </returns>
-    public bool CloseScene(
-        GameScene scene,
-        string historyName = "Close Scene"
-    ) {
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
+    private bool CloseLocalScene(GameScene scene)
+    {
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         EditorSceneWorkspace.SceneDocumentSnapshot snapshot = m_workspace.CaptureDocumentSnapshot(scene);
         Guid? activeBefore = GetActiveSceneID();
@@ -146,7 +114,7 @@ public sealed partial class SceneEdits : EditorModule
         }
         RecordWithRollback(
             () => RecordDocument(
-                historyName,
+                "Close Scene",
                 existsBefore: true,
                 existsAfter: false,
                 snapshot,

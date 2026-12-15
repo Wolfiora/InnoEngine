@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -414,7 +415,7 @@ public sealed partial class EditorHostTests
                     execution = execution,
                     createSubsystems = PreviewComposition().createSubsystems
                 };
-                return [previews, routing, .. PlayServices(product, resources, gameInput, play)];
+                return [previews, routing, play];
             }
         );
         Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
@@ -430,7 +431,7 @@ public sealed partial class EditorHostTests
 
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject owner = edits!.CreateGameObject(scene);
+        GameObject owner = host.CreateObject(scene);
         var type = new TypeRef(new Guid("6927d340-3534-4eb0-8ecd-2f1077e59276"));
         EditorActionResult added = host.interactions.Execute(
             host.interactions.CreateRequest(
@@ -450,13 +451,26 @@ public sealed partial class EditorHostTests
 
         EditorActionResult entered = host.interactions.Execute(new EditorActionRequest("play-mode/enter"));
         Assert.True(entered.succeeded, entered.message);
-        EditorPlayModeSnapshot playing = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
         EditorPlayModeSnapshot afterFrame = QueryPlayMode(host);
         Assert.True(afterFrame.state == EditorPlayModeState.Playing, afterFrame.failure);
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
-        SceneObjectSnapshot runtimeObject = Assert.Single(queries!.GetObjects(Assert.Single(playing.scenes)));
+        Stopwatch projection = Stopwatch.StartNew();
+        IReadOnlyList<SceneObjectSnapshot> projectedObjects = [];
+        do
+        {
+            play.Tick(1f / 60f);
+            host.Update(1f / 60f);
+            if (queries!.GetScenes() is [SceneObjectSnapshot runtimeScene])
+            {
+                projectedObjects = queries.GetObjects(runtimeScene.reference);
+            }
+        }
+        while (!projectedObjects.Any(item => item.name == "Runtime assets verified")
+               && projection.Elapsed < TimeSpan.FromSeconds(10));
+        SceneObjectSnapshot runtimeObject = Assert.Single(projectedObjects);
         Assert.Equal("Runtime assets verified", runtimeObject.name);
         Assert.Equal(owner.identity.persistentID, runtimeObject.reference.persistentID);
         Assert.NotEqual(runtimeObject.name, owner.name);

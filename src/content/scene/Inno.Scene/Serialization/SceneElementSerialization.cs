@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using Inno.Assets;
@@ -6,6 +7,7 @@ using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene;
+using Inno.Scene.Components;
 
 namespace Inno.Scene;
 
@@ -15,6 +17,47 @@ namespace Inno.Scene;
 public sealed class SceneElementSerialization
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
+
+    /// <summary>Checks whether removing an attached component or system preserves the retained scene's serialized references.</summary>
+    /// <param name="target">The component or system to exclude from the retained graph.</param>
+    /// <param name="serialization">The scene owner's active serialization registry.</param>
+    /// <param name="assets">The scene owner's asset resolver.</param>
+    /// <returns>False when removal is prohibited or retained state cannot be serialized without the element.</returns>
+    /// <remarks>Run on the scene owner thread. Nonserialized references held by scripts are outside this check.</remarks>
+    public bool CanRemoveElement(
+        EngineObject target,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        if (target is Transform || target is not (GameComponent or GameSystem))
+        {
+            return false;
+        }
+        GameScene scene = ScenePropertySerialization.ResolveScene(target);
+        var survivors = new Dictionary<EngineObject, Guid>(ReferenceEqualityComparer.Instance);
+        foreach (GameObject gameObject in scene.GetObjects())
+        {
+            survivors.Add(gameObject, gameObject.identity.persistentID);
+            foreach (GameComponent component in gameObject.GetComponents())
+            {
+                if (!ReferenceEquals(component, target))
+                {
+                    survivors.Add(component, component.identity.persistentID);
+                }
+            }
+        }
+        foreach (GameSystem system in scene.GetSystems())
+        {
+            if (!ReferenceEquals(system, target))
+            {
+                survivors.Add(system, system.identity.persistentID);
+            }
+        }
+        return SceneGraphReferenceMap.CanCaptureRetainedMembers(scene, survivors, serialization, m_assetSerializationContext.Create(assets));
+    }
 
     /// <summary>
     /// Captures one element's logical type, neutral properties, asset dependencies and scene-reference aliases.

@@ -18,6 +18,48 @@ public sealed partial class SceneQueries
 {
     private readonly ScenePropertySerialization m_scenePropertySerialization = new();
 
+    /// <summary>Creates a consumer of detached Play property samples.</summary>
+    /// <returns>An interest to update while displaying targets and dispose when the consumer closes.</returns>
+    /// <remarks>Use on the Editor owner thread. Changing the interest never waits for the worker.</remarks>
+    [ScriptingApiIgnore]
+    public ScenePropertyProjectionInterest TrackPropertyProjection()
+    {
+        EnsureActive();
+        return new(ObservePropertyProjection);
+    }
+
+    private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
+    {
+        EnsureActive();
+        return PlayProjectionFor(reference)?.ObserveInspection(reference);
+    }
+
+    /// <summary>Gets the sampling state of an exact Play target, without requesting a read.</summary>
+    /// <param name="reference">An exact reference from the Play hierarchy projection.</param>
+    /// <returns>The state of the last local inspection publication.</returns>
+    public ScenePropertyProjectionState GetPropertyProjectionState(EditorObjectReference reference)
+    {
+        EnsureActive();
+        if (PlayProjectionFor(reference) is { } projection)
+        {
+            return projection.GetInspectionState(reference);
+        }
+        return FindHierarchyTarget(reference) is null
+               ? ScenePropertyProjectionState.Retired
+               : ScenePropertyProjectionState.NotApplicable;
+    }
+
+    /// <summary>Gets the current revision for presentation invalidation, or null when no Play world is presented.</summary>
+    [ScriptingApiIgnore]
+    public ulong? playPropertyVersion
+    {
+        get
+        {
+            EnsureActive();
+            return m_workspace.playHierarchy?.inspectionVersion;
+        }
+    }
+
     /// <summary>
     /// Captures readable serialized property contracts and values without changing the target or its History.
     /// </summary>
@@ -38,6 +80,7 @@ public sealed partial class SceneQueries
     /// Core serialization metadata selects readable properties. Properties that Inspector conditions currently hide are
     /// included with <see cref="InspectionPropertyState.isVisible"/> false and the members their conditions read, so a
     /// caller can discover them and assign their prerequisites first. Inspection annotations determine editability.
+    /// For Play targets this only reads the last published property page. It returns an empty page until a sample arrives.
     /// A scene reference token contains its exact runtime address and persistent identity; asset tokens contain
     /// persistent asset and stable type identities. Assignment resolves them in the current property owner.
     /// </remarks>
@@ -47,15 +90,17 @@ public sealed partial class SceneQueries
         int count = 100
     ) {
         using IDisposable operation = EnterQuery(offset, count);
-        using IDisposable execution = m_workspace.EnterSceneExecutionScope();
+        if (PlayProjectionFor(reference) is { } projection)
+        {
+            return projection.GetProperties(reference, offset, count);
+        }
         EngineObject target = Resolve<EngineObject>(reference);
         if (target is not ISerializable serializable)
         {
             return [];
         }
-        m_workspace.RefreshPlayProperties(target);
         GameScene scene = OwnerScene(target);
-        using IDisposable? world = EnterWorld(scene);
+        using IDisposable world = FindLocalSession(scene)?.EnterExecutionScope() ?? m_workspace.EnterSceneExecutionScope();
         var references = new ScenePropertyReferences(scene, m_workspace, m_interactions);
         if (target is MissingGameComponent component
             && FindDeclaration(component.missingType, SceneObjectKind.Component) is { } behavior
@@ -68,11 +113,11 @@ public sealed partial class SceneQueries
         }
         return Array.AsReadOnly(
             m_workspace.serialization.GetProperties(serializable)
-                .Where(static property => property.canRead)
+                .Where(static property => property.canRead && property.visibility != PropertyVisibility.RuntimeGet)
                 .Select(property => (property, inspection: DescribeInspection(target, scene, property)))
                 .Skip(offset)
                 .Take(count)
-                .Select(item => CaptureProperty(item.property, item.inspection, references))
+                .Select(item => CaptureProperty(reference, item.property, item.inspection, references))
                 .ToArray()
         );
     }
@@ -162,6 +207,7 @@ public sealed partial class SceneQueries
             Type type = types[name];
             EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, serialization, references);
             var property = new ScenePropertySnapshot(
+                EditorObjectReference.Capture(target),
                 new InspectionPropertyState(name),
                 m_editorValueCodec.Describe(type, serialization),
                 captured.json,
@@ -223,6 +269,7 @@ public sealed partial class SceneQueries
     }
 
     private ScenePropertySnapshot CaptureProperty(
+        EditorObjectReference target,
         SerializedProperty property,
         InspectionPropertyState inspection,
         ScenePropertyReferences references
@@ -236,11 +283,11 @@ public sealed partial class SceneQueries
                 m_workspace.serialization,
                 references
             );
-            return new ScenePropertySnapshot(inspection, contracts, captured.json, string.Empty, captured);
+            return new ScenePropertySnapshot(target, inspection, contracts, captured.json, string.Empty, captured);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
-            return new ScenePropertySnapshot(inspection, contracts, null, exception.Message);
+            return new ScenePropertySnapshot(target, inspection, contracts, null, exception.Message);
         }
     }
 }

@@ -35,5 +35,5 @@ internal sealed class UndoEditorAction : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.FromHistory(context.history.Undo());
+        => EditorActionResult.FromHistory(context.history.UndoAsync());
 }

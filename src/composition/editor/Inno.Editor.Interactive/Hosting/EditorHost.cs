@@ -404,7 +404,7 @@ internal sealed class EditorHost : ShellHost
             initialLayoutDocument = m_launch.initialLayoutDocument,
             createEngineHost = () => m_launch.createEngineHost(),
             executionWorker = m_launch.executionWorker,
-            createSubsystems = owner => CreateStandardRuntimeSubsystems(
+            createSubsystems = owner => CreateLocalEditorSubsystems(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
                 owner,
@@ -598,27 +598,6 @@ internal sealed class EditorHost : ShellHost
         EditorContext editorContext = activeProduct.context;
         presentation.SetLayoutFile(null);
         presentation.LoadLayout(editorContext.presentationLayout);
-        ScopedAssetLookup playAssets = activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime);
-        var playOptions = new RuntimeSessionOptions
-        {
-            kind = RuntimeSessionKind.Play,
-            applicationID = "inno.editor.play",
-            createLogSink = m_launch.createSessionLogSink is null
-                            ? null
-                            : session => m_launch.createSessionLogSink(RuntimeSessionKind.Play, session),
-            fixedDeltaTime = 1f / 60f,
-            maxFrameDeltaTime = 0.25f,
-            maxFixedStepsPerFrame = 8,
-            jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
-            createSubsystems = owner =>
-            {
-                viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
-                return CreateStandardRuntimeSubsystems(activeAudio, gameInputSource, owner, activeAuthoring);
-            },
-            assetLookup = playAssets,
-            projectSettings = activeAuthoring.settings,
-            referenceResolvers = [playAssets]
-        };
         EditorConsole console = m_resources.Acquire(
             () => new EditorConsole(engineHost.logs, engineHost.diagnostics),
             static service => service.Dispose()
@@ -638,6 +617,7 @@ internal sealed class EditorHost : ShellHost
                     return gameInputSource.CreateBackend();
                 },
                 encodeInput = new EditorExecutionInput().Encode,
+                beginPublishedPlay = activeAudio.SuspendEditAudio,
                 releaseOutput = () =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
@@ -674,7 +654,7 @@ internal sealed class EditorHost : ShellHost
                                 () => source.connectedGamepads
                             )
                         );
-                        return CreateStandardRuntimeSubsystems(activeAudio, source, owner, activeAuthoring);
+                        return CreateLocalEditorSubsystems(activeAudio, source, owner, activeAuthoring);
                     }
                 },
                 new EditorAutomationServerOptions
@@ -687,7 +667,6 @@ internal sealed class EditorHost : ShellHost
                 new EditorShaderCompilation(renderArtifacts, renderingHost),
                 framePacing,
                 console,
-                playOptions,
                 buildPipeline,
                 buildSettings
             ]
@@ -730,7 +709,7 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
-    private IReadOnlyList<RuntimeSubsystemBinding> CreateStandardRuntimeSubsystems(
+    private IReadOnlyList<RuntimeSubsystemBinding> CreateLocalEditorSubsystems(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner,
@@ -738,6 +717,10 @@ internal sealed class EditorHost : ShellHost
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
         ArgumentNullException.ThrowIfNull(activeInputSource);
+        if (owner.options.kind is not (RuntimeSessionKind.Edit or RuntimeSessionKind.Preview))
+        {
+            throw new ArgumentException("Interactive Editor subsystems require an Edit or local Preview session.", nameof(owner));
+        }
         return m_composition.CreateSessionSubsystems(
             new EngineSessionComposition(
                 owner,

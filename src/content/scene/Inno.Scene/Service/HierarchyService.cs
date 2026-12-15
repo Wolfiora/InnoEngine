@@ -21,6 +21,8 @@ internal sealed class HierarchyService
 
     internal ulong revision { get; private set; }
 
+    internal int rootCount => m_roots.Count;
+
     internal void Register(Transform transform)
     {
         if (m_rootIndices.TryAdd(transform, m_roots.Count))

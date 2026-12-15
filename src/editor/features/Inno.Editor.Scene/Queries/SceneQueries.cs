@@ -22,7 +22,7 @@ namespace Inno.Editor.Scene;
 /// Results remain readable after edits or shutdown. Refresh between pages if the scene changes.
 /// </remarks>
 [EditorModule("scene-queries", order: 211)]
-public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
+public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
 {
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly InspectionMetadata m_inspectionMetadata = new();
@@ -38,6 +38,63 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     ) {
         m_workspace = workspace;
         m_interactions = interactions;
+    }
+
+    /// <summary>Gets the current Play hierarchy revision for presentation invalidation, or null in Edit.</summary>
+    [ScriptingApiIgnore]
+    public ulong? playHierarchyVersion
+    {
+        get
+        {
+            EnsureActive();
+            PlaySceneHierarchy? hierarchy = m_workspace.playHierarchy;
+            hierarchy?.Refresh();
+            return hierarchy?.version;
+        }
+    }
+
+    /// <summary>Checks whether a reference addresses the current Play projection, even before its snapshot arrives.</summary>
+    /// <param name="reference">An exact reference, such as one returned by a completed Play edit.</param>
+    /// <returns>Whether the reference belongs to the current Play generation, not whether its target exists.</returns>
+    [ScriptingApiIgnore]
+    public bool IsCurrentPlayReference(EditorObjectReference reference)
+    {
+        EnsureActive();
+        return reference.runtimeIdentity.domainID.isValid && PlayProjectionFor(reference) is not null;
+    }
+
+    /// <summary>Finds the snapshot for an exact scene, object, component or system reference.</summary>
+    /// <param name="reference">The reference from a previous scene query.</param>
+    /// <returns>The current snapshot, or null when the target is no longer presented.</returns>
+    public SceneObjectSnapshot? FindHierarchyTarget(EditorObjectReference reference)
+    {
+        using IDisposable operation = EnterQuery(0, 1);
+        if (PlayProjectionFor(reference) is { } hierarchy)
+        {
+            return hierarchy.Find(reference);
+        }
+        return FindLocalTarget<EngineObject>(reference) is { } target
+               ? Capture(target)
+               : null;
+    }
+
+    internal SceneObjectSnapshot? FindActiveAuthoringScene()
+        => m_workspace.canPersist && m_workspace.activeScene is { } active
+           ? FindHierarchyTarget(EditorObjectReference.Capture(active))
+           : null;
+
+    internal SceneObjectSnapshot[]? FindActionTargets(IReadOnlyList<object> targets)
+    {
+        var snapshots = new SceneObjectSnapshot[targets.Count];
+        for (int index = 0; index < targets.Count; index++)
+        {
+            if (targets[index] is not EditorObjectReference reference || FindHierarchyTarget(reference) is not { } snapshot)
+            {
+                return null;
+            }
+            snapshots[index] = snapshot;
+        }
+        return snapshots;
     }
 
     /// <summary>
@@ -57,7 +114,21 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         int count = 100
     ) {
         using IDisposable operation = EnterQuery(offset, count);
-        return Page(m_workspace.scenes, offset, count);
+        return m_workspace.playHierarchy is { } hierarchy
+               ? PageSnapshots(hierarchy.scenes, offset, count)
+               : Page(m_workspace.scenes, offset, count);
+    }
+
+    /// <summary>Reads the source scenes independently of the presented Play world.</summary>
+    /// <param name="offset">Non-negative number of scenes to skip.</param>
+    /// <param name="count">Maximum page size, from one through one thousand.</param>
+    /// <returns>Detached authoring snapshots in source workspace order.</returns>
+    public IReadOnlyList<SceneObjectSnapshot> GetAuthoringScenes(
+        int offset = 0,
+        int count = 100
+    ) {
+        using IDisposable operation = EnterQuery(offset, count);
+        return Page(m_workspace.authoringSession.scenes.loadedScenes, offset, count);
     }
 
     /// <summary>
@@ -81,6 +152,14 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         int count = 100
     ) {
         using IDisposable operation = EnterQuery(offset, count);
+        if (PlayProjectionFor(scene) is { } hierarchy)
+        {
+            return PageSnapshots(
+                hierarchy.GetObjects(scene) ?? throw new ArgumentException("The exact scene is not in the Play hierarchy.", nameof(scene)),
+                offset,
+                count
+            );
+        }
         return Page(Resolve<GameScene>(scene).GetObjects(), offset, count);
     }
 
@@ -105,6 +184,15 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         int count = 100
     ) {
         using IDisposable operation = EnterQuery(offset, count);
+        if (PlayProjectionFor(owner) is { } hierarchy)
+        {
+            return PageSnapshots(
+                hierarchy.GetMembers(owner, SceneObjectKind.Object)
+                ?? throw new ArgumentException("The exact owner is not in the Play projection.", nameof(owner)),
+                offset,
+                count
+            );
+        }
         return Page(Resolve<GameObject>(owner).GetComponents(), offset, count);
     }
 
@@ -129,6 +217,15 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         int count = 100
     ) {
         using IDisposable operation = EnterQuery(offset, count);
+        if (PlayProjectionFor(scene) is { } hierarchy)
+        {
+            return PageSnapshots(
+                hierarchy.GetMembers(scene, SceneObjectKind.Scene)
+                ?? throw new ArgumentException("The exact scene is not in the Play projection.", nameof(scene)),
+                offset,
+                count
+            );
+        }
         return Page(Resolve<GameScene>(scene).GetSystems(), offset, count);
     }
 
@@ -190,24 +287,21 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
     public bool IsHierarchyCurrent(SceneObjectSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        using IDisposable operation = EnterQuery(0, 1);
-        return PresentedScenes().Any(
-            scene => (
-                scene.identity.runtimeIdentity == snapshot.scene.runtimeIdentity
-                && scene.identity.persistentID == snapshot.scene.persistentID
-                && scene.hierarchyRevision == snapshot.hierarchyRevision
-            )
-        );
+        return FindHierarchyTarget(snapshot.reference) is { } current && current.scene == snapshot.scene
+               && current.hierarchyRevision == snapshot.hierarchyRevision;
     }
 
     /// <inheritdoc/>
-    [ScriptingApiIgnore]
-    public IDisposable Register(
+    IDisposable IEditorPreviewWorlds.Register(
         RuntimeSession session,
-        Action? refresh = null
+        Action? refresh
     ) {
         ArgumentNullException.ThrowIfNull(session);
         EnsureActive();
+        if (session.options.kind != RuntimeSessionKind.Preview)
+        {
+            throw new ArgumentException("Only a Preview session can be registered with scene queries.", nameof(session));
+        }
         using IDisposable scope = session.EnterExecutionScope();
         var registration = new WorldRegistration(this, session, refresh);
         if (!m_worlds.TryAdd(session, registration))
@@ -229,7 +323,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             registration.Revoke();
         }
         m_worlds.Clear();
-        CancelAuthoringCommand();
     }
 
     private void EnsureActive()
@@ -251,33 +344,38 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         return m_workspace.types.AcquireOperation("Editor scene query");
     }
 
-    private T Resolve<T>(EditorObjectReference reference)
+    private T? FindLocalTarget<T>(EditorObjectReference reference, bool refresh = false)
         where T : EngineObject
     {
+        RuntimeIdentity address = reference.runtimeIdentity;
+        RuntimeSession authoring = m_workspace.authoringSession;
+        if (authoring.identities.domainID == address.domainID)
+        {
+            return FindIn(authoring.scenes);
+        }
         foreach ((RuntimeSession session, WorldRegistration registration) in m_worlds)
         {
-            if (session.identities.domainID == reference.runtimeIdentity.domainID)
+            if (session.identities.domainID == address.domainID)
             {
-                registration.Refresh();
-                break;
+                if (refresh)
+                {
+                    registration.Refresh();
+                }
+                return FindIn(session.scenes);
             }
         }
-        if (!m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? identity)
-            || identity is not T target || target.isDestroyed || target.identity.persistentID != reference.persistentID
-            || !IsCommitted(reference, target)
-        ) {
-            throw new ArgumentException("The exact target is not present in this Editor scene world.", nameof(reference));
-        }
-        return target;
+        return null;
+
+        T? FindIn(SceneWorld world)
+            => world.FindCommitted<T>(address) is { } target && target.identity.persistentID == reference.persistentID
+               ? target
+               : null;
     }
 
-    private bool IsCommitted(
-        EditorObjectReference reference,
-        EngineObject target
-    ) => ReferenceEquals(m_workspace.world.FindCommitted<EngineObject>(reference.runtimeIdentity), target)
-         || m_worlds.Keys.Any(
-             session => ReferenceEquals(session.scenes.FindCommitted<EngineObject>(reference.runtimeIdentity), target)
-         );
+    private T Resolve<T>(EditorObjectReference reference)
+        where T : EngineObject
+            => FindLocalTarget<T>(reference, refresh: true)
+               ?? throw new ArgumentException("The exact target is not present in this Editor scene world.", nameof(reference));
 
     private IReadOnlyList<SceneObjectSnapshot> Page(
         IEnumerable<EngineObject> objects,
@@ -285,9 +383,16 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         int count
     ) => Array.AsReadOnly(objects.Skip(offset).Take(count).Select(Capture).ToArray());
 
+    private static IReadOnlyList<SceneObjectSnapshot> PageSnapshots(
+        IReadOnlyList<SceneObjectSnapshot> snapshots,
+        int offset,
+        int count
+    ) => Array.AsReadOnly(snapshots.Skip(offset).Take(count).ToArray());
+
     private SceneObjectSnapshot Capture(EngineObject target)
     {
         GameScene scene = OwnerScene(target);
+        SceneWorld? owner = FindLocalWorld(scene);
         EngineObject? parent = target switch
         {
             GameScene => null,
@@ -323,7 +428,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             typeName,
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
-            target is GameScene && m_workspace.scenes.Contains(scene) && m_workspace.IsDirty(scene),
+            target is GameScene && ReferenceEquals(owner, m_workspace.authoringSession.scenes) && m_workspace.IsDirty(scene),
             target is MissingGameComponent or MissingGameSystem && FindDeclaration(type, kind) is null,
             target switch
             {
@@ -334,16 +439,34 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
             },
             (target as GameObject)?.tag,
             (target as GameObject)?.layer.index,
-            (target as GameObject)?.transform.siblingIndex,
+            target switch
+            {
+                GameScene value => owner?.GetSceneIndex(value),
+                GameObject value => value.transform.siblingIndex,
+                GameComponent value => value.gameObject.GetComponentIndex(value),
+                GameSystem value => scene.GetSystemIndex(value),
+                _ => null
+            },
             scene.hierarchyRevision
         );
     }
 
-    private IEnumerable<GameScene> PresentedScenes()
-        => m_workspace.scenes.Concat(m_worlds.Keys.SelectMany(static world => world.scenes.loadedScenes));
+    private PlaySceneHierarchy? PlayProjectionFor(EditorObjectReference reference)
+        => m_workspace.playHierarchy is { } hierarchy && hierarchy.domain == reference.runtimeIdentity.domainID
+           ? hierarchy
+           : null;
 
-    private IDisposable? EnterWorld(GameScene scene)
-        => m_worlds.Keys.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene))?.EnterExecutionScope();
+    private IEnumerable<GameScene> LocalScenes()
+        => m_workspace.authoringSession.scenes.loadedScenes
+            .Concat(m_worlds.Keys.SelectMany(static world => world.scenes.loadedScenes));
+
+    private SceneWorld? FindLocalWorld(GameScene scene)
+        => FindLocalSession(scene)?.scenes;
+
+    private RuntimeSession? FindLocalSession(GameScene scene)
+        => m_workspace.authoringSession.scenes.loadedScenes.Contains(scene)
+           ? m_workspace.authoringSession
+           : m_worlds.Keys.FirstOrDefault(world => world.scenes.loadedScenes.Contains(scene));
 
     private GameScene OwnerScene(EngineObject target)
         => target switch
@@ -351,7 +474,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorRuntimeWorlds
         GameScene scene => scene,
         GameObject value => value.scene,
         GameComponent component => component.gameObject.scene,
-        GameSystem system => PresentedScenes().FirstOrDefault(scene => scene.GetSystems().Contains(system))
+        GameSystem system => LocalScenes().FirstOrDefault(scene => scene.GetSystems().Contains(system))
                              ?? throw new ArgumentException("The system has no presented scene.", nameof(target)),
         _ => throw new ArgumentException("The target is not a scene member.", nameof(target))
     };

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
@@ -9,6 +10,7 @@ using Inno.Build.Toolchains;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Input;
+using Inno.Core.Mathematics;
 using Inno.Editor.Application;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -25,17 +27,32 @@ public sealed partial class EditorHostTests : IDisposable
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoEditorHostTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public void DiscoveredSceneEditsRunWithoutLoadingPresentation()
+    public async Task DiscoveredSceneEditsRunWithoutLoadingPresentation()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject created = edits!.CreateGameObject(scene);
-        Guid identity = created.identity.persistentID;
+        SceneObjectSnapshot destination = Assert.Single(queries!.GetScenes());
+        GameObject root = host.CreateObject(scene);
+        SceneEditResult stale = await edits!.CreateGameObjectAsync(destination);
+        Assert.Equal(SceneEditStatus.Conflict, stale.status);
+        EditorObjectReference rootReference = EditorObjectReference.Capture(root);
+        SceneObjectSnapshot parent = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(rootReference));
+        var position = new Vector3(2, 3, 4);
+        SceneEditResult created = await edits.CreateGameObjectAsync(parent, "Initialized Child", position);
+        Assert.Equal(SceneEditStatus.Applied, created.status);
+        EditorObjectReference child = Assert.Single(created.createdObjects);
+        var childSnapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(child));
+        Assert.Equal(rootReference, childSnapshot.parent);
+        Assert.Equal("Initialized Child", childSnapshot.name);
+        Assert.Equal(2, host.interactions.GetHistory().undoCount);
         Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Null(host.identities.Get<GameObject>(identity));
+        Assert.Null(host.identities.Get<GameObject>(child.persistentID));
         Assert.True(host.interactions.history.Redo().succeeded);
-        Assert.NotNull(host.identities.Get<GameObject>(identity));
+        var restored = Assert.IsType<GameObject>(host.identities.Get<GameObject>(child.persistentID));
+        Assert.Same(root.transform, restored.transform.parent);
+        Assert.Equal(position, restored.transform.localPosition);
         host.Update(0);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
@@ -90,11 +107,19 @@ public sealed partial class EditorHostTests : IDisposable
         Action<EngineHost>? observeEngine = null,
         string? projectDirectory = null,
         Assembly[]? catalogRoots = null,
-        bool deferReloadsToFrameBoundary = false
+        bool deferReloadsToFrameBoundary = false,
+        bool withExecutionWorker = false,
+        string? audioRetirementLog = null
     ) => new()
     {
         projectDirectory = projectDirectory ?? m_project,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
+        executionWorker = withExecutionWorker
+                          ? ProjectWorkerHost.CreateLaunch(
+                              Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
+                              audioRetirementLog
+                          )
+                          : null,
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         deferReloadsToFrameBoundary = deferReloadsToFrameBoundary,
         composeServices = owner =>
@@ -165,6 +190,27 @@ public sealed partial class EditorHostTests : IDisposable
         internal SceneWorld scenes => product.scenes;
 
         internal IdentityAllocator identities => product.identities;
+
+        internal TElement AddElement<TElement>(EngineObject owner, string action)
+            where TElement : EngineObject
+        {
+            EditorActionRequest request = interactions.CreateRequest(
+                action,
+                product.engine.types.GetTypeRef(typeof(TElement)),
+                [EditorObjectReference.Capture(owner)]
+            );
+            EditorActionResult result = interactions.Execute(request);
+            Assert.True(result.succeeded, result.message);
+            return Assert.IsType<TElement>(identities.Get<TElement>(Assert.Single(result.objects).persistentID));
+        }
+
+        internal GameObject CreateObject(EngineObject destination)
+        {
+            var request = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(destination)]);
+            EditorActionResult result = interactions.Execute(request);
+            Assert.True(result.succeeded, result.message);
+            return Assert.IsType<GameObject>(identities.Get<GameObject>(Assert.Single(result.objects).persistentID));
+        }
 
         internal IEditorInteractionHost interactions => runtime.interactions;
 

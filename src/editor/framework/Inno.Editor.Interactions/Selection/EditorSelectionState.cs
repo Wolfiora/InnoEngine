@@ -161,19 +161,30 @@ public sealed class EditorSelectionState
         IdentityObject? anchor
     ) {
         ArgumentNullException.ThrowIfNull(targets);
-        List<EditorTargetReference> entries = [];
-        var seen = new HashSet<RuntimeIdentity>();
+        var references = new List<EditorTargetReference>();
         foreach (IdentityObject target in targets)
         {
             ArgumentNullException.ThrowIfNull(target);
-            EditorTargetReference entry = EditorTargetReference.Capture(target);
+            references.Add(EditorTargetReference.Capture(target));
+        }
+        Replace(references, anchor is null ? null : EditorTargetReference.Capture(anchor));
+    }
+
+    internal void Replace(
+        IEnumerable<EditorTargetReference> targets,
+        EditorTargetReference? anchor
+    ) {
+        List<EditorTargetReference> entries = [];
+        var seen = new HashSet<RuntimeIdentity>();
+        foreach (EditorTargetReference entry in targets)
+        {
             if (seen.Add(entry.runtimeIdentity!.Value))
             {
                 entries.Add(entry);
             }
         }
 
-        EditorTargetReference? nextAnchor = anchor is null ? entries.Count == 0 ? null : entries[0] : EditorTargetReference.Capture(anchor);
+        EditorTargetReference? nextAnchor = anchor ?? (entries.Count == 0 ? null : entries[0]);
         bool equal = entries.Count == m_targets.Length && nextAnchor?.runtimeIdentity == m_anchor?.runtimeIdentity;
         for (int i = 0; equal && i < entries.Count; i++)
         {

@@ -1,12 +1,12 @@
+using System.Collections.Generic;
 using Inno.Core.Serialization;
-using Inno.Scene;
 
 namespace Inno.Scene;
 
 [RequiresSerializationConverter]
-internal sealed class SceneSubtreeState(GameObject root) : ISerializable
+internal sealed class SceneSubtreeState(IReadOnlyList<GameObject> roots) : ISerializable
 {
-    internal GameObject root { get; } = root;
+    internal IReadOnlyList<GameObject> roots { get; } = roots;
 
     internal bool freshIdentities { get; init; }
 }

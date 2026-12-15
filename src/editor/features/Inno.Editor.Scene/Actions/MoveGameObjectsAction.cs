@@ -1,103 +1,69 @@
-using System;
 using System.Linq;
 using Inno.Editor.Interactions;
-using Inno.Scene;
-using Inno.Scene.Components;
 
 namespace Inno.Editor.Scene;
 
 [EditorAction(
     SceneActionIDs.MOVE_GAME_OBJECTS,
     transactional = true,
-    description = "Reparents or reorders the target game objects, including moves between scenes."
+    description = "Moves the preceding targets relative to the final target."
 )]
 internal sealed class MoveGameObjectsAction(
     SceneEdits edits,
-    IEditorSceneWorkspace workspace
-) : EditorAction<GameObject, SceneObjectMove>
+    SceneQueries queries
+) : SceneEditAction<SceneObjectMove>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameObject, SceneObjectMove> context)
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, SceneObjectMove> context)
     {
-        GameObject[] sources = Sources(context);
-        if (sources.Length == 0 || sources.Any(value => !value.isRuntimeValid || !edits.CanEdit(value)))
-        {
-            return EditorActionAvailability.Unavailable("Select one or more editable objects to move.");
-        }
-        if (context.argument.index is < 0)
-        {
-            return EditorActionAvailability.Unavailable("The insertion index cannot be negative.");
-        }
-        if (!TryResolve(context.argument, out GameScene? scene, out GameObject? parent))
-        {
-            return EditorActionAvailability.Unavailable("The destination scene or parent is not an editable loaded object.");
-        }
-        if (context.argument.expectedHierarchyRevision is ulong revision && revision != scene.hierarchyRevision)
-        {
-            return EditorActionAvailability.Unavailable("The destination hierarchy changed. Choose the move again.");
-        }
-        for (Transform? ancestor = parent?.transform; ancestor is not null; ancestor = ancestor.parent)
-        {
-            if (sources.Contains(ancestor.gameObject))
-            {
-                return EditorActionAvailability.Unavailable("A selection cannot be moved beneath itself.");
-            }
-        }
-        return EditorActionAvailability.available;
+        EditorActionAvailability availability = ReadTargets(context, out SceneObjectSnapshot[] targets, out SceneObjectSnapshot? destination);
+        return availability.canExecute
+               ? Availability(edits.CheckMove(targets, destination!, context.argument.placement, context.argument.index))
+               : availability;
     }
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameObject, SceneObjectMove> context)
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, SceneObjectMove> context)
     {
-        GameObject[] sources = Sources(context);
-        if (!TryResolve(context.argument, out GameScene? scene, out GameObject? parent))
-        {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The destination is no longer available.");
-        }
-        if (context.argument.expectedHierarchyRevision is ulong revision && revision != scene.hierarchyRevision)
-        {
-            return EditorActionResult.Failure(
-                EditorActionStatus.TargetUnavailable,
-                "The destination hierarchy changed. Choose the move again."
-            );
-        }
-        edits.MoveGameObjects(sources, scene, parent, context.argument.index ?? int.MaxValue);
-        return EditorActionResult.Success(sources.Select(value => EditorObjectReference.Capture(value)).ToArray());
+        EditorActionAvailability availability = ReadTargets(context, out SceneObjectSnapshot[] targets, out SceneObjectSnapshot? destination);
+        return availability.canExecute
+               ? Complete(
+                   edits.MoveGameObjectsAsync(targets, destination!, context.argument.placement, context.cancellationToken, context.argument.index),
+                   targets.Select(static target => target.reference).ToArray()
+               )
+               : EditorActionResult.Failure(availability.status, availability.reason);
     }
 
-    private bool TryResolve(
-        SceneObjectMove placement,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out GameScene? scene,
-        out GameObject? parent
+    private EditorActionAvailability ReadTargets(
+        EditorActionContext<EditorObjectReference, SceneObjectMove> context,
+        out SceneObjectSnapshot[] targets,
+        out SceneObjectSnapshot? destination
     ) {
-        parent = null;
-        scene = workspace.scenes.FirstOrDefault(
-            value => value is { isLoaded: true, isDestroyed: false } && value.identity.persistentID == placement.scene
-        );
-        if (scene is null || !edits.CanEdit(scene))
+        targets = [];
+        destination = null;
+        if (context.targets.Count < 2)
         {
-            scene = null;
-            return false;
+            return EditorActionAvailability.Unavailable("Select objects and a destination.");
         }
-        if (placement.parent == Guid.Empty)
+        if (context.targets[^1] is not EditorObjectReference address || Find(address) is not { } current)
         {
-            return true;
+            return EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "The move destination has retired.");
         }
-        GameScene owner = scene;
-        parent = owner.GetObjects().FirstOrDefault(
-            value => value.isRuntimeValid && value.identity.persistentID == placement.parent && ReferenceEquals(value.scene, owner)
-        );
-        if (parent is null)
+        if (context.argument.expectedHierarchyRevision is ulong revision && revision != current.hierarchyRevision)
         {
-            scene = null;
-            return false;
+            return EditorActionAvailability.Refused(EditorActionStatus.Conflict, "The destination hierarchy changed. Choose the move again.");
         }
-        return true;
-    }
 
-    private static GameObject[] Sources(EditorActionContext<GameObject, SceneObjectMove> context)
-    {
-        GameObject[] sources = context.targets.OfType<GameObject>().ToArray();
-        return sources.Length == context.targets.Count ? sources : [];
+        targets = new SceneObjectSnapshot[context.targets.Count - 1];
+        for (int index = 0; index < targets.Length; index++)
+        {
+            if (context.targets[index] is not EditorObjectReference reference || Find(reference) is not { } source)
+            {
+                return EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "A move target has retired.");
+            }
+            targets[index] = source;
+        }
+        destination = current;
+        return EditorActionAvailability.available;
     }
 }

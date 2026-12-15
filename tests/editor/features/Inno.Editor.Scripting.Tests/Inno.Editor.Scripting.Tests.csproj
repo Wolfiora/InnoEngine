@@ -21,6 +21,7 @@
     <ProjectReference Include="../../../../src/editor/automation/Inno.Editor.Automation/Inno.Editor.Automation.csproj" />
     <ProjectReference Include="../../../../src/foundation/scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj" />
     <ProjectReference Include="../../../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />
+    <ProjectReference Include="../../../../src/adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
     <ProjectReference Include="../../../../src/adapters/storage/Inno.Adapter.Storage/Inno.Adapter.Storage.csproj" />
     <ProjectReference Include="../../../../src/services/storage/Inno.Storage.Runtime/Inno.Storage.Runtime.csproj" />
     <ProjectReference Include="../../../../backends/FileSystem/runtime/Inno.Adapter.Storage.FileSystem/Inno.Adapter.Storage.FileSystem.csproj" />

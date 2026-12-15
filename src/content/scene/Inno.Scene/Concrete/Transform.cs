@@ -63,7 +63,8 @@ public sealed class Transform : GameComponent
         set
         {
             AdvanceCaptureRevision();
-            m_localRotation = value.normalized;
+            // Keep an already unit-length rotation bit-for-bit when restoring a serialized value.
+            m_localRotation = MathF.Abs(value.LengthSquared() - 1f) <= 1e-6f ? value : value.normalized;
             m_localEulerAngles = null;
             RecomputeWorldFromLocal();
         }

@@ -444,7 +444,8 @@ internal sealed partial class AvaloniaInspector
     private void ConnectInspectorInput(
         TextBox input,
         string editName,
-        Action<string> change
+        Action<string> change,
+        bool submitOnCommit = false
     ) {
         input.Tag = editName;
         input.TextChanging += (
@@ -465,7 +466,10 @@ internal sealed partial class AvaloniaInspector
                             m_inspectorEditInput = input;
                         }
                         SetInspectorError(input, null);
-                        change(value);
+                        if (!submitOnCommit)
+                        {
+                            change(value);
+                        }
                     }
                 });
             }
@@ -473,7 +477,7 @@ internal sealed partial class AvaloniaInspector
         input.LostFocus += (
             _,
             _
-        ) => m_enqueue(() => CompleteInspectorInput(input));
+        ) => QueueCompletion(cancel: false);
         input.KeyDown += (
             _,
             args
@@ -481,8 +485,7 @@ internal sealed partial class AvaloniaInspector
         {
             if (args.Key is Key.Enter or Key.Escape)
             {
-                bool cancel = args.Key == Key.Escape;
-                m_enqueue(() => CompleteInspectorInput(input, cancel));
+                QueueCompletion(cancel: args.Key == Key.Escape);
                 args.Handled = true;
             }
             else if (args.Key == Key.S && (args.KeyModifiers.HasFlag(KeyModifiers.Meta) || args.KeyModifiers.HasFlag(KeyModifiers.Control)))
@@ -497,6 +500,19 @@ internal sealed partial class AvaloniaInspector
                 args.Handled = true;
             }
         };
+
+        void QueueCompletion(bool cancel)
+        {
+            string value = input.Text ?? string.Empty;
+            m_enqueue(() =>
+            {
+                if (submitOnCommit && !cancel && m_inspectorEditInput == input && m_inspectorInputs.ContainsValue(input))
+                {
+                    change(value);
+                }
+                CompleteInspectorInput(input, cancel);
+            });
+        }
     }
 
     private void CompleteInspectorInput(
@@ -514,7 +530,8 @@ internal sealed partial class AvaloniaInspector
         EditorObjectReference[] targets,
         ScenePropertySnapshot property,
         string json,
-        string? componentName = null
+        string? componentName = null,
+        Func<bool>? isCurrent = null
     ) {
         ScenePropertyAssignment assignment = PropertyAssignment(property, json);
         string action = SceneActionIDs.SET_PROPERTY;
@@ -525,9 +542,9 @@ internal sealed partial class AvaloniaInspector
             action = SceneActionIDs.SET_PROPERTIES;
             value = new ScenePropertyAssignments { assignments = [assignment] };
         }
-        if (input is null)
+        if (input is null || property.requiresPausedPlay)
         {
-            QueueInspectorAction(action, value, targets);
+            QueueInspectorAction(action, value, targets, isCurrent);
             return true;
         }
         return UpdateInspectorEdit(input, action, value, targets);
@@ -593,11 +610,17 @@ internal sealed partial class AvaloniaInspector
     private void QueueInspectorAction(
         string action,
         object value,
-        EditorObjectReference[] targets
+        EditorObjectReference[] targets,
+        Func<bool>? isCurrent = null
     ) {
         Guid generation = m_inspectorGeneration;
         m_enqueue(() =>
         {
+            if (isCurrent is not null && !isCurrent())
+            {
+                m_requestRefresh();
+                return;
+            }
             if (!m_interactions.Describe(action).Any(descriptor => descriptor.generation == generation))
             {
                 m_reportStatus("The Editor extensions changed. Review the refreshed property value.");
@@ -721,6 +744,7 @@ internal sealed partial class AvaloniaInspector
     {
         property = property.inspection.name,
         valueContract = property.contracts[0].contract,
+        expectedJson = property.requiresPausedPlay ? property.json : null,
         json = json
     };
 }

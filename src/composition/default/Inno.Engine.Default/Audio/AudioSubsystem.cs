@@ -1,7 +1,9 @@
 using System;
+using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 
@@ -10,22 +12,37 @@ namespace Inno.Engine.Default;
 internal sealed class AudioSubsystem
 {
     internal RuntimeSubsystemBinding Create(EngineSessionComposition context)
-        => context.audioOverride ?? RuntimeSubsystemBinding.For(owner => CreateRuntime(context, owner));
+        => context.audioOverride ?? CreateBinding(
+            context.session,
+            context.artifacts,
+            () => context.adapters.audio.CreateDevice(context.selection.audio),
+            context.audioSettings
+        );
+
+    internal static RuntimeSubsystemBinding CreateBinding(
+        RuntimeSession session,
+        IAssetArtifactLookup artifacts,
+        Func<IAudioDevice> createDevice,
+        Func<AudioProjectSettings> audioSettings
+    ) => RuntimeSubsystemBinding.For(owner => CreateRuntime(session, artifacts, createDevice, audioSettings, owner));
 
     private static AudioRuntime CreateRuntime(
-        EngineSessionComposition composition,
+        RuntimeSession session,
+        IAssetArtifactLookup artifacts,
+        Func<IAudioDevice> createDevice,
+        Func<AudioProjectSettings> audioSettings,
         RuntimeSubsystemContext owner
     ) {
         var sceneContentSource = new SceneContentSource();
         DiagnosticReporter diagnostics = owner.resources.Own(
             owner.diagnostics.CreateReporter(
-                new DiagnosticSource($"inno.audio.{composition.session.sessionID}", "Audio")
+                new DiagnosticSource($"inno.audio.{session.sessionID}", "Audio")
             )
         );
         IAudioDevice device;
         try
         {
-            device = composition.adapters.audio.CreateDevice(composition.selection.audio);
+            device = createDevice();
         }
         catch (Exception exception)
         {
@@ -34,7 +51,7 @@ internal sealed class AudioSubsystem
                     "AUDIO_DEVICE_INIT_FAILED",
                     $"Audio output could not start; this session is explicitly muted: {exception.Message}",
                     DiagnosticSeverity.Warning,
-                    composition.selection.audio.ToString()
+                    "AudioAdapter"
                 )
             );
             device = new MutedAudioDevice();
@@ -42,12 +59,12 @@ internal sealed class AudioSubsystem
         AudioRuntime? runtime = null;
         try
         {
-            AudioProjectSettings settings = composition.audioSettings()
+            AudioProjectSettings settings = audioSettings()
                                             ?? throw new InvalidOperationException("The audio settings source returned null.");
             runtime = new AudioRuntime(
                 owner.types,
                 device,
-                composition.artifacts,
+                artifacts,
                 owner.events,
                 diagnostics,
                 new AudioRuntimeOptions
@@ -56,8 +73,8 @@ internal sealed class AudioSubsystem
                     decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
                     automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
                 },
-                contentScopeProvider: () => sceneContentSource.CreateScope(composition.session.scenes),
-                deviceRecoveryFactory: () => composition.adapters.audio.CreateDevice(composition.selection.audio)
+                contentScopeProvider: () => sceneContentSource.CreateScope(session.scenes),
+                deviceRecoveryFactory: createDevice
             );
             if (settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
             {

@@ -13,7 +13,7 @@ using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Types;
-using Inno.Scene;
+using Inno.Runtime;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Animation;
@@ -133,7 +133,7 @@ public sealed partial class AnimationDocuments : EditorModule
     public Guid GetRevision(Guid assetID) => drafts.GetDraft(assetID).revision;
 
     /// <summary>
-    /// Resolves a selected controller playing the open animation in the current simulation.
+    /// Finds a detached sample of the selected animator playing the given animation.
     /// </summary>
     /// <param name="context">
     /// The editor workspace supplying the active scenes and selection.
@@ -141,36 +141,59 @@ public sealed partial class AnimationDocuments : EditorModule
     /// <param name="assetID">
     /// The persistent identity of the open animation.
     /// </param>
+    /// <param name="interest">The playback consumer's property projection interest.</param>
     /// <returns>
-    /// The live controller only for the duration of the current editor update, or null if none is selected.
+    /// The latest matching sample, or null while unavailable.
     /// </returns>
     [ScriptingApiIgnore]
-    public static IAnimationControllerPlayer? FindSelectedPlayer(
+    public AnimationPlaybackView? FindSelectedPlayback(
         EditorContext context,
-        Guid assetID
+        Guid assetID,
+        ScenePropertyProjectionInterest interest
     ) {
-        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist
-            || !context.modules.TryGet(out SceneEdits? edits)
+        if (!context.modules.TryGet(out SceneQueries? queries) || queries.playPropertyVersion is null
+            || context.queries.GetSelection().primaryReference is not { } selected
+            || queries.FindHierarchyTarget(selected) is not { } snapshot
         ) {
+            interest.SetTargets([]);
             return null;
         }
+        Guid animatorTypeID = m_types.GetTypeRef(typeof(PropertyAnimator)).stableID;
+        EditorObjectReference[] animators = snapshot.kind switch
+        {
+            SceneObjectKind.Component when snapshot.typeID == animatorTypeID => [selected],
+            SceneObjectKind.Object => [.. queries.GetComponents(selected, count: 1000)
+                .Where(component => component.typeID == animatorTypeID).Select(component => component.reference)],
+            _ => []
+        };
+        interest.SetTargets(animators);
+        return animators.Select(reference => GetPlayback(queries, reference, assetID)).FirstOrDefault(static sample => sample is not null);
+    }
 
-        List<object> targets = [];
-        context.queries.GetSelection().CopyTargets(context, targets);
-        object? selected = targets.LastOrDefault();
-        if (selected is GameComponent { isDestroyed: false } component
-            && selected is IAnimationControllerPlayer player && UsesAsset(player)
-            && workspace.scenes.Contains(component.gameObject.scene)
-        ) {
-            return player;
+    /// <summary>Reads sampled playback for an exact animator without waiting for the worker.</summary>
+    /// <param name="queries">The current scene projection.</param>
+    /// <param name="reference">The exact animator reference.</param>
+    /// <param name="assetID">The required controller asset.</param>
+    /// <returns>A detached playback sample, or null until a compatible sample is available.</returns>
+    [ScriptingApiIgnore]
+    public AnimationPlaybackView? GetPlayback(SceneQueries queries, EditorObjectReference reference, Guid assetID)
+    {
+        if (queries.playPropertyVersion is null || queries.FindHierarchyTarget(reference) is not { isMissing: false } target
+            || target.typeID != m_types.GetTypeRef(typeof(PropertyAnimator)).stableID)
+        {
+            return null;
         }
-        return selected is GameObject { isDestroyed: false } owner && workspace.scenes.Contains(owner.scene)
-               ? owner.GetComponents().OfType<IAnimationControllerPlayer>().FirstOrDefault(UsesAsset)
+        ScenePropertySnapshot? row = queries.GetProperties(reference)
+            .FirstOrDefault(static member => member.inspection.name == nameof(PropertyAnimator.playbackProjection));
+        if (row?.json is not { } json || json == "null")
+        {
+            return null;
+        }
+        using SerializationGeneration generation = m_serialization.CaptureGeneration();
+        return m_editorValueCodec.ReadJson(json, typeof(AnimationPlaybackProjection), m_serialization)
+               is AnimationPlaybackProjection sample && sample.assetID == assetID
+               ? new(reference, sample)
                : null;
-
-        bool UsesAsset(IAnimationControllerPlayer candidate)
-            => candidate is GameComponent component && edits.AccessPlayComponent(component.identity.persistentID) == component
-               && candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
     }
 
     /// <inheritdoc/>

@@ -1,8 +1,11 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Assets;
+using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 using Inno.Scene;
 using Inno.Testing.Editor.Native;
 
@@ -14,7 +17,7 @@ public sealed class MissingSceneSourceTests
     [InlineData(false)]
     [InlineData(true)]
     [Trait("Acceptance", "Workflows")]
-    public void UnavailableSourceKeepsAssignmentEditsAndIdentityUntilRecovery(bool edited)
+    public async Task UnavailableSourceKeepsAssignmentEditsAndIdentityUntilRecovery(bool edited)
     {
         using var host = new NativeProjectPanelHost(typeof(MissingSceneSourceTests).Assembly);
         GameScene scene = host.CreateScene();
@@ -50,7 +53,9 @@ public sealed class MissingSceneSourceTests
         Assert.True(host.workspace.TryGetSourcePath(scene, out string renamed));
         Assert.Equal("Recovered.iscene", renamed);
         Assert.Equal("Recovered.iscene", host.workspace.Save(scene, string.Empty));
-        Assert.True(host.edits.CloseScene(scene));
+        SceneQueries queries = host.runtime.context.modules.Get<SceneQueries>();
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(scene)));
+        Assert.Equal(SceneEditStatus.Applied, (await host.edits.CloseSceneAsync(snapshot)).status);
         GameScene reopened = host.workspace.Open("Recovered.iscene");
         Assert.Equal(edited ? "Unsaved edit" : "Retained object", Assert.Single(reopened.GetObjects()).name);
         Assert.False(host.workspace.IsDirty(reopened));
@@ -59,7 +64,7 @@ public sealed class MissingSceneSourceTests
 
     [Fact]
     [Trait("Acceptance", "Workflows")]
-    public void ExplicitSaveToAnotherDirectoryDoesNotRecreateTheMissingAssignedSource()
+    public async Task ExplicitSaveToAnotherDirectoryDoesNotRecreateTheMissingAssignedSource()
     {
         using var host = new NativeProjectPanelHost(typeof(MissingSceneSourceTests).Assembly);
         GameScene scene = host.CreateScene();
@@ -79,7 +84,9 @@ public sealed class MissingSceneSourceTests
         Assert.Equal(replacement, assigned);
         Assert.NotEqual(originalID, host.assets.Load<SceneAsset>(AssetPath.Project(replacement)).identity.persistentID);
         Assert.False(host.workspace.IsDirty(scene));
-        Assert.True(host.edits.CloseScene(scene));
+        SceneQueries queries = host.runtime.context.modules.Get<SceneQueries>();
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(scene)));
+        Assert.Equal(SceneEditStatus.Applied, (await host.edits.CloseSceneAsync(snapshot)).status);
         GameScene reopened = host.workspace.Open(replacement);
         Assert.Equal("Saved elsewhere", Assert.Single(reopened.GetObjects()).name);
     }

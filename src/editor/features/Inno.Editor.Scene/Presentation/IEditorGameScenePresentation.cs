@@ -13,9 +13,8 @@ public interface IEditorGameScenePresentation
     /// Captures one coherent game-scene presentation for the current Editor frame.
     /// </summary>
     /// <returns>
-    /// A caller-owned identity scope for the Edit scenes while not playing and the isolated Play scenes
-    /// after Play Mode commits. Dispose it after consumption; it retains no scene instances and stale
-    /// identities never resolve to a replacement session or generation.
+    /// A caller-owned identity scope for the locally presented scene world, or an empty scope when
+    /// the Play world is in a worker. Dispose it after consumption; it retains no scene instances.
     /// </returns>
     ContentReadScope Capture();
 

@@ -1,11 +1,95 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Inno.Core.Logging;
 
 namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorHistory
 {
+    private PendingTransition? m_pendingTransition;
+
+    /// <inheritdoc/>
+    public ValueTask<EditorHistoryResult> UndoAsync() => StartTransition(m_undo, m_redo, EditorHistoryDirection.Undo);
+
+    /// <inheritdoc/>
+    public ValueTask<EditorHistoryResult> RedoAsync() => StartTransition(m_redo, m_undo, EditorHistoryDirection.Redo);
+
+    internal void PumpTransitions()
+    {
+        if (m_pendingTransition is not { outcome.IsCompleted: true } transition)
+        {
+            return;
+        }
+        m_pendingTransition = null;
+        try
+        {
+            EditorHistoryResult result = Invoke(
+                () => transition.outcome.GetAwaiter().GetResult(),
+                transition.operation.name,
+                transition.direction.ToString()
+            );
+            transition.completion.SetResult(FinishTransition(transition.source, transition.destination, transition.operation, result));
+        }
+        finally
+        {
+            m_isTransitioning = false;
+        }
+    }
+
+    private ValueTask<EditorHistoryResult> StartTransition(
+        List<EditorHistoryOperation> source,
+        List<EditorHistoryOperation> destination,
+        EditorHistoryDirection direction
+    ) {
+        EnsureMutable();
+        if (m_transactions.Count != 0 || source.Count == 0 || source[^1] is not DataOperation operation)
+        {
+            return ValueTask.FromResult(Transition(source, destination, undo: direction == EditorHistoryDirection.Undo));
+        }
+        m_isTransitioning = true;
+        try
+        {
+            if (operation.StartAsync(direction) is not { } outcome)
+            {
+                m_isTransitioning = false;
+                return ValueTask.FromResult(Transition(source, destination, undo: direction == EditorHistoryDirection.Undo));
+            }
+            if (outcome.IsCompletedSuccessfully)
+            {
+                return ValueTask.FromResult(FinishTransition(source, destination, operation, outcome.Result));
+            }
+            var completion = new TaskCompletionSource<EditorHistoryResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            m_pendingTransition = new(source, destination, operation, direction, outcome.AsTask(), completion);
+            return new(completion.Task);
+        }
+        catch (Exception exception)
+        {
+            EditorHistoryResult failure = EditorHistoryResult.StateIntegrityLost(exception.Message);
+            ObserveFailure(failure);
+            return ValueTask.FromResult(failure);
+        }
+        finally
+        {
+            m_isTransitioning = m_pendingTransition is not null;
+        }
+    }
+
+    private void RetirePendingTransition()
+    {
+        if (m_pendingTransition is not { } transition)
+        {
+            return;
+        }
+        m_pendingTransition = null;
+        m_isTransitioning = false;
+        transition.completion.SetResult(EditorHistoryResult.Failure("The history branch retired before the transition could be published."));
+        _ = transition.outcome.ContinueWith(
+            static task => _ = task.Exception,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously
+        );
+    }
+
     private EditorHistoryResult Transition(
         List<EditorHistoryOperation> source,
         List<EditorHistoryOperation> destination,
@@ -29,20 +113,28 @@ internal sealed partial class EditorHistory
                 operation.name,
                 undo ? "undo" : "redo"
             );
-            if (!result.succeeded)
-            {
-                ObserveFailure(result);
-                return result;
-            }
-
-            source.RemoveAt(source.Count - 1);
-            destination.Add(operation);
-            return result;
+            return FinishTransition(source, destination, operation, result);
         }
         finally
         {
             m_isTransitioning = false;
         }
+    }
+
+    private EditorHistoryResult FinishTransition(
+        List<EditorHistoryOperation> source,
+        List<EditorHistoryOperation> destination,
+        EditorHistoryOperation operation,
+        EditorHistoryResult result
+    ) {
+        if (!result.succeeded)
+        {
+            ObserveFailure(result);
+            return result;
+        }
+        source.RemoveAt(source.Count - 1);
+        destination.Add(operation);
+        return result;
     }
 
     private TransactionOperation PopTransaction(Guid id)
@@ -72,6 +164,10 @@ internal sealed partial class EditorHistory
         if (m_isTransitioning)
         {
             throw new InvalidOperationException("History cannot be modified while Undo or Redo is executing.");
+        }
+        if (m_independentChange is not null)
+        {
+            throw new InvalidOperationException("An independent change is waiting for its authority.");
         }
     }
 
@@ -202,6 +298,8 @@ internal sealed partial class EditorHistory
         {
             return;
         }
+        RetirePendingTransition();
+        m_independentChange = null;
         DisposeAll(m_undo);
         DisposeAll(m_redo);
         while (m_transactions.TryPop(out TransactionOperation? transaction))
@@ -222,6 +320,10 @@ internal sealed partial class EditorHistory
         if (operations.Count == 0)
         {
             return null;
+        }
+        if (m_independentChange is not null || m_isTransitioning)
+        {
+            return "The most recent change is awaiting its authority.";
         }
         EditorHistoryAvailability availability = operations[^1].QueryAvailability(direction);
         return availability.isAvailable ? null : availability.message;
@@ -247,6 +349,27 @@ internal sealed partial class EditorHistory
             return EditorHistoryResult.StateIntegrityLost(
                 $"The {transition} callback for '{name}' threw before it could prove rollback: {exception.Message}"
             );
+        }
+    }
+
+    private sealed record PendingTransition(
+        List<EditorHistoryOperation> source,
+        List<EditorHistoryOperation> destination,
+        EditorHistoryOperation operation,
+        EditorHistoryDirection direction,
+        Task<EditorHistoryResult> outcome,
+        TaskCompletionSource<EditorHistoryResult> completion
+    );
+
+    private sealed class IndependentChange(EditorHistory owner) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (ReferenceEquals(owner.m_independentChange, this))
+            {
+                owner.m_independentChange = null;
+            }
         }
     }
 }

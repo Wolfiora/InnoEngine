@@ -16,15 +16,15 @@ public sealed partial class SceneHistoryTests
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
         using RuntimeSession first = CreatePreview("first");
         using RuntimeSession second = CreatePreview("second");
-        using IDisposable firstDomain = m_runtime.interactions.RegisterIdentityDomain(first.identities);
-        using IDisposable secondDomain = m_runtime.interactions.RegisterIdentityDomain(second.identities);
+        var worlds = (IEditorPreviewWorlds)queries;
         EditorObjectReference firstScene = LoadPreview(first);
         EditorObjectReference secondScene = LoadPreview(second);
         int firstRefreshes = 0;
         int secondRefreshes = 0;
-        using IDisposable earlier = queries.Register(first, () => firstRefreshes++);
-        using IDisposable later = queries.Register(second, () => secondRefreshes++);
-        Assert.Throws<InvalidOperationException>(() => queries.Register(first));
+        using IDisposable earlier = worlds.Register(first, () => firstRefreshes++);
+        using IDisposable later = worlds.Register(second, () => secondRefreshes++);
+        Assert.Throws<ArgumentException>(() => worlds.Register(m_session));
+        Assert.Throws<InvalidOperationException>(() => worlds.Register(first));
         Assert.Empty(queries.GetObjects(firstScene));
         Assert.Equal(1, firstRefreshes);
         Assert.Equal(0, secondRefreshes);
@@ -37,7 +37,7 @@ public sealed partial class SceneHistoryTests
         var mismatch = new EditorObjectReference(secondScene.runtimeIdentity, firstScene.persistentID);
         Assert.Throws<ArgumentException>(() => queries.GetObjects(mismatch));
 
-        using IDisposable replacement = queries.Register(first);
+        using IDisposable replacement = worlds.Register(first);
         earlier.Dispose();
         Assert.Empty(queries.GetObjects(firstScene));
         later.Dispose();
@@ -54,7 +54,7 @@ public sealed partial class SceneHistoryTests
         using IDisposable stale = RegisterCallback(oldQueries, preview, out WeakReference callback);
         m_runtime.Dispose();
         Assert.Throws<InvalidOperationException>(() => oldQueries.GetScenes());
-        Assert.Throws<InvalidOperationException>(() => oldQueries.Register(preview));
+        Assert.Throws<InvalidOperationException>(() => ((IEditorPreviewWorlds)oldQueries).Register(preview));
         Assert.Throws<ObjectDisposedException>(() => oldWorkspace.scenes);
         WeakReference retiredWorkspace = OpenAndCloseWorkspace();
         GC.Collect();
@@ -65,14 +65,14 @@ public sealed partial class SceneHistoryTests
 
         using EditorInteractionRuntime reopened = OpenProject();
         SceneQueries queries = GetModule<SceneQueries>(reopened);
-        using IDisposable domain = reopened.interactions.RegisterIdentityDomain(preview.identities);
-        using IDisposable registration = queries.Register(preview);
+        var worlds = (IEditorPreviewWorlds)queries;
+        using IDisposable registration = worlds.Register(preview);
         stale.Dispose();
         m_reloads.RefreshDiagnostics();
         Assert.Empty(queries.GetObjects(scene));
         using RuntimeSession retired = CreatePreview("retired");
         retired.Dispose();
-        Assert.Throws<ObjectDisposedException>(() => queries.Register(retired));
+        Assert.Throws<ObjectDisposedException>(() => worlds.Register(retired));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -90,7 +90,7 @@ public sealed partial class SceneHistoryTests
     ) {
         var target = new object();
         callback = new WeakReference(target);
-        return queries.Register(preview, () => GC.KeepAlive(target));
+        return ((IEditorPreviewWorlds)queries).Register(preview, () => GC.KeepAlive(target));
     }
 
     private RuntimeSession CreatePreview(string name)

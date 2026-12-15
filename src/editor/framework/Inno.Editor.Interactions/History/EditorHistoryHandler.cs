@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.Interactions;
 
@@ -63,6 +64,24 @@ public abstract class EditorHistoryHandler
     );
 
     /// <summary>
+    /// Gets whether this protocol owns asynchronous, independent transitions rather than synchronous transaction steps.
+    /// </summary>
+    protected virtual bool requiresAsync => false;
+
+    /// <summary>
+    /// Starts a transition on the history owner thread without awaiting a remote authority on that thread.
+    /// </summary>
+    /// <param name="context">The current-generation editor services.</param>
+    /// <param name="change">Borrowed neutral history data; capture any needed bytes before returning.</param>
+    /// <param name="direction">The requested transition direction.</param>
+    /// <returns>The outcome from the addressed authority.</returns>
+    protected virtual ValueTask<EditorHistoryResult> ApplyAsync(
+        EditorHistoryContext context,
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) => ValueTask.FromResult(Apply(context, change, direction));
+
+    /// <summary>
     /// Attempts to merge two adjacent changes to the same logical value.
     /// </summary>
     /// <param name="older">
@@ -88,6 +107,8 @@ public abstract class EditorHistoryHandler
 
     internal void ValidateInternal(EditorHistoryChange change) => Validate(change);
 
+    internal bool requiresAsyncInternal => requiresAsync;
+
     internal EditorHistoryAvailability QueryInternal(
         EditorHistoryContext context,
         EditorHistoryChange change,
@@ -98,7 +119,15 @@ public abstract class EditorHistoryHandler
         EditorHistoryContext context,
         EditorHistoryChange change,
         EditorHistoryDirection direction
-    ) => Apply(context, change, direction);
+    ) => requiresAsync
+         ? EditorHistoryResult.Failure("This history entry requires an asynchronous Undo or Redo.")
+         : Apply(context, change, direction);
+
+    internal ValueTask<EditorHistoryResult> ApplyAsyncInternal(
+        EditorHistoryContext context,
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) => ApplyAsync(context, change, direction);
 
     internal bool TryMergeInternal(
         EditorHistoryChange older,

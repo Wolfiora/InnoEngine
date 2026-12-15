@@ -21,7 +21,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
     private readonly AnimationMotion? m_clip;
     private readonly List<TrackInspectorContent> m_tracks = [];
     private Button? m_transport;
-    private IAnimationControllerPlayer? m_livePlayer;
+    private AnimationPlaybackView? m_playbackSample;
     private bool m_simulating;
 
     internal AnimationAssetPreview(
@@ -51,7 +51,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
 
     internal void Advance(
         bool simulating,
-        IAnimationControllerPlayer? player
+        AnimationPlaybackView? sample
     ) {
         if (simulating && m_playback.isPlaying)
         {
@@ -71,7 +71,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         }
         m_transport.IsEnabled = !simulating && m_tracks.Count > 0;
         AnimationPreviewControls.UpdatePlaybackToggle(m_transport, m_playback.isPlaying);
-        m_livePlayer = player;
+        m_playbackSample = sample;
         try
         {
             foreach (TrackInspectorContent track in m_tracks)
@@ -81,7 +81,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         }
         finally
         {
-            m_livePlayer = null;
+            m_playbackSample = null;
         }
     }
 
@@ -100,7 +100,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
     {
         if (m_simulating)
         {
-            return m_livePlayer?.TrySampleExtensionSegment(binding, out AnimationExtensionSegment segment) == true ? segment : default;
+            return m_playbackSample?.Sample(binding) ?? default;
         }
         return m_clip is { } clip ? m_playback.SampleMotion(clip, binding) : m_playback.Sample(binding);
     }

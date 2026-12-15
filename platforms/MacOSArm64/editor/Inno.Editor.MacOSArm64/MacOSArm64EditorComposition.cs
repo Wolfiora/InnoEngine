@@ -230,22 +230,22 @@ public sealed class MacOSArm64EditorComposition
                     static device => ((BgfxDevice)device).DescribeTexture,
                     static device => descriptor => new MacOSArm64EditorSharedImage((BgfxDevice)device, descriptor),
                     static device => ((BgfxDevice)device).FlushExternalTextureRetirements(),
-                    static () => new MacOSArm64GameSurface(),
+                    static viewportID => new MacOSArm64WorkerViewport(viewportID),
                     raiseSettingsDuringAssetDrag: true
                 )
             ]
         );
 
     /// <summary>
-    /// Owns the native surface for one worker until its renderer has shut down.
+    /// Creates the presentation device and logical outputs for one worker.
     /// </summary>
     public sealed class ExecutionPresentation : IDisposable
     {
-        private MacOSArm64ExecutionSurface? m_surface;
+        private bool m_created;
         private bool m_disposed;
 
         /// <summary>
-        /// Creates the interactive worker's primary renderer and one generation-owned surface.
+        /// Creates the interactive worker's renderer and output factory.
         /// </summary>
         /// <param name="sessionID">
         /// The execution session of the containing Editor.
@@ -259,20 +259,13 @@ public sealed class MacOSArm64EditorComposition
         /// <returns>
         /// The selected renderer, programs and frame callbacks for the worker.
         /// </returns>
-        public (
-            IRenderDevice device,
-            IRenderLayerCompositionProgramProvider programs,
-            Action<int, int> prepare,
-            Func<bool> complete,
-            Func<PersistentTextureHandle>? acquire,
-            Action? retire
-        ) Create(
+        public ExecutionPresentationDevice Create(
             Guid sessionID,
             long generation,
             (int width, int height) size
         ) {
             ObjectDisposedException.ThrowIf(m_disposed, this);
-            if (m_surface is not null)
+            if (m_created)
             {
                 throw new InvalidOperationException("A worker generation already has a presentation surface.");
             }
@@ -284,25 +277,19 @@ public sealed class MacOSArm64EditorComposition
                 verticalSync = false,
                 forceSingleThreaded = true
             });
-            try
+            m_created = true;
+            return new ExecutionPresentationDevice(device, programs, Open);
+
+            ExecutionPresentationOutput Open(string viewportID)
             {
-                var surface = new MacOSArm64ExecutionSurface(sessionID, generation, device);
-                m_surface = surface;
-                surface.Prepare(size.width, size.height);
-                return (device, programs, surface.Prepare, surface.Complete, surface.Acquire, surface.Dispose);
-            }
-            catch
-            {
-                device.Dispose();
-                throw;
+                var surface = new MacOSArm64ExecutionSurface(sessionID, generation, viewportID, device);
+                return new ExecutionPresentationOutput(surface.Prepare, surface.Complete, surface.Acquire, surface.Dispose);
             }
         }
 
         /// <inheritdoc/>
         public void Dispose()
         {
-            m_surface?.Dispose();
-            m_surface = null;
             m_disposed = true;
         }
     }

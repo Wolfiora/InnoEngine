@@ -6,27 +6,27 @@ namespace Inno.Adapter.Presentation;
 /// Serializes publication of a single native viewport on its presentation thread.
 /// </summary>
 /// <remarks>
-/// Each slot belongs to one Play session. The caller supplies acknowledged frames only.
+/// Each slot belongs to one logical output. The caller supplies acknowledged frames only.
 /// The platform must install a replacement before retiring its previous attachment.
 /// </remarks>
 public sealed class PresentationViewportSlot
 {
-    private readonly Guid m_sessionID;
+    private readonly PresentationOutputAddress m_output;
     private long m_frame = -1;
 
     /// <summary>
-    /// Opens an empty slot for a session.
+    /// Opens an empty slot for a logical output.
     /// </summary>
-    /// <param name="sessionID">
-    /// The nonempty identity assigned by the execution owner.
+    /// <param name="output">
+    /// The execution session and stable viewport identities.
     /// </param>
-    public PresentationViewportSlot(Guid sessionID)
+    public PresentationViewportSlot(PresentationOutputAddress output)
     {
-        if (sessionID == Guid.Empty)
+        if (output.sessionID == Guid.Empty || string.IsNullOrWhiteSpace(output.viewportID))
         {
-            throw new ArgumentException("An active session is required.", nameof(sessionID));
+            throw new ArgumentException("An active session and viewport are required.", nameof(output));
         }
-        m_sessionID = sessionID;
+        m_output = output;
     }
 
     /// <summary>
@@ -44,7 +44,10 @@ public sealed class PresentationViewportSlot
     /// The nonnegative frame number within that generation.
     /// </param>
     /// <param name="install">
-    /// Synchronously commits the native attachment or throws before replacing the old one.
+    /// Attempts to install the attachment. Returns false while the replacement is not ready.
+    /// </param>
+    /// <param name="requireInstall">
+    /// Installs again if the presentation host was replaced without changing the logical layout.
     /// </param>
     /// <returns>
     /// Whether this layout is current after the call.
@@ -52,22 +55,26 @@ public sealed class PresentationViewportSlot
     public bool Present(
         PresentationViewportAttachment candidate,
         long frame,
-        Action<PresentationViewportAttachment> install
+        Func<PresentationViewportAttachment, bool> install,
+        bool requireInstall = false
     ) {
         ArgumentNullException.ThrowIfNull(candidate);
         ArgumentNullException.ThrowIfNull(install);
-        if (candidate.sessionID != m_sessionID || candidate.generation <= 0 || frame < 0)
+        if (candidate.output != m_output || candidate.workerGeneration <= 0 || frame < 0)
         {
             return false;
         }
-        if (current is not null && candidate.generation < current.generation
-            || candidate.generation == current?.generation && frame < m_frame
+        if (current is not null && candidate.workerGeneration < current.workerGeneration
+            || candidate.workerGeneration == current?.workerGeneration && frame < m_frame
         ) {
             return false;
         }
-        if (candidate != current)
+        if (candidate != current || requireInstall)
         {
-            install(candidate);
+            if (!install(candidate))
+            {
+                return false;
+            }
             current = candidate;
         }
         m_frame = frame;

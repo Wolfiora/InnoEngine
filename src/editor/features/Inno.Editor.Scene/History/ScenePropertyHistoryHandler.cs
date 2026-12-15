@@ -49,6 +49,10 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
+        if (m_workspace.playHierarchy is not null)
+        {
+            return EditorHistoryAvailability.Unavailable("Local property history cannot modify a worker world.");
+        }
         try
         {
             using IDisposable scope = m_workspace.EnterSceneExecutionScope();
@@ -58,15 +62,14 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
             {
                 return EditorHistoryAvailability.Unavailable($"Scene object '{data.targetID}' is no longer available.");
             }
-            if (target is not ISerializable serializable)
+            if (target is not ISerializable)
             {
                 return EditorHistoryAvailability.Unavailable(
                     $"Scene object '{data.targetID}' is not serializable in the current generation."
                 );
             }
-            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_workspace.IsDetachedPlayTarget(target)
-                ? m_workspace.ReadDetachedPlayProperties(target)
-                : m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+            IReadOnlyList<SerializationPropertySnapshot> snapshots
+                = m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
             HashSet<string> currentProperties = snapshots
                 .Select(static property => property.name)
                 .ToHashSet(StringComparer.Ordinal);
@@ -104,6 +107,10 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
+        if (m_workspace.playHierarchy is not null)
+        {
+            return EditorHistoryResult.Failure("Local property history cannot modify a worker world.");
+        }
         using IDisposable scope = m_workspace.EnterSceneExecutionScope();
         ScenePropertyHistoryData data;
         EngineObject? target;
@@ -124,17 +131,6 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         byte[][] rollback;
         try
         {
-            if (m_workspace.IsDetachedPlayTarget(target))
-            {
-                SerializationPropertySnapshot[] properties = data.deltas
-                    .Select(delta => m_workspace.serialization.DecodePropertySnapshots(
-                        direction == EditorHistoryDirection.Redo ? delta.after : delta.before
-                    ).Single(member => member.name == delta.propertyName))
-                    .ToArray();
-                m_workspace.InspectDetached(target, m_workspace.serialization.EncodePropertySnapshots(properties));
-                return EditorHistoryResult.Success();
-            }
-            m_workspace.RefreshPlayProperties(target);
             rollback = data.deltas
                 .Select(delta => m_scenePropertySerialization.CaptureProperty(
                     target,
@@ -152,7 +148,6 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         try
         {
             RestoreDeltas(target, data.deltas, direction == EditorHistoryDirection.Redo);
-            m_workspace.PublishPlayProperties(target, data.deltas.Select(static delta => delta.propertyName));
             return EditorHistoryResult.Success();
         }
         catch (Exception exception)

@@ -17,9 +17,9 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject first = edits!.CreateGameObject(scene);
-        GameObject second = edits.CreateGameObject(scene);
-        GameObject unrelated = edits.CreateGameObject(scene);
+        GameObject first = host.CreateObject(scene);
+        GameObject second = host.CreateObject(scene);
+        GameObject unrelated = host.CreateObject(scene);
         string original = first.name;
         host.interactions.SetSelection(unrelated);
         IEditorActions actions = host.interactions;
@@ -49,7 +49,7 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
+        GameObject target = host.CreateObject(host.scenes.LoadNewSceneAdditive());
         IEditorActions actions = host.interactions;
         EditorActionRequest valid = actions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);
         byte[] bytes = valid.ReadArguments();
@@ -73,7 +73,7 @@ public sealed partial class EditorHostTests
         using InteractionFixture first = OpenInteractions(CreateOptions());
         using InteractionFixture other = OpenInteractions(otherFixture.CreateOptions());
         Assert.True(first.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject target = edits!.CreateGameObject(first.scenes.LoadNewSceneAdditive());
+        GameObject target = first.CreateObject(first.scenes.LoadNewSceneAdditive());
         EditorActionRequest request = first.interactions.CreateRequest("tests/request", "Changed", [EditorObjectReference.Capture(target)]);
         var foreign = new EditorActionRequest(request.action, request.argumentContract, request.ReadArguments(), request.targets);
         Assert.Equal(EditorActionStatus.TargetUnavailable, other.interactions.Execute(foreign).status);

@@ -7,7 +7,7 @@ using Inno.Editor.Avalonia;
 
 namespace Inno.Editor.WindowsX64;
 
-internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
+internal sealed class WindowsX64GameSurface : AvaloniaWorkerOutput
 {
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_SHOWWINDOW = 0x0040;
@@ -17,17 +17,22 @@ internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
     private (Guid sessionID, long generation) m_identity;
 
     /// <inheritdoc/>
-    public override void Present(
+    public override bool TryPresent(
         Window window,
-        PresentationViewportAttachment attachment
+        PresentationViewportAttachment attachment,
+        AvaloniaViewportComposition? composition
     ) {
         nint parent = window.TryGetPlatformHandle()?.Handle ?? 0;
-        (Guid sessionID, long generation) identity = (attachment.sessionID, attachment.generation);
+        (Guid sessionID, long generation) identity = (attachment.output.sessionID, attachment.workerGeneration);
         bool replacing = identity != m_identity;
         nint next = replacing
                     ? FindWindowEx(-3, 0, "STATIC", $"InnoGame-{identity.sessionID:N}-{identity.generation}")
                     : m_handle;
         uint threadID = GetWindowThreadProcessId(next, out _);
+        if (replacing && threadID == 0)
+        {
+            return false;
+        }
         if (parent == 0 || threadID == 0 || !replacing && threadID != m_threadID)
         {
             throw new InvalidOperationException("The worker's Game View window is unavailable.");
@@ -70,6 +75,7 @@ internal sealed class WindowsX64GameSurface : AvaloniaGameSurface
         m_handle = next;
         m_threadID = threadID;
         m_identity = identity;
+        return true;
 
         int Pixels(float value) => checked((int)Math.Round(value * attachment.scale));
     }

@@ -10,6 +10,7 @@ using Inno.Animation;
 using Inno.Editor.Animation;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 
 using DockEdge = Avalonia.Controls.Dock;
 
@@ -32,6 +33,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private readonly ContentControl m_body = new();
     private EditorDocumentContext? m_document;
     private AnimationDocuments? m_documents;
+    private ScenePropertyProjectionInterest? m_playbackInterest;
     private AnimationAsset? m_asset;
     private Guid m_requested;
     private Guid m_revision;
@@ -91,6 +93,12 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         ReleaseDraftPresentation();
         SetInspection(null, null, false);
         m_document = null;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs args)
+    {
+        ReleasePlaybackInterest();
+        base.OnDetachedFromVisualTree(args);
     }
 
     internal AnimationInspectionTarget? inspectionTarget { get; private set; }
@@ -247,6 +255,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             m_stateInspector = null;
             m_stateEdits = null;
             m_advanceStatePreview = null;
+            ReleasePlaybackInterest();
         }
         if (mode != AnimationEditorMode.BlendTree)
         {
@@ -314,6 +323,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         m_newKey = null;
         m_revision = Guid.Empty;
         m_advanceStatePreview = null;
+        ReleasePlaybackInterest();
         m_stateInspector = null;
         m_stateEdits = null;
         if (m_graphHost is { } host)
@@ -329,6 +339,12 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             SetInspection(inspectionTarget, null, false);
         }
         m_refresh = true;
+    }
+
+    private void ReleasePlaybackInterest()
+    {
+        m_playbackInterest?.Dispose();
+        m_playbackInterest = null;
     }
 
     private void ShowDiagnostic(string message)

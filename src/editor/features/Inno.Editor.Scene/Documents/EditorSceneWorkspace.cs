@@ -126,12 +126,12 @@ internal sealed partial class EditorSceneWorkspace :
     /// <summary>
     /// Gets all scenes currently available to editor features.
     /// </summary>
-    public IReadOnlyList<GameScene> scenes => world.loadedScenes;
+    public IReadOnlyList<GameScene> scenes => localWorld?.loadedScenes ?? [];
 
     /// <summary>
     /// Gets the active scene, or <see langword="null"/> when the workspace contains no scenes.
     /// </summary>
-    public GameScene? activeScene => world.activeScene;
+    public GameScene? activeScene => localWorld?.activeScene;
 
     /// <summary>
     /// Gets whether the loaded scenes represent editable documents that may be persisted.
@@ -145,25 +145,15 @@ internal sealed partial class EditorSceneWorkspace :
     /// The scene consumed by can edit; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> for a Project scene or a transient scene in the current Edit or
-    /// isolated Play world. Play changes remain in the runtime copy and are discarded on stop.
+    /// <see langword="true"/> for a Project scene or a transient scene in the current authoring world.
     /// </returns>
     public bool CanEdit(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
         if (m_retired || m_isPreparingPlayMode || scene.isDestroyed || !scene.isLoaded
-            || !world.loadedScenes.Any(candidate => ReferenceEquals(candidate, scene))
+            || !scenes.Any(candidate => ReferenceEquals(candidate, scene))
         ) {
             return false;
-        }
-        if (m_playModeSession is PlayModeLease playModeSession)
-        {
-            if (!playModeSession.TryGetSnapshot(scene.identity.persistentID, out SceneDocumentSnapshot snapshot))
-            {
-                return true;
-            }
-            return string.IsNullOrEmpty(snapshot.sourcePath)
-                   || AssetPath.Parse(snapshot.sourcePath).source == AssetSourceID.project;
         }
         return !m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
                || string.IsNullOrEmpty(document.sourcePath)
@@ -174,16 +164,14 @@ internal sealed partial class EditorSceneWorkspace :
     /// Captures the scene set that represents the game for the current Editor frame.
     /// </summary>
     /// <returns>
-    /// A coherent snapshot of the Edit world before Play commits, the isolated Play world while it is
-    /// active, or the Edit world again after the Play lease has been released.
+    /// A scope for the presented in-process world, or an empty scope while a worker owns Play.
     /// </returns>
     public ContentReadScope Capture()
     {
-        SceneWorld presentedWorld = world;
-        GameScene[] scenes = presentedWorld.loadedScenes
+        GameScene[] scenes = this.scenes
             .Where(static scene => !scene.isDestroyed)
             .ToArray();
-        GameScene? activeScene = presentedWorld.activeScene;
+        GameScene? activeScene = this.activeScene;
         if (activeScene is { isDestroyed: true }
             || activeScene is not null && !scenes.Contains(activeScene)
         ) {
@@ -226,12 +214,17 @@ internal sealed partial class EditorSceneWorkspace :
 
     internal SceneHistoryCompensation compensation { get; }
 
-    internal SceneWorld world
+    internal SceneWorld world => localWorld
+        ?? throw new InvalidOperationException("The Play worker is the only owner of the runtime scene world.");
+
+    internal RuntimeSession authoringSession => m_runtimeSession;
+
+    internal SceneWorld? localWorld
     {
         get
         {
             EnsureAvailable();
-            return m_playModeSession?.runtimeWorld ?? m_runtimeSession.scenes;
+            return m_playModeSession is null ? m_runtimeSession.scenes : null;
         }
     }
 
@@ -291,8 +284,9 @@ internal sealed partial class EditorSceneWorkspace :
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
-        if (m_playModeSession is not null)
+        if (m_playModeSession is { } play)
         {
+            play.PumpProjection();
             m_sceneStateDiagnostics.Reconcile();
             return;
         }
@@ -335,12 +329,16 @@ internal sealed partial class EditorSceneWorkspace :
     internal IDisposable EnterSceneExecutionScope()
     {
         EnsureAvailable();
-        return (m_playModeSession?.runtimeSession ?? m_runtimeSession).EnterExecutionScope();
+        if (m_playModeSession is not null)
+        {
+            throw new InvalidOperationException("Play has no local scene execution scope.");
+        }
+        return m_runtimeSession.EnterExecutionScope();
     }
 
     internal TSceneObject? Find<TSceneObject>(Guid persistentID)
         where TSceneObject : IdentityObject
-            => world.Find<TSceneObject>(persistentID);
+            => localWorld?.Find<TSceneObject>(persistentID);
 
     internal void DisposeUnattached()
     {
@@ -467,18 +465,15 @@ internal sealed partial class EditorSceneWorkspace :
 
     private void EnsureAvailable() => ObjectDisposedException.ThrowIf(m_retired, this);
 
-    private void EnsurePresentedScene(GameScene scene)
+    private void EnsureAuthoringScene(GameScene scene)
     {
-        IReadOnlyList<GameScene> presentedScenes = world.loadedScenes;
-        for (int i = 0; i < presentedScenes.Count; i++)
+        foreach (GameScene loaded in m_runtimeSession.scenes.loadedScenes)
         {
-            if (ReferenceEquals(presentedScenes[i], scene))
+            if (ReferenceEquals(loaded, scene))
             {
                 return;
             }
         }
-        throw new InvalidOperationException(
-            "The scene is not owned by the Editor's active Edit or Play presentation session."
-        );
+        throw new InvalidOperationException("The scene is not owned by the Editor's authoring world.");
     }
 }

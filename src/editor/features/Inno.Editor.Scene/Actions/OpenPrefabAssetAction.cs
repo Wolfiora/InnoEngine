@@ -9,10 +9,12 @@ namespace Inno.Editor.Scene;
     description = "Opens the target prefab asset for editing in the scene workspace."
 )]
 internal sealed class OpenPrefabAssetAction(
-    IEditorSceneWorkspace workspace,
+    SceneQueries queries,
     SceneEdits edits
 ) : EditorAction<PrefabAsset>
 {
+    private readonly SceneEditActionOutcome m_outcome = new();
+
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
@@ -23,8 +25,8 @@ internal sealed class OpenPrefabAssetAction(
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<PrefabAsset> context)
-        => workspace.canPersist && workspace.activeScene is not null
-           ? EditorActionAvailability.available
+        => queries.FindActiveAuthoringScene() is { } scene
+           ? m_outcome.Availability(edits.CheckInstantiatePrefab(scene))
            : EditorActionAvailability.Unavailable("A persistent active scene is required to open a Prefab.");
 
     /// <summary>
@@ -38,12 +40,10 @@ internal sealed class OpenPrefabAssetAction(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<PrefabAsset> context)
     {
-        GameScene? scene = workspace.activeScene;
-        if (scene is null)
+        if (queries.FindActiveAuthoringScene() is not { } scene)
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "There is no active editable scene.");
         }
-        GameObject instance = edits.InstantiatePrefab(context.target, scene);
-        return EditorActionResult.Success(EditorObjectReference.Capture(instance));
+        return m_outcome.Complete(edits.InstantiatePrefabAsync(context.target.identity.persistentID, scene, context.cancellationToken));
     }
 }

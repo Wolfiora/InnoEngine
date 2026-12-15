@@ -5,6 +5,7 @@ using Inno.Core.Mathematics;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Editor.Scene;
 using Inno.Scene;
 using Inno.Scene.Components;
 
@@ -17,16 +18,16 @@ public sealed partial class EditorHostTests
     {
         using var routing = new EditorViewportInputs(static _ => null);
         using var gameInput = new EventInputSource(0);
-        var play = new EditorPlayModeLoop();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(),
+            CreateOptions(withExecutionWorker: true),
             (
                 product,
                 resources
             ) => [
                 routing,
                 PreviewComposition(routing: routing),
-                .. PlayServices(product, resources, gameInput, play)
+                play = CreatePlayLoop(product, gameInput, routing)
             ]
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
@@ -115,6 +116,8 @@ public sealed partial class EditorHostTests
         );
         client.Dispose();
 
+        Assert.True(source.RemoveSystem(Assert.Single(source.GetSystems())));
+        _ = source.AddSystem<PlayCounterSystem>();
         Assert.True(
             host.interactions.Execute(
                 host.interactions.CreateRequest("play-mode/enter", new EditorPlayModeEnter { randomSeed = 9 })
@@ -128,13 +131,12 @@ public sealed partial class EditorHostTests
             host.interactions.Execute(host.interactions.CreateRequest("play-mode/step", new EditorFrameStep { frames = 4 })).succeeded
         );
         Assert.Equal(frame + 4, QueryPlayMode(host).frameCount);
+        EditorObjectReference playScene = WaitForPlayScene(host, play);
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        EditorObjectReference playSystem = Assert.Single(queries!.GetSystems(playScene)).reference;
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/resume")).succeeded);
-        GameScene playScene = Assert.IsType<GameScene>(
-            host.interactions.TryResolveIdentity(Assert.Single(playing.scenes).runtimeIdentity, out var resolved) ? resolved : null
-        );
-        PreviewCounterSystem playSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(playScene.GetSystems()));
         EditorActionResult played = host.interactions.Execute(
-            RunUntil(host, EditorObjectReference.Capture(playSystem), EditorRunUntilComparison.GreaterOrEqual, playSystem.count + 5, 50)
+            RunUntil(host, playSystem, EditorRunUntilComparison.GreaterOrEqual, checked((int)frame + 9), 50)
         );
         Assert.True(played.succeeded, played.message);
         Assert.Equal("5", played.values["frames"]);

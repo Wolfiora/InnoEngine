@@ -18,6 +18,7 @@ using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Editor.Settings;
 using Inno.Extensibility.Types;
@@ -56,6 +57,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly HashSet<EditorObjectReference> m_collapsedInspectorSections = [];
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
+    private readonly HashSet<EditorObjectReference> m_propertyProjectionTargets = [];
+    private ScenePropertyProjectionInterest? m_propertyProjection;
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
@@ -137,6 +140,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
     }
 
+    internal void UpdatePropertyProjection(SceneQueries? queries)
+    {
+        if (queries?.playPropertyVersion is null || !IsInspectorVisible() || m_propertyProjectionTargets.Count == 0)
+        {
+            m_propertyProjection?.Dispose();
+            m_propertyProjection = null;
+            return;
+        }
+        m_propertyProjection ??= queries.TrackPropertyProjection();
+        m_propertyProjection.SetTargets(m_propertyProjectionTargets);
+    }
+
     internal void ResetSelectionLock()
     {
         m_selectionLock.Unlock();
@@ -184,6 +199,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     ) {
         if (TryRefreshShader(selected, count))
         {
+            m_propertyProjectionTargets.Clear();
             return;
         }
         if (m_inspectorProperties.Children.Contains(m_shaderInspector))
@@ -193,17 +209,20 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (TryRefreshAnimation(selected) || TryRefreshAnimationAsset(selected, count))
         {
+            m_propertyProjectionTargets.Clear();
             return;
         }
         if (TryRefreshModule(selected) || TryRefreshAssetChild(selected, count)
             || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count)
         ) {
+            m_propertyProjectionTargets.Clear();
             return;
         }
         if (count == 1 && sceneSelection.Length == 0 && selected is not null
             && m_interactions.TryGetModule(out AssetFallbackInspection? fallback)
             && fallback is not null
         ) {
+            m_propertyProjectionTargets.Clear();
             FinishInspectorEdit();
             ClearPropertyDrawers();
             m_inspectorSelection = [];
@@ -227,6 +246,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             return;
         }
+        m_propertyProjectionTargets.Clear();
         m_colorFlyout?.Hide();
         FinishInspectorEdit();
         ClearPropertyDrawers();
@@ -311,14 +331,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         if (target.kind == SceneObjectKind.Object)
         {
             AddInspectorSections("scene/components", target.reference);
-            if (target.isEditable)
-            {
-                m_inspectorProperties.Children.Add(CreateAddComponent(target.reference));
-            }
+            m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
         {
             AddInspectorSections("scene/systems", target.reference);
+            m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.System));
         }
     }
 
@@ -343,10 +361,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     {
         string fallback = target.kind == SceneObjectKind.Scene ? IconIDs.SCENE : IconIDs.OBJECT;
         CheckBox? toggle = target.isEnabled is { } active
-                           ? CreateInspectorToggle(target, SceneActionIDs.SET_OBJECT_ACTIVE, active, "Active")
+                           ? CreateInspectorToggle(target, active, "Active")
                            : null;
         TextBox name = CreateInspectorInput(target.reference, "name", string.Empty, "Name", target.name);
-        name.IsReadOnly = !target.isEditable;
+        bool workerOwned = m_context.modules.Get<SceneQueries>().IsCurrentPlayReference(target.reference);
+        name.IsReadOnly = !target.isEditable || workerOwned && !m_context.modules.Get<IEditorPlayMode>().isPaused;
+        Func<bool> selectionIsCurrent = TrackInspectorSelection();
         ConnectInspectorInput(name, "Rename " + (target.kind == SceneObjectKind.Scene ? "Scene" : "GameObject"), text =>
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -354,8 +374,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 SetInspectorError(name, "Enter a name.");
                 return;
             }
-            UpdateInspectorEdit(name, SceneActionIDs.RENAME, text, target.reference);
-        });
+            if (!workerOwned)
+            {
+                UpdateInspectorEdit(name, SceneActionIDs.RENAME, text, target.reference);
+            }
+            else if (text != target.name)
+            {
+                QueueInspectorAction(SceneActionIDs.RENAME, text, [target.reference], () =>
+                    IsInspectorVisible() && selectionIsCurrent() && m_context.modules.Get<IEditorPlayMode>().isPaused
+                    && FindSceneInspectorTarget(target.reference) is { isEditable: true } current && current.name == target.name
+                );
+            }
+        }, submitOnCommit: workerOwned);
         StackPanel header = CreateInspectorHeaderSurface(CreateTypeIcon(target.typeID, fallback), name, toggle);
 
         if (target.tag is { } tag && target.layerIndex is { } layerIndex
@@ -373,7 +403,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 layerOptions.Add((layerIndex, $"Layer {layerIndex}"));
             }
             ComboBox tagField = CreateInspectorChoice(tagOptions, Array.IndexOf(tagOptions, tag), "Tag");
-            tagField.IsEnabled = target.isEditable;
+            SetMetadataAvailability(tagField, SceneActionIDs.SET_OBJECT_TAG, tag, "Tag");
             tagField.SelectionChanged += (
                 _,
                 _
@@ -389,7 +419,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 layerOptions.FindIndex(layer => layer.index == layerIndex),
                 "Layer"
             );
-            layerField.IsEnabled = target.isEditable;
+            SetMetadataAvailability(layerField, SceneActionIDs.SET_OBJECT_LAYER, layerIndex, "Layer");
             layerField.SelectionChanged += (
                 _,
                 _
@@ -426,6 +456,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 Grid.SetRow(layerField, narrow ? 1 : 0);
             };
             header.Children.Add(classification);
+
+            void SetMetadataAvailability(ComboBox field, string action, object value, string label)
+            {
+                EditorActionAvailability availability = m_interactions.Query(m_interactions.CreateRequest(action, value, [target.reference]));
+                field.IsEnabled = availability.canExecute;
+                ToolTip.SetTip(field, availability.canExecute ? label : availability.reason);
+                ToolTip.SetShowOnDisabled(field, true);
+            }
         }
         return header;
     }
@@ -503,24 +541,28 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         string title = ShortTypeName(item.name);
         bool isTransform = item.typeName == typeof(SceneTransform).FullName;
         Control? enabledToggle = singleTarget && item.isEnabled is { } enabled
-                                 ? CreateInspectorToggle(item, SceneActionIDs.SET_ENABLED, enabled, $"Enable {title}")
+                                 ? CreateInspectorToggle(item, enabled, $"Enable {title}")
                                  : null;
 
         MenuFlyout? menu = null;
-        if (singleTarget && item.kind == SceneObjectKind.Component && item.isEditable)
+        if (singleTarget && item.kind is SceneObjectKind.Component or SceneObjectKind.System)
         {
-            menu = new MenuFlyout();
-            if (!item.isMissing)
+            bool component = item.kind == SceneObjectKind.Component;
+            var reset = new EditorActionRequest(component ? SceneActionIDs.RESET_COMPONENT : SceneActionIDs.RESET_SYSTEM, [item.reference]);
+            var remove = new EditorActionRequest(component ? SceneActionIDs.REMOVE_COMPONENT : SceneActionIDs.REMOVE_SYSTEM, [item.reference]);
+            if (!item.isMissing && m_interactions.Query(reset).canExecute)
             {
-                menu.Items.Add(CreateComponentMenuItem("Reset", SceneActionIDs.RESET_COMPONENT, item.reference));
+                menu = new MenuFlyout();
+                menu.Items.Add(CreateSceneElementMenuItem("Reset", reset));
             }
-            if (!isTransform)
+            if (!isTransform && m_interactions.Query(remove).canExecute)
             {
-                if (menu.Items.Count > 0)
+                if (menu is not null)
                 {
                     menu.Items.Add(new Separator());
                 }
-                menu.Items.Add(CreateComponentMenuItem("Remove Component", SceneActionIDs.REMOVE_COMPONENT, item.reference));
+                menu ??= new MenuFlyout();
+                menu.Items.Add(CreateSceneElementMenuItem(component ? "Remove Component" : "Remove System", remove));
             }
         }
         return AvaloniaInspectorControls.CreateInspectorSection(
@@ -547,22 +589,25 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         );
     }
 
-    private MenuItem CreateComponentMenuItem(
+    private MenuItem CreateSceneElementMenuItem(
         string label,
-        string action,
-        EditorObjectReference target
+        EditorActionRequest request
     ) {
         var item = new MenuItem { Header = label };
         item.Click += (
             _,
             _
-        ) => m_enqueue(() => m_execute(new EditorActionRequest(action, [target]), null));
+        ) => m_enqueue(() => m_execute(request, null));
         return item;
     }
 
-    private Button CreateAddComponent(EditorObjectReference target)
-    {
-        var search = new TextBox { Classes = { "inspector-input" }, PlaceholderText = "Search components" };
+    private Button CreateAddSceneElement(
+        EditorObjectReference target,
+        SceneObjectKind kind
+    ) {
+        bool component = kind == SceneObjectKind.Component;
+        string action = component ? SceneActionIDs.ADD_COMPONENT : SceneActionIDs.ADD_SYSTEM;
+        var search = new TextBox { Classes = { "inspector-input" }, PlaceholderText = component ? "Search components" : "Search systems" };
         var options = new StackPanel();
         var flyout = new Flyout
         {
@@ -584,21 +629,28 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 ) {
                     continue;
                 }
-                var add = new Button { Content = ShortTypeName(type.name), HorizontalAlignment = HorizontalAlignment.Stretch };
-                ToolTip.SetTip(add, type.name);
+                EditorActionRequest request = m_interactions.CreateRequest(action, new TypeRef(type.typeID), [target]);
+                EditorActionAvailability availability = m_interactions.Query(request);
+                var add = new Button
+                {
+                    Content = ShortTypeName(type.name),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    IsEnabled = availability.canExecute
+                };
+                ToolTip.SetTip(add, availability.canExecute ? type.name : availability.reason);
                 add.Click += (
                     _,
                     _
                 ) =>
                 {
-                    QueueInspectorAction(SceneActionIDs.ADD_COMPONENT, new TypeRef(type.typeID), target);
+                    m_enqueue(() => m_execute(request, null));
                     flyout.Hide();
                 };
                 options.Children.Add(add);
             }
             if (options.Children.Count == 0)
             {
-                options.Children.Add(new TextBlock { Text = "No matching components", Margin = new Thickness(4) });
+                options.Children.Add(new TextBlock { Text = "No matching types", Margin = new Thickness(4) });
             }
         }
         flyout.Opening += (
@@ -608,7 +660,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             List<SceneTypeSnapshot> availableTypes = m_panelQuery.Capture<SceneTypeSnapshot>(
                 "scene/types",
-                argumentJson: JsonSerializer.Serialize(nameof(SceneObjectKind.Component))
+                argumentJson: JsonSerializer.Serialize(kind.ToString())
             );
             types = availableTypes
                 .OrderBy(type => ShortTypeName(type.name), StringComparer.OrdinalIgnoreCase)
@@ -627,7 +679,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         return new Button
         {
             Classes = { "inspector-add" },
-            Content = "Add Component",
+            Content = component ? "Add Component" : "Add System",
             Flyout = flyout,
             HorizontalAlignment = HorizontalAlignment.Center
         };
@@ -640,7 +692,21 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         bool allowDrawers = true
     ) {
         IEnumerable<ScenePropertySnapshot> properties = CaptureInspectorProperties(target.reference);
-        Type? ownerType = ResolveSceneInspectorType(target.reference);
+        if (m_interactions.TryGetModule(out SceneQueries? queries))
+        {
+            string? status = queries!.GetPropertyProjectionState(target.reference) switch
+            {
+                ScenePropertyProjectionState.Pending or ScenePropertyProjectionState.NotRequested => "Waiting for Play properties…",
+                ScenePropertyProjectionState.Unavailable => "Play properties unavailable.",
+                ScenePropertyProjectionState.Retired => "This Play target has retired.",
+                _ => null
+            };
+            if (status is not null)
+            {
+                rows.Children.Add(new TextBlock { Text = status });
+            }
+        }
+        Type? ownerType = ResolveSceneInspectorType(target);
         if (isTransform)
         {
             properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
@@ -684,7 +750,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     group = body;
                 }
             }
-            group.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers));
+            group.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers ? ownerType : null));
         }
     }
 
@@ -693,44 +759,67 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         ScenePropertySnapshot property,
         string title,
         bool isTransform,
-        bool allowDrawers
+        Type? drawerType
     ) {
-        if (CreateInspectorDrawer(target, property, title, allowDrawers) is { } drawer)
+        bool CanEdit() => property.requiresPausedPlay ? m_context.modules.Get<IEditorPlayMode>().isPaused : target.isEditable;
+        if (drawerType is not null && CreateInspectorDrawer(target, property, title, drawerType, CanEdit) is { } drawer)
         {
             return drawer;
         }
+        bool canEdit = CanEdit();
         Control field = CreatePropertyField(
             [target.reference],
             property,
             title,
             isTransform && property.inspection.name == "localRotation",
-            target.isEditable
+            canEdit
         );
+        if (property.requiresPausedPlay && property.json is not null)
+        {
+            string reason = property.readOnlyReason;
+            if (reason.Length == 0 && !canEdit)
+            {
+                reason = "Pause Play to edit this property.";
+            }
+            if (reason.Length != 0)
+            {
+                ToolTip.SetTip(field, reason);
+                ToolTip.SetShowOnDisabled(field, true);
+            }
+        }
         return CreateInspectorPropertyRow(property, title, field);
     }
 
     private List<ScenePropertySnapshot> CaptureInspectorProperties(EditorObjectReference target)
-        => m_panelQuery.Capture<ScenePropertySnapshot>("scene/properties", [target]);
+    {
+        m_propertyProjectionTargets.Add(target);
+        return m_panelQuery.Capture<ScenePropertySnapshot>("scene/properties", [target]);
+    }
 
     private Control? CreateInspectorDrawer(
         SceneObjectSnapshot target,
         ScenePropertySnapshot property,
         string title,
-        bool allowDrawers
+        Type drawerType,
+        Func<bool> canSubmit
     ) {
-        if (!allowDrawers || !IsInspectorVisible() || !target.isEditable || property.inspection.isReadOnly
+        if (!canSubmit() || property.inspection.isReadOnly || m_inspectorGeneration == Guid.Empty
             || property.json is not { } json
         ) {
             return null;
         }
+        var inspectorTarget = new EditorInspectorTarget(reference: target.reference);
+        Func<bool> targetIsCurrent = TrackInspectorTarget(inspectorTarget);
+        bool IsCurrent() => IsInspectorVisible() && targetIsCurrent() && canSubmit();
         return CreateRegisteredField(
-            ResolveSceneInspectorType(target.reference),
-            new EditorInspectorTarget(reference: target.reference),
+            drawerType,
+            inspectorTarget,
             property.inspection.name,
             json,
-            value => _ = ApplyPropertyEdit(null, [target.reference], property, value),
+            value => _ = ApplyPropertyEdit(null, [target.reference], property, value, isCurrent: IsCurrent),
             title,
-            property.inspection.tooltip
+            property.inspection.tooltip,
+            IsCurrent
         );
     }
 
@@ -739,17 +828,20 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     private CheckBox CreateInspectorToggle(
         SceneObjectSnapshot target,
-        string action,
         bool value,
         string label
     ) {
-        var toggle = new CheckBox { Classes = { "inspector-toggle" }, IsChecked = value, IsEnabled = target.isEditable };
+        EditorActionAvailability availability = m_interactions.Query(
+            m_interactions.CreateRequest(SceneActionIDs.SET_ENABLED, !value, [target.reference])
+        );
+        var toggle = new CheckBox { Classes = { "inspector-toggle" }, IsChecked = value, IsEnabled = availability.canExecute };
         AutomationProperties.SetName(toggle, label);
-        ToolTip.SetTip(toggle, label);
+        ToolTip.SetTip(toggle, availability.canExecute ? label : availability.reason);
+        ToolTip.SetShowOnDisabled(toggle, true);
         toggle.IsCheckedChanged += (
             _,
             _
-        ) => QueueInspectorAction(action, toggle.IsChecked == true, target.reference);
+        ) => QueueInspectorAction(SceneActionIDs.SET_ENABLED, toggle.IsChecked == true, target.reference);
         return toggle;
     }
 

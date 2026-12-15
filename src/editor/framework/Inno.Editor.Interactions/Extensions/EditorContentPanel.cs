@@ -1,3 +1,4 @@
+using System;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
@@ -34,25 +35,25 @@ public abstract class EditorContentPanel : EditorPanel
     public EditorPanelContent? content { get; private set; }
 
     /// <summary>
+    /// Gets the panel-owned builder during the current visible interval.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The panel has no visible content interval.</exception>
+    protected EditorPanelContent ui => content ?? throw new InvalidOperationException("The panel is not open.");
+
+    /// <summary>
     /// Describes the content to display when the panel opens.
     /// </summary>
-    /// <param name="content">
-    /// The builder for this visible interval.
-    /// </param>
     /// <param name="context">
     /// The active Editor context.
     /// </param>
-    protected abstract void BuildContent(
-        EditorPanelContent content,
-        EditorContext context
-    );
+    protected abstract void BuildContent(EditorContext context);
 
     /// <inheritdoc/>
     protected sealed override void OnOpen(EditorContext context)
     {
         var builder = new EditorPanelContent();
         content = builder;
-        BuildContent(builder, context);
+        BuildContent(context);
         builder.Complete();
     }
 

@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -8,18 +6,18 @@ namespace Inno.Editor.Scene;
     SceneActionIDs.SAVE_PREFAB_ASSET,
     description = "Saves the target game object as a new prefab asset in a project folder."
 )]
-internal sealed class SavePrefabAssetAction(IEditorSceneWorkspace workspace) : EditorAction<GameObject, string>
+internal sealed class SavePrefabAssetAction(
+    SceneQueries queries,
+    SceneEdits edits
+) : SceneEditAction<string>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameObject, string> context)
-        => workspace.canPersist && context.targets.Count == 1 && context.target.isRuntimeValid
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one object in a scene that can be persisted.");
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, string> context)
+        => Availability(edits.CheckSaveAsset(context.targets.Count == 1 ? Find(context.target) : null, SceneObjectKind.Object));
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
-    {
-        string path = workspace.SavePrefab(context.target, context.argument);
-        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
-    }
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, string> context)
+        => Find(context.target) is { } target
+           ? Complete(edits.SavePrefabAssetAsync(target, context.argument, overwrite: false, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The prefab root has retired.");
 }

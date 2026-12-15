@@ -27,14 +27,20 @@ internal sealed class AvaloniaViewportSession(
 
     internal long acknowledgedFrame => loop.acknowledgedFrame;
 
-    internal (int width, int height)? presentedSize => loop.presentedSize;
+    internal (int width, int height)? PresentedSize(string viewportID)
+        => viewportID == AvaloniaViewport.SCENE_VIEW_ID ? loop.presentedViewports.scene : loop.presentedViewports.game;
 
-    internal void RequestGameOutput(
+    internal void RequestOutput(
+        string viewportID,
         int width,
         int height
-    ) => loop.RequestGameOutput(width, height);
+    ) => loop.RequestOutput(viewportID, width, height);
 
-    internal IDisposable EnterPresentationScope() => loop.EnterPresentationScope();
+    internal void NavigateScene(
+        float panX,
+        float panY,
+        float zoom
+    ) => loop.NavigateScene(panX, panY, zoom);
 
     internal GamePresentationViewport GetGameViewport(
         int width,
@@ -55,9 +61,10 @@ internal sealed class AvaloniaViewportSession(
          ? inputs.GetOutputInput(EditorViewportInputs.GAME_VIEW, loop.inputSnapshot, width, height)
          : RenderOutputInput.suspended;
 
-    internal void ReportGameOutput(
+    internal void ReportOutput(
+        string viewportID,
         ulong generation,
         int width,
         int height
-    ) => inputs.ReportOutput(EditorViewportInputs.GAME_VIEW, generation, width, height);
+    ) => inputs.ReportOutput(viewportID, generation, width, height);
 }

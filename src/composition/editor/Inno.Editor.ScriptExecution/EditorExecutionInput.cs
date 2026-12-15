@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using Inno.Core.Input;
@@ -11,7 +12,7 @@ using Inno.Scripting.Execution;
 namespace Inno.Editor.ScriptExecution;
 
 /// <summary>
-/// Encodes Editor keyboard, pointer and text input for one simulation frame.
+/// Encodes detached Editor input for one simulation frame.
 /// </summary>
 public sealed class EditorExecutionInput
 {
@@ -22,8 +23,8 @@ public sealed class EditorExecutionInput
     private static readonly Encoding UTF8 = new UTF8Encoding(false, true);
 
     /// <summary>
-    /// Freezes one Editor input capture as a detached frame payload. Device connections require
-    /// worker-local identities and cannot be encoded by this keyboard, pointer and text contract.
+    /// Freezes one Editor input capture as a detached frame payload. Device slots are transport keys,
+    /// not identities that the worker can resolve.
     /// </summary>
     /// <param name="snapshot">
     /// The Editor capture for the next frame.
@@ -34,11 +35,24 @@ public sealed class EditorExecutionInput
     public ReadOnlyMemory<byte> Encode(InputSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        if (snapshot.devices.Count != 0 || snapshot.deviceChanges.Count != 0)
-        {
-            throw new NotSupportedException("Frame input cannot contain Editor-local device connections.");
-        }
+        DeviceState[] devices =
+        [
+            .. snapshot.devices.Select(static device => new DeviceState(
+                device.instance.runtimeID, device.typeID, device.controls
+            ))
+        ];
+        DeviceChange[] deviceChanges =
+        [
+            .. snapshot.deviceChanges.Select(static change => new DeviceChange(
+                change.instance.runtimeID, change.typeID, change.kind, change.controlID, change.value
+            ))
+        ];
+        return Encode(new Frame(snapshot, devices, deviceChanges));
+    }
 
+    internal ReadOnlyMemory<byte> Encode(Frame frame)
+    {
+        InputSnapshot snapshot = frame.input;
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, UTF8);
         WriteItems(writer, Array.FindAll(KEYS, snapshot.IsKeyDown), WriteKey);
@@ -54,30 +68,33 @@ public sealed class EditorExecutionInput
         WriteItems(writer, snapshot.textInput, WriteText);
         WriteItems(writer, snapshot.changes, WriteChange);
         WriteComposition(writer, snapshot.composition);
+        WriteItems(writer, frame.devices, WriteDevice);
+        WriteItems(writer, frame.deviceChanges, WriteDeviceChange);
         RequireBudget(stream.Length);
         return stream.ToArray();
     }
 
-    internal InputSnapshot Decode(
+    internal Frame Decode(
         ReadOnlyMemory<byte> input,
         long frameIndex,
-        InputSnapshot? previous = null
+        Frame? previous = null
     ) {
         if (input.IsEmpty)
         {
             // Autonomous ticks retain continuous state, never key edges, text commits or motion.
-            if (previous is null)
+            if (previous is not { } last)
             {
-                return new InputSnapshot(frameIndex);
+                return new Frame(new InputSnapshot(frameIndex), [], []);
             }
-            return new InputSnapshot(
+            var held = new InputSnapshot(
                 frameIndex,
-                keysDown: Array.FindAll(KEYS, previous.IsKeyDown),
-                mouseButtonsDown: Array.FindAll(BUTTONS, previous.IsMouseButtonDown),
-                mousePosition: previous.mousePosition,
-                modifiers: previous.modifiers,
-                composition: previous.composition
+                keysDown: Array.FindAll(KEYS, last.input.IsKeyDown),
+                mouseButtonsDown: Array.FindAll(BUTTONS, last.input.IsMouseButtonDown),
+                mousePosition: last.input.mousePosition,
+                modifiers: last.input.modifiers,
+                composition: last.input.composition
             );
+            return new Frame(held, last.devices, []);
         }
 
         RequireBudget(input.Length);
@@ -101,12 +118,77 @@ public sealed class EditorExecutionInput
             ReadItems(reader, ReadChange),
             ReadComposition(reader)
         );
+        DeviceState[] devices = ReadItems(reader, ReadDevice);
+        if (devices.Select(static device => device.slot).Distinct().Count() != devices.Length)
+        {
+            throw new InvalidDataException("Frame input repeats a device slot.");
+        }
+        DeviceChange[] deviceChanges = ReadItems(reader, ReadDeviceChange);
         if (stream.Position != stream.Length)
         {
             throw new InvalidDataException("Frame input contains trailing bytes.");
         }
-        return snapshot;
+        return new Frame(snapshot, devices, deviceChanges);
     }
+
+    private static void WriteDevice(BinaryWriter writer, DeviceState device)
+    {
+        writer.Write(RequireSlot(device.slot));
+        WriteText(writer, RequireDeviceName(device.typeID));
+        writer.Write(RequireCount(device.controls.Count));
+        foreach ((string control, double value) in device.controls)
+        {
+            WriteText(writer, RequireDeviceName(control));
+            writer.Write(RequireDeviceValue(value));
+        }
+    }
+
+    private static DeviceState ReadDevice(BinaryReader reader)
+    {
+        int slot = RequireSlot(reader.ReadInt32());
+        string typeID = RequireDeviceName(ReadText(reader));
+        int count = RequireCount(reader.ReadInt32());
+        var controls = new Dictionary<string, double>(count, StringComparer.Ordinal);
+        for (int index = 0; index < count; index++)
+        {
+            if (!controls.TryAdd(RequireDeviceName(ReadText(reader)), RequireDeviceValue(reader.ReadDouble())))
+            {
+                throw new InvalidDataException("Frame input repeats a device control.");
+            }
+        }
+        return new DeviceState(slot, typeID, controls);
+    }
+
+    private static void WriteDeviceChange(BinaryWriter writer, DeviceChange change)
+    {
+        writer.Write(RequireSlot(change.slot));
+        WriteText(writer, RequireDeviceName(change.typeID));
+        writer.Write((int)RequireDefined(change.kind));
+        if (change.kind == InputDeviceChangeKind.ValueChanged)
+        {
+            WriteText(writer, RequireDeviceName(change.control));
+            writer.Write(RequireDeviceValue(change.value));
+        }
+    }
+
+    private static DeviceChange ReadDeviceChange(BinaryReader reader)
+    {
+        int slot = RequireSlot(reader.ReadInt32());
+        string typeID = RequireDeviceName(ReadText(reader));
+        InputDeviceChangeKind kind = RequireDefined((InputDeviceChangeKind)reader.ReadInt32());
+        return kind == InputDeviceChangeKind.ValueChanged
+               ? new DeviceChange(slot, typeID, kind, RequireDeviceName(ReadText(reader)), RequireDeviceValue(reader.ReadDouble()))
+               : new DeviceChange(slot, typeID, kind, null, 0);
+    }
+
+    private static int RequireSlot(int slot)
+        => slot > 0 ? slot : throw new InvalidDataException("Frame input has an invalid device slot.");
+
+    private static string RequireDeviceName(string? value)
+        => !string.IsNullOrWhiteSpace(value) ? value : throw new InvalidDataException("Frame input requires a device or control name.");
+
+    private static double RequireDeviceValue(double value)
+        => double.IsFinite(value) ? value : throw new InvalidDataException("Frame input has a non-finite device value.");
 
     private static void WriteItems<T>(
         BinaryWriter writer,
@@ -187,6 +269,12 @@ public sealed class EditorExecutionInput
         RequireBudget(writer.BaseStream.Length + UTF8.GetByteCount(text));
         writer.Write(text);
     }
+
+    internal readonly record struct Frame(InputSnapshot input, DeviceState[] devices, DeviceChange[] deviceChanges);
+
+    internal readonly record struct DeviceState(int slot, string typeID, IReadOnlyDictionary<string, double> controls);
+
+    internal readonly record struct DeviceChange(int slot, string typeID, InputDeviceChangeKind kind, string? control, double value);
 
     private static void WritePoint(
         BinaryWriter writer,

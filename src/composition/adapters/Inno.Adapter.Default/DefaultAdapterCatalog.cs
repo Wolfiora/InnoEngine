@@ -60,10 +60,18 @@ public sealed class DefaultAdapterCatalog : IAdapterCatalog
         m_input = new InputBackendCatalog(inputProviders ?? [new EventInputBackendProvider()]);
         m_storage = options.storage ?? throw new ArgumentException("Host storage must be configured.", nameof(options));
         m_rendering = options.rendering ?? throw new ArgumentException("Host rendering must be configured.", nameof(options));
-        m_audio = new AudioBackendCatalog(audioProviders ?? [new MiniAudioBackendProvider()]);
+        m_audio = audioProviders is null ? CreateStandardAudioCatalog() : new AudioBackendCatalog(audioProviders);
         m_text = new TextBackendCatalog(textProviders ?? [new FreeTypeHarfBuzzTextBackendProvider()]);
         m_ui = new UIBackendCatalog(uiProviders ?? [new RmlUiBackendProvider()]);
     }
+
+    /// <summary>
+    /// Creates the standard audio catalog without initializing the other adapter domains.
+    /// </summary>
+    /// <returns>
+    /// A factory for independently owned audio devices.
+    /// </returns>
+    public static AudioBackendCatalog CreateStandardAudioCatalog() => new([new MiniAudioBackendProvider()]);
 
     /// <summary>
     /// Gets the composition-owned platform factory snapshot.

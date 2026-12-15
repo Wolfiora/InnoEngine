@@ -40,7 +40,12 @@ internal sealed partial class EditorSceneWorkspace
         ArgumentNullException.ThrowIfNull(scene);
         if (m_playModeSession is not null)
         {
-            EnsurePresentedScene(scene);
+            if (m_runtimeSession.scenes.loadedScenes.Contains(scene))
+            {
+                return !m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? source)
+                       || string.IsNullOrEmpty(source.sourcePath) || source.isDirty;
+            }
+            EnsureAuthoringScene(scene);
             return false;
         }
         ApplyPendingSourceChanges();
@@ -299,17 +304,7 @@ internal sealed partial class EditorSceneWorkspace
     ) {
         EnsureAvailable();
         ArgumentNullException.ThrowIfNull(scene);
-        if (m_playModeSession is PlayModeLease playModeSession)
-        {
-            EnsurePresentedScene(scene);
-            relativePath = playModeSession.TryGetSnapshot(
-                scene.identity.persistentID,
-                out SceneDocumentSnapshot snapshot
-            )
-                           ? snapshot.sourcePath
-                           : string.Empty;
-            return !string.IsNullOrEmpty(relativePath);
-        }
+        EnsureAuthoringScene(scene);
         SceneDocument document = GetOrCreateDocument(scene);
         try
         {
@@ -375,7 +370,7 @@ internal sealed partial class EditorSceneWorkspace
         if (!canPersist)
         {
             throw new InvalidOperationException(
-                "Scene and prefab persistence is unavailable while Play Mode runtime copies are active."
+                "Scene and prefab persistence is unavailable while preparing or presenting Play."
             );
         }
     }

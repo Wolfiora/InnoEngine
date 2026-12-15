@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using Inno.Animation.Runtime;
+using Inno.Audio;
 using Inno.Rendering.Runtime;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
 namespace Inno.Engine.Default;
@@ -35,6 +38,27 @@ public sealed class DefaultEngine
             AnimationRuntime.CreateBinding(),
             m_audio.Create(context)
         ];
+
+    /// <summary>
+    /// Creates only the audio binding for a session backed by deployed content.
+    /// </summary>
+    /// <param name="session">
+    /// The receiving runtime session and its deployed asset database.
+    /// </param>
+    /// <param name="createDevice">
+    /// The product factory for audio devices owned by this session.
+    /// </param>
+    /// <param name="audioSettings">
+    /// The effective audio settings captured during composition.
+    /// </param>
+    /// <returns>
+    /// The binding owned by the receiving session's subsystem pipeline.
+    /// </returns>
+    public static RuntimeSubsystemBinding CreateDeployedAudioSubsystem(
+        RuntimeSession session,
+        Func<IAudioDevice> createDevice,
+        Func<AudioProjectSettings> audioSettings
+    ) => AudioSubsystem.CreateBinding(session, session.assets, createDevice, audioSettings);
 
     /// <summary>
     /// Creates the default host bindings over the product-configured rendering runtime.

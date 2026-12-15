@@ -83,8 +83,8 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject first = edits!.CreateGameObject(scene);
-        GameObject second = edits.CreateGameObject(scene);
+        GameObject first = host.CreateObject(scene);
+        GameObject second = host.CreateObject(scene);
         host.interactions.SetSelection([first, second], first);
         host.interactions.ForSelection("tests/scene", first).Enqueue(SceneActionIDs.DELETE_GAME_OBJECT);
         var request = new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [EditorObjectReference.Capture(second)]);
@@ -99,7 +99,7 @@ public sealed partial class EditorHostTests
     public void SceneActionsCreateComponentsAndPropertiesInOneReversibleTransaction()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         IEditorActions actions = host.interactions;
         EditorActionResult sceneResult = actions.Execute( new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
         Assert.True(sceneResult.succeeded, sceneResult.message);
@@ -125,11 +125,9 @@ public sealed partial class EditorHostTests
             );
             Assert.True(componentResult.succeeded, componentResult.message);
             component = Assert.Single(componentResult.objects);
-            ActionWorkflowComponent live = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
-            ScenePropertyAssignment amount = edits!.CreatePropertyAssignment(live, nameof(live.amount), 42);
+            ScenePropertyAssignment amount = PropertyAssignment(queries!, component, nameof(ActionWorkflowComponent.amount), "42");
             Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.SET_PROPERTY, amount, [component])).succeeded);
-            GameObject owner = host.identities.Get<GameObject>(created.persistentID)!;
-            ScenePropertyAssignment link = edits.CreatePropertyAssignment(live, nameof(live.linked), owner);
+            ScenePropertyAssignment link = PropertyAssignment(queries!, component, nameof(ActionWorkflowComponent.linked), ReferenceJson(created));
             Assert.True(client.Update(operation, actions.CreateRequest(SceneActionIDs.SET_PROPERTY, link, [component])).succeeded);
             Assert.True(client.Commit(operation).succeeded);
         }
@@ -155,7 +153,7 @@ public sealed partial class EditorHostTests
     public void InvalidPropertyAssignmentCannotCommitAPartialCreationBatch()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
-        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
         int historyCount = host.interactions.GetHistory().undoCount;
         Guid createdID;
@@ -175,10 +173,11 @@ public sealed partial class EditorHostTests
             Assert.True(componentResult.succeeded, componentResult.message);
             EditorObjectReference component = Assert.Single(componentResult.objects);
             ActionWorkflowComponent live = host.identities.Get<ActionWorkflowComponent>(component.persistentID)!;
-            Assert.Throws<InvalidOperationException>(() => edits!.CreatePropertyAssignment(live, nameof(live.locked), 3));
-            Assert.Throws<ArgumentOutOfRangeException>(() => edits!.CreatePropertyAssignment(live, nameof(live.amount), 101));
-            ScenePropertyAssignment invalid = edits!.CreatePropertyAssignment(live, nameof(live.amount), 4);
-            invalid.data = invalid.data[..(invalid.data.Length / 2)];
+            ScenePropertyAssignment locked = PropertyAssignment(queries!, component, nameof(live.locked), "3");
+            Assert.False(host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, locked, [component])).succeeded);
+            ScenePropertyAssignment outOfRange = PropertyAssignment(queries!, component, nameof(live.amount), "101");
+            Assert.False(host.interactions.Execute(host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, outOfRange, [component])).succeeded);
+            ScenePropertyAssignment invalid = PropertyAssignment(queries!, component, nameof(live.amount), "[");
             EditorActionRequest assignment = host.interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, invalid, [component]);
             EditorActionResult rejected = host.interactions.Execute(assignment);
             Assert.False(rejected.succeeded);

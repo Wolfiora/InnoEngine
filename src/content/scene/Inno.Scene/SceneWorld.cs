@@ -14,7 +14,7 @@ namespace Inno.Scene;
 /// <summary>
 /// Owns the loaded scene set and lifecycle state for one isolated runtime session.
 /// </summary>
-public sealed class SceneWorld : IDisposable
+public sealed partial class SceneWorld : IDisposable
 {
     private readonly List<GameScene> m_loadedScenes = [];
     private readonly IdentityAllocator m_identities;

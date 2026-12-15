@@ -269,15 +269,41 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         return registration.provider;
     }
 
+    private static EditorPanelModes GetPanelMode(Snapshot snapshot)
+    {
+        foreach (ModuleRegistration registration in snapshot.hostModules)
+        {
+            if (registration.isBuiltIn && registration.module is IEditorPanelModeSource source
+                && IsModuleAvailable(snapshot, registration.module))
+            {
+                return source.panelMode;
+            }
+        }
+        return EditorPanelModes.Edit;
+    }
+
     internal void UpdatePanelVisibility()
     {
         Snapshot snapshot = extensions;
+        UpdatePanelVisibility(snapshot, GetPanelMode(snapshot));
+    }
+
+    private void UpdatePanelVisibility(
+        Snapshot snapshot,
+        EditorPanelModes mode
+    ) {
         foreach (PanelRegistration registration in snapshot.panels)
         {
             if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
             bool closing = registration.panel.isClosing;
             try
             {
+                string? unavailableReason = (registration.attribute.modes & mode) != 0
+                                            ? null
+                                            : mode == EditorPanelModes.Play
+                                              ? "Only available in Edit mode."
+                                              : "Only available in Play mode.";
+                registration.panel.SetModeAvailability(unavailableReason);
                 registration.panel.UpdateVisibility(m_context);
             }
             catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
@@ -295,6 +321,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     internal void UpdateModules()
     {
         Snapshot snapshot = extensions;
+        EditorPanelModes modeBefore = GetPanelMode(snapshot);
         for (int i = 0; i < snapshot.modules.Length; i++)
         {
             ModuleRegistration registration = snapshot.modules[i];
@@ -318,6 +345,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             }
         }
 
+        EditorPanelModes modeAfter = GetPanelMode(snapshot);
+        if (modeBefore != modeAfter)
+        {
+            UpdatePanelVisibility(snapshot, modeAfter);
+        }
         m_state.Update(m_context.frame.totalTime, GetAvailableState(snapshot), GetAvailablePanels(snapshot));
     }
 

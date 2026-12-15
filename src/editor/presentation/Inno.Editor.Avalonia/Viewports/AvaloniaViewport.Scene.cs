@@ -28,6 +28,8 @@ internal sealed partial class AvaloniaViewport
     private string? m_sceneToolID;
     private bool m_sceneSelectorsReady;
     private ulong m_sceneOutputGeneration;
+    private (Guid sessionID, long generation) m_playSceneInput;
+    private Point m_playDragPosition;
     private EditorSceneCommand[] m_commands = [];
     private StackPanel? m_commandBar;
 
@@ -109,6 +111,12 @@ internal sealed partial class AvaloniaViewport
     protected override void OnLostFocus(FocusChangedEventArgs args)
     {
         base.OnLostFocus(args);
+        CancelInteraction();
+    }
+
+    private void OnSceneWindowDeactivated(object? sender, EventArgs args)
+    {
+        SetPlaySceneInput(default);
         CancelInteraction();
     }
 
@@ -216,7 +224,24 @@ internal sealed partial class AvaloniaViewport
         EngineVector2 wheel = default
     ) {
         m_pointer = args.GetPosition(this);
-        if (args.Handled || m_scene is null)
+        if (args.Handled)
+        {
+            return;
+        }
+        if (m_playSceneInput != default)
+        {
+            if (m_sceneWindow is { IsActive: true } && m_interactions.TryGetModule(out AvaloniaViewportSession? session)
+                && session is { playing: true } && (session.sessionID, session.generation) == m_playSceneInput)
+            {
+                DispatchPlayScenePointer(args, phase, wheel, session);
+            }
+            else
+            {
+                SetPlaySceneInput(default);
+            }
+            return;
+        }
+        if (m_scene is null)
         {
             return;
         }
@@ -303,6 +328,65 @@ internal sealed partial class AvaloniaViewport
         if (pointer?.Captured == this)
         {
             pointer.Capture(null);
+        }
+    }
+
+    private void SetPlaySceneInput((Guid sessionID, long generation) identity)
+    {
+        if (m_playSceneInput == identity)
+        {
+            return;
+        }
+        m_playSceneInput = identity;
+        ReleasePointer();
+    }
+
+    private void DispatchPlayScenePointer(
+        PointerEventArgs args,
+        EditorSceneInputPhase phase,
+        EngineVector2 wheel,
+        AvaloniaViewportSession session
+    ) {
+        PointerPointProperties buttons = args.GetCurrentPoint(this).Properties;
+        if (phase == EditorSceneInputPhase.Down && imageRegion.Contains(m_pointer))
+        {
+            Focus();
+            if (buttons.IsMiddleButtonPressed)
+            {
+                m_scenePointer = args.Pointer;
+                args.Pointer.Capture(this);
+                if (ReferenceEquals(args.Pointer.Captured, this))
+                {
+                    m_playDragPosition = m_pointer;
+                }
+                else
+                {
+                    ReleasePointer();
+                }
+            }
+            args.Handled = true;
+        }
+        else if (phase == EditorSceneInputPhase.Move && ReferenceEquals(args.Pointer, m_scenePointer))
+        {
+            if (!buttons.IsMiddleButtonPressed || !IsFocused || imageRegion.Height <= 0)
+            {
+                ReleasePointer();
+                return;
+            }
+            Vector delta = m_pointer - m_playDragPosition;
+            m_playDragPosition = m_pointer;
+            session.NavigateScene((float)(delta.X / imageRegion.Height), (float)(delta.Y / imageRegion.Height), 0f);
+            args.Handled = true;
+        }
+        else if (phase == EditorSceneInputPhase.Up && ReferenceEquals(args.Pointer, m_scenePointer) && !buttons.IsMiddleButtonPressed)
+        {
+            ReleasePointer();
+            args.Handled = true;
+        }
+        else if (phase == EditorSceneInputPhase.Wheel && imageRegion.Contains(m_pointer))
+        {
+            session.NavigateScene(0f, 0f, wheel.y);
+            args.Handled = true;
         }
     }
 

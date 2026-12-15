@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Serialization;
 
 namespace Inno.Animation;
 
@@ -20,17 +21,20 @@ public readonly struct AnimationExtensionSegment
     /// <summary>
     /// Gets the active key, or null before the first key.
     /// </summary>
-    public AnimationExtensionKey? left { get; }
+    [SerializableProperty]
+    public AnimationExtensionKey? left { get; internal init; }
 
     /// <summary>
     /// Gets the following key, or null after the final key.
     /// </summary>
-    public AnimationExtensionKey? right { get; }
+    [SerializableProperty]
+    public AnimationExtensionKey? right { get; internal init; }
 
     /// <summary>
     /// Gets progress from zero to one between the adjacent keys, or zero outside a segment.
     /// </summary>
-    public float progress { get; }
+    [SerializableProperty]
+    public float progress { get; internal init; }
 
     /// <summary>
     /// Gets the provider's outgoing transition ID for this segment, or null for hold.

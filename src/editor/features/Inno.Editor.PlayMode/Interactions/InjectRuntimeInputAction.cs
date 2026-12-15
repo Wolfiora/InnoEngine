@@ -1,7 +1,7 @@
 using System;
-using System.Linq;
 using Inno.Core.Events;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 using Inno.Scene;
 
 namespace Inno.Editor.PlayMode;
@@ -15,11 +15,11 @@ namespace Inno.Editor.PlayMode;
 internal sealed class InjectRuntimeInputAction(
     EditorViewportInputs inputs,
     EditorPreviewModule previews,
-    EditorPlayModeModule playMode
-) : EditorAction<GameScene, EditorRuntimeInput>
+    SceneQueries queries
+) : EditorAction<object, EditorRuntimeInput>
 {
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameScene, EditorRuntimeInput> context)
+    protected override EditorActionResult Execute(EditorActionContext<object, EditorRuntimeInput> context)
     {
         if (FindViewport(context, out string? viewportID) is EditorActionResult refusal)
         {
@@ -113,15 +113,22 @@ internal sealed class InjectRuntimeInputAction(
     };
 
     private EditorActionResult? FindViewport(
-        EditorActionContext<GameScene, EditorRuntimeInput> context,
+        EditorActionContext<object, EditorRuntimeInput> context,
         out string? viewportID
     ) {
-        if (playMode.PresentedScenes().Contains(context.target))
-        {
+        if (context.target is EditorObjectReference reference
+            && queries.IsCurrentPlayReference(reference)
+            && queries.FindHierarchyTarget(reference) is { kind: SceneObjectKind.Scene }
+        ) {
             viewportID = EditorViewportInputs.GAME_VIEW;
             return null;
         }
-        return previews.FindViewport(context.target, context.clientID, out viewportID);
+        if (context.target is GameScene preview)
+        {
+            return previews.FindViewport(preview, context.clientID, out viewportID);
+        }
+        viewportID = null;
+        return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The target is not an input-enabled scene.");
     }
 
     private static EditorActionResult ValidationFailure(

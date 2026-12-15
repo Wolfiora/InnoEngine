@@ -47,7 +47,7 @@ public sealed class EditorAudioHostTests : IDisposable
     }
 
     [Fact]
-    public void EditAndPlaySessionsOwnIndependentExecutionScopesAndLifetimes()
+    public void EditAndPreviewSessionsOwnIndependentExecutionScopesAndLifetimes()
     {
         using var host = new EditorAudioHost(
             m_engine.types,
@@ -61,13 +61,13 @@ public sealed class EditorAudioHostTests : IDisposable
             Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
         }
 
-        using (RuntimeSession play = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Play, "play")))
+        using (RuntimeSession preview = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Preview, "preview")))
         {
-            using (host.EnterExecutionScope(play))
+            using (host.EnterExecutionScope(preview))
             {
                 Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
             }
-            play.Tick(0.016f);
+            preview.Tick(0.016f);
         }
 
         using (host.EnterExecutionScope(edit))
@@ -108,8 +108,9 @@ public sealed class EditorAudioHostTests : IDisposable
             CreateOptions(host, RuntimeSessionKind.Edit, "preview-edit")
         );
         using RuntimeSession play = m_engine.CreateSession(
-            CreateOptions(host, RuntimeSessionKind.Play, "preview-play")
+            CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with { createSubsystems = static _ => [] }
         );
+        Assert.Throws<ArgumentException>(() => host.BindRuntimeSubsystem(play));
         AudioClipAsset clip = CreateClip();
 
         AudioVoiceHandle voice = host.PlayPreview(edit, clip);
