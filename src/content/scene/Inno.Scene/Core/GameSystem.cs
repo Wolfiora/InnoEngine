@@ -84,6 +84,14 @@ public abstract class GameSystem : EngineObject, ISerializable, ISceneLifecycleO
     void ISceneLifecycleObject.DispatchDestroy() => OnDestroy();
 
     /// <summary>
+    /// Gets whether an enabled system belongs to a live, loaded scene and can contribute to a read-only capture.
+    /// </summary>
+    /// <remarks>
+    /// This check does not require lifecycle callback admission. It is false while the scene is unloading.
+    /// </remarks>
+    protected bool isEnabledForCapture => !isDestroyed && m_enabled && m_scene is { isLoaded: true, isDestroyed: false };
+
+    /// <summary>
     /// Gets the owning scene after this system has been registered.
     /// </summary>
     protected GameScene scene
