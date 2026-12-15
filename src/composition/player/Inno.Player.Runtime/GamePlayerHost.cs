@@ -285,7 +285,7 @@ internal sealed class GamePlayerHost : ShellHost
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
             createSubsystems = owner =>
             {
-                m_settings = new RuntimeProjectSettings().Open(
+                m_settings = RuntimeProjectSettings.Open(
                     m_content!,
                     m_engine,
                     new ProjectID(manifest.applicationId),

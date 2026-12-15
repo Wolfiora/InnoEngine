@@ -45,7 +45,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     public const string WORKER_ARGUMENT = ScriptExecutionWorker.ARGUMENT;
 
     private readonly ContentPackReader m_contentPackReader = new();
-    private readonly RuntimeProjectSettings m_projectSettings = new();
 
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly ScriptExecutionFrame m_frames = new();
@@ -123,7 +122,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             IReadOnlyList<ProjectSettingsContributor> contributors = [];
             if (content is not null)
             {
-                contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
+                contributors = RuntimeProjectSettings.ReadPlayContributors(content, host.serialization);
             }
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
@@ -369,7 +368,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
 
             ProjectSettingsStore CreateProjectSettings(RuntimeSession session)
-                => m_projectSettings.Open(
+                => RuntimeProjectSettings.Open(
                     content!,
                     host,
                     ProjectID.FromName(new DirectoryInfo(projectDirectory).Name),

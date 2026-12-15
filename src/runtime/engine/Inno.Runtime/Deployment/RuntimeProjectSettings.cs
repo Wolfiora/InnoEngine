@@ -12,17 +12,14 @@ namespace Inno.Runtime;
 /// <summary>
 /// Opens immutable project settings from a runtime content deployment.
 /// </summary>
-public sealed class RuntimeProjectSettings
+public static class RuntimeProjectSettings
 {
     /// <summary>
     /// Gets the content key for the Play worker's frozen Plugin contributions.
     /// </summary>
     public const string PLUGIN_SETTINGS_KEY = "PlayPluginSettings";
 
-    /// <summary>
-    /// Gets the field containing the ordered Plugin contributions in the Play deployment.
-    /// </summary>
-    public const string PLUGIN_SETTINGS_FIELD = "plugins";
+    private const string PLUGIN_SETTINGS_FIELD = "plugins";
 
     /// <summary>
     /// Loads the deployed project document and composes its settings with the active contributors.
@@ -45,7 +42,7 @@ public sealed class RuntimeProjectSettings
     /// <returns>
     /// A caller-owned settings store.
     /// </returns>
-    public ProjectSettingsStore Open(
+    public static ProjectSettingsStore Open(
         IRuntimeContentStore content,
         EngineHost host,
         ProjectID defaultProjectID,
@@ -74,6 +71,26 @@ public sealed class RuntimeProjectSettings
     }
 
     /// <summary>
+    /// Writes the dependency-ordered Plugin contributions of a Play generation in the Player manifest format.
+    /// </summary>
+    /// <param name="writer">
+    /// The writer that produces the <see cref="PLUGIN_SETTINGS_KEY"/> document.
+    /// </param>
+    /// <param name="plugins">
+    /// The active Plugin contributions.
+    /// </param>
+    public static void WritePlayContributors(
+        SerializationWriter writer,
+        IReadOnlyList<GameRuntimePlugin> plugins
+    ) {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(plugins);
+        GameRuntimePlugin[] snapshot = plugins.ToArray();
+        GameRuntimePlugin.ValidateContributions(snapshot);
+        writer.Write(PLUGIN_SETTINGS_FIELD, snapshot);
+    }
+
+    /// <summary>
     /// Reads the default settings contributions packaged with a Play generation.
     /// </summary>
     /// <param name="content">
@@ -85,7 +102,7 @@ public sealed class RuntimeProjectSettings
     /// <returns>
     /// An independently owned dependency-ordered snapshot.
     /// </returns>
-    public IReadOnlyList<ProjectSettingsContributor> ReadPlayContributors(
+    public static IReadOnlyList<ProjectSettingsContributor> ReadPlayContributors(
         IRuntimeContentStore content,
         SerializationRegistry serialization
     ) {
@@ -95,12 +112,7 @@ public sealed class RuntimeProjectSettings
             Read(content, PLUGIN_SETTINGS_KEY),
             static reader => reader.Read<GameRuntimePlugin[]>(PLUGIN_SETTINGS_FIELD)
         );
-        return plugins.Select(static plugin => new ProjectSettingsContributor(
-            plugin.id,
-            plugin.dependencies,
-            plugin.overrides,
-            plugin.settings
-        )).ToArray();
+        return GameRuntimePlugin.CreateSettingContributors(plugins);
     }
 
     private static byte[] Read(
