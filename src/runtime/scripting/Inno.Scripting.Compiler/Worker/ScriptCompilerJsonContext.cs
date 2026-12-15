@@ -32,7 +32,7 @@ internal sealed record ScriptCompilerReply(
     bool success,
     IReadOnlyList<ScriptDiagnostic> diagnostics,
     string? outputDirectory,
-    IReadOnlyList<ScriptModuleDeployment> modules,
+    IReadOnlyList<ScriptCodeDeployment> modules,
     IReadOnlyList<string> compiled,
     IReadOnlyList<string> reused,
     IReadOnlyList<ScriptCompilationStageTiming> timings,

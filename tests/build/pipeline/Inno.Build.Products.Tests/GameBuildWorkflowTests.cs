@@ -120,7 +120,7 @@ public sealed class GameBuildWorkflowTests : BuildPipelineFixture
         GameRuntimeManifest manifest = m_envelope.Decode(envelope, serialization);
         Assert.Equal("studio/testgame", manifest.persistentDataPath);
         Assert.Equal("Scenes/Startup.iscene", manifest.startupScene);
-        GameRuntimeModule runtimeModule = Assert.Single(manifest.modules);
+        GameRuntimeCodeUnit runtimeModule = Assert.Single(manifest.modules);
         Assert.Equal("RuntimeScripts", runtimeModule.name);
         Assert.Equal("Inno.GameScripts", Assert.Single(runtimeModule.assemblies).name);
         Assert.Equal(AssemblyDomain.InnoScripting, runtimeModule.domain);

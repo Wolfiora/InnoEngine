@@ -16,7 +16,7 @@ public sealed class ScriptCompilationResult
         bool success,
         IReadOnlyList<ScriptDiagnostic> diagnostics,
         string? outputDirectory,
-        IReadOnlyList<ScriptModuleDeployment>? moduleDeployments,
+        IReadOnlyList<ScriptCodeDeployment>? moduleDeployments,
         IReadOnlyList<string>? compiledAssemblies = null,
         IReadOnlyList<string>? reusedAssemblies = null,
         IReadOnlyList<ScriptCompilationStageTiming>? stageTimings = null
@@ -70,9 +70,9 @@ public sealed class ScriptCompilationResult
     public IReadOnlyList<string> runtimeAssemblyPaths { get; }
 
     /// <summary>
-    /// Gets the immutable module artifacts and dependency topology produced by this compilation.
+    /// Gets the immutable code artifacts and dependency topology produced by this compilation.
     /// </summary>
-    public IReadOnlyList<ScriptModuleDeployment> moduleDeployments { get; }
+    public IReadOnlyList<ScriptCodeDeployment> moduleDeployments { get; }
 
     /// <summary>
     /// Gets the relative generation artifact names and their SHA-256 fingerprints.
@@ -114,7 +114,7 @@ public sealed class ScriptCompilationResult
     /// The diagnostic describing why no candidate generation was produced.
     /// </param>
     /// <returns>
-    /// A failed immutable result with no output directory or module deployments.
+    /// A failed immutable result with no output directory or code deployments.
     /// </returns>
     public static ScriptCompilationResult Failure(ScriptDiagnostic diagnostic)
     {

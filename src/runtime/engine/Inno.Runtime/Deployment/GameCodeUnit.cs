@@ -7,15 +7,15 @@ using Inno.Extensibility.Modules;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Freezes the code ownership, ordered assembly identities and dependencies of one logical module.
+/// Freezes the code ownership, ordered assembly identities and dependencies of one logical code unit.
 /// </summary>
-public sealed class GameCodeModule
+public sealed class GameCodeUnit
 {
     /// <summary>
-    /// Copies and validates a module contribution without retaining mutable manifest objects.
+    /// Copies and validates a code unit contribution without retaining mutable manifest objects.
     /// </summary>
     /// <param name="name">
-    /// The stable module identity.
+    /// The stable code unit identity.
     /// </param>
     /// <param name="domain">
     /// The ownership domain of this game's code.
@@ -24,12 +24,12 @@ public sealed class GameCodeModule
     /// The exact ordered code identities to activate.
     /// </param>
     /// <param name="dependencies">
-    /// The logical modules that precede this contribution.
+    /// The logical code units that precede this contribution.
     /// </param>
     /// <exception cref="System.IO.InvalidDataException">
-    /// The module identity, domain, code or dependencies are invalid.
+    /// The code unit identity, domain, code or dependencies are invalid.
     /// </exception>
-    public GameCodeModule(
+    public GameCodeUnit(
         string name,
         AssemblyDomain domain,
         IReadOnlyList<GameCodeAssembly> assemblies,
@@ -39,9 +39,9 @@ public sealed class GameCodeModule
         ArgumentNullException.ThrowIfNull(dependencies);
         if (assemblies.Any(static assembly => assembly is null))
         {
-            throw new InvalidDataException("A code module contains a null assembly identity.");
+            throw new InvalidDataException("A code unit contains a null assembly identity.");
         }
-        var declaration = new GameRuntimeModule
+        var declaration = new GameRuntimeCodeUnit
         {
             name = name,
             domain = domain,
@@ -60,7 +60,7 @@ public sealed class GameCodeModule
     }
 
     /// <summary>
-    /// Gets the stable logical module identity.
+    /// Gets the stable logical code unit identity.
     /// </summary>
     public string name { get; }
 
@@ -75,7 +75,7 @@ public sealed class GameCodeModule
     public IReadOnlyList<GameCodeAssembly> assemblies { get; }
 
     /// <summary>
-    /// Gets the logical modules required before activation.
+    /// Gets the logical code units required before activation.
     /// </summary>
     public IReadOnlyList<string> dependencies { get; }
 }

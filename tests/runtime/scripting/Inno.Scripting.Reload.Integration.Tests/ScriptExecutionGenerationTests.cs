@@ -823,7 +823,7 @@ public sealed class ScriptExecutionGenerationTests
         EngineHost source,
         out Guid componentID
     ) {
-        ScriptModuleDeployment module = Assert.Single(
+        ScriptCodeDeployment module = Assert.Single(
             compilation.moduleDeployments,
             static candidate => candidate.scope == AssemblyScope.Runtime
         );

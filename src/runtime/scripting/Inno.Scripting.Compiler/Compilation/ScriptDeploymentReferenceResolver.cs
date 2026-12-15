@@ -21,7 +21,7 @@ internal sealed class ScriptDeploymentReferenceResolver
 
     private static readonly Assembly[] GENERATORS =
     [
-        typeof(RuntimeModuleCatalogGenerator).Assembly,
+        typeof(RuntimeCodeCatalogGenerator).Assembly,
         typeof(SerializationConverterGenerator).Assembly
     ];
 

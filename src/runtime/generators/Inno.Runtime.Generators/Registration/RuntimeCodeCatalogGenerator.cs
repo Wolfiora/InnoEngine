@@ -11,7 +11,7 @@ namespace Inno.Runtime.Generators;
 /// Emits a local, explicit type and construction catalog for statically deployed managed assemblies.
 /// </summary>
 [Generator]
-public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
+public sealed class RuntimeCodeCatalogGenerator : IIncrementalGenerator
 {
     private readonly RuntimeRegistrationDiagnostics m_diagnostics = new();
     private readonly RuntimeTypeCatalogGenerator m_types = new();
@@ -47,9 +47,9 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
             .Append(
                 "/// <summary>\n/// Publishes this assembly's explicit static metadata without scanning its runtime types.\n/// </summary>\n"
             )
-            .Append("public static class RuntimeModuleCatalog\n{\n")
+            .Append("public static class RuntimeCodeCatalog\n{\n")
             .Append("    /// <summary>\n    /// Gets the assembly owning these declarations.\n    /// </summary>\n")
-            .Append("    public static global::System.Reflection.Assembly assembly => typeof(RuntimeModuleCatalog).Assembly;\n\n")
+            .Append("    public static global::System.Reflection.Assembly assembly => typeof(RuntimeCodeCatalog).Assembly;\n\n")
             .Append(
                 "    /// <summary>\n    /// Contributes declared types and available parameterless factories to one composition.\n    /// </summary>\n"
             )
@@ -176,7 +176,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
             AppendConstructor(code, constructors[index], index);
         }
         code.Append("}\n");
-        output.AddSource("Registration/RuntimeModules.g.cs", code.ToString());
+        output.AddSource("Registration/RuntimeCodeCatalog.g.cs", code.ToString());
     }
 
     private static IEnumerable<INamedTypeSymbol> EnumerateTypes(INamespaceSymbol source)
@@ -356,7 +356,7 @@ public sealed class RuntimeModuleCatalogGenerator : IIncrementalGenerator
         if (isInternal && !type.Locations.Any(static location => location.IsInSource)
             && type.ContainingAssembly.Name.StartsWith("Inno.", StringComparison.Ordinal)
         ) {
-            return "global::" + type.ContainingAssembly.Name + ".Generated.RuntimeModuleCatalog.ResolveType("
+            return "global::" + type.ContainingAssembly.Name + ".Generated.RuntimeCodeCatalog.ResolveType("
                    + SymbolDisplay.FormatLiteral(GetMetadataName(type), quote: true) + ")";
         }
         return "typeof(" + GetTypeName(type) + ")";

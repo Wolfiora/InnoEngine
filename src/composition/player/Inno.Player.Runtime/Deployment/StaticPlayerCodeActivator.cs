@@ -11,7 +11,7 @@ namespace Inno.Player.Runtime;
 /// <summary>
 /// Activates explicit linked code without probing assemblies or opening runtime code files.
 /// </summary>
-public sealed class StaticPlayerModuleActivator : IPlayerModuleActivator
+public sealed class StaticPlayerCodeActivator : IPlayerModuleActivator
 {
     private readonly GameCodeDeployment m_linkedDeployment;
     private readonly IReadOnlyList<IModuleSource> m_sources;
@@ -23,12 +23,12 @@ public sealed class StaticPlayerModuleActivator : IPlayerModuleActivator
     /// The build-generated code identity closure.
     /// </param>
     /// <param name="assemblies">
-    /// Explicit linked assembly instances grouped by logical module; values are copied.
+    /// Explicit linked assembly instances grouped by logical code unit; values are copied.
     /// </param>
     /// <exception cref="InvalidDataException">
-    /// A linked assembly is absent, duplicated, or owned by an undeclared module.
+    /// A linked assembly is absent, duplicated, or owned by an undeclared code unit.
     /// </exception>
-    public StaticPlayerModuleActivator(
+    public StaticPlayerCodeActivator(
         GameCodeDeployment deployment,
         IReadOnlyDictionary<string, IReadOnlyList<Assembly>> assemblies
     ) {
@@ -36,10 +36,10 @@ public sealed class StaticPlayerModuleActivator : IPlayerModuleActivator
         ArgumentNullException.ThrowIfNull(assemblies);
         if (assemblies.Count != deployment.modules.Count)
         {
-            throw new InvalidDataException("Linked module ownership differs from the code deployment.");
+            throw new InvalidDataException("Linked code unit ownership differs from the code deployment.");
         }
         var sources = new List<IModuleSource>(deployment.modules.Count);
-        foreach (GameCodeModule module in deployment.modules)
+        foreach (GameCodeUnit module in deployment.modules)
         {
             if (!assemblies.TryGetValue(module.name, out IReadOnlyList<Assembly>? linked)
                 || linked is null || linked.Any(static assembly => assembly is null)
@@ -48,7 +48,7 @@ public sealed class StaticPlayerModuleActivator : IPlayerModuleActivator
                     StringComparer.Ordinal
                 )
             ) {
-                throw new InvalidDataException($"Linked code for module '{module.name}' differs from its deployment.");
+                throw new InvalidDataException($"Linked code for unit '{module.name}' differs from its deployment.");
             }
             sources.Add(
                 new StaticModuleSource(module.name, module.domain, AssemblyScope.Runtime, linked, module.dependencies)

@@ -24,7 +24,7 @@ public sealed class StaticDeploymentTests
             CreateModule("One", "Shared.Code", 'a'),
             CreateModule("Two", "Shared.Code", 'a')
         ]));
-        var missing = new GameCodeModule(
+        var missing = new GameCodeUnit(
             "Game",
             AssemblyDomain.InnoScripting,
             [new GameCodeAssembly("Game.Code", new string('a', 64))],
@@ -40,7 +40,7 @@ public sealed class StaticDeploymentTests
         string fingerprint
     ) => Assert.Throws<InvalidDataException>(() => new GameCodeAssembly(name, fingerprint));
 
-    private static GameCodeModule CreateModule(
+    private static GameCodeUnit CreateModule(
         string name,
         string assembly,
         char fingerprint

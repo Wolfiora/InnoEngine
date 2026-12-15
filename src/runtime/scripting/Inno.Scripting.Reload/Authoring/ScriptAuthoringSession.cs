@@ -303,7 +303,7 @@ public sealed class ScriptAuthoringSession : IDisposable
 
     internal async Task<Worker> StageAsync(
         ScriptCompilationResult compilation,
-        IReadOnlyList<ScriptModuleDeployment> modules,
+        IReadOnlyList<ScriptCodeDeployment> modules,
         CancellationToken cancellationToken
     ) {
         IDisposable claim = await workerBudget.ReserveAuthoringAsync(cancellationToken).ConfigureAwait(false);

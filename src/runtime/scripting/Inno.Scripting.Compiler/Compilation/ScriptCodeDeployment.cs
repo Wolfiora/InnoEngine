@@ -8,13 +8,13 @@ using Inno.Extensibility.Modules;
 namespace Inno.Scripting.Compiler;
 
 /// <summary>
-/// Describes the immutable assembly artifacts and dependency topology of one compiled script module.
-/// The receiving host chooses how these artifacts enter its module catalog.
+/// Describes the immutable assembly artifacts and dependency topology of one compiled script code unit.
+/// The receiving host chooses how these artifacts enter its code catalog.
 /// </summary>
-public sealed class ScriptModuleDeployment
+public sealed class ScriptCodeDeployment
 {
     [JsonConstructor]
-    internal ScriptModuleDeployment(
+    internal ScriptCodeDeployment(
         string moduleName,
         string mainAssemblyPath,
         AssemblyDomain domain,
@@ -39,17 +39,17 @@ public sealed class ScriptModuleDeployment
     }
 
     /// <summary>
-    /// Gets the logical module name used to resolve dependencies within this compiled generation.
+    /// Gets the logical code unit name used to resolve dependencies within this compiled generation.
     /// </summary>
     public string moduleName { get; }
 
     /// <summary>
-    /// Gets the absolute path of the module's primary assembly artifact.
+    /// Gets the absolute path of the code unit's primary assembly artifact.
     /// </summary>
     public string mainAssemblyPath { get; }
 
     /// <summary>
-    /// Gets the ownership domain of this module's assemblies.
+    /// Gets the ownership domain of this code unit's assemblies.
     /// </summary>
     public AssemblyDomain domain { get; }
 
@@ -59,12 +59,12 @@ public sealed class ScriptModuleDeployment
     public AssemblyScope scope { get; }
 
     /// <summary>
-    /// Gets the additional assembly artifacts that belong to this same module generation.
+    /// Gets the additional assembly artifacts that belong to this same code unit generation.
     /// </summary>
     public IReadOnlyList<string> preloadAssemblyPaths { get; }
 
     /// <summary>
-    /// Gets the logical names of modules that supply managed dependencies to this module.
+    /// Gets the logical names of code units that supply managed dependencies to this code unit.
     /// </summary>
     public IReadOnlyList<string> upstreamModuleNames { get; }
 
@@ -74,7 +74,7 @@ public sealed class ScriptModuleDeployment
     public IReadOnlyDictionary<string, AssemblyScope> assemblyScopes { get; }
 
     /// <summary>
-    /// Gets the simple names of precompiled managed dependencies supplied with this module.
+    /// Gets the simple names of precompiled managed dependencies supplied with this code unit.
     /// </summary>
     public IReadOnlyList<string> managedDependencyNames { get; }
 }

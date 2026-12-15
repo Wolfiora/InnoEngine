@@ -332,7 +332,7 @@ internal sealed class BuildWorkspace : IDisposable
     }
 
     private static IModuleSource CreateScriptModuleSource(
-        ScriptModuleDeployment deployment,
+        ScriptCodeDeployment deployment,
         string artifactRootDirectory
     ) => new DotNetModuleSource
     {

@@ -15,7 +15,7 @@ using Inno.Runtime.Generators;
 
 namespace Inno.Runtime.Generators.Tests;
 
-public sealed class RuntimeModuleCatalogGeneratorTests
+public sealed class RuntimeCodeCatalogGeneratorTests
 {
     [Fact]
     public void AConverterWithoutAConstructionEntryFailsDuringCompilation()
@@ -42,7 +42,7 @@ public sealed class RuntimeModuleCatalogGeneratorTests
             paths.Select(static path => MetadataReference.CreateFromFile(path)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
         );
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new RuntimeModuleCatalogGenerator().AsSourceGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new RuntimeCodeCatalogGenerator().AsSourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(input, out _, out ImmutableArray<Diagnostic> diagnostics);
         Diagnostic failure = Assert.Single(diagnostics, static diagnostic => diagnostic.Id == "INNORUN002");
         Assert.Equal(DiagnosticSeverity.Error, failure.Severity);
@@ -107,7 +107,7 @@ public sealed class RuntimeModuleCatalogGeneratorTests
             paths.Select(static path => MetadataReference.CreateFromFile(path)),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
         );
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new RuntimeModuleCatalogGenerator().AsSourceGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new RuntimeCodeCatalogGenerator().AsSourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(input, out Compilation output, out ImmutableArray<Diagnostic> diagnostics);
         Assert.Empty(diagnostics.Where(static value => value.Severity == DiagnosticSeverity.Error));
         using var stream = new MemoryStream();
@@ -118,7 +118,7 @@ public sealed class RuntimeModuleCatalogGeneratorTests
         try
         {
             Assembly assembly = lifetime.LoadFromStream(stream);
-            MethodInfo entry = assembly.GetType("Inno.StaticCatalogFixture.Generated.RuntimeModuleCatalog", throwOnError: true)!
+            MethodInfo entry = assembly.GetType("Inno.StaticCatalogFixture.Generated.RuntimeCodeCatalog", throwOnError: true)!
                 .GetMethod("Register", BindingFlags.Public | BindingFlags.Static)!;
             Action<ITypeCatalogRegistrar> register = entry.CreateDelegate<Action<ITypeCatalogRegistrar>>();
             var catalog = new StaticTypeCatalogSource([register]);

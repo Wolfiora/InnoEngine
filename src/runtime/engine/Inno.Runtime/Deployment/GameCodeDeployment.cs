@@ -14,17 +14,17 @@ public sealed class GameCodeDeployment
     /// Copies an explicit code closure and verifies unique ownership and dependency ordering.
     /// </summary>
     /// <param name="modules">
-    /// Ordered immutable module contributions; an empty closure describes an engine-only composition.
+    /// Ordered immutable code unit contributions; an empty closure describes an engine-only composition.
     /// </param>
     /// <exception cref="InvalidDataException">
-    /// A module is null or duplicated, an assembly has multiple owners, or an upstream module is absent.
+    /// A code unit is null or duplicated, an assembly has multiple owners, or an upstream code unit is absent.
     /// </exception>
-    public GameCodeDeployment(IReadOnlyList<GameCodeModule> modules)
+    public GameCodeDeployment(IReadOnlyList<GameCodeUnit> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
         var accepted = new HashSet<string>(StringComparer.Ordinal);
         var assemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (GameCodeModule module in modules)
+        foreach (GameCodeUnit module in modules)
         {
             if (module is null || !accepted.Add(module.name))
             {
@@ -51,7 +51,7 @@ public sealed class GameCodeDeployment
     /// <summary>
     /// Gets the immutable dependency-ordered code closure.
     /// </summary>
-    public IReadOnlyList<GameCodeModule> modules { get; }
+    public IReadOnlyList<GameCodeUnit> modules { get; }
 
     /// <summary>
     /// Rejects a manifest that differs from the code closure linked by the build.
@@ -60,7 +60,7 @@ public sealed class GameCodeDeployment
     /// The independently frozen deployment to compare with this closure.
     /// </param>
     /// <exception cref="InvalidDataException">
-    /// Module ordering, ownership, dependencies, code names or fingerprints differ.
+    /// Code unit ordering, ownership, dependencies, code names or fingerprints differ.
     /// </exception>
     public void ValidateMatches(GameCodeDeployment expected)
     {
@@ -71,8 +71,8 @@ public sealed class GameCodeDeployment
         }
         for (int index = 0; index < modules.Count; index++)
         {
-            GameCodeModule actual = modules[index];
-            GameCodeModule linked = expected.modules[index];
+            GameCodeUnit actual = modules[index];
+            GameCodeUnit linked = expected.modules[index];
             if (actual.name != linked.name || actual.domain != linked.domain
                 || !actual.dependencies.SequenceEqual(linked.dependencies, StringComparer.Ordinal)
                 || !actual.assemblies.SequenceEqual(linked.assemblies)
@@ -94,7 +94,7 @@ public sealed class GameCodeDeployment
     /// <exception cref="InvalidDataException">
     /// A declaration or its ownership and dependencies are invalid.
     /// </exception>
-    public static GameCodeDeployment FromManifest(IReadOnlyList<GameRuntimeModule> modules)
+    public static GameCodeDeployment FromManifest(IReadOnlyList<GameRuntimeCodeUnit> modules)
     {
         ArgumentNullException.ThrowIfNull(modules);
         return new GameCodeDeployment(
@@ -105,7 +105,7 @@ public sealed class GameCodeDeployment
                     throw new InvalidDataException("A code deployment contains a null module declaration.");
                 }
                 module.Validate();
-                return new GameCodeModule(
+                return new GameCodeUnit(
                     module.name,
                     module.domain,
                     module.assemblies.Select(static assembly => new GameCodeAssembly(

@@ -55,10 +55,10 @@ public sealed class GameRuntimeManifest : ISerializable
     public GameRuntimePlugin[] plugins { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the dependency-ordered managed modules in the frozen Player generation.
+    /// Gets or sets the dependency-ordered managed code units in the frozen Player generation.
     /// </summary>
     [SerializableProperty]
-    public GameRuntimeModule[] modules { get; set; } = [];
+    public GameRuntimeCodeUnit[] modules { get; set; } = [];
 
     /// <summary>
     /// Validates startup identity, dimensions, scene, and Plugin ordering.
@@ -107,7 +107,7 @@ public sealed class GameRuntimeManifest : ISerializable
         {
             throw new InvalidDataException("A game runtime manifest requires a managed module generation.");
         }
-        foreach (GameRuntimeModule module in modules)
+        foreach (GameRuntimeCodeUnit module in modules)
         {
             if (module is null)
             {

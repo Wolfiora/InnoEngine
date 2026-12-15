@@ -66,7 +66,7 @@ public sealed partial class PlayerWithoutFileSystemTests
             contentSource = source,
             adapters = adapters,
             createStorage = _ => new MemoryStorage(),
-            moduleActivator = new StaticPlayerModuleActivator(
+            moduleActivator = new StaticPlayerCodeActivator(
                 deployment,
                 new Dictionary<string, IReadOnlyList<Assembly>>
                 {
@@ -143,7 +143,7 @@ public sealed partial class PlayerWithoutFileSystemTests
                 applicationId = "tests.memory.player",
                 productName = "Memory Player",
                 startupScene = "Startup.iscene",
-                modules = [new GameRuntimeModule
+                modules = [new GameRuntimeCodeUnit
                 {
                     name = "Game",
                     domain = AssemblyDomain.InnoScripting,
