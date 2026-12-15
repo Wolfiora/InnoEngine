@@ -192,8 +192,12 @@ public sealed class EditorPlayExecutionTests
             Assert.True(actions.TryGetModule(out IEditorGameScenePresentation? presentation));
             actions.SetSelection(owner);
             AssertEditPanel(available: true);
+            EditorHistorySnapshot authoringHistory = actions.GetHistory();
+            Assert.True(authoringHistory.undoCount > 0);
             Execute("enter");
             PumpUntil(() => State().state == EditorPlayModeState.Playing);
+            Assert.Equal(0, actions.GetHistory().undoCount);
+            Assert.Equal(0, actions.GetHistory().redoCount);
             PumpUntil(() => runtime.context.statistics.GetSnapshot().Any(
                 item => item.id.value == "inno.jobs.workers.Execution" && item.value.StartsWith("1/2", StringComparison.Ordinal)
             ));
@@ -712,6 +716,11 @@ public sealed class EditorPlayExecutionTests
 
             Execute("exit");
             PumpUntil(() => State().state == EditorPlayModeState.Editing);
+            EditorHistorySnapshot restoredHistory = actions.GetHistory();
+            Assert.Equal(authoringHistory.undoCount, restoredHistory.undoCount);
+            Assert.Equal(authoringHistory.redoCount, restoredHistory.redoCount);
+            Assert.Equal(authoringHistory.undoName, restoredHistory.undoName);
+            Assert.Equal(authoringHistory.redoName, restoredHistory.redoName);
             AssertEditPanel(available: true);
             Assert.Null(world.active);
             Assert.True(playQueries.FindHierarchyTarget(EditorObjectReference.Capture(owner))!.isEditable);
@@ -759,8 +768,11 @@ public sealed class EditorPlayExecutionTests
                     new SceneObjectMove { expectedHierarchyRevision = playingScene.scene.revision },
                     [player, playing]
                 );
+                int beforeMove = actions.GetHistory().undoCount;
                 FinishEdit(move);
                 PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == playing);
+                Assert.Equal(beforeMove + 1, actions.GetHistory().undoCount);
+                Assert.Equal(0, actions.GetHistory().redoCount);
                 ScriptExecutionHierarchyScene moved = ReadHierarchy(first).scenes.Single(
                     item => item.scene.scene == playingScene.scene.scene
                 );
@@ -769,6 +781,8 @@ public sealed class EditorPlayExecutionTests
                 PumpUntil(() => actions.history.canUndo);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == spawned.reference);
+                Assert.Equal(beforeMove, actions.GetHistory().undoCount);
+                Assert.Equal(1, actions.GetHistory().redoCount);
                 Assert.Equal(
                     moving.parent,
                     ReadHierarchy(first).scenes.SelectMany(static scene => scene.objects)
@@ -779,6 +793,8 @@ public sealed class EditorPlayExecutionTests
                 PumpUntil(() => playQueries.FindHierarchyTarget(player)?.parent == playing);
 
                 int retainedHistory = actions.GetHistory().undoCount;
+                Assert.Equal(beforeMove + 1, retainedHistory);
+                Assert.Equal(0, actions.GetHistory().redoCount);
                 ScriptExecutionHierarchyScene beforeBlockedDelete = ReadHierarchy(first).scenes.Single(
                     item => item.scene.scene == playingScene.scene.scene
                 );
