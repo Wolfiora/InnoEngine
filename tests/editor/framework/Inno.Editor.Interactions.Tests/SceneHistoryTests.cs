@@ -578,6 +578,43 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
+    public void CrossSceneMoveRejectsSourceChangesAfterDragStarted()
+    {
+        GameScene source = CreateScene();
+        GameScene destination = CreateScene();
+        GameObject child = source.CreateObject("Child");
+        GameObject first = destination.CreateObject("First");
+        SceneObjectSnapshot captured = Snapshot(child);
+        var move = new SceneObjectMove
+        {
+            expectedHierarchyRevision = Snapshot(destination).hierarchyRevision,
+            expectedSources = [new SceneMoveSource
+            {
+                sceneID = captured.scene.persistentID,
+                hierarchyRevision = captured.hierarchyRevision
+            }]
+        };
+        EditorActionRequest Request()
+            => m_runtime.interactions.CreateRequest(
+                SceneActionIDs.MOVE_GAME_OBJECTS,
+                move,
+                [captured.reference, EditorObjectReference.Capture(destination)]
+            );
+        EditorActionRequest pending = Request();
+        Assert.True(m_runtime.interactions.Query(pending).canExecute);
+        source.CreateObject("New root");
+        Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(pending).status);
+        Assert.Same(source, child.scene);
+        Assert.False(m_runtime.interactions.history.canUndo);
+        move.expectedSources[0].hierarchyRevision = Snapshot(child).hierarchyRevision;
+        Assert.True(m_runtime.interactions.Execute(Request()).succeeded);
+        Assert.Equal([first, child], destination.GetObjects());
+        Assert.Null(child.transform.parent);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Same(source, child.scene);
+    }
+
+    [Fact]
     public async Task HierarchyUndoRestoresOnlyAffectedPlacements()
     {
         GameScene scene = CreateScene();

@@ -19,8 +19,8 @@ internal sealed partial class AvaloniaHierarchy
     private const string DROP_BEFORE_CLASS = "drop-before";
     private const string DROP_AFTER_CLASS = "drop-after";
     private static readonly DataFormat<string> HIERARCHY_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
-    private (PointerPressedEventArgs args, TreeViewItem row, Point origin, EditorObjectReference[] targets)? m_hierarchyPress;
-    private (string token, EditorObjectReference[] targets, EditorPlayModeState playState)? m_hierarchyDrag;
+    private (PointerPressedEventArgs args, TreeViewItem row, Point origin, SceneObjectSnapshot[] targets)? m_hierarchyPress;
+    private (string token, SceneObjectSnapshot[] targets, EditorPlayModeState playState)? m_hierarchyDrag;
     private (TreeViewItem row, string style)? m_hierarchyDropTarget;
     private bool m_hierarchyDropQueued;
 
@@ -86,7 +86,7 @@ internal sealed partial class AvaloniaHierarchy
                                           : [snapshot];
         if (selection.All(item => item.kind == SceneObjectKind.Object && item.isEditable))
         {
-            m_hierarchyPress = (args, row, args.GetPosition(this), selection.Select(item => item.reference).ToArray());
+            m_hierarchyPress = (args, row, args.GetPosition(this), selection);
         }
     }
 
@@ -220,8 +220,17 @@ internal sealed partial class AvaloniaHierarchy
         }
         EditorActionRequest request = m_interactions.CreateRequest(
             SceneActionIDs.MOVE_GAME_OBJECTS,
-            new SceneObjectMove { placement = placement, expectedHierarchyRevision = destination.hierarchyRevision },
-            [.. drag.targets, destination.reference]
+            new SceneObjectMove
+            {
+                placement = placement,
+                expectedHierarchyRevision = destination.hierarchyRevision,
+                expectedSources = drag.targets.Select(static item => new SceneMoveSource
+                {
+                    sceneID = item.scene.persistentID,
+                    hierarchyRevision = item.hierarchyRevision
+                }).ToArray()
+            },
+            [.. drag.targets.Select(static item => item.reference), destination.reference]
         );
         string style = placement switch
         {

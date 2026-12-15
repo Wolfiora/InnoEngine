@@ -71,12 +71,25 @@ internal sealed class MoveGameObjectsAction(
             );
         }
 
+        SceneMoveSource[]? expected = context.argument.expectedSources;
+        if (expected is not null && expected.Length != context.targets.Count - 1)
+        {
+            return EditorActionAvailability.Refused(EditorActionStatus.Conflict, "The move selection changed.");
+        }
         targets = new SceneObjectSnapshot[context.targets.Count - 1];
         for (int index = 0; index < targets.Length; index++)
         {
             if (context.targets[index] is not EditorObjectReference reference || Find(reference) is not { } source)
             {
                 return EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "A move target has retired.");
+            }
+            if (expected is not null && (expected[index].sceneID != source.scene.persistentID
+                                         || expected[index].hierarchyRevision != source.hierarchyRevision)
+            ) {
+                return EditorActionAvailability.Refused(
+                    EditorActionStatus.Conflict,
+                    "The source hierarchy changed. Choose the move again."
+                );
             }
             targets[index] = source;
         }

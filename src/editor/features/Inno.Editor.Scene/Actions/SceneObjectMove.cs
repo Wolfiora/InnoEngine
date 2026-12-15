@@ -28,4 +28,11 @@ public sealed class SceneObjectMove : ISerializable
     /// </summary>
     [SerializableProperty]
     public ulong? expectedHierarchyRevision { get; set; }
+
+    /// <summary>
+    /// Gets or sets one source hierarchy per moved object in action target order, excluding the destination.
+    /// Null resolves the sources at execution time. Drag gestures capture these values at pointer press.
+    /// </summary>
+    [SerializableProperty]
+    public SceneMoveSource[]? expectedSources { get; set; }
 }
