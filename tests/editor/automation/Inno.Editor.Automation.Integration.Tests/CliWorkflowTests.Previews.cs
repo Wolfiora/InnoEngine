@@ -428,14 +428,23 @@ public sealed partial class CliWorkflowTests
 
         async Task AssertGameInputMarkerAsync(string expectedName)
         {
-            JsonElement objects = await owner.SendAsync(
-                new { operation = "query", query = "scene/objects", targets = playTargets }
-            );
-            Succeeded(objects);
+            JsonElement objects = default;
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                objects = await owner.SendAsync(
+                    new { operation = "query", query = "scene/objects", targets = playTargets }
+                );
+                Succeeded(objects);
+                if (objects.GetProperty("data").EnumerateArray().Any(item => (
+                        item.GetProperty("name").GetString() == expectedName
+                    ))
+                ) {
+                    return;
+                }
+                await Task.Delay(25);
+            }
             Assert.True(
-                objects.GetProperty("data").EnumerateArray().Any(item => (
-                    item.GetProperty("name").GetString() == expectedName
-                )),
+                false,
                 $"The loaded Game did not expose its {expectedName} input marker: {objects.GetRawText()}"
             );
         }

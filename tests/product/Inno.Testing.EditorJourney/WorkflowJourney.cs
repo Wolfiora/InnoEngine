@@ -101,8 +101,8 @@ internal sealed class WorkflowJourney(EditorSession session)
 
     private async Task CheckReferencesAsync()
     {
-        await session.ExecuteAsync("scene/set-object-active", false, m_document.first);
-        await session.ExecuteAsync("scene/set-object-active", true, m_document.first);
+        await session.ExecuteAsync("scene/set-enabled", false, m_document.first);
+        await session.ExecuteAsync("scene/set-enabled", true, m_document.first);
         await session.ExecuteAsync("editor/undo");
         Require((await FirstAsync()).isEnabled == false, "Boolean edits merged.");
         await session.ExecuteAsync("editor/undo");
