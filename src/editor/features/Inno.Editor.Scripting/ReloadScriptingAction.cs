@@ -5,12 +5,12 @@ namespace Inno.Editor.Scripting;
 [EditorAction(
     EditorScripting.RELOAD_SCRIPTING,
     EditorScripting.MAIN_MENU_AREA,
-    description = "Checks for changed scripts and reloads the affected deployment."
+    description = "Restarts project and enabled plugin scripts in a fresh process, reusing unchanged assemblies."
 )]
 [EditorMenu(
     EditorScripting.RELOAD_SCRIPTING,
     EditorScripting.MAIN_MENU_AREA,
-    "Tools/Scripting/Reload/Reload Scripts",
+    "Tools/Scripting/Reload Scripts",
     order: 100
 )]
 internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorAction

@@ -510,10 +510,10 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         m_fixture.Write("Progress.cs", "public sealed class ProgressPayload { }");
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();
         reload.Start();
-        reload.RecompileScripting();
+        reload.ReloadScripting();
         ScriptReloadProgress first = reload.progress;
         Assert.True(reload.TryCompilePending(out Task<ScriptCompilationResult>? running));
-        reload.RecompileScripting();
+        reload.ReloadScripting();
         ScriptReloadProgress queued = reload.progress;
         Assert.True(queued.operationID > first.operationID);
         Assert.False(reload.CancelCompilation(first.operationID));
@@ -548,7 +548,30 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void UnchangedScriptingActionKeepsTheActiveGenerationAndArtifacts()
+    [Trait("ProcessIsolation", "Required")]
+    public void CompilationRequestPreservesAnUnpublishedManualReload()
+    {
+        WriteVersion(m_fixture, 1);
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        using Process previous = Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
+
+        Assert.True(m_fixture.CompilePending(reload).success);
+        reload.RequestCompilation();
+        Assert.True(reload.TryCompilePending(out Task<ScriptCompilationResult>? current));
+        ScriptCompilationResult result = CompleteCompilationOnOwner(current!);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.Empty(result.compiledAssemblyNames);
+        Assert.True(reload.ApplyPendingReload());
+        CompleteUnloadVerification(reload);
+        Assert.True(previous.HasExited);
+        Assert.NotEqual(previous.Id, reload.authoring.processID);
+    }
+
+    [Fact]
+    public void CompilationRequestKeepsTheUnchangedGenerationAndArtifacts()
     {
         WriteVersion(m_fixture, 1);
         m_fixture.Rescan();
@@ -566,25 +589,25 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal(1, ReadLatestVersion(m_fixture, runtime));
         long activeTypeVersion = GetAuthoring(runtime).manifest!.revision;
 
-        IEditorActions actions = runtime.interactions;
-        EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/reload"));
-        Assert.True(actions.Execute(new EditorActionRequest(action.action, area: action.area)).succeeded);
+        IScriptCompilationTicket ticket = scripting.RequestCompilation();
         PumpEditorUntil(
             m_fixture,
             runtime,
-            () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
+            () => ticket.isCompleted && scripting.state == EditorScriptCompilationState.Ready,
             () => scripting.progress.status
         );
         ScriptCompilationResult reused = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         Assert.True(reused.success, FormatDiagnostics(reused));
         Assert.Empty(reused.compiledAssemblyNames);
         Assert.Equal(initial.outputDirectory, reused.outputDirectory);
+        Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
+        Assert.NotSame(initial, reused);
         Assert.Equal(activeTypeVersion, GetAuthoring(runtime).manifest!.revision);
     }
 
     [Fact]
     [Trait("ProcessIsolation", "Required")]
-    public void RecompileScriptingReplacesTheProcessAndReusesArtifacts()
+    public void ReloadScriptsReplacesTheProcessAndReusesArtifacts()
     {
         WriteVersion(m_fixture, 1);
         WritePluginPackage(
@@ -654,9 +677,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         EditorMenuModel menu = runtime.interactions.For("editor/main-menu").BuildMenu();
         EditorMenuItem tools = Assert.Single(menu.items, item => item.label == "Tools");
         EditorMenuItem scripts = Assert.Single(tools.children, item => item.label == "Scripting");
-        Assert.Contains(scripts.children, item => item.label == "Recompile Scripts");
-        EditorMenuItem reload = Assert.Single(scripts.children, item => item.label == "Reload");
-        Assert.Equal(["Reload Scripts", "Reload Plugins"], reload.children.Select(item => item.label));
+        Assert.Equal(["Reload Scripts", "Reload Plugins"], scripts.children.Select(item => item.label));
         Assert.Equal("1", Next("test.next"));
         Assert.Equal("1", Next("test.plugin-next"));
         for (int cycle = 0; cycle < 2; cycle++)
@@ -665,7 +686,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             Assert.Equal("2", Next("test.plugin-next"));
             using Process previous = Process.GetProcessById(Assert.IsType<int>(session.processID));
             long revision = session.manifest!.revision;
-            EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/recompile"));
+            EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/reload"));
             Assert.True(actions.Execute(new EditorActionRequest(action.action, area: action.area)).succeeded);
             PumpEditorUntil(
                 m_fixture,

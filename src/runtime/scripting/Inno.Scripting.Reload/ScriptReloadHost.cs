@@ -284,7 +284,7 @@ public sealed class ScriptReloadHost : IDisposable
                                     ? ScriptReloadRequest.ReloadPlugins
                                     : hasActiveScripting
                                       ? ScriptReloadRequest.Changes
-                                      : ScriptReloadRequest.Recompile;
+                                      : ScriptReloadRequest.ReloadScripting;
                 m_compileWithoutDebounce = true;
                 m_lastCompileRequestTimestamp = Environment.TickCount64;
                 Volatile.Write(
@@ -345,7 +345,7 @@ public sealed class ScriptReloadHost : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile, skipDebounce: true);
+    public void ReloadScripting() => QueueReload(ScriptReloadRequest.ReloadScripting, skipDebounce: true);
 
     /// <summary>
     /// Drains committed source changes on the asset owner thread even when admission is deferred.
@@ -360,7 +360,7 @@ public sealed class ScriptReloadHost : IDisposable
             if (recover)
             {
                 m_recoveredFingerprint = failure.fingerprint;
-                ReloadScripting();
+                RequestCompilation();
             }
             m_activationDiagnostics.Publish(
                 new Diagnostic(
@@ -384,7 +384,7 @@ public sealed class ScriptReloadHost : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void ReloadScripting() => QueueReload(ScriptReloadRequest.Changes, skipDebounce: true);
+    public void RequestCompilation() => QueueReload(ScriptReloadRequest.Changes, skipDebounce: true);
 
     /// <summary>
     /// Queues replacement of the unified plugin generation and both dependent scripting generations.
@@ -427,7 +427,7 @@ public sealed class ScriptReloadHost : IDisposable
                 compilation = null;
                 return false;
             }
-            // Only a debounced source recompile already has the observer's committed input baseline.
+            // Only a debounced source change already has the observer's committed input baseline.
             refreshInputs = m_compileWithoutDebounce || m_requestedReload != ScriptReloadRequest.Changes;
         }
         if (m_assets.isInitialized)
@@ -1169,6 +1169,11 @@ public sealed class ScriptReloadHost : IDisposable
         lock (m_sync)
         {
             ThrowIfFaultedLocked();
+            // A newer edit can supersede staged artifacts without canceling an explicit restart.
+            if (!m_publishingGeneration && m_pendingCompilation is { } pending && pending.request > request)
+            {
+                request = pending.request;
+            }
             if (request > m_requestedReload)
             {
                 m_requestedReload = request;
@@ -1183,7 +1188,7 @@ public sealed class ScriptReloadHost : IDisposable
                     m_requestedReload switch
                     {
                         ScriptReloadRequest.ReloadPlugins => "Plugin and scripting reload queued.",
-                        ScriptReloadRequest.Recompile => "Full scripting recompile queued.",
+                        ScriptReloadRequest.ReloadScripting => "Script reload queued.",
                         _ => "Checking script changes."
                     },
                     false
@@ -1323,7 +1328,7 @@ public sealed class ScriptReloadHost : IDisposable
     {
         None,
         Changes,
-        Recompile,
+        ReloadScripting,
         ReloadPlugins
     }
 }

@@ -294,7 +294,7 @@ public sealed class ScriptDeploymentInputTests : ScriptingPipelineFixture
         ScriptCompilationResult CompilePending()
         {
             fixture.Rescan();
-            reload.RecompileScripting();
+            reload.ReloadScripting();
             Assert.True(reload.TryCompilePending(out Task<ScriptCompilationResult>? compilation));
             return AwaitOnOwnerThread(compilation!);
         }

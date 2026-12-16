@@ -10,7 +10,7 @@ namespace Inno.Editor.Scripting;
 [EditorMenu(
     EditorScripting.RELOAD_PLUGINS,
     EditorScripting.MAIN_MENU_AREA,
-    "Tools/Scripting/Reload/Reload Plugins",
+    "Tools/Scripting/Reload Plugins",
     order: 120
 )]
 internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAction

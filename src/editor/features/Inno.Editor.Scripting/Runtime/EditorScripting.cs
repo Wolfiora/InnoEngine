@@ -23,7 +23,6 @@ namespace Inno.Editor.Scripting;
 internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IEditorAuthoring
 {
     internal const string MAIN_MENU_AREA = "editor/main-menu";
-    internal const string RECOMPILE_SCRIPTING = "scripting/recompile";
     internal const string RELOAD_SCRIPTING = "scripting/reload";
     internal const string RELOAD_PLUGINS = "scripting/reload-plugins";
 
@@ -41,7 +40,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private ExecutionRegistration? m_binding;
     private bool m_stopping;
     private bool m_refreshAuthoring;
-    private bool m_recompiling;
+    private bool m_waitForScriptExit;
     private Task<ScriptCompilationResult>? m_compilation;
     private ScriptCompilationTicket? m_compilationTicket;
     private ScriptCompilationTicket? m_currentTicket;
@@ -193,7 +192,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
         m_currentTicket?.MarkSuperseded();
         m_currentTicket = ticket;
-        QueueReload(static value => value.ReloadScripting(), supersedeCurrentTicket: false);
+        QueueReload(static value => value.RequestCompilation(), supersedeCurrentTicket: false);
         return ticket;
     }
 
@@ -293,11 +292,11 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         }
         if (m_hideCompilationOnNextUpdate)
         {
-            if (m_recompiling && !m_authoring.retirement.IsCompleted)
+            if (m_waitForScriptExit && !m_authoring.retirement.IsCompleted)
             {
                 return;
             }
-            m_recompiling = false;
+            m_waitForScriptExit = false;
             m_hideCompilationOnNextUpdate = false;
             m_showCompilation = false;
         }
@@ -364,20 +363,12 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// </param>
     protected override void OnStop(EditorContext context) => DisposeManager();
 
-    internal void RecompileScripting()
-    {
-        if (canReload)
-        {
-            QueueReload(static manager => manager.RecompileScripting(), supersedeCurrentTicket: true);
-            m_recompiling = true;
-        }
-    }
-
     internal void ReloadScripting()
     {
         if (canReload)
         {
             QueueReload(static manager => manager.ReloadScripting(), supersedeCurrentTicket: true);
+            m_waitForScriptExit = true;
         }
     }
 
@@ -714,7 +705,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             if (owner.m_refreshAuthoring && !owner.m_stopping)
             {
                 owner.m_refreshAuthoring = false;
-                owner.QueueReload(static manager => manager.ReloadScripting(), supersedeCurrentTicket: false);
+                owner.QueueReload(static manager => manager.RequestCompilation(), supersedeCurrentTicket: false);
             }
         }
 

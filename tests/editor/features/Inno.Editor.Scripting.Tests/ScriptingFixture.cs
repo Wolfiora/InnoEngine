@@ -253,7 +253,7 @@ internal sealed class ScriptingFixture : IDisposable
     internal ScriptCompilationResult CompilePending(ScriptReloadHost reload)
     {
         Rescan();
-        reload.RecompileScripting();
+        reload.ReloadScripting();
         Assert.True(reload.TryCompilePending(out Task<ScriptCompilationResult>? compilation));
         return Assert.IsAssignableFrom<Task<ScriptCompilationResult>>(compilation).GetAwaiter().GetResult();
     }
