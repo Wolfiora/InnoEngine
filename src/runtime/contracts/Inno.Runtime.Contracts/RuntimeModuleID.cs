@@ -3,7 +3,7 @@ using System;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Identifies one backend-neutral runtime module protocol.
+/// Identifies a runtime module by its stable declaration ID.
 /// </summary>
 public readonly record struct RuntimeModuleID
 {

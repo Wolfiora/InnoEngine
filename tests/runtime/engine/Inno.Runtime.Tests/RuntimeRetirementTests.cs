@@ -37,7 +37,7 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createBackends = _ => [RuntimeModuleFactory.For<SessionFailure>(), failure]
+                createServices = _ => [RuntimeModuleFactory.For<SessionFailure>(), failure]
             }));
             Assert.Equal("startup failure", error.Message);
             Assert.True(failure.observedRetainedResource);
@@ -75,9 +75,9 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [RuntimeModuleFactory.For<StopPendingSubsystem>(), new StopState(resource)]
+            createServices = _ => [RuntimeModuleFactory.For<StopPendingModule>(), new StopState(resource)]
         });
-        StopPendingSubsystem pending = session.modules.Get<StopPendingSubsystem>();
+        StopPendingModule pending = session.modules.Get<StopPendingModule>();
         Assert.Throws<RetirementPendingException>(session.Dispose);
         Assert.False(resource.disposed);
         pending.ready = true;
@@ -109,9 +109,9 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createBackends = _ => [RuntimeModuleFactory.For<PendingSubsystem>(), work, resource]
+                createServices = _ => [RuntimeModuleFactory.For<PendingModule>(), work, resource]
             });
-            PendingSubsystem pending = session.modules.Get<PendingSubsystem>();
+            PendingModule pending = session.modules.Get<PendingModule>();
 
             Assert.Throws<RetirementPendingException>(session.Dispose);
             Assert.False(resource.disposed);
@@ -139,7 +139,7 @@ public sealed class RuntimeRetirementTests
         RuntimeContext context,
         LifetimeScope resources
     ) {
-        StartupFailure failure = context.backends.Get<StartupFailure>();
+        StartupFailure failure = context.services.Get<StartupFailure>();
         context.resources.Own(failure.resource);
         LifetimeScope scope = failure.failAttach ? resources : context.resources;
         scope.Track(failure.DrainAsync(scope.cancellationToken));
@@ -147,14 +147,14 @@ public sealed class RuntimeRetirementTests
     }
 
     [RuntimeModule("tests.pending")]
-    private sealed class PendingSubsystem : RuntimeModule
+    private sealed class PendingModule : RuntimeModule
     {
         internal bool stopped { get; private set; }
 
         protected override void OnStart(RuntimeContext context)
         {
-            context.resources.Own(context.backends.Get<Resource>());
-            lifetime.Track(context.backends.Get<TaskCompletionSource>().Task);
+            context.resources.Own(context.services.Get<Resource>());
+            lifetime.Track(context.services.Get<TaskCompletionSource>().Task);
         }
 
         protected override void OnStop(RuntimeContext context) => stopped = true;
@@ -194,18 +194,18 @@ public sealed class RuntimeRetirementTests
     {
         protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
 
-        protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
+        protected override void OnStop(RuntimeContext context) => Assert.False(context.services.Get<StartupFailure>().resource.disposed);
     }
 
     private sealed record StopState(Resource resource);
 
     [RuntimeModule("tests.stop")]
-    private sealed class StopPendingSubsystem : RuntimeModule
+    private sealed class StopPendingModule : RuntimeModule
     {
         internal bool ready;
         internal int stopAttempts;
 
-        protected override void OnStart(RuntimeContext context) => context.resources.Own(context.backends.Get<StopState>().resource);
+        protected override void OnStart(RuntimeContext context) => context.resources.Own(context.services.Get<StopState>().resource);
 
         protected override void OnStop(RuntimeContext context)
         {

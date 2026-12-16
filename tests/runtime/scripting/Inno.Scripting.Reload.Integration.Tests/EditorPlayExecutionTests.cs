@@ -105,7 +105,7 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createBackends = (
+                createServices = (
                     session,
                     lifetime,
                     viewportID
@@ -113,7 +113,7 @@ public sealed class EditorPlayExecutionTests
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    return [RuntimeModuleFactory.For<InputModule>(), new InputRoute(source.CreateBackend)];
+                    return [RuntimeModuleFactory.For<InputModule>(), source];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };

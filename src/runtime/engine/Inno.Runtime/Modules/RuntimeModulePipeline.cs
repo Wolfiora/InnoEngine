@@ -23,7 +23,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
     private readonly GenerationCoordinator m_generations;
-    private RuntimeBackendSet m_backends;
+    private RuntimeServiceSet m_services;
     private Func<Type, RuntimeModule?>? m_resolve;
     private List<Entry> m_entries = [];
     private ExtensionRegistry? m_extensions;
@@ -53,7 +53,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     ) {
         ArgumentNullException.ThrowIfNull(context);
         m_context = context;
-        m_backends = new RuntimeBackendSet([]);
+        m_services = new RuntimeServiceSet([]);
         m_resources = context.resources;
         m_retirementTimeout = retirementTimeout;
         m_generations = generations;
@@ -70,7 +70,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     public IReadOnlyList<Diagnostic> startupDiagnostics => Array.AsReadOnly(m_startupDiagnostics.ToArray());
 
     /// <summary>
-    /// Captures all external modules, public built-in modules, visible dependencies and public backends.
+    /// Captures all external modules, public built-in modules, visible dependencies and public services.
     /// </summary>
     /// <returns>
     /// Detached rows safe to retain after this generation retires.
@@ -82,7 +82,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             DescribeSession(rows);
         }
-        DescribeBackends(rows);
+        DescribeServices(rows);
         return rows.AsReadOnly();
     }
 
@@ -352,7 +352,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             m_retirementFailures.Add(exception);
         }
-        m_backends = new RuntimeBackendSet([]);
+        m_services = new RuntimeServiceSet([]);
         m_disposed = true;
         if (m_retirementFailures.Count > 0)
         {
@@ -362,13 +362,13 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    internal void Start(IReadOnlyList<object> backends)
+    internal void Start(IReadOnlyList<object> services)
     {
-        if (backends.Any(static item => item is RuntimeModule))
+        if (services.Any(static item => item is RuntimeModule))
         {
-            throw new InvalidOperationException("Sessions accept module factories and platform backends only.");
+            throw new InvalidOperationException("Sessions accept module factories and services only.");
         }
-        m_backends = new RuntimeBackendSet(backends);
+        m_services = new RuntimeServiceSet(services);
         try
         {
             m_extensions = new ExtensionRegistry(this);
@@ -428,10 +428,10 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    private void DescribeBackends(List<RuntimeModuleInfo> rows)
+    private void DescribeServices(List<RuntimeModuleInfo> rows)
     {
         var classifier = new AssemblyClassifier();
-        foreach (Type type in m_backends.types)
+        foreach (Type type in m_services.types)
         {
             if (!type.IsVisible) continue;
             string assembly = type.Assembly.GetName().Name ?? string.Empty;
@@ -467,8 +467,8 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             new LifetimeScope(),
             m_context.isEditMode,
             this,
-            m_backends,
-            m_backends.TryGet(out IRuntimeContent? content) ? content : null
+            m_services,
+            m_services.TryGet(out IRuntimeContent? content) ? content : null
         );
         entry.module.Attach(context);
     }

@@ -141,8 +141,8 @@ public sealed class StorageModule : RuntimeModule, IApplicationStorage
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        IApplicationStorage storage = context.backends.Get<IApplicationStorage>();
-        context.backends.TryGet(out StorageRuntimeOptions? options);
+        IApplicationStorage storage = context.services.Get<IApplicationStorage>();
+        context.services.TryGet(out StorageRuntimeOptions? options);
         int maxPendingOperations = options?.maxPendingOperations ?? 128;
         int maxWriteBytes = options?.maxWriteBytes ?? 64 * 1024 * 1024;
         ArgumentNullException.ThrowIfNull(storage);

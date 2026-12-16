@@ -14,7 +14,7 @@ namespace Inno.Runtime.Contracts;
 public sealed class RuntimeContext
 {
     private readonly IRuntimeModules? m_modules;
-    private readonly IRuntimeBackends? m_backends;
+    private readonly IRuntimeServices? m_services;
     private readonly IRuntimeContent? m_content;
 
     /// <summary>
@@ -41,8 +41,8 @@ public sealed class RuntimeContext
     /// <param name="modules">
     /// The pipeline lookup during callbacks.
     /// </param>
-    /// <param name="backends">
-    /// Fixed platform implementations for this owner.
+    /// <param name="services">
+    /// Services supplied by the composition root for this session.
     /// </param>
     /// <param name="content">
     /// The content deployment, when available.
@@ -59,7 +59,7 @@ public sealed class RuntimeContext
         LifetimeScope resources,
         bool isEditMode = false,
         IRuntimeModules? modules = null,
-        IRuntimeBackends? backends = null,
+        IRuntimeServices? services = null,
         IRuntimeContent? content = null
     ) {
         ArgumentNullException.ThrowIfNull(events);
@@ -68,7 +68,7 @@ public sealed class RuntimeContext
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(resources);
         m_modules = modules;
-        m_backends = backends;
+        m_services = services;
         m_content = content;
         this.events = events;
         this.diagnostics = diagnostics;
@@ -121,10 +121,10 @@ public sealed class RuntimeContext
     public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("Module lookup requires a session.");
 
     /// <summary>
-    /// Gets fixed platform backends.
+    /// Gets the services available to this session.
     /// </summary>
     [ScriptingApiIgnore]
-    public IRuntimeBackends backends => m_backends ?? throw new InvalidOperationException("No backend owner.");
+    public IRuntimeServices services => m_services ?? throw new InvalidOperationException("No runtime services are available.");
 
     /// <summary>
     /// Gets the content deployment for this owner.

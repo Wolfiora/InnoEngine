@@ -54,7 +54,6 @@ internal sealed class AvaloniaEditorModules : Grid
             _
         ) =>
         {
-            m_search.PlaceholderText = runtimeView ? "Search modules and backends" : "Search modules and services";
             m_search.Clear();
             m_rows = [];
             Rebuild();
@@ -151,7 +150,7 @@ internal sealed class AvaloniaEditorModules : Grid
         string filter = m_search.Text?.Trim() ?? string.Empty;
         foreach (bool modules in new[] { true, false })
         {
-            var group = new TreeViewItem { Header = modules ? "Modules" : runtimeView ? "Backends" : "Services", IsExpanded = true };
+            var group = new TreeViewItem { Header = modules ? "Modules" : "Services", IsExpanded = true };
             m_tree.Items.Add(group);
             foreach (EditorModuleInfo row in m_rows.Where(row => row.isModule == modules).OrderBy(row => row.name, StringComparer.Ordinal))
             {

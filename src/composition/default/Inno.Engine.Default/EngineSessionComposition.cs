@@ -1,24 +1,24 @@
 using System;
 using Inno.Adapter;
-using Inno.Adapter.Input;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Input;
 using Inno.Runtime;
 using Inno.Storage;
 
 namespace Inno.Engine.Default;
 
 /// <summary>
-/// Supplies strongly typed product-owned inputs to the default engine composition without exposing concrete backends.
+/// Supplies product resources and adapter selections for the default session services.
 /// </summary>
 public sealed class EngineSessionComposition
 {
     /// <summary>
-    /// Captures the inputs borrowed during synchronous default subsystem construction.
+    /// Captures the resources borrowed when composing a session.
     /// </summary>
     /// <param name="session">
-    /// The isolated owner receiving these subsystems.
+    /// The session receiving the modules and services.
     /// </param>
     /// <param name="adapters">
     /// The host's neutral adapter catalog.
@@ -27,7 +27,7 @@ public sealed class EngineSessionComposition
     /// The user's backend selections interpreted only by adapter factories.
     /// </param>
     /// <param name="inputSource">
-    /// The host input source used to create isolated session readers.
+    /// The window or viewport input source selected for this session.
     /// </param>
     /// <param name="artifacts">
     /// The selected authoring or deployed artifact lookup.
@@ -45,7 +45,7 @@ public sealed class EngineSessionComposition
         RuntimeSession session,
         IAdapterCatalog adapters,
         AdapterSelection selection,
-        IInputEventSource inputSource,
+        IInputSource inputSource,
         IAssetArtifactLookup artifacts,
         Func<AudioProjectSettings> audioSettings,
         Func<IApplicationStorage> createStorage,
@@ -83,9 +83,9 @@ public sealed class EngineSessionComposition
     public AdapterSelection selection { get; }
 
     /// <summary>
-    /// Gets the host input source shared by isolated session readers.
+    /// Gets the input source selected for this session.
     /// </summary>
-    public IInputEventSource inputSource { get; }
+    public IInputSource inputSource { get; }
 
     /// <summary>
     /// Gets immutable encoded content artifacts from the selected host environment.

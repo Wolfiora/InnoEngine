@@ -103,7 +103,7 @@ internal sealed class PluginExecutionWorker(
         {
             kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [RuntimeModuleFactory.For<InputModule>(), new InputRoute(input.CreateBackend)]
+            createServices = _ => [RuntimeModuleFactory.For<InputModule>(), input]
         });
         List<IModuleSource> sources = [];
         m_worker.LoadCompilation(channel, project, host.modules, Bind, cancellationToken);
@@ -252,7 +252,7 @@ internal sealed class PluginExecutionWorker(
                         kind = RuntimeSessionKind.Play,
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
-                        createBackends = _ => [RuntimeModuleFactory.For<StorageModule>(), new FileSystemApplicationStorage(storage)]
+                        createServices = _ => [RuntimeModuleFactory.For<StorageModule>(), new FileSystemApplicationStorage(storage)]
                     })
                 );
             }

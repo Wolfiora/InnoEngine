@@ -602,7 +602,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
-                    createBackends = owner => m_options.createBackends(owner, preview.resources, preview.viewportID),
+                    createServices = owner => m_options.createServices(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,
                     referenceResolvers = [runtimeAssets]
                 })

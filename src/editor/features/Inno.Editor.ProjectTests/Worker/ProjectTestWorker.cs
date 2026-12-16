@@ -150,7 +150,7 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createBackends = owner => (
+            createServices = owner => (
                 audio is null ? [] : [
                     RuntimeModuleFactory.For<AudioModule>(),
                     new AudioOutput(),
@@ -159,7 +159,7 @@ public sealed class ProjectTestWorker
                     .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [
                         RuntimeModuleFactory.For<InputModule>(),
                         RuntimeModuleFactory.For<UIModule>(),
-                        new InputRoute(m_createInput),
+                        new InputSource(m_createInput),
                         m_createUI()
                     ]
                 ]

@@ -423,7 +423,7 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createBackends = owner => CreateLocalEditorBackends(
+            createServices = owner => CreateLocalEditorServices(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
                 owner,
@@ -650,7 +650,7 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
-                    createBackends = (
+                    createServices = (
                         owner,
                         resources,
                         viewportID
@@ -671,7 +671,7 @@ internal sealed class EditorHost : ShellHost
                                 () => source.connectedGamepads
                             )
                         );
-                        return CreateLocalEditorBackends(activeAudio, source, owner, activeAuthoring);
+                        return CreateLocalEditorServices(activeAudio, source, owner, activeAuthoring);
                     }
                 },
                 new EditorAutomationServerOptions
@@ -726,7 +726,7 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
-    private IReadOnlyList<object> CreateLocalEditorBackends(
+    private IReadOnlyList<object> CreateLocalEditorServices(
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner,
@@ -736,9 +736,9 @@ internal sealed class EditorHost : ShellHost
         ArgumentNullException.ThrowIfNull(activeInputSource);
         if (owner.options.kind is not (RuntimeSessionKind.Edit or RuntimeSessionKind.Preview))
         {
-            throw new ArgumentException("Interactive Editor subsystems require an Edit or local Preview session.", nameof(owner));
+            throw new ArgumentException("Interactive Editor services require an Edit or local Preview session.", nameof(owner));
         }
-        return m_composition.CreateSessionBackends(
+        return m_composition.CreateSessionServices(
             new EngineSessionComposition(
                 owner,
                 adapters,

@@ -17,12 +17,12 @@ public sealed partial class InputRuntimeTests
         using var firstSource = new EventInputSource(1, supportsTextInput: true);
         using var secondSource = new EventInputSource(2, supportsTextInput: true);
         using InputModule first = ModuleFixture.Start<InputModule>(
-            new InputRoute(firstSource.CreateBackend),
+            firstSource,
             new IdentityAllocator(),
             new EventDispatcher()
         );
         using InputModule second = ModuleFixture.Start<InputModule>(
-            new InputRoute(secondSource.CreateBackend),
+            secondSource,
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -51,7 +51,7 @@ public sealed partial class InputRuntimeTests
         var area = new TextInputArea(0f, 0f, 1f, 12f);
         using var unsupportedSource = new EventInputSource(1);
         using InputModule unsupported = ModuleFixture.Start<InputModule>(
-            new InputRoute(unsupportedSource.CreateBackend),
+            unsupportedSource,
             new IdentityAllocator(),
             new EventDispatcher()
         );

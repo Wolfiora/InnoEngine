@@ -212,7 +212,7 @@ public sealed class EditorViewportInputsTests
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
         using InputModule fresh = ModuleFixture.Start<InputModule>(
-            new InputRoute(endpoint.source.CreateBackend),
+            endpoint.source,
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -270,11 +270,7 @@ public sealed class EditorViewportInputsTests
                 () => source.textInputRequest,
                 () => source.connectedGamepads
             );
-            this.runtime = ModuleFixture.Start<InputModule>(
-                new InputRoute(source.CreateBackend),
-                new IdentityAllocator(),
-                new EventDispatcher()
-            );
+            this.runtime = ModuleFixture.Start<InputModule>(source, new IdentityAllocator(), new EventDispatcher());
         }
 
         public void Dispose()

@@ -45,7 +45,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         {
             kind = RuntimeSessionKind.Preview,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [RuntimeModuleFactory.For<World>(), stopped]
+            createServices = _ => [RuntimeModuleFactory.For<World>(), stopped]
         };
         using RuntimeSession first = m_host.CreateSession(options);
         using RuntimeSession second = m_host.CreateSession(options);
@@ -65,7 +65,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     }
 
     [Fact]
-    public void StartupLookupOrdersPhasesAndRejectsMissingBackend()
+    public void StartupLookupOrdersPhasesAndRejectsMissingService()
     {
         var observers = new CollectibleObservers<Action>();
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => (
@@ -87,8 +87,8 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         RuntimeModuleDescriptor consumer = pipeline.descriptors.Single(static item => item.id.value == "test.consumer");
         Assert.Equal("test.provider", Assert.Single(consumer.dependencies).value);
         Assert.DoesNotContain(pipeline.Describe(), static row => row.isModule);
-        RuntimeModuleInfo backend = Assert.Single(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
-        Assert.Equal(typeof(List<string>).Assembly.GetName().Name, backend.source);
+        RuntimeModuleInfo service = Assert.Single(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
+        Assert.Equal(typeof(List<string>).Assembly.GetName().Name, service.source);
         Assert.NotNull(observers.snapshot);
         pipeline.BeginFrame(default);
         pipeline.Update(default);
@@ -256,7 +256,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         {
             kind = RuntimeSessionKind.Preview,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [RuntimeModuleFactory.For<TimeoutProbeModule>(), timeout]
+            createServices = _ => [RuntimeModuleFactory.For<TimeoutProbeModule>(), timeout]
         };
         Assert.Throws<RetirementTimeoutException>(() => host.CreateSession(options));
         Assert.Equal(0, timeout.releaseCount);
@@ -271,12 +271,12 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         host.logs.Dispose();
     }
 
-    private RuntimeSession StartSession(IReadOnlyList<object> backends)
+    private RuntimeSession StartSession(IReadOnlyList<object> services)
         => m_host.CreateSession(new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Preview,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => backends
+            createServices = _ => services
         });
 
     private static void StartProbe<T>(
@@ -284,7 +284,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         LifetimeScope lifetime
     ) where T : Probe
     {
-        T probe = context.backends.Get<T>();
+        T probe = context.services.Get<T>();
         probe.startCount++;
         LifetimeScope scope = probe.failAttach ? lifetime : context.resources;
         scope.Own(new Resource(probe));
@@ -303,7 +303,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     {
         protected override void OnStart(RuntimeContext context) => Assert.False(context.modules.TryGet(out List<string>? _));
 
-        protected override void OnStop(RuntimeContext context) => context.backends.Get<List<string>>().Add("world");
+        protected override void OnStop(RuntimeContext context) => context.services.Get<List<string>>().Add("world");
     }
 
     [RuntimeModule("test.consumer", order = -100)]
@@ -311,11 +311,11 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     {
         protected override void OnStart(RuntimeContext context) => context.modules.Get<Provider>();
 
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("consumer");
+        protected override void OnUpdate(RuntimeContext context) => context.services.Get<List<string>>().Add("consumer");
 
         protected override void OnStop(RuntimeContext context)
         {
-            if (context.backends.TryGet(out List<string>? events)) events.Add("consumer.stop");
+            if (context.services.TryGet(out List<string>? events)) events.Add("consumer.stop");
         }
     }
 
@@ -324,16 +324,16 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     {
         protected override void OnStart(RuntimeContext context)
         {
-            context.backends.Get<CollectibleObservers<Action>>().Add(Observe);
-            context.backends.Get<List<string>>();
+            context.services.Get<CollectibleObservers<Action>>().Add(Observe);
+            context.services.Get<List<string>>();
         }
 
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("provider");
+        protected override void OnUpdate(RuntimeContext context) => context.services.Get<List<string>>().Add("provider");
 
         protected override void OnStop(RuntimeContext context)
         {
-            context.backends.Get<CollectibleObservers<Action>>().Remove(Observe);
-            if (context.backends.TryGet(out List<string>? events)) events.Add("provider.stop");
+            context.services.Get<CollectibleObservers<Action>>().Remove(Observe);
+            if (context.services.TryGet(out List<string>? events)) events.Add("provider.stop");
         }
 
         private static void Observe() {}

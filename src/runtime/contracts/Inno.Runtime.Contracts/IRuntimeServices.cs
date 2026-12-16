@@ -3,9 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Provides read-only access to the current owner's backends.
+/// Provides read-only access to the current session's services.
 /// </summary>
-public interface IRuntimeBackends
+public interface IRuntimeServices
 {
     /// <summary>
     /// Resolves exactly one implementation or reports a missing or ambiguous contract.

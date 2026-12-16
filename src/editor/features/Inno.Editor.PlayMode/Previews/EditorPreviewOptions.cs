@@ -12,19 +12,19 @@ namespace Inno.Editor.PlayMode;
 /// <remarks>
 /// This composition boundary is not a script API. The factory must provide independent input and transient
 /// storage; it must never borrow the ordinary game's input queue or persistent sandbox. Resources added to
-/// the lifetime retire after the session and its subsystems. Preview simulation is owner-thread driven.
+/// the lifetime retire after the session and its modules. Preview simulation is owner-thread driven.
 /// </remarks>
 public sealed class EditorPreviewOptions
 {
     /// <summary>
-    /// Gets the shared desktop execution services. Standalone session hosts provide their own simulation subsystems.
+    /// Gets the shared desktop execution services. Standalone session hosts provide their own simulation modules.
     /// </summary>
     public EditorPlayExecutionOptions? execution { get; init; }
 
     /// <summary>
-    /// Creates the fixed platform objects for each local session.
+    /// Provides module factories and services for each local session.
     /// </summary>
-    public Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<object>> createBackends { get; init; } = static (
+    public Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<object>> createServices { get; init; } = static (
         _,
         _,
         _

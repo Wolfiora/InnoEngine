@@ -108,7 +108,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createBackends = (
+            createServices = (
                 session,
                 resources,
                 viewportID
@@ -120,7 +120,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 [
                     RuntimeModuleFactory.For<InputModule>(),
                     RuntimeModuleFactory.For<StorageModule>(),
-                    new InputRoute(input.CreateBackend),
+                    input,
                     new TransientApplicationStorage()
                 ];
             }

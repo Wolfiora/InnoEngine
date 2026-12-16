@@ -33,7 +33,7 @@ namespace Inno.Editor.Interactions;
 /// Direct prerequisites by ID.
 /// </param>
 /// <param name="isModule">
-/// False for services and backends.
+/// False for services.
 /// </param>
 public sealed record EditorModuleInfo(
     string id,

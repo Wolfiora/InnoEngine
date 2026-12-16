@@ -37,7 +37,7 @@ namespace Inno.Editor.ScriptExecution;
 /// Composes the shipped Editor entry's headless script execution role.
 /// </summary>
 /// <param name="animation">
-/// Optional checkpoint implementation. By default the worker uses each world's Animation subsystem.
+/// Optional checkpoint implementation. By default the worker uses each world's Animation module.
 /// </param>
 public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation = null)
 {
@@ -173,32 +173,32 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createBackends = session =>
+                createServices = session =>
                 {
-                    List<object> backends =
+                    List<object> services =
                     [
                         RuntimeModuleFactory.For<InputModule>(),
                         RuntimeModuleFactory.For<AnimationModule>(),
                         RuntimeModuleFactory.For<RenderModule>(),
                         renderOutput,
-                        new InputRoute(() => backend),
+                        new InputSource(() => backend),
                         new AnimationRuntimeOptions()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
-                        backends.Add(RuntimeModuleFactory.For<StorageModule>());
-                        backends.Add(new TransientApplicationStorage());
+                        services.Add(RuntimeModuleFactory.For<StorageModule>());
+                        services.Add(new TransientApplicationStorage());
                     }
                     else if (createPlayAudio is not null)
                     {
-                        backends.Add(
+                        services.Add(
                             new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes))
                         );
-                        backends.Add(RuntimeModuleFactory.For<AudioModule>());
-                        backends.Add(new AudioOutput());
-                        backends.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
+                        services.Add(RuntimeModuleFactory.For<AudioModule>());
+                        services.Add(new AudioOutput());
+                        services.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
-                    return backends;
+                    return services;
                 }
             });
 

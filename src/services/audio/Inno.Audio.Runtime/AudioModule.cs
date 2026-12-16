@@ -628,7 +628,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        AudioBackend backend = context.backends.Get<AudioBackend>();
+        AudioBackend backend = context.services.Get<AudioBackend>();
         TypeCatalog types = context.types;
         EventDispatcher events = context.events;
         Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
@@ -637,7 +637,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
                 new DiagnosticSource($"inno.audio.{context.identities.domainID}", "Audio")
             )
         );
-        m_output = context.backends.Get<AudioOutput>();
+        m_output = context.services.Get<AudioOutput>();
         m_backend = backend;
         IAudioDevice device = m_output.Connect(this, backend.createDevice, diagnostics);
         AudioRuntimeOptions? options = backend.options;

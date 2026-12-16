@@ -471,7 +471,7 @@ public sealed class UIModule : RuntimeModule, IUIService
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        IUIBackend backend = context.backends.Get<IUIBackend>();
+        IUIBackend backend = context.services.Get<IUIBackend>();
         Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(artifacts);

@@ -315,7 +315,7 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
     protected override void OnStart(RuntimeContext context)
     {
         EventDispatcher events = context.events;
-        if (!context.backends.TryGet(out IAnimationBindingSink? bindings))
+        if (!context.services.TryGet(out IAnimationBindingSink? bindings))
         {
             DiagnosticReporter reporter = context.resources.Own(
                 context.diagnostics.CreateReporter(
@@ -324,7 +324,7 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
             );
             bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter));
         }
-        int maxPlaybacks = context.backends.TryGet(out AnimationRuntimeOptions? options)
+        int maxPlaybacks = context.services.TryGet(out AnimationRuntimeOptions? options)
                            ? options.maxPlaybacks
                            : new AnimationRuntimeOptions().maxPlaybacks;
         ArgumentNullException.ThrowIfNull(events);

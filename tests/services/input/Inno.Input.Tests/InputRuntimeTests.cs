@@ -26,7 +26,7 @@ public sealed partial class InputRuntimeTests
     public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
     {
         using InputModule runtime = ModuleFixture.Start<InputModule>(
-            new InputRoute(() => new EventInputBackend(0)),
+            new InputSource(() => new EventInputBackend(0)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -128,7 +128,7 @@ public sealed partial class InputRuntimeTests
         using var source = new EventInputSource(windowID: 0);
         using IInputBackend retired = source.CreateBackend();
         using InputModule previous = ModuleFixture.Start<InputModule>(
-            new InputRoute(() => retired),
+            new InputSource(() => retired),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -141,7 +141,7 @@ public sealed partial class InputRuntimeTests
         previous.Detach();
 
         using InputModule reopened = ModuleFixture.Start<InputModule>(
-            new InputRoute(source.CreateBackend),
+            source,
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -227,11 +227,11 @@ public sealed partial class InputRuntimeTests
             applicationID = "tests.input",
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.input"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ =>
+            createServices = _ =>
             [
                 RuntimeModuleFactory.For<InputModule>(),
                 RuntimeModuleFactory.For<InputProbe>(),
-                new InputRoute(source.CreateBackend),
+                source,
                 observations
             ]
         };
@@ -258,7 +258,7 @@ public sealed partial class InputRuntimeTests
         List<InputDeviceChange> observed = [];
         using IDisposable subscription = hub.Listen<InputDeviceEvent>(evnt => observed.Add(evnt.change));
         using InputModule runtime = ModuleFixture.Start<InputModule>(
-            new InputRoute(() => new EventInputBackend(0)),
+            new InputSource(() => new EventInputBackend(0)),
             new IdentityAllocator(),
             events
         );
@@ -290,12 +290,12 @@ public sealed partial class InputRuntimeTests
     public void ReconnectingADeviceOnlyChangesItsOwningSession()
     {
         using InputModule first = ModuleFixture.Start<InputModule>(
-            new InputRoute(() => new EventInputBackend(1)),
+            new InputSource(() => new EventInputBackend(1)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
         using InputModule second = ModuleFixture.Start<InputModule>(
-            new InputRoute(() => new EventInputBackend(1)),
+            new InputSource(() => new EventInputBackend(1)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -331,9 +331,9 @@ public sealed partial class InputRuntimeTests
     [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"])]
     private sealed class InputProbe : RuntimeModule
     {
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<bool>>().Add(Input.IsKeyDown(KeyCode.Enter));
+        protected override void OnUpdate(RuntimeContext context) => context.services.Get<List<bool>>().Add(Input.IsKeyDown(KeyCode.Enter));
 
         protected override void OnLateUpdate(RuntimeContext context)
-            => context.backends.Get<List<bool>>().Add(Input.WasKeyPressed(KeyCode.Enter));
+            => context.services.Get<List<bool>>().Add(Input.WasKeyPressed(KeyCode.Enter));
     }
 }

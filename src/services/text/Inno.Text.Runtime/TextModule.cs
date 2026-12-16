@@ -101,7 +101,7 @@ public sealed class TextModule : RuntimeModule, ITextService
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        ITextBackend backend = context.backends.Get<ITextBackend>();
+        ITextBackend backend = context.services.Get<ITextBackend>();
         Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(artifacts);

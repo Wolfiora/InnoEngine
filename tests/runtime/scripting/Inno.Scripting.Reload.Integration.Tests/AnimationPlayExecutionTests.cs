@@ -74,14 +74,14 @@ public sealed class AnimationPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createBackends = static (
+                createServices = static (
                     session,
                     lifetime,
                     _
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [RuntimeModuleFactory.For<InputModule>(), new InputRoute(source.CreateBackend)];
+                    return [RuntimeModuleFactory.For<InputModule>(), source];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };

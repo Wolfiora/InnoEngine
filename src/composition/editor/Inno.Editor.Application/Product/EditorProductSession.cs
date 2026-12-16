@@ -115,7 +115,7 @@ public sealed class EditorProductSession : IDisposable
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = options.createBackends,
+            createServices = options.createServices,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
             referenceResolvers = [project.assets]
@@ -125,7 +125,7 @@ public sealed class EditorProductSession : IDisposable
         {
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
-            createBackends = options.createBackends,
+            createServices = options.createServices,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
             referenceResolvers = [project.assets]

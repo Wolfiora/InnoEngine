@@ -31,7 +31,7 @@ public sealed class DefaultEngine
     public RenderOutput rendering { get; } = new();
 
     /// <summary>
-    /// Composes the default session modules and their platform services.
+    /// Composes the default modules and services for one session.
     /// </summary>
     /// <param name="context">
     /// The selected platform adapters and session resources.
@@ -39,7 +39,7 @@ public sealed class DefaultEngine
     /// <returns>
     /// Built-in module factories and the services they consume during startup.
     /// </returns>
-    public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context)
+    public IReadOnlyList<object> CreateSessionServices(EngineSessionComposition context)
         => [
             RuntimeModuleFactory.For<InputModule>(),
             RuntimeModuleFactory.For<AnimationModule>(),
@@ -48,7 +48,7 @@ public sealed class DefaultEngine
             RuntimeModuleFactory.For<UIModule>(),
             RuntimeModuleFactory.For<AudioModule>(),
             RuntimeModuleFactory.For<RenderModule>(),
-            new InputRoute(context.inputSource.CreateBackend),
+            context.inputSource,
             audio,
             rendering,
             new AnimationRuntimeOptions(),

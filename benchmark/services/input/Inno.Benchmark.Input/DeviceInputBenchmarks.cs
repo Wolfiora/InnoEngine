@@ -23,7 +23,7 @@ public class DeviceInputBenchmarks
     public void Setup()
     {
         m_runtime = ModuleFixture.Start<InputModule>(
-            new InputRoute(() => new EventInputBackend(0)),
+            new InputSource(() => new EventInputBackend(0)),
             new IdentityAllocator(),
             new EventDispatcher()
         );

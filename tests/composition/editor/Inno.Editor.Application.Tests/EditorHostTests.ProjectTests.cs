@@ -414,7 +414,7 @@ public sealed partial class EditorHostTests
                 var previews = new EditorPreviewOptions
                 {
                     execution = execution,
-                    createBackends = composition.createBackends
+                    createServices = composition.createServices
                 };
                 return [previews, routing, play];
             }

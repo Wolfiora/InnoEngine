@@ -9,7 +9,7 @@ internal sealed class SceneModule : RuntimeModule
     private SceneWorld m_scenes = null!;
 
     /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context) => m_scenes = context.backends.Get<SceneWorld>();
+    protected override void OnStart(RuntimeContext context) => m_scenes = context.services.Get<SceneWorld>();
 
     /// <summary>
     /// Advances non-editor scene systems by one deterministic interval.

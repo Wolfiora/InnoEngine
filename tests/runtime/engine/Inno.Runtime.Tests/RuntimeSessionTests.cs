@@ -369,7 +369,7 @@ public sealed class RuntimeSessionTests : IDisposable
             createLogSink = baseline.createLogSink,
             fixedDeltaTime = baseline.fixedDeltaTime,
             jobExecutionMode = baseline.jobExecutionMode,
-            createBackends = _ => [RuntimeModuleFactory.For<FirstProbe>(), RuntimeModuleFactory.For<SecondProbe>(), events]
+            createServices = _ => [RuntimeModuleFactory.For<FirstProbe>(), RuntimeModuleFactory.For<SecondProbe>(), events]
         };
         RuntimeSession session = host.CreateSession(options);
 
@@ -494,7 +494,7 @@ public sealed class RuntimeSessionTests : IDisposable
 
         protected override void OnStart(RuntimeContext context)
         {
-            m_events = context.backends.Get<List<string>>();
+            m_events = context.services.Get<List<string>>();
             m_events.Add($"attach:{id}");
         }
 

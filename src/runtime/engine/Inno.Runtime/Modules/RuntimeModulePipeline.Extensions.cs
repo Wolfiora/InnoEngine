@@ -134,7 +134,7 @@ public sealed partial class RuntimeModulePipeline
         protected override Generation Build(TypeCacheSnapshot types)
         {
             List<Binding> bindings = [];
-            foreach (RuntimeModuleFactory factory in pipeline.m_backends.factories)
+            foreach (RuntimeModuleFactory factory in pipeline.m_services.factories)
             {
                 Type type = factory.implementation;
                 Add(type, types.GetTypeRef(type), true, factory.create);

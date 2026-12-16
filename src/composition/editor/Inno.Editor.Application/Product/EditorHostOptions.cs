@@ -56,12 +56,12 @@ public sealed class EditorHostOptions
     public EditorExecutionWorkerLaunch? executionWorker { get; init; }
 
     /// <summary>
-    /// Creates the fixed platform objects for each local session.
+    /// Provides module factories and services for each local session.
     /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];
+    public Func<RuntimeSession, IReadOnlyList<object>> createServices { get; init; } = static _ => [];
 
     /// <summary>
-    /// Gets a policy transform for the common Edit session before product-owned subsystem bindings are applied.
+    /// Gets a policy transform for the common Edit session before the product supplies its modules and services.
     /// The default leaves the supplied options unchanged.
     /// </summary>
     public Func<RuntimeSessionOptions, RuntimeSessionOptions> configureEditSession { get; init; } = static options => options;

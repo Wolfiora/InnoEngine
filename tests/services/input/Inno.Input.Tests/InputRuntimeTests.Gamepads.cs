@@ -19,11 +19,7 @@ public sealed partial class InputRuntimeTests
         using var source = new EventInputSource(1);
         var events = new EventDispatcher();
         using EventHub hub = events.CreateHub();
-        using InputModule runtime = ModuleFixture.Start<InputModule>(
-            new InputRoute(source.CreateBackend),
-            new IdentityAllocator(),
-            events
-        );
+        using InputModule runtime = ModuleFixture.Start<InputModule>(source, new IdentityAllocator(), events);
         int observed = 0;
         using IDisposable listener = hub.Listen<InputDeviceEvent>(evnt =>
         {
@@ -50,7 +46,7 @@ public sealed partial class InputRuntimeTests
         Guid second = Guid.NewGuid();
         source.ProcessEvent(new GamepadEvent(first, GamepadEventKind.Connected));
         using InputModule runtime = ModuleFixture.Start<InputModule>(
-            new InputRoute(source.CreateBackend),
+            source,
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -83,12 +79,12 @@ public sealed partial class InputRuntimeTests
     {
         using var source = new EventInputSource(1);
         using InputModule first = ModuleFixture.Start<InputModule>(
-            new InputRoute(source.CreateBackend),
+            source,
             new IdentityAllocator(),
             new EventDispatcher()
         );
         using InputModule second = ModuleFixture.Start<InputModule>(
-            new InputRoute(source.CreateBackend),
+            source,
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -102,6 +98,7 @@ public sealed partial class InputRuntimeTests
         InputSnapshot b = Input.snapshot;
         second.EndFrame(default);
         Assert.NotEqual(a.devices[0].instance, b.devices[0].instance);
+        second.Dispose();
         source.ProcessEvent(new WindowFocusChangedEvent(1, false));
         first.BeginFrame(default);
         InputSnapshot cleared = Input.snapshot;

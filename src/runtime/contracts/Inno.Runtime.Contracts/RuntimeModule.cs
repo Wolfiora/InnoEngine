@@ -35,7 +35,7 @@ public abstract class RuntimeModule : IDisposable
     /// Acquires module resources after every dependency has attached.
     /// </summary>
     /// <param name="context">
-    /// The owner supplying infrastructure, content, backends and dependencies.
+    /// The owner supplying infrastructure, content, services and dependencies.
     /// </param>
     /// <exception cref="InvalidOperationException">
     /// The module is already started.

@@ -12,6 +12,7 @@ namespace Inno.Rendering.Runtime;
 public sealed class RenderModule : RuntimeModule, IRenderRequestSink
 {
     private readonly List<RenderRequest> m_requests = [];
+    private IRenderRequestSink? m_output;
     private bool m_produced;
 
     /// <inheritdoc/>
@@ -27,13 +28,16 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     }
 
     /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context) => context.services.TryGet(out m_output);
+
+    /// <inheritdoc/>
     protected override void OnProduceOutput(RuntimeContext context)
     {
-        if (m_requests.Count != 0 && context.backends.TryGet(out IRenderRequestSink? output))
+        if (m_requests.Count != 0 && m_output is not null)
         {
             foreach (RenderRequest request in m_requests)
             {
-                output.Submit(request);
+                m_output.Submit(request);
             }
         }
         m_requests.Clear();
@@ -49,5 +53,9 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     }
 
     /// <inheritdoc/>
-    protected override void OnStop(RuntimeContext context) => m_requests.Clear();
+    protected override void OnStop(RuntimeContext context)
+    {
+        m_requests.Clear();
+        m_output = null;
+    }
 }

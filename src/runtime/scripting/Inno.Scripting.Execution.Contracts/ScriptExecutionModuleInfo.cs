@@ -3,10 +3,10 @@ using System.Collections.Immutable;
 namespace Inno.Scripting.Execution;
 
 /// <summary>
-/// Detached description of one module or backend without live type or instance references.
+/// Detached description of one module or service without live type or instance references.
 /// </summary>
 /// <param name="id">
-/// Stable module or backend identifier.
+/// Stable module or service identifier.
 /// </param>
 /// <param name="name">
 /// Display name.
@@ -33,7 +33,7 @@ namespace Inno.Scripting.Execution;
 /// Direct prerequisites by ID.
 /// </param>
 /// <param name="isModule">
-/// False for backends.
+/// False for services.
 /// </param>
 public sealed record ScriptExecutionModuleInfo(
     string id,

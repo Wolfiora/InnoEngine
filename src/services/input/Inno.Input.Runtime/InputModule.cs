@@ -31,14 +31,14 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        InputRoute route = context.backends.Get<InputRoute>();
+        IInputSource source = context.services.Get<IInputSource>();
         IdentityAllocator identities = context.identities;
         EventDispatcher events = context.events;
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(events);
         m_identities = identities;
         m_events = events;
-        m_backend = route.open();
+        m_backend = source.CreateBackend();
         m_backend.AttachDevices(this);
     }
 
