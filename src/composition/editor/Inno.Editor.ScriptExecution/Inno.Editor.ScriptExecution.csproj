@@ -34,7 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
+    <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../adapters/presentation/Inno.Adapter.Presentation/Inno.Adapter.Presentation.csproj" />
     <ProjectReference Include="../../../services/audio/Inno.Audio.Runtime/Inno.Audio.Runtime.csproj" />
     <ProjectReference Include="../../../services/audio/Inno.Audio/Inno.Audio.csproj" />

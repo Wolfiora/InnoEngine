@@ -27,6 +27,6 @@
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" />
-    <ProjectReference Include="../Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" />
+    <ProjectReference Include="../Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
   </ItemGroup>
 </Project>
