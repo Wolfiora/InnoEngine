@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
@@ -80,10 +81,13 @@ public sealed partial class Renderer
         lock (m_contributorLock)
         {
             m_frameContributors = m_contributorSnapshot;
+            m_frameOverlaySources = m_overlaySnapshot;
         }
+        PruneOverlayVersions();
         try
         {
             m_resourceService.BeginFrame(m_frameIndex);
+            m_resourceService.BeginGraphResourceUse();
             m_uploads.BeginFrame(m_frameIndex);
             targets.PrepareFrame();
             m_primaryPresentationSize = m_device.primaryPresentationSize;
@@ -108,6 +112,7 @@ public sealed partial class Renderer
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
             m_frameContributors = RenderContributorSnapshot.EMPTY;
+            m_frameOverlaySources = [];
             m_scratch.Clear();
             throw;
         }
@@ -119,9 +124,11 @@ public sealed partial class Renderer
             }
             finally
             {
+                m_resourceService.EndGraphResourceUse();
                 m_resourceService.EndMutation();
                 m_frameOpen = false;
                 m_frameContributors = RenderContributorSnapshot.EMPTY;
+                m_frameOverlaySources = [];
                 m_scratch.Clear();
             }
             throw;
@@ -144,26 +151,29 @@ public sealed partial class Renderer
         using ContentReadScope content = GetFrameContentScope();
         InputSnapshot input = m_inputSnapshotProvider?.Invoke() ?? InputSnapshot.empty;
         RenderOutputInput outputInput = CreatePrimaryOutputInput(input);
-        var context = new RenderRequestProviderContext(
-            this,
-            content,
-            m_device.capabilities,
-            m_primaryPresentationSize,
-            m_primaryPresentationViewport,
-            m_frameIndex,
-            deltaTime,
-            this,
-            outputInput
-        );
         if (m_primaryModelOutputEnabled)
         {
             CollectModelOutput(content, input, outputInput, deltaTime);
         }
         foreach (RenderExtensionRegistry.RequestProviderEntry entry in m_requestProviders.providers)
         {
+            using var sink = new ProviderRequestSink();
             try
             {
-                entry.provider.Submit(context);
+                entry.provider.Submit(
+                    new RenderRequestProviderContext(
+                        sink,
+                        content,
+                        m_device.capabilities,
+                        m_primaryPresentationSize,
+                        m_primaryPresentationViewport,
+                        m_frameIndex,
+                        deltaTime,
+                        this,
+                        outputInput
+                    )
+                );
+                sink.Commit(this);
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -227,6 +237,8 @@ public sealed partial class Renderer
         int graphCompileCount = 0;
         bool retirementPending = false;
         RenderGraphCompileResult? recordedOutput = null;
+        TaskCompletionSource<RenderGraphSnapshot>? capture = null;
+        RenderGraphSnapshot? snapshot = null;
         try
         {
             lock (m_requests)
@@ -271,14 +283,23 @@ public sealed partial class Renderer
                 if (work.composition is CompositionRequest composition)
                 {
                     target = composition.target;
-                    built = BuildComposition(graph, composition, ref requestIndex);
+                    _ = CollectOverlays(composition.outputID, composition.viewport);
+                    built = BuildComposition(graph, composition, m_scratch.overlays, ref requestIndex);
                 }
                 else
                 {
                     RenderRequest request = work.request!;
                     target = request.target;
-                    bool preservePresentationTarget = presentation.MustPreserve(request);
-                    built = TryBuildRequest(graph, request, requestIndex++, preservePresentationTarget);
+                    if (CollectOverlays(request.outputID, request.viewport)
+                        && TryCreateOverlayComposition(request, out CompositionRequest overlaid)
+                    ) {
+                        built = BuildComposition(graph, overlaid, m_scratch.overlays, ref requestIndex);
+                    }
+                    else
+                    {
+                        bool preservePresentationTarget = presentation.MustPreserve(request);
+                        built = TryBuildRequest(graph, request, requestIndex++, preservePresentationTarget);
+                    }
                     if (built)
                     {
                         presentation.Commit(request);
@@ -300,26 +321,31 @@ public sealed partial class Renderer
 
             AddContributors(graph, m_scratch.contributors);
             graphCompileCount++;
-            RenderGraphCompileResult result = CompileFrameGraph(graph);
+            capture = TakeGraphCapture();
+            RenderGraphCompileResult result = capture is null
+                                              ? graph.Compile()
+                                              : graph.CompileWithSnapshot(m_frameIndex, out snapshot);
             culledPassCount = result.culledPassCount;
             PublishGraphDiagnostics(result.diagnostics, "Frame");
             if (result.graph is not null)
             {
-                executedViewCount = result.graph.passes.Count;
-                if (executedViewCount != 0)
+                if (result.graph.passes.Count != 0)
                 {
                     m_resourceService.EndMutation();
                     m_device.Execute(result.graph, m_frameIndex);
+                    executedViewCount = result.graph.passes.Count;
                     m_resourceService.BeginMutation();
                 }
             }
             recordedOutput = result;
+            m_resourceService.EndGraphResourceUse();
             m_resourceService.SweepUnused();
             m_uploads.SweepUnused();
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception exception)
         {
-            retirementPending = true;
+            capture?.TrySetException(exception);
+            retirementPending = RetirementPendingException.Find(exception) is not null;
             throw;
         }
         finally
@@ -329,12 +355,22 @@ public sealed partial class Renderer
                 if (!retirementPending)
                 {
                     EndRenderingFrame(executedViewCount, culledPassCount, graphCompileCount, recordedOutput);
+                    if (snapshot is not null)
+                    {
+                        capture?.TrySetResult(snapshot);
+                    }
                 }
+            }
+            catch (Exception exception)
+            {
+                capture?.TrySetException(exception);
+                throw;
             }
             finally
             {
                 m_scratch.Clear();
                 m_frameContributors = RenderContributorSnapshot.EMPTY;
+                m_frameOverlaySources = [];
             }
         }
     }
@@ -361,6 +397,10 @@ public sealed partial class Renderer
         {
             CompleteFrameState(deviceFrameEndFailed: true);
             throw;
+        }
+        finally
+        {
+            m_resourceService.EndGraphResourceUse();
         }
         try
         {
@@ -435,22 +475,32 @@ public sealed partial class Renderer
         return new RenderGraphBuilder(m_graphGeneration, m_device.capabilities);
     }
 
-    private sealed class ViewContentSink : IViewContentSink
+    private sealed class ViewContentSink(List<ViewContentItem> items) : IViewContentSink, IDisposable
     {
-        private readonly List<ViewContentItem> m_items = [];
+        private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
+        private readonly int m_initialCount = items.Count;
+        private List<ViewContentItem>? m_items = items;
+        private bool m_committed;
 
-        /// <summary>
-        /// Submits validated work to the active backend for ordered processing.
-        /// </summary>
-        /// <param name="item">
-        /// The stored item associated with the validated handle.
-        /// </param>
-        public void Submit(ViewContentItem item)
+        void IViewContentSink.Submit(ViewContentItem item)
         {
+            if (Environment.CurrentManagedThreadId != m_ownerThreadID || m_items is null)
+            {
+                throw new InvalidOperationException("The content sink is borrowed for the source callback only.");
+            }
             ArgumentNullException.ThrowIfNull(item);
             m_items.Add(item);
         }
 
-        internal IReadOnlyList<ViewContentItem> items => m_items;
+        void IDisposable.Dispose()
+        {
+            if (!m_committed && m_items is not null)
+            {
+                m_items.RemoveRange(m_initialCount, m_items.Count - m_initialCount);
+            }
+            m_items = null;
+        }
+
+        internal void Commit() => m_committed = true;
     }
 }

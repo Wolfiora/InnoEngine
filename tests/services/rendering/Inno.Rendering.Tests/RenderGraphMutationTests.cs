@@ -8,6 +8,19 @@ namespace Inno.Rendering.Tests;
 public sealed class RenderGraphMutationTests
 {
     [Fact]
+    public void GraphsWithTheSameGenerationRejectEachOthersHandles()
+    {
+        RenderGraphBuilder first = CreateGraph();
+        RenderGraphBuilder second = CreateGraph();
+        RenderTextureHandle firstTexture = first.CreateTexture("First", Descriptor());
+        RenderTextureHandle secondTexture = second.CreateTexture("Second", Descriptor());
+
+        Assert.Throws<ArgumentException>(() => second.MarkOutput(firstTexture));
+        Assert.Throws<ArgumentException>(() => first.MarkOutput(secondTexture));
+        second.MarkOutput(secondTexture);
+    }
+
+    [Fact]
     public void LaterScopeCannotChangeAnyPreviouslyAcceptedPassDeclaration()
     {
         RenderGraphBuilder graph = CreateGraph();

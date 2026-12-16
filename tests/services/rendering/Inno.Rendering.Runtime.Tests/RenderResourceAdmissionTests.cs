@@ -137,6 +137,30 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     }
 
     [Fact]
+    public void SameFrameReplacementKeepsBothImportedBufferRevisionsUntilExecution()
+    {
+        IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
+        using var runtime = new Renderer(
+            m_types,
+            new Inno.Rendering.Runtime.RendererOptions(
+                backend,
+                new TestDiagnosticSink(),
+                resourceLimits: new RenderResourceLimits { resourcesPerKind = 1 }
+            )
+        );
+        var pipeline = new RenderPipelineAsset { pipelineTypeId = VersionedBufferPipeline.EXTENSION_ID };
+        runtime.Submit(CreateRequest("First revision", pipeline));
+        runtime.Submit(CreateRequest("Second revision", pipeline, priority: 1));
+
+        runtime.RenderFrame(0f);
+
+        Assert.Equal(2, device.createdBuffers.Count);
+        CompiledRenderGraph graph = Assert.IsType<CompiledRenderGraph>(device.lastGraph);
+        Assert.Equal(device.createdBuffers, graph.buffers.Select(static buffer => buffer.persistentHandle));
+        Assert.Equal(device.createdBuffers[0], Assert.Single(device.destroyedBuffers));
+    }
+
+    [Fact]
     public async Task ReadbackAdmissionIsRejectedBeforeAllocatingASecondNativeOperation()
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
@@ -306,5 +330,28 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
 
         Assert.Equal(2, device.cancelReadbackCount);
         runtime.Dispose();
+    }
+
+    [RenderPipelineExtension(EXTENSION_ID)]
+    private sealed class VersionedBufferPipeline : RenderPipeline
+    {
+        internal const string EXTENSION_ID = "tests.runtime.versioned-buffer";
+
+        public override void Build(RenderPipelineContext context)
+        {
+            var descriptor = new RenderBufferDescriptor(1, 4, RenderBufferUsage.Uniform);
+            PersistentBufferHandle buffer = context.resourceService.AcquireBuffer(
+                new RenderPersistentResourceID(EXTENSION_ID),
+                context.request.priority,
+                new PersistentBufferDescriptor(descriptor),
+                new byte[4],
+                "Versioned buffer"
+            );
+            RenderBufferHandle imported = context.graph.ImportBuffer("Versioned buffer", buffer, descriptor);
+            context.graph.AddRasterPass("Read revision", new RenderPhaseID(EXTENSION_ID), 0, static (
+                _,
+                _
+            ) => {}).ReadBuffer(imported).HasSideEffect();
+        }
     }
 }

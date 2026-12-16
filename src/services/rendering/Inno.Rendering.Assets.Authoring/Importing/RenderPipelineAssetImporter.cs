@@ -86,6 +86,14 @@ internal sealed class RenderPipelineAssetImporter : AssetImporter<RenderPipeline
 
     private static void Validate(RenderPipelineAsset asset)
     {
+        if (asset.pipelineTypeId == string.Empty && asset.features.Length == 0
+            && asset.pipelineState.stableTypeId == Guid.Empty
+            && asset.pipelineState.propertyData is { Length: 0 }
+            && asset.pipelineState.dependencies is { Length: 0 }
+        ) {
+            // The empty creation template can be authored before choosing an extension.
+            return;
+        }
         ArgumentException.ThrowIfNullOrWhiteSpace(asset.pipelineTypeId);
         string? duplicate = asset.features
             .GroupBy(static feature => feature.featureTypeId, StringComparer.Ordinal)

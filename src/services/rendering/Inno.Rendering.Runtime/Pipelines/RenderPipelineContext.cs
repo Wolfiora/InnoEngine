@@ -91,8 +91,12 @@ public sealed class RenderPipelineContext
     public RenderRequest request { get; }
 
     /// <summary>
-    /// Gets selected pipeline configuration.
+    /// Gets the canonical asset selected for the request.
     /// </summary>
+    /// <remarks>
+    /// Read extension settings through the generation's Configure hook. The canonical asset can contain a candidate
+    /// revision while this request uses the last successfully configured generation.
+    /// </remarks>
     public RenderPipelineAsset pipelineAsset { get; }
 
     /// <summary>
@@ -142,4 +146,19 @@ public sealed class RenderPipelineContext
     /// Gets the imported offscreen target, or an invalid handle for the backbuffer.
     /// </summary>
     public RenderTextureHandle outputTexture { get; }
+
+    internal RenderPipelineContext WithResources(RenderResourceMap stagedResources)
+        => new(
+            request,
+            pipelineAsset,
+            graph,
+            capabilities,
+            stagedResources,
+            diagnostics,
+            resourceService,
+            uploads,
+            frameIndex,
+            preservePresentationTarget,
+            outputTexture
+        );
 }

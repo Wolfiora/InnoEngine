@@ -36,12 +36,18 @@ internal sealed class RenderRequestQueue : IRenderRequestSink
                     }
                 }
             }
-            if (currentRequests.Count + pendingRequests.Count
-                + currentCompositions.Count + pendingCompositions.Count >= CAPACITY
-            ) {
-                throw new InvalidOperationException("The rendering request queue is at capacity.");
-            }
+            EnsureCapacity(1);
             queue.Add(request);
+        }
+    }
+
+    internal void EnsureCapacity(int additional)
+    {
+        int queuedCount = currentRequests.Count + pendingRequests.Count
+                          + currentCompositions.Count + pendingCompositions.Count;
+        if (additional > CAPACITY - queuedCount)
+        {
+            throw new InvalidOperationException("The rendering request queue is at capacity.");
         }
     }
 }
@@ -52,5 +58,6 @@ internal sealed record CompositionRequest(
     RenderViewport viewport,
     RenderTextureFormat format,
     RenderRequest[] layers,
-    int priority
+    int priority,
+    string? outputID
 );

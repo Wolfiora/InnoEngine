@@ -44,8 +44,12 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
     private readonly RenderLayerCompositor m_compositor;
     private readonly RenderExtensionRegistry m_extensions;
     private readonly GraphicsSettingsState m_graphicsSettings;
+    private readonly List<IRenderOverlaySource> m_overlaySources = [];
+    private readonly Dictionary<OverlayVersionKey, OverlayVersion> m_overlayVersions = [];
     private RenderContributorSnapshot m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
     private RenderContributorSnapshot m_frameContributors = RenderContributorSnapshot.EMPTY;
+    private IRenderOverlaySource[] m_overlaySnapshot = [];
+    private IRenderOverlaySource[] m_frameOverlaySources = [];
     private long m_prunedTypeCacheVersion = -1;
     private ulong m_frameIndex;
     private uint m_graphGeneration;
@@ -192,7 +196,7 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
     {
         ArgumentNullException.ThrowIfNull(context);
         EnsureActive();
-        var sink = new ViewContentSink();
+        List<ViewContentItem> items = [];
         foreach (RenderExtensionRegistry.ContentSourceEntry entry in m_extensions.extensions.sources.sources)
         {
             if (context.sourceIDs is { } sourceIDs
@@ -200,9 +204,11 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
             ) {
                 continue;
             }
+            using var sink = new ViewContentSink(items);
             try
             {
                 entry.source.Collect(context, sink);
+                sink.Commit();
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -220,7 +226,7 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
                 );
             }
         }
-        return sink.items;
+        return items.AsReadOnly();
     }
 
     /// <summary>

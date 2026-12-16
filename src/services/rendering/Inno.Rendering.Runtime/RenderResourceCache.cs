@@ -9,7 +9,8 @@ namespace Inno.Rendering.Runtime;
 
 internal sealed class RenderResourceCache<TKey, TEntry>(
     Action<TEntry> release,
-    int capacity
+    int capacity,
+    Func<bool> deferRetirement
 ) : IEnumerable<KeyValuePair<TKey, TEntry>>, IDisposable
     where TKey : notnull
     where TEntry : class
@@ -66,8 +67,10 @@ internal sealed class RenderResourceCache<TKey, TEntry>(
     {
         ObjectDisposedException.ThrowIf(m_stopping, this);
         Drain();
-        if (!m_entries.ContainsKey(key) && m_entries.Count >= capacity)
-        {
+        // Keep a bounded replacement allowance while graph declarations retain older handles.
+        if ((long)m_entries.Count + m_retiring.Count >= 2L * capacity
+            || (!m_entries.ContainsKey(key) && m_entries.Count >= capacity)
+        ) {
             m_rejected++;
             throw new InvalidOperationException($"Rendering resource capacity {capacity} has been reached.");
         }
@@ -105,6 +108,11 @@ internal sealed class RenderResourceCache<TKey, TEntry>(
 
     internal void Drain()
     {
+        // Replaced entries can still be referenced by earlier declarations in the same graph.
+        if (m_retiring.Count > 0 && !m_stopping && deferRetirement())
+        {
+            return;
+        }
         List<Exception> failures = m_failures;
         while (m_retiring.TryPeek(out TEntry? entry))
         {
