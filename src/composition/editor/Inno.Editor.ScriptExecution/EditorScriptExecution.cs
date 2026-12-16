@@ -182,7 +182,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RuntimeModuleFactory.For<AnimationModule>(),
                         RuntimeModuleFactory.For<RenderModule>(),
                         renderOutput,
-                        new InputBackend(() => inputBackend),
+                        new InputBackend(
+                            () => inputBackend,
+                            content is null ? null : Settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile
+                        ),
                         new AnimationRuntimeOptions()
                     ];
                     if (kind == RuntimeSessionKind.Preview)

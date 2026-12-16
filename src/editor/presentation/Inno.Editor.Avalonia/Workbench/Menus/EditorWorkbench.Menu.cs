@@ -15,9 +15,11 @@ internal sealed partial class EditorWorkbench
 {
     private const string MENU_AREA = "editor/main-menu";
     private readonly NativeMenu m_nativeMenu = new();
+    private readonly List<(NativeMenuItem item, KeyGesture gesture)> m_nativeMenuGestures = [];
     private Guid m_menuGeneration;
     private bool m_menuNeedsRefresh = true;
     private bool m_nativeMenuOpen;
+    private bool m_keyboardCapture;
 
     private void AdvanceMenu()
     {
@@ -32,6 +34,7 @@ internal sealed partial class EditorWorkbench
         IReadOnlyList<EditorMenuItem> items = interaction.BuildMenu().items;
         MainMenuEntry.ItemsSource = CreateMenuItems(interaction, items, generation);
         // Keep the same root for hosts that export the menu to the desktop.
+        m_nativeMenuGestures.Clear();
         m_nativeMenu.Items.Clear();
         PopulateNativeMenu(m_nativeMenu, interaction, items, generation, topLevel: true);
         AddNativeWindowCommands(m_nativeMenu);
@@ -92,7 +95,7 @@ internal sealed partial class EditorWorkbench
                 if ((item.actionID is not (SceneActionIDs.SAVE or "editor/undo" or "editor/redo") || !PanelHandlesDocumentShortcuts())
                     && interaction.TryGetShortcut(item.actionID, out HotKeyGesture shortcut)
                 ) {
-                    entry.Gesture = GetMenuGesture(shortcut);
+                    RegisterNativeMenuGesture(entry, GetMenuGesture(shortcut));
                 }
                 if (entry.IsEnabled)
                 {
@@ -112,6 +115,27 @@ internal sealed partial class EditorWorkbench
            && (focused.FindAncestorOfType<AvaloniaShaderGraphPanel>() is { handlesDocumentShortcuts: true }
                || focused.FindAncestorOfType<AvaloniaCodeEditor>() is { handlesDocumentShortcuts: true });
 
+    private void SetNativeMenuKeyboardCapture(bool captured)
+    {
+        m_keyboardCapture = captured;
+        foreach ((NativeMenuItem item, KeyGesture gesture) in m_nativeMenuGestures)
+        {
+            item.Gesture = captured ? null : gesture;
+        }
+    }
+
+    private void RegisterNativeMenuGesture(
+        NativeMenuItem item,
+        KeyGesture? gesture
+    ) {
+        if (gesture is null)
+        {
+            return;
+        }
+        m_nativeMenuGestures.Add((item, gesture));
+        item.Gesture = m_keyboardCapture ? null : gesture;
+    }
+
     private void AddNativeWindowCommands(NativeMenu root)
     {
         NativeMenuItem? entry = root.Items.OfType<NativeMenuItem>().FirstOrDefault(static item => item.Header == "Window");
@@ -127,7 +151,8 @@ internal sealed partial class EditorWorkbench
         {
             menu.Items.Insert(0, new NativeMenuItemSeparator());
         }
-        var minimize = new NativeMenuItem("Minimize") { Gesture = new KeyGesture(Key.M, KeyModifiers.Meta) };
+        var minimize = new NativeMenuItem("Minimize");
+        RegisterNativeMenuGesture(minimize, new KeyGesture(Key.M, KeyModifiers.Meta));
         minimize.Click += (
             _,
             _
@@ -162,7 +187,8 @@ internal sealed partial class EditorWorkbench
             Key key,
             Action execute
         ) {
-            var command = new NativeMenuItem(title) { Gesture = new KeyGesture(key, KeyModifiers.Meta) };
+            var command = new NativeMenuItem(title);
+            RegisterNativeMenuGesture(command, new KeyGesture(key, KeyModifiers.Meta));
             command.Click += (
                 _,
                 _
