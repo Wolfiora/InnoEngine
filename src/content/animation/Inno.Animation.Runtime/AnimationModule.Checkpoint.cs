@@ -90,18 +90,35 @@ public sealed partial class AnimationModule
             {
                 throw new InvalidDataException($"Animation destination '{target.persistentID}' has retired.");
             }
-            slots[index++] = new AnimationSessionSnapshot.Slot
+            var slot = new AnimationSessionSnapshot.Slot
             {
                 playbackID = playback.playbackID,
                 targetID = target.persistentID,
                 isSamplingOnly = target.isSamplingOnly,
                 options = playback.options,
-                state = playback.state,
-                time = playback.time,
-                duration = playback.clip.duration,
-                tracks = playback.clip.tracks,
-                events = playback.clip.events
+                state = playback.state
             };
+            if (playback is { controller: { } controller, definition: { } definition })
+            {
+                slot.isController = true;
+                slot.assetID = playback.assetID;
+                slot.defaultState = definition.defaultState;
+                slot.states = definition.states;
+                slot.parameters = [.. definition.parameters];
+                slot.transitions = definition.transitions;
+                slot.blendTrees = definition.blendTrees;
+                slot.motions = definition.motions;
+                slot.controller = controller.Capture();
+            }
+            else
+            {
+                AnimationClipSnapshot clip = playback.clip!;
+                slot.time = (float)playback.time;
+                slot.duration = clip.duration;
+                slot.tracks = clip.tracks;
+                slot.events = clip.events;
+            }
+            slots[index++] = slot;
         }
         return serialization.CaptureSnapshot(new AnimationSessionSnapshot { slots = slots }).ToArray(byteLimit);
     }
@@ -150,7 +167,8 @@ public sealed partial class AnimationModule
             AnimationSessionSnapshot.Slot slot = slots[index];
             if (slot.playbackID == Guid.Empty || !identities.Add(slot.playbackID)
                 || slot.isSamplingOnly != (slot.targetID == Guid.Empty)
-                || !Enum.IsDefined(slot.state) || !float.IsFinite(slot.time) || slot.time < 0f || slot.time > slot.duration
+                || !Enum.IsDefined(slot.state) || !float.IsFinite(slot.time) || slot.time < 0f
+                || !slot.isController && slot.time > slot.duration
             ) {
                 throw new InvalidDataException($"Animation slot '{slot.playbackID}' has invalid playback state.");
             }
@@ -161,13 +179,10 @@ public sealed partial class AnimationModule
             }
 
             ValidateOptions(slot.options);
-            var clip = new AnimationClipAsset { duration = slot.duration, tracks = slot.tracks, events = slot.events };
-            clip.Validate();
-            replacements[index] = new Playback(AnimationClipSnapshot.Capture(clip), target, slot.options, 1, slot.playbackID)
-            {
-                state = slot.state,
-                time = slot.time
-            };
+            Playback replacement = slot.isController ? RestoreController(slot, target) : RestoreClip(slot, target);
+            replacement.generation = 1;
+            replacement.state = slot.state;
+            replacements[index] = replacement;
         }
 
         // A preparation refresh can reuse this runtime, so retire its handle domain before reusing slot numbers.
@@ -182,5 +197,43 @@ public sealed partial class AnimationModule
             m_slotGenerations.Add(playback.generation);
             m_playbacks.Add(playback);
         }
+    }
+
+    private static Playback RestoreClip(
+        AnimationSessionSnapshot.Slot slot,
+        AnimationTarget target
+    ) {
+        var clip = new AnimationClipAsset { duration = slot.duration, tracks = slot.tracks, events = slot.events };
+        clip.Validate();
+        return new Playback(target, slot.options, slot.playbackID) { clip = AnimationClipSnapshot.Capture(clip), time = slot.time };
+    }
+
+    private static Playback RestoreController(
+        AnimationSessionSnapshot.Slot slot,
+        AnimationTarget target
+    ) {
+        var definition = new AnimationAsset
+        {
+            defaultState = slot.defaultState,
+            states = slot.states ?? [],
+            parameters = [.. slot.parameters ?? []],
+            transitions = slot.transitions ?? [],
+            blendTrees = slot.blendTrees ?? [],
+            motions = slot.motions ?? []
+        };
+        try
+        {
+            definition.Validate();
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new InvalidDataException($"Animation slot '{slot.playbackID}' has an invalid controller.", exception);
+        }
+        var controller = new AnimationControllerPlayback(definition);
+        if (!controller.TryRestore(slot.controller) || controller.status.playbackID != slot.playbackID)
+        {
+            throw new InvalidDataException($"Animation slot '{slot.playbackID}' has inconsistent controller state.");
+        }
+        return CreateControllerPlayback(controller, definition, slot.assetID, target, slot.options);
     }
 }

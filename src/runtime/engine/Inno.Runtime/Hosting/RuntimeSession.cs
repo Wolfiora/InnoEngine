@@ -30,7 +30,6 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly LogSessionContext m_logContext = new();
     private readonly CancellationTokenSource m_bindingLifetime = new();
     private readonly EngineHost m_host;
-    private readonly Logger m_animationPropertyLog;
     private readonly IdentityAllocator m_identities;
     private readonly CoroutineScheduler m_coroutines = new();
     private readonly SessionCoroutineRegistry m_coroutineGenerations;
@@ -56,7 +55,6 @@ public sealed partial class RuntimeSession : IDisposable
         RuntimeSessionOptions options
     ) {
         m_host = host;
-        m_animationPropertyLog = host.logs.CreateLogger<PropertyAnimator>();
         this.options = Validate(options);
         this.sessionID = LogSessionID.Create();
         m_random = new RuntimeRandom(

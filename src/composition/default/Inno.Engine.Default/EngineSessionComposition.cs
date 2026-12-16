@@ -1,5 +1,6 @@
 using System;
 using Inno.Adapter;
+using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Audio.Runtime;
 using Inno.Input.Runtime;
@@ -18,6 +19,9 @@ public sealed class EngineSessionComposition
     /// </summary>
     /// <param name="session">
     /// The session receiving the modules and services.
+    /// </param>
+    /// <param name="animation">
+    /// Animation settings and property bindings for this session.
     /// </param>
     /// <param name="adapters">
     /// The host's neutral adapter catalog.
@@ -39,6 +43,7 @@ public sealed class EngineSessionComposition
     /// </param>
     public EngineSessionComposition(
         RuntimeSession session,
+        AnimationRuntimeOptions animation,
         IAdapterCatalog adapters,
         AdapterSelection selection,
         InputBackend inputBackend,
@@ -47,12 +52,14 @@ public sealed class EngineSessionComposition
         Func<IApplicationStorage> createStorage
     ) {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(animation);
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentNullException.ThrowIfNull(inputBackend);
         ArgumentNullException.ThrowIfNull(audioBackend);
         ArgumentNullException.ThrowIfNull(artifacts);
         ArgumentNullException.ThrowIfNull(createStorage);
         this.session = session;
+        this.animation = animation;
         this.adapters = adapters;
         this.selection = selection;
         this.inputBackend = inputBackend;
@@ -65,6 +72,11 @@ public sealed class EngineSessionComposition
     /// Gets the isolated session selected by the product.
     /// </summary>
     public RuntimeSession session { get; }
+
+    /// <summary>
+    /// Gets the session animation configuration.
+    /// </summary>
+    public AnimationRuntimeOptions animation { get; }
 
     /// <summary>
     /// Gets the backend-neutral adapter factory catalog.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia.Automation;
@@ -6,8 +7,12 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Settings;
+using Inno.Editor.Assets;
 using Inno.Editor.SettingsEditing;
+using Inno.Input;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scene.Layers;
@@ -27,6 +32,7 @@ internal sealed partial class AvaloniaSettingsWindow
         return m_session.GetValue(definition) switch
         {
             GamePresentationSettings presentation => DisplaySettings(presentation, Changed),
+            InputProjectSettings input => InputProfileField(input, field),
             ProjectIdentitySettings identity => NameEditor(
                 "Project ID",
                 identity.projectId,
@@ -41,6 +47,47 @@ internal sealed partial class AvaloniaSettingsWindow
             GameLayerCatalog layers => LayerSettings(layers, Changed),
             _ => null
         };
+    }
+
+    private ComboBox? InputProfileField(
+        InputProjectSettings settings,
+        SettingsField field
+    ) {
+        if (!m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null)
+        {
+            return null;
+        }
+        IAssetLookup lookup = assets.pipeline.ForScope(AssetDeploymentScope.Runtime);
+        string? token = settings.profile is { } profile
+                        ? ReadChoices().FirstOrDefault(choice => choice.persistentID == profile.identity.persistentID).token
+                          ?? string.Empty
+                        : null;
+        return new AvaloniaFormFields(m_resolveAssetDrag).SelectAssetReference(field.label, token, ReadChoices, SelectProfile);
+
+        IReadOnlyList<AssetReferenceChoice> ReadChoices()
+            => assets.GetReferenceChoices(typeof(InputActionProfile), AssetDeploymentScope.Runtime);
+
+        void SelectProfile(string? selected)
+        {
+            InputActionProfile? value = null;
+            if (selected is not null)
+            {
+                AssetReferenceChoice choice = ReadChoices().FirstOrDefault(candidate => candidate.token == selected);
+                if (choice.persistentID == Guid.Empty
+                    || !lookup.TryLoad(choice.persistentID, out value)
+                    || value is not { isMissing: false }
+                ) {
+                    m_error.Text = "The selected input action profile is unavailable.";
+                    m_error.IsVisible = true;
+                    RenderPage();
+                    return;
+                }
+            }
+            settings.profile = value;
+            m_error.IsVisible = false;
+            m_session.UpdateDirty(field);
+            UpdateButtons();
+        }
     }
 
     private StackPanel DisplaySettings(

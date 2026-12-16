@@ -317,7 +317,7 @@ internal sealed partial class AvaloniaInspector
                     }
                     else
                     {
-                        runtime.Content = InspectorLabel("Select an Animator using this asset to view playback values.");
+                        runtime.Content = InspectorLabel("Select an object with one active playback of this animation.");
                         update = null;
                     }
                 }

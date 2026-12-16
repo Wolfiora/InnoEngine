@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -104,8 +105,8 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     /// <param name="historyKind">
     /// The neutral History protocol registered by this feature.
     /// </param>
-    /// <param name="extension">
-    /// The mounted source extension including its leading dot.
+    /// <param name="extensions">
+    /// The supported source extensions including their leading dots.
     /// </param>
     /// <param name="label">
     /// The display name for the source kind.
@@ -117,7 +118,7 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
         EditorContext context,
         string providerID,
         string historyKind,
-        string extension,
+        IReadOnlyList<string> extensions,
         string label,
         string editAction
     ) {
@@ -135,7 +136,7 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
             interactions,
             providerID,
             historyKind,
-            extension,
+            extensions,
             label,
             static bytes => UTF8.GetString(bytes),
             static text => UTF8.GetBytes(text)

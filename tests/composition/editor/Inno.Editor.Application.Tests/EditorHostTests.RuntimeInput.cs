@@ -1,12 +1,15 @@
 using System;
 using System.Linq;
+using System.Text.Json;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Core.Input;
 using Inno.Editor.Application;
+using Inno.Editor.Automation;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Scene;
 using Inno.Testing.Runtime;
@@ -38,6 +41,11 @@ public sealed partial class EditorHostTests
                 play = CreatePlayLoop(product, gameInput, routing)
             ]
         );
+        Guid automationSession = Guid.NewGuid();
+        using var automation = new EditorAutomationDispatcher(automationSession, host.interactions);
+        JsonElement emptyMonitor = ReadInputMonitor(automation, automationSession);
+        Assert.Equal(0, emptyMonitor.GetProperty("frameIndex").GetInt64());
+        Assert.Empty(emptyMonitor.GetProperty("devices").EnumerateArray());
         GameScene source = host.scenes.LoadNewSceneAdditive();
         _ = source.AddSystem<PreviewCounterSystem>();
         using EditorActionClient owner = host.interactions.CreateClient();
@@ -176,6 +184,11 @@ public sealed partial class EditorHostTests
         StepPlay();
         AssertPlayInput(nameof(PlayCounterSystem.keyDown), true);
         AssertPlayInput(nameof(PlayCounterSystem.gamepadSouthDown), true);
+        JsonElement monitor = ReadInputMonitor(automation, automationSession);
+        Assert.Equal(play.inputSnapshot.frameIndex, monitor.GetProperty("frameIndex").GetInt64());
+        JsonElement device = Assert.Single(monitor.GetProperty("devices").EnumerateArray());
+        Assert.Equal(Gamepad.TYPE_ID, device.GetProperty("typeID").GetString());
+        Assert.Equal(1d, device.GetProperty("controls").GetProperty(Gamepad.GetControlID(GamepadControl.South)).GetDouble());
         playOwner.Dispose();
         Assert.Empty(gameInput.connectedGamepads);
         StepPlay();
@@ -294,6 +307,21 @@ public sealed partial class EditorHostTests
                 [playScene]
             )
         );
+    }
+
+    private static JsonElement ReadInputMonitor(
+        EditorAutomationDispatcher automation,
+        Guid session
+    ) {
+        EditorAutomationResponse reply = automation.Dispatch(new EditorAutomationRequest
+        {
+            requestID = Guid.NewGuid(),
+            sessionID = session,
+            operation = "query",
+            query = "input/monitor"
+        });
+        Assert.Equal("Succeeded", reply.status);
+        return reply.data!.Value;
     }
 
     private static EditorActionRequest InputRequest(

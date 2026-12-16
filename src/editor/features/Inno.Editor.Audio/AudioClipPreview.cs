@@ -87,7 +87,7 @@ public sealed class AudioClipPreview : IDisposable
         }
         if (audition is { } worker)
         {
-            (m_host as EditorAudioHost)?.ReleaseLocalPreview();
+            m_host.ReleaseLocalPreview();
             m_workerLease = worker.Play(clip);
             return m_workerLease != Guid.Empty;
         }
@@ -143,5 +143,5 @@ public sealed class AudioClipPreview : IDisposable
         m_checkedRevision = revision;
     }
 
-    private IEditorAudioAudition? audition => metadata.requiresStreamDecoder ? (m_host as EditorAudioHost)?.audition : null;
+    private IEditorAudioAudition? audition => metadata.requiresStreamDecoder ? m_host.audition : null;
 }

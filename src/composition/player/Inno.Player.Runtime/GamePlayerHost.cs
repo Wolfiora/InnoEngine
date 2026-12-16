@@ -20,6 +20,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Platform;
 using Inno.Rendering;
@@ -307,9 +308,13 @@ internal sealed class GamePlayerHost : ShellHost
                 return m_composition.CreateSessionServices(
                     new EngineSessionComposition(
                         owner,
+                        DefaultEngine.CreateAnimationOptions(owner, m_engine),
                         adapters,
                         adapterSelection,
-                        new InputBackend(inputSource.CreateBackend),
+                        new InputBackend(
+                            inputSource.CreateBackend,
+                            settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile
+                        ),
                         DefaultEngine.CreateAudioBackend(
                             () => adapters.audio.CreateDevice(adapterSelection.audio),
                             settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)
@@ -327,6 +332,10 @@ internal sealed class GamePlayerHost : ShellHost
             .Get<AnimationModule>();
         InputModule inputRuntime = session.modules
             .Get<InputModule>();
+        if (settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile is { } profile)
+        {
+            ApplyPlayerInputBindings(inputRuntime, profile);
+        }
         var rendererOptions = new RendererOptions(
             renderDevice,
             m_renderDiagnostics,
@@ -354,6 +363,31 @@ internal sealed class GamePlayerHost : ShellHost
         {
             SceneAsset startupAsset = session.assets.Load<SceneAsset>(AssetPath.Parse(manifest.startupScene));
             session.scenes.LoadScene(startupAsset.Instantiate(m_engine.serialization, session.assets));
+        }
+    }
+
+    private void ApplyPlayerInputBindings(
+        InputModule runtime,
+        InputActionProfile profile
+    ) {
+        Logger logger = m_engine.logs.CreateLogger<GamePlayerHost>();
+        try
+        {
+            InputActionProfile merged = InputPlayerBindings.LoadAsync(
+                session.modules.Get<StorageModule>(),
+                m_engine.serialization,
+                profile,
+                message => logger.Write(LogLevel.Warn, message)
+            ).AsTask().GetAwaiter().GetResult();
+            runtime.SetActionProfile(merged);
+        }
+        catch (Exception error) when (
+            RetirementPendingException.Find(error) is null
+            && error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException
+               or ArgumentException or FormatException
+        )
+        {
+            logger.Write(LogLevel.Warn, $"Stored input bindings could not be loaded. Using the authored profile. {error.Message}");
         }
     }
 

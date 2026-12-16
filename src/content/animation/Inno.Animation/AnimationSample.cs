@@ -3,7 +3,7 @@ using System;
 namespace Inno.Animation;
 
 /// <summary>
-/// Stores one final blended value emitted for a stable binding identifier.
+/// Stores one final numeric value or provider-owned segment emitted for a stable binding identifier.
 /// </summary>
 public readonly record struct AnimationSample
 {
@@ -37,6 +37,15 @@ public readonly record struct AnimationSample
         this.value = value;
     }
 
+    private AnimationSample(
+        AnimationTarget target,
+        AnimationBindingID binding,
+        AnimationExtensionSegment segment
+    ) : this(target, binding, default(AnimationValue))
+    {
+        this.extension = segment;
+    }
+
     /// <summary>
     /// Gets the stable target binding.
     /// </summary>
@@ -48,7 +57,33 @@ public readonly record struct AnimationSample
     public AnimationTarget target { get; }
 
     /// <summary>
-    /// Gets the final blended value.
+    /// Gets the final blended value, or the default value for an extension sample.
     /// </summary>
     public AnimationValue value { get; }
+
+    /// <summary>
+    /// Gets the borrowed extension segment, or null for a numeric sample.
+    /// </summary>
+    public AnimationExtensionSegment? extension { get; }
+
+    /// <summary>
+    /// Creates a borrowed sample from the selected extension track.
+    /// </summary>
+    /// <param name="target">
+    /// The weak destination or explicit sampling-only policy.
+    /// </param>
+    /// <param name="binding">
+    /// Stable target binding.
+    /// </param>
+    /// <param name="segment">
+    /// The selected provider-owned key interval. Its keys are borrowed for the current apply operation.
+    /// </param>
+    /// <returns>
+    /// A sample describing the provider-owned interval.
+    /// </returns>
+    public static AnimationSample FromExtension(
+        AnimationTarget target,
+        AnimationBindingID binding,
+        AnimationExtensionSegment segment
+    ) => new(target, binding, segment);
 }

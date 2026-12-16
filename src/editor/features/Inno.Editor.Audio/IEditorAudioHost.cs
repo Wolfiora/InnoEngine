@@ -13,6 +13,16 @@ namespace Inno.Editor.Audio;
 public interface IEditorAudioHost : IDisposable
 {
     /// <summary>
+    /// Gets the borrowed isolated audition endpoint, or null when this host only supports local preview.
+    /// </summary>
+    IEditorAudioAudition? audition { get; }
+
+    /// <summary>
+    /// Stops the current local voice before the isolated audition endpoint takes over playback.
+    /// </summary>
+    void ReleaseLocalPreview();
+
+    /// <summary>
     /// Creates the reusable factory that contributes audio runtimes to local Editor sessions.
     /// </summary>
     /// <param name="session">

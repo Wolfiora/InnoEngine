@@ -1,3 +1,5 @@
+using Inno.Scripting.Api;
+
 namespace Inno.Animation;
 
 /// <summary>
@@ -18,7 +20,11 @@ public readonly record struct AnimationPlaybackHandle
     /// </summary>
     public bool isValid => value != 0 && runtimeGeneration != 0;
 
-    internal ulong value { get; }
+    /// <summary>
+    /// Gets the opaque slot identity used with the runtime generation to correlate this instance.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public ulong value { get; }
 
     /// <summary>
     /// Gets the isolated runtime generation that created this handle.

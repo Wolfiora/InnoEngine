@@ -334,9 +334,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
         m_sessions.Clear();
     }
 
-    internal IEditorAudioAudition? audition => m_audition;
+    /// <inheritdoc/>
+    IEditorAudioAudition? IEditorAudioHost.audition => m_audition;
 
-    internal void ReleaseLocalPreview() => ReleasePreview();
+    /// <inheritdoc/>
+    void IEditorAudioHost.ReleaseLocalPreview() => ReleasePreview();
 
     private void ApplyDefaultMixer(
         RuntimeSession session,
@@ -436,6 +438,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
 
     private sealed class PlayWorkerAudioLease(EditorAudioHost owner) : IDisposable
     {
+        /// <inheritdoc/>
         public void Dispose()
         {
             if (ReferenceEquals(owner.m_playWorker, this)) owner.m_playWorker = null;

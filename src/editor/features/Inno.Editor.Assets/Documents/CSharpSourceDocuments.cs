@@ -16,7 +16,7 @@ internal sealed class CSharpSourceDocuments : AssetTextDocuments
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
-        => StartDocuments(context, PROVIDER_ID, HISTORY, ".cs", "C#", EDIT);
+        => StartDocuments(context, PROVIDER_ID, HISTORY, [".cs"], "C#", EDIT);
 
     /// <inheritdoc/>
     protected override string ReadLanguage(AssetPath path) => LANGUAGE_ID;

@@ -14,6 +14,8 @@ namespace Inno.Animation.Runtime;
 [RuntimeModule("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
 public sealed partial class AnimationModule : RuntimeModule, IAnimationService
 {
+    private const int MAX_MARKER_CYCLES_PER_UPDATE = 64;
+
     private readonly AnimationExecutionContext m_animationExecutionContext = new();
     private readonly AnimationSampling m_animationSampling = new();
     private readonly List<Playback?> m_playbacks = [];
@@ -25,6 +27,8 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
     private AnimationPlaybackAllocator m_handles = new();
     private bool m_disposed;
     private long m_rejectedPlaybacks;
+    private long m_bindingVersion;
+    private IDiagnosticReporter? m_reloadDiagnostics;
 
     /// <summary>
     /// Gets active animation playback slots.
@@ -35,6 +39,29 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
     /// Gets playback admissions rejected by finite capacity.
     /// </summary>
     public long rejectedPlaybacks => m_rejectedPlaybacks;
+
+    /// <summary>
+    /// Captures detached controller values for the selected target in this session.
+    /// </summary>
+    /// <param name="target">
+    /// The inspected scene object.
+    /// </param>
+    /// <returns>
+    /// The sampled controllers, including distinct playback identities for repeated assets.
+    /// </returns>
+    public AnimationPlaybackProjection[] CaptureControllers(AnimationTarget target)
+    {
+        RefreshBindingGeneration();
+        List<AnimationPlaybackProjection> samples = [];
+        foreach (Playback? playback in m_playbacks)
+        {
+            if (playback is { controller: not null } && playback.target.Equals(target))
+            {
+                samples.Add(playback.controller.CaptureProjection(playback.assetID));
+            }
+        }
+        return [.. samples];
+    }
 
     /// <summary>
     /// Starts one clip with the runtime's default playback policy.
@@ -61,6 +88,12 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         AnimationClipAsset clip,
         AnimationTarget target
     ) => Play(clip, target, AnimationPlayOptions.defaultValue);
+
+    /// <inheritdoc/>
+    public AnimationPlaybackHandle Play(
+        AnimationAsset controller,
+        AnimationTarget target
+    ) => Play(controller, target, AnimationPlayOptions.defaultValue);
 
     /// <summary>
     /// Starts one clip with an explicit clock, looping, speed, layer, and blend policy.
@@ -94,42 +127,159 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         AnimationTarget target,
         AnimationPlayOptions options
     ) {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(clip);
-        if (!target.isValid)
-        {
-            throw new ArgumentException("An explicit animation destination is required.", nameof(target));
-        }
+        ValidateAdmission(target, options);
         clip.Validate();
-        ValidateOptions(options);
-        if (m_playbacks.Count - m_freeSlots.Count >= m_maxPlaybacks)
-        {
-            m_rejectedPlaybacks++;
-            throw new InvalidOperationException("Animation playback capacity has been reached.");
-        }
         AnimationClipSnapshot snapshot = AnimationClipSnapshot.Capture(clip);
-        int slot = m_freeSlots.Count > 0 ? m_freeSlots.Pop() : m_playbacks.Count;
-        uint generation;
-        if (slot == m_playbacks.Count)
-        {
-            generation = 1;
-            m_slotGenerations.Add(generation);
-        }
-        else
-        {
-            generation = m_slotGenerations[slot];
-        }
-        var playback = new Playback(snapshot, target, options, generation, Guid.NewGuid());
-        if (slot == m_playbacks.Count)
-        {
-            m_playbacks.Add(playback);
-        }
-        else
-        {
-            m_playbacks[slot] = playback;
-        }
-        return m_handles.Create(slot, generation);
+        return Admit(new Playback(target, options, Guid.NewGuid()) { clip = snapshot });
     }
+
+    /// <inheritdoc/>
+    public AnimationPlaybackHandle Play(
+        AnimationAsset controller,
+        AnimationTarget target,
+        AnimationPlayOptions options
+    ) {
+        ArgumentNullException.ThrowIfNull(controller);
+        ValidateAdmission(target, options);
+        if (controller.isMissing)
+        {
+            throw new InvalidOperationException("A missing animation controller cannot be played.");
+        }
+        controller.Validate();
+        AnimationAsset snapshot = CaptureController(controller);
+        var playback = new AnimationControllerPlayback(snapshot);
+        return Admit(CreateControllerPlayback(playback, snapshot, controller.identity.persistentID, target, options));
+    }
+
+    /// <summary>
+    /// Finds the unique controller instance playing an asset on an exact destination.
+    /// </summary>
+    /// <param name="target">
+    /// The current runtime destination.
+    /// </param>
+    /// <param name="assetID">
+    /// Persistent identity of the authored asset.
+    /// </param>
+    /// <param name="handle">
+    /// Receives the matching generation-checked handle.
+    /// </param>
+    /// <returns>
+    /// True for a unique live match. Multiple instances require explicit selection by handle.
+    /// </returns>
+    public bool TryFindController(
+        AnimationTarget target,
+        Guid assetID,
+        out AnimationPlaybackHandle handle
+    ) {
+        handle = default;
+        if (m_disposed || assetID == Guid.Empty || target.isSamplingOnly || !target.isValid)
+        {
+            return false;
+        }
+        RefreshBindingGeneration();
+        for (int slot = 0; slot < m_playbacks.Count; slot++)
+        {
+            if (m_playbacks[slot] is not { controller: not null } playback
+                || playback.assetID != assetID || !playback.target.Equals(target)
+            ) {
+                continue;
+            }
+            if (handle.isValid)
+            {
+                handle = default;
+                return false;
+            }
+            handle = m_handles.Create(slot, playback.generation);
+        }
+        return handle.isValid;
+    }
+
+    /// <summary>
+    /// Reads the selected provider-owned key interval for a controller binding.
+    /// </summary>
+    /// <param name="handle">
+    /// The live controller instance.
+    /// </param>
+    /// <param name="bindingID">
+    /// The stable ID of the extension track to read.
+    /// </param>
+    /// <param name="segment">
+    /// Receives the interval, borrowed for the current operation.
+    /// </param>
+    /// <returns>
+    /// True when the active controller supplies this binding.
+    /// </returns>
+    public bool TrySampleExtension(
+        AnimationPlaybackHandle handle,
+        string bindingID,
+        out AnimationExtensionSegment segment
+    ) {
+        segment = default;
+        return GetController(handle)?.TrySampleExtensionSegment(bindingID, out segment) == true;
+    }
+
+    /// <summary>
+    /// Copies the parameter definitions used when a controller was admitted.
+    /// </summary>
+    /// <param name="handle">
+    /// The live controller instance.
+    /// </param>
+    /// <returns>
+    /// Detached parameter definitions, or an empty array for an unavailable controller.
+    /// </returns>
+    public AnimationParameter[] GetControllerParameters(AnimationPlaybackHandle handle)
+        => TryGetPlayback(handle, out Playback? playback) ? playback.parameters.ToArray() : [];
+
+    /// <inheritdoc/>
+    public bool TryGetControllerStatus(
+        AnimationPlaybackHandle handle,
+        out AnimationControllerStatus status
+    ) {
+        AnimationControllerPlayback? controller = GetController(handle);
+        status = controller?.status ?? default;
+        return controller is not null;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetBool(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        out bool value
+    ) {
+        value = false;
+        return GetController(handle)?.TryGetBool(parameterID, out value) == true;
+    }
+
+    /// <inheritdoc/>
+    public bool TryGetFloat(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        out float value
+    ) {
+        value = 0f;
+        return GetController(handle)?.TryGetFloat(parameterID, out value) == true;
+    }
+
+    /// <inheritdoc/>
+    public bool SetBool(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        bool value
+    ) => GetController(handle)?.SetBool(parameterID, value) == true;
+
+    /// <inheritdoc/>
+    public bool SetFloat(
+        AnimationPlaybackHandle handle,
+        Guid parameterID,
+        float value
+    ) => GetController(handle)?.SetFloat(parameterID, value) == true;
+
+    /// <inheritdoc/>
+    public bool Trigger(
+        AnimationPlaybackHandle handle,
+        Guid parameterID
+    ) => GetController(handle)?.Trigger(parameterID) == true;
 
     /// <summary>
     /// Stops and retires one live playback slot.
@@ -216,7 +366,11 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         {
             return false;
         }
-        playback.time = Math.Clamp(time, 0f, playback.clip.duration);
+        if (playback.controller is { } controller)
+        {
+            return controller.Seek(time);
+        }
+        playback.time = Math.Clamp(time, 0f, playback.clip!.duration);
         return true;
     }
 
@@ -230,7 +384,7 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
     /// Receives the live playback state, or the default value when the handle is stale.
     /// </param>
     /// <param name="time">
-    /// Receives clip-local time in seconds, or zero when the handle is stale.
+    /// Receives clip-local time in seconds, using the dominant motion for a controller, or zero when the handle is stale.
     /// </param>
     /// <returns>
     /// <see langword="true"/> when the handle identifies a live playback; otherwise, <see langword="false"/>.
@@ -243,7 +397,7 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         if (TryGetPlayback(handle, out Playback? playback))
         {
             state = playback.state;
-            time = playback.time;
+            time = (float)(playback.controller?.motionSeconds ?? playback.time);
             return true;
         }
         state = default;
@@ -273,8 +427,10 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         {
             throw new ArgumentOutOfRangeException(nameof(unscaledDeltaTime));
         }
+        RefreshBindingGeneration();
 
         var samples = new Dictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator>();
+        var extensions = new Dictionary<(AnimationTarget target, AnimationBindingID binding), ExtensionSelection>();
         for (int slot = 0; slot < m_playbacks.Count; slot++)
         {
             Playback? playback = m_playbacks[slot];
@@ -283,27 +439,37 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
                 continue;
             }
             AnimationPlaybackHandle handle = m_handles.Create(slot, playback.generation);
-            float previousTime = playback.time;
             if (playback.state == AnimationPlaybackState.Playing)
             {
                 float delta = playback.options.clock == AnimationClock.Scaled
                               ? scaledDeltaTime
                               : unscaledDeltaTime;
-                bool completed = Advance(handle, playback, previousTime, delta * playback.options.speed);
-                Sample(playback, samples);
+                bool completed = Advance(handle, playback, (double)delta * playback.options.speed);
+                Sample(playback, samples, extensions);
                 if (completed)
                 {
                     Retire(slot, playback);
                 }
                 continue;
             }
-            Sample(playback, samples);
+            Sample(playback, samples, extensions);
         }
 
+        foreach (var (destination, extension) in extensions)
+        {
+            if (samples.TryGetValue(destination, out BlendAccumulator numeric) && numeric.layer <= extension.layer)
+            {
+                samples.Remove(destination);
+            }
+        }
         AnimationSample[] output = samples
-            .OrderBy(static pair => pair.Key.target.persistentID)
-            .ThenBy(static pair => pair.Key.binding.value, StringComparer.Ordinal)
             .Select(static pair => new AnimationSample(pair.Key.target, pair.Key.binding, pair.Value.Complete()))
+            .Concat(
+                extensions.Where(pair => !samples.ContainsKey(pair.Key))
+                    .Select(static pair => AnimationSample.FromExtension(pair.Key.target, pair.Key.binding, pair.Value.segment))
+            )
+            .OrderBy(static sample => sample.target.persistentID)
+            .ThenBy(static sample => sample.binding.value, StringComparer.Ordinal)
             .ToArray();
         m_bindings.Apply(output);
     }
@@ -314,7 +480,12 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        EventDispatcher events = context.events;
+        AnimationRuntimeOptions options = context.services.TryGet(out AnimationRuntimeOptions? configured)
+                                          ? configured
+                                          : new AnimationRuntimeOptions();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.maxPlaybacks);
+        m_maxPlaybacks = options.maxPlaybacks;
+        m_events = context.events;
         if (!context.services.TryGet(out IAnimationBindingSink? bindings))
         {
             DiagnosticReporter reporter = context.resources.Own(
@@ -322,21 +493,23 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
                     new DiagnosticSource($"inno.animation.bindings.{context.identities.domainID}", "Animation")
                 )
             );
-            bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter));
+            bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter, options.applyUnclaimed));
+            m_reloadDiagnostics = context.resources.Own(
+                context.diagnostics.CreateReporter(
+                    new DiagnosticSource($"inno.animation.playback.{context.identities.domainID}", "Animation")
+                )
+            );
         }
-        int maxPlaybacks = context.services.TryGet(out AnimationRuntimeOptions? options)
-                           ? options.maxPlaybacks
-                           : new AnimationRuntimeOptions().maxPlaybacks;
-        ArgumentNullException.ThrowIfNull(events);
-        ArgumentNullException.ThrowIfNull(bindings);
-        m_events = events;
         m_bindings = bindings;
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPlaybacks);
-        m_maxPlaybacks = maxPlaybacks;
+        m_bindingVersion = (bindings as AnimationBindingRuntime)?.version ?? 0L;
     }
 
     /// <inheritdoc/>
-    protected override IDisposable EnterFrameScope() => m_animationExecutionContext.EnterScope(this);
+    protected override IDisposable EnterFrameScope()
+    {
+        RefreshBindingGeneration();
+        return m_animationExecutionContext.EnterScope(this);
+    }
 
     /// <summary>
     /// Advances domain state on the variable clock.
@@ -364,63 +537,167 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         m_freeSlots.Clear();
     }
 
+    private void RefreshBindingGeneration()
+    {
+        if (m_bindings is not AnimationBindingRuntime bindings || bindings.version == m_bindingVersion)
+        {
+            return;
+        }
+        m_bindingVersion = bindings.version;
+        int retired = 0;
+        for (int slot = 0; slot < m_playbacks.Count; slot++)
+        {
+            if (m_playbacks[slot] is { controller: not null } playback)
+            {
+                Retire(slot, playback);
+                retired++;
+            }
+        }
+        if (retired > 0)
+        {
+            m_reloadDiagnostics?.Publish(
+                new Diagnostic(
+                    "animation.controller.generation-reset",
+                    $"The extension reload retired {retired} controller playback(s). Start playback again to use the new bindings.",
+                    DiagnosticSeverity.Info
+                )
+            );
+        }
+    }
+
     private bool Advance(
         AnimationPlaybackHandle handle,
         Playback playback,
-        float previousTime,
-        float delta
+        double delta
     ) {
-        if (delta <= 0f)
+        if (delta <= 0d)
         {
             return false;
         }
-        float duration = playback.clip.duration;
-        float total = previousTime + delta;
-        if (!playback.options.loop && total >= duration)
+        if (playback.controller is { } controller)
         {
-            EmitMarkers(handle, playback.clip, previousTime, duration);
-            playback.time = duration;
-            return true;
-        }
-
-        if (!playback.options.loop)
-        {
-            playback.time = total;
-            EmitMarkers(handle, playback.clip, previousTime, playback.time);
+            EmitControllerMarkers(handle, controller, delta);
+            controller.Advance(delta);
             return false;
         }
 
-        float cursor = previousTime;
-        float remaining = delta;
-        while (remaining > 0f)
+        AnimationClipSnapshot clip = playback.clip!;
+        double total = playback.time + delta;
+        EmitMarkers(handle, clip.events, clip.duration, playback.time, total, playback.options.loop);
+        playback.time = playback.options.loop ? total % clip.duration : Math.Min(total, clip.duration);
+        return !playback.options.loop && total >= clip.duration;
+    }
+
+    private void EmitControllerMarkers(
+        AnimationPlaybackHandle handle,
+        AnimationControllerPlayback controller,
+        double delta
+    ) {
+        double offset = 0d;
+        while (offset < delta)
         {
-            float segment = Math.Min(remaining, duration - cursor);
-            EmitMarkers(handle, playback.clip, cursor, cursor + segment);
-            remaining -= segment;
-            cursor += segment;
-            if (cursor >= duration)
+            AnimationMotion? motion = controller.GetDominantMotion(
+                offset,
+                delta,
+                out double start,
+                out double end,
+                out double coveredUntil
+            );
+            if (motion is not null)
             {
-                cursor = 0f;
+                // A marker at the end of a dominance window belongs to the motion that reached it.
+                EmitMarkers(handle, motion.events, motion.duration, start, end, motion.loop);
             }
+            offset = coveredUntil;
         }
-        playback.time = cursor;
-        return false;
     }
 
     private void EmitMarkers(
         AnimationPlaybackHandle handle,
-        AnimationClipSnapshot clip,
-        float startExclusive,
-        float endInclusive
+        AnimationEventMarker[] markers,
+        double duration,
+        double start,
+        double end,
+        bool loop
     ) {
-        for (int index = 0; index < clip.events.Length; index++)
+        if (markers.Length == 0 || end <= start)
         {
-            AnimationEventMarker marker = clip.events[index];
-            if (marker.time > startExclusive && marker.time <= endInclusive)
+            return;
+        }
+        if (!loop)
+        {
+            EmitMarkerInterval(handle, markers, duration, start, Math.Min(end, duration));
+            return;
+        }
+
+        double cursor = start % duration;
+        double endCursor = end % duration;
+        // Removing both local offsets leaves a whole number of authored durations.
+        double wraps = Math.Round(((end - start) + (cursor - endCursor)) / duration);
+        for (int cycle = 0; cycle < wraps && cycle < MAX_MARKER_CYCLES_PER_UPDATE; cycle++)
+        {
+            EmitMarkerInterval(handle, markers, duration, cursor, duration);
+            EmitMarkerInterval(handle, markers, duration, -1d, 0d);
+            cursor = 0d;
+        }
+        if (wraps < MAX_MARKER_CYCLES_PER_UPDATE)
+        {
+            EmitMarkerInterval(handle, markers, duration, cursor, endCursor);
+        }
+    }
+
+    private void EmitMarkerInterval(
+        AnimationPlaybackHandle handle,
+        AnimationEventMarker[] markers,
+        double duration,
+        double startExclusive,
+        double endInclusive
+    ) {
+        foreach (AnimationEventMarker marker in markers)
+        {
+            double time = Math.Min(marker.time, duration);
+            if (time > startExclusive && time <= endInclusive)
             {
                 m_events.Enqueue(new AnimationMarkerEvent(handle, marker.eventId, marker.payload));
             }
         }
+    }
+
+    private AnimationControllerPlayback? GetController(AnimationPlaybackHandle handle)
+        => TryGetPlayback(handle, out Playback? playback) ? playback.controller : null;
+
+    private void ValidateAdmission(
+        AnimationTarget target,
+        AnimationPlayOptions options
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        RefreshBindingGeneration();
+        if (!target.isValid)
+        {
+            throw new ArgumentException("An explicit animation destination is required.", nameof(target));
+        }
+        ValidateOptions(options);
+        if (playbackCount >= m_maxPlaybacks)
+        {
+            m_rejectedPlaybacks++;
+            throw new InvalidOperationException("Animation playback capacity has been reached.");
+        }
+    }
+
+    private AnimationPlaybackHandle Admit(Playback playback)
+    {
+        int slot = m_freeSlots.Count > 0 ? m_freeSlots.Pop() : m_playbacks.Count;
+        if (slot == m_playbacks.Count)
+        {
+            m_slotGenerations.Add(1);
+            m_playbacks.Add(playback);
+        }
+        else
+        {
+            m_playbacks[slot] = playback;
+        }
+        playback.generation = m_slotGenerations[slot];
+        return m_handles.Create(slot, playback.generation);
     }
 
     private bool TryGetPlayback(
@@ -428,10 +705,14 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         [NotNullWhen(true)] out Playback? playback
     ) {
         playback = null;
+        if (m_disposed || !handle.isValid || handle.runtimeGeneration != m_handles.generation)
+        {
+            return false;
+        }
+        RefreshBindingGeneration();
         (int slot, uint generation) identity = m_handles.Decode(handle);
-        if (m_disposed || !handle.isValid || handle.runtimeGeneration != m_handles.generation
-            || identity.slot < 0 || identity.slot >= m_playbacks.Count
-        ) {
+        if (identity.slot < 0 || identity.slot >= m_playbacks.Count)
+        {
             return false;
         }
         playback = m_playbacks[identity.slot];
@@ -454,29 +735,92 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
 
     private void Sample(
         Playback playback,
-        IDictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator> samples
+        Dictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator> samples,
+        Dictionary<(AnimationTarget target, AnimationBindingID binding), ExtensionSelection> extensions
     ) {
         if (playback.options.weight <= 0f)
         {
             return;
         }
-        for (int index = 0; index < playback.clip.tracks.Length; index++)
+        if (playback.clip is { } clip)
         {
-            AnimationTrack track = playback.clip.tracks[index];
-            var binding = new AnimationBindingID(track.bindingId);
-            (AnimationTarget target, AnimationBindingID binding) destination = (playback.target, binding);
-            AnimationValue value = m_animationSampling.SampleTrack(track, playback.time);
-            if (!samples.TryGetValue(destination, out BlendAccumulator accumulator)
-                || playback.options.layer > accumulator.layer
-            ) {
-                samples[destination] = new BlendAccumulator(playback.options.layer, value, playback.options.weight);
-                continue;
-            }
-            if (playback.options.layer == accumulator.layer)
+            foreach (AnimationTrack track in clip.tracks)
             {
-                accumulator.Add(value, playback.options.weight);
-                samples[destination] = accumulator;
+                Accumulate(
+                    playback,
+                    new AnimationBindingID(track.bindingId),
+                    m_animationSampling.SampleTrack(track, (float)playback.time),
+                    samples
+                );
             }
+        }
+        else if (playback.controller is { } controller)
+        {
+            foreach (AnimationBindingID binding in playback.controllerBindings)
+            {
+                if (controller.TrySampleValue(binding.value, out AnimationValue value))
+                {
+                    Accumulate(playback, binding, value, samples);
+                }
+            }
+            foreach (AnimationBindingID binding in playback.extensionBindings)
+            {
+                if (!controller.TrySampleExtensionSegment(binding.value, out AnimationExtensionSegment segment) || segment.left is null)
+                {
+                    continue;
+                }
+                (AnimationTarget target, AnimationBindingID binding) destination = (playback.target, binding);
+                int layer = playback.options.layer;
+                float weight = playback.options.weight;
+                if (!extensions.TryGetValue(destination, out ExtensionSelection current) || layer > current.layer
+                    || (layer == current.layer && weight > current.weight)
+                ) {
+                    extensions[destination] = new ExtensionSelection(layer, weight, segment);
+                }
+            }
+        }
+    }
+
+    private static Playback CreateControllerPlayback(
+        AnimationControllerPlayback controller,
+        AnimationAsset snapshot,
+        Guid assetID,
+        AnimationTarget target,
+        AnimationPlayOptions options
+    ) => new(target, options, controller.status.playbackID)
+        {
+            controller = controller,
+            assetID = assetID,
+            definition = snapshot,
+            parameters = snapshot.parameters.ToArray(),
+            controllerBindings = snapshot.motions
+                .SelectMany(static motion => motion.tracks)
+                .Select(static track => new AnimationBindingID(track.bindingId))
+                .Distinct()
+                .ToArray(),
+            extensionBindings = snapshot.motions
+                .SelectMany(static motion => motion.extensionTracks)
+                .Select(static track => new AnimationBindingID(track.bindingId))
+                .Distinct()
+                .ToArray()
+        };
+
+    private static void Accumulate(
+        Playback playback,
+        AnimationBindingID binding,
+        AnimationValue value,
+        IDictionary<(AnimationTarget target, AnimationBindingID binding), BlendAccumulator> samples
+    ) {
+        (AnimationTarget target, AnimationBindingID binding) destination = (playback.target, binding);
+        if (!samples.TryGetValue(destination, out BlendAccumulator accumulator)
+            || playback.options.layer > accumulator.layer
+        ) {
+            samples[destination] = new BlendAccumulator(playback.options.layer, value, playback.options.weight);
+        }
+        else if (playback.options.layer == accumulator.layer && value.kind == accumulator.kind)
+        {
+            accumulator.Add(value, playback.options.weight);
+            samples[destination] = accumulator;
         }
     }
 
@@ -494,29 +838,49 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Animation weight must be between zero and one.");
         }
+        if (!Enum.IsDefined(options.clock))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "Animation clock must be a supported session clock.");
+        }
     }
 
     private sealed class Playback(
-        AnimationClipSnapshot clip,
         AnimationTarget target,
         AnimationPlayOptions options,
-        uint generation,
         Guid playbackID
     ) {
         internal Guid playbackID { get; } = playbackID;
 
-        internal AnimationClipSnapshot clip { get; } = clip;
+        internal AnimationClipSnapshot? clip { get; init; }
+
+        internal AnimationControllerPlayback? controller { get; init; }
+
+        internal Guid assetID { get; init; }
+
+        internal AnimationAsset? definition { get; init; }
+
+        internal AnimationParameter[] parameters { get; init; } = [];
+
+        internal AnimationBindingID[] controllerBindings { get; init; } = [];
+
+        internal AnimationBindingID[] extensionBindings { get; init; } = [];
 
         internal AnimationTarget target { get; } = target;
 
         internal AnimationPlayOptions options { get; } = options;
 
-        internal uint generation { get; set; } = generation;
+        internal uint generation { get; set; }
 
         internal AnimationPlaybackState state { get; set; } = AnimationPlaybackState.Playing;
 
-        internal float time { get; set; }
+        internal double time { get; set; }
     }
+
+    private readonly record struct ExtensionSelection(
+        int layer,
+        float weight,
+        AnimationExtensionSegment segment
+    );
 
     private struct BlendAccumulator(
         int layer,
@@ -527,6 +891,8 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         private float m_weight = weight;
 
         internal int layer { get; } = layer;
+
+        internal AnimationValueKind kind => m_sum.kind;
 
         internal void Add(
             AnimationValue value,

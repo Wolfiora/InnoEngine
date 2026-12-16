@@ -16,6 +16,7 @@ using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Input;
 
 namespace Inno.Editor.Avalonia;
 
@@ -201,6 +202,10 @@ internal sealed partial class AvaloniaInspector
         TryAddAudioMixer(data.path, data.assetType);
         if (!data.readOnly)
         {
+            if (data.assetType == typeof(InputActionProfile))
+            {
+                AddInputProfileFields(content, documents, assetID, data.revision);
+            }
             SetInspectorHeaderActions(CreateDataAssetActions(data.documentID));
         }
     }

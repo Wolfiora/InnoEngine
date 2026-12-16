@@ -103,6 +103,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal bool isEditing => m_inspectorGesture?.isActive == true;
 
+    internal event Action<bool>? keyboardCaptureChanged;
+
     internal void RefreshIcons(EditorTypeIcons icons)
     {
         foreach ((Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label) in m_typeIcons)

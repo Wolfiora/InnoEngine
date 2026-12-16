@@ -7,7 +7,7 @@ using Inno.Editor.Scene;
 namespace Inno.Editor.Animation;
 
 /// <summary>
-/// Read-only, detached view of one worker animator's playback.
+/// Read-only, detached view of one controller playing on a worker object.
 /// </summary>
 public sealed class AnimationPlaybackView
 {
@@ -23,7 +23,7 @@ public sealed class AnimationPlaybackView
     }
 
     /// <summary>
-    /// Gets the exact component reference in the sampled worker generation.
+    /// Gets the exact object reference in the sampled worker generation.
     /// </summary>
     public EditorObjectReference reference { get; }
 

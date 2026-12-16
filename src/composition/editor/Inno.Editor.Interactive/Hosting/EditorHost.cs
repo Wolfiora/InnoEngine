@@ -8,7 +8,6 @@ using Inno.Adapter.Audio;
 using Inno.Adapter.Input;
 using Inno.Adapter.Presentation;
 using Inno.Adapter.Storage;
-using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Audio;
@@ -35,6 +34,7 @@ using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Platform;
 using Inno.Rendering;
@@ -429,6 +429,7 @@ internal sealed class EditorHost : ShellHost
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 new InputBackend(inputSource.CreateBackend),
                 owner,
+                productEngine ?? throw new InvalidOperationException("The Editor engine is not initialized."),
                 productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
             configureEditSession = options => options with
@@ -690,6 +691,7 @@ internal sealed class EditorHost : ShellHost
                         activeAudio,
                         input ?? throw new InvalidOperationException("Interactive previews require viewport input."),
                         owner,
+                        engineHost,
                         activeAuthoring
                     )
                 },
@@ -699,6 +701,7 @@ internal sealed class EditorHost : ShellHost
                     discoveryDirectory = m_launch.automationDiscoveryDirectory
                 },
                 renderingHost,
+                adapters.ui,
                 viewportInputs,
                 new EditorShaderCompilation(renderArtifacts, renderingHost),
                 framePacing,
@@ -749,6 +752,7 @@ internal sealed class EditorHost : ShellHost
         IEditorAudioHost activeAudio,
         InputBackend inputBackend,
         RuntimeSession owner,
+        EngineHost engine,
         EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
@@ -759,9 +763,13 @@ internal sealed class EditorHost : ShellHost
         return m_composition.CreateSessionServices(
             new EngineSessionComposition(
                 owner,
+                DefaultEngine.CreateAnimationOptions(owner, engine),
                 adapters,
                 adapterSelection,
-                inputBackend,
+                owner.options.kind == RuntimeSessionKind.Preview
+                && activeAuthoring.settings.TryGet(InputProjectSettings.settingID, out InputProjectSettings? input)
+                ? inputBackend with { profile = input?.profile }
+                : inputBackend,
                 activeAudio.CreateBackend(owner),
                 owner.options.kind == RuntimeSessionKind.Edit
                 ? activeAuthoring.assets

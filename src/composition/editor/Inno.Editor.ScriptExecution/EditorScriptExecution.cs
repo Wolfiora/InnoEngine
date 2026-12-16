@@ -20,6 +20,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -31,6 +32,8 @@ using Inno.Scene;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 using Inno.Storage.Runtime;
+using Inno.UI;
+using Inno.UI.Runtime;
 
 namespace Inno.Editor.ScriptExecution;
 
@@ -78,6 +81,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// <param name="createPlayAudio">
     /// Composes session audio in the Play, Preview and audition workers. Non-audio execution hosts may omit it.
     /// </param>
+    /// <param name="createUI">
+    /// Creates the UI backend owned by each isolated Play or Preview session.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the private worker role.
     /// </param>
@@ -90,6 +96,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         Func<ScriptExecutionIdentity, (int width, int height), ScriptExecutionChannel, ExecutionPresentationDevice>?
             createPresentation = null,
         Func<RuntimeSession, AudioProjectSettings, AudioBackend>? createPlayAudio = null,
+        Func<IUIBackend>? createUI = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
@@ -149,7 +156,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     contentStore = content,
                     discoverModules = false,
                     createProjectSettings = CreateProjectSettings,
-                    createServices = CreateAudioServices
+                    createServices = session => [CreateContent(session), .. CreateAudioServices(session)]
                 });
                 ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
                 ServeAudition(audition, channel, cancellationToken);
@@ -190,6 +197,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
             }
 
+            RuntimeContent CreateContent(RuntimeSession session)
+                => new(
+                    content is null ? new EmptyAssetArtifactLookup() : session.assets,
+                    () => new SceneContentSource().CreateScope(session.scenes)
+                );
+
             IReadOnlyList<object> CreateAudioServices(RuntimeSession session)
             {
                 if (createPlayAudio is null)
@@ -198,7 +211,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
                 return
                 [
-                    new RuntimeContent(session.assets, () => new SceneContentSource().CreateScope(session.scenes)),
                     RuntimeModuleFactory.For<AudioModule>(),
                     audioOutput,
                     createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID))
@@ -223,9 +235,21 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RuntimeModuleFactory.For<AnimationModule>(),
                         RuntimeModuleFactory.For<RenderModule>(),
                         renderOutput,
-                        new InputBackend(() => inputBackend),
-                        new AnimationRuntimeOptions()
+                        new InputBackend(
+                            () => inputBackend,
+                            content is null ? null : Settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile
+                        ),
+                        DefaultEngine.CreateAnimationOptions(session, host)
                     ];
+                    if (createUI is not null || createPlayAudio is not null)
+                    {
+                        services.Add(CreateContent(session));
+                    }
+                    if (createUI is not null)
+                    {
+                        services.Add(RuntimeModuleFactory.For<UIModule>());
+                        services.Add(createUI());
+                    }
                     if (kind == RuntimeSessionKind.Preview)
                     {
                         services.Add(RuntimeModuleFactory.For<StorageModule>());
@@ -253,6 +277,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
+                    using IDisposable? audio = candidate.modules.TryGet(out AudioModule? previewAudio)
+                                               ? previewAudio.EnterExecutionScope()
+                                               : null;
+                    using IDisposable? ui = candidate.modules.TryGet(out UIModule? previewUI)
+                                            ? previewUI.EnterExecutionScope()
+                                            : null;
                     candidate.RestoreSceneSet(
                         start.scene.scenes,
                         start.scene.activeSceneID,
@@ -454,6 +484,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 try
                 {
+                    using IDisposable? audio = world.modules.TryGet(out AudioModule? playAudio)
+                                               ? playAudio.EnterExecutionScope()
+                                               : null;
+                    using IDisposable? ui = world.modules.TryGet(out UIModule? playUI)
+                                            ? playUI.EnterExecutionScope()
+                                            : null;
                     preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
                     if (!snapshot.simulationState.IsEmpty)
                     {
@@ -1129,6 +1165,23 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             InputDeviceConnection connection
         ) {
             internal Dictionary<string, double> controls { get; } = new(StringComparer.Ordinal);
+        }
+    }
+
+    private sealed class EmptyAssetArtifactLookup : IAssetArtifactLookup
+    {
+        ArtifactLease IAssetArtifactLookup.AcquireArtifact(
+            Guid persistentID,
+            string outputName
+        ) => throw new InvalidOperationException("This runtime session was created without a deployed asset database.");
+
+        bool IAssetArtifactLookup.TryGetArtifact(
+            Guid persistentID,
+            string outputName,
+            out AssetArtifactInfo? artifact
+        ) {
+            artifact = null;
+            return false;
         }
     }
 }

@@ -6,8 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Modules.DotNet;
-using Inno.Audio.Runtime;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Audio.Runtime;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -118,10 +118,12 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         project,
         CreateHost,
         CreateModuleSource,
-        createPlayAudio: audition ? (
-            _,
-            settings
-        ) => new AudioBackend(_ => new AuditionTestDevice(Path.Combine(project, "processed-tone")), settings: settings) : null,
+        createPlayAudio: audition
+                         ? (_, settings) => new AudioBackend(
+                             _ => new AuditionTestDevice(Path.Combine(project, "processed-tone")),
+                             settings: settings
+                         )
+                         : null,
         cancellationToken: CancellationToken.None
     );
 
