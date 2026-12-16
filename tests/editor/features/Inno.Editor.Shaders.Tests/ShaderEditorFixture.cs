@@ -178,6 +178,7 @@ public abstract class ShaderEditorFixture : IDisposable
             ],
             builtIns: [
                 EditorModuleRegistration.Create(static () => new WorkflowProbe()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetImportSettingsEdits()),
                 EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
                 EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.PipelineDocuments()),
                 EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.MaterialDocuments()),
