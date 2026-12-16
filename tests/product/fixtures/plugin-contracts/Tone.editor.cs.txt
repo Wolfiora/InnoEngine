@@ -12,7 +12,10 @@ public sealed class ToneImporter : IAuthoringAssetImporter
 
     public AuthoringAssetProduct Import(AuthoringSource source)
     {
-        var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, source.content.Length, source.content.Length);
+        var metadata = new AudioClipMetadata(new AudioCodecID("fixture/unsigned-pcm"), 1, 48000, source.content.Length, source.content.Length)
+        {
+            requiresStreamDecoder = true
+        };
         var outputs = new Dictionary<string, byte[]>
         {
             ["runtime"] = m_metadataCodec.Encode(metadata),

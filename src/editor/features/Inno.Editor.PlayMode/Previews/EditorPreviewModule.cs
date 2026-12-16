@@ -602,6 +602,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
+                    discoverModules = m_options.execution is null,
                     randomSeed = argument.randomSeed,
                     createServices = owner => m_options.createServices(owner, inputBackend),
                     assetLookup = runtimeAssets,

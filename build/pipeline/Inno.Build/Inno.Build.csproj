@@ -18,6 +18,7 @@
       OutputItemType="Analyzer"
       ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../src/content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../src/services/audio/Inno.Audio/Inno.Audio.csproj" PrivateAssets="compile" />
     <ProjectReference
       Include="../../../src/runtime/plugins/Inno.Plugins.Authoring/Inno.Plugins.Authoring.csproj"
       PrivateAssets="compile" />

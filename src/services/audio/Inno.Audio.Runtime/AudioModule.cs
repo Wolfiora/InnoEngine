@@ -77,6 +77,21 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
     AudioMixerOwner IAudioOutputClient.mixer => m_mixer;
 
     /// <summary>
+    /// Checks whether the codec needs a decoder unavailable on the current device generation.
+    /// </summary>
+    /// <param name="metadata">
+    /// The clip's committed runtime metadata.
+    /// </param>
+    /// <returns>
+    /// The codec-specific reason playback is blocked, or null when it can be attempted.
+    /// </returns>
+    public string? GetClipDecoderBlocker(AudioClipMetadata metadata)
+    {
+        EnsureActive();
+        return m_clipCache.GetDecoderBlocker(metadata);
+    }
+
+    /// <summary>
     /// Binds this runtime to script-facing audio APIs for the current asynchronous flow.
     /// </summary>
     /// <returns>
@@ -374,7 +389,19 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
     }
 
     /// <summary>
-    /// Builds and atomically installs a mixer graph from reloadable extensions.
+    /// Captures detached control state for each bus of the active mixer graph.
+    /// </summary>
+    /// <returns>
+    /// A read-only snapshot without runtime bus handles or processor instances.
+    /// </returns>
+    public IReadOnlyList<AudioMixerBusState> CaptureMixerBusStates()
+    {
+        EnsureActive();
+        return m_mixer.CaptureBusStates();
+    }
+
+    /// <summary>
+    /// Builds and atomically installs a mixer graph from authored buses and reloadable extensions.
     /// </summary>
     /// <param name="asset">
     /// Mixer asset containing stable extension identifiers and neutral state.
@@ -386,14 +413,14 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
     {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(asset);
-        if (m_mixerDiagnosticSource is not null)
-        {
-            m_diagnostics.Resolve("AUDIO_MIXER_EXTENSION_MISSING", m_mixerDiagnosticSource);
-            m_diagnostics.Resolve("AUDIO_MIXER_CANDIDATE_FAILED", m_mixerDiagnosticSource);
-        }
+        ClearMixerCandidateDiagnostics();
         m_mixerDiagnosticSource = asset.mixerTypeId;
         try
         {
+            if (asset.isMissing)
+            {
+                throw new InvalidOperationException($"The configured mixer asset '{asset.assetPath}' is unavailable.");
+            }
             if (!m_extensions.extensions.TryBuildMixer(asset, out AudioMixer? mixer) || mixer is null)
             {
                 Publish(
@@ -417,6 +444,20 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
                 asset.mixerTypeId
             );
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Resolves issues from a superseded candidate without replacing the active mixer.
+    /// </summary>
+    public void ClearMixerCandidateDiagnostics()
+    {
+        EnsureActive();
+        if (m_mixerDiagnosticSource is { } source)
+        {
+            m_diagnostics.Resolve("AUDIO_MIXER_EXTENSION_MISSING", source);
+            m_diagnostics.Resolve("AUDIO_MIXER_CANDIDATE_FAILED", source);
+            m_mixerDiagnosticSource = null;
         }
     }
 

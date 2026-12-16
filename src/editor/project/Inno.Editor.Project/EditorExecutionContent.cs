@@ -49,6 +49,7 @@ internal sealed class EditorExecutionContent(
 
     internal async Task<TResult> UseAsync<TResult>(
         Func<string, CancellationToken, Task<TResult>> consume,
+        bool committedOnly,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(consume);
@@ -62,7 +63,6 @@ internal sealed class EditorExecutionContent(
         try
         {
             // Capture the authoring generation on the caller's owner thread before yielding.
-            string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
             byte[] projectSettings = settings.CaptureDocument();
             GameRuntimePlugin[] contributors = plugins.activePlugins.Select(static plugin => new GameRuntimePlugin
@@ -75,51 +75,72 @@ internal sealed class EditorExecutionContent(
             byte[] pluginSettings = generation.Encode(
                 writer => new RuntimeProjectSettings().WritePlayContributors(writer, contributors)
             );
-            string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
-            string target = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Target"));
-            string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
-            DeleteRaw(raw);
-            DeleteRaw(target);
-            if (Directory.Exists(packed))
+            string? raw = null;
+            string? packed = null;
+            string? target = null;
+            string? retained = null;
+
+            (string, string?) PrepareDestination()
             {
-                foreach (string file in m_paths.EnumerateFiles(packed))
+                string directory = m_directory ??= CreateStorage(cancellationToken);
+                raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+                target = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Target"));
+                packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
+                DeleteRaw(raw);
+                DeleteRaw(target);
+                if (Directory.Exists(packed))
                 {
-                    if (!string.Equals(file, m_pack, StringComparison.Ordinal))
+                    foreach (string file in m_paths.EnumerateFiles(packed))
                     {
-                        File.Delete(file);
+                        if (!string.Equals(file, m_pack, StringComparison.Ordinal))
+                        {
+                            File.Delete(file);
+                        }
                     }
                 }
+                if (File.Exists(m_pack) && projectSettings.AsSpan().SequenceEqual(m_projectSettings)
+                    && pluginSettings.AsSpan().SequenceEqual(m_pluginSettings)
+                ) {
+                    retained = m_identity;
+                }
+                return (raw, retained);
             }
-            string? retained = File.Exists(m_pack) && projectSettings.AsSpan().SequenceEqual(m_projectSettings)
-                               && pluginSettings.AsSpan().SequenceEqual(m_pluginSettings)
-                               ? m_identity
-                               : null;
+
             try
             {
-                Task<string> export = assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken);
+                Task<string> export;
+                if (committedOnly)
+                {
+                    export = assets.ExportCommittedRuntimeArtifactsAsync(PrepareDestination, cancellationToken);
+                }
+                else
+                {
+                    (string destination, string? previousIdentity) = PrepareDestination();
+                    export = assets.ExportRuntimeArtifactsIfChangedAsync(destination, previousIdentity, cancellationToken);
+                }
                 long assetRevision = assets.revision;
                 string identity = await export.ConfigureAwait(false);
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
                     if (targetCompiler is not null)
                     {
-                        await StageTargetAsync(raw, target, generation, cancellationToken).ConfigureAwait(false);
+                        await StageTargetAsync(raw!, target!, generation, cancellationToken).ConfigureAwait(false);
                         if (assetRevision != assets.revision)
                         {
                             throw new InvalidOperationException("Assets changed while staging Play target artifacts. Retry Play.");
                         }
                     }
                     await File.WriteAllBytesAsync(
-                        Path.Combine(raw, SettingsFileNames.PROJECT),
+                        Path.Combine(raw!, SettingsFileNames.PROJECT),
                         projectSettings,
                         cancellationToken
                     ).ConfigureAwait(false);
                     await File.WriteAllBytesAsync(
-                        Path.Combine(raw, RuntimeProjectSettings.PLUGIN_SETTINGS_KEY),
+                        Path.Combine(raw!, RuntimeProjectSettings.PLUGIN_SETTINGS_KEY),
                         pluginSettings,
                         cancellationToken
                     ).ConfigureAwait(false);
-                    (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
+                    (string path, _) = await m_writer.WriteAsync(raw!, packed!, generation, cancellationToken)
                         .ConfigureAwait(false);
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
                     {
@@ -133,8 +154,8 @@ internal sealed class EditorExecutionContent(
             }
             finally
             {
-                DeleteRaw(raw);
-                DeleteRaw(target);
+                if (raw is not null) DeleteRaw(raw);
+                if (target is not null) DeleteRaw(target);
             }
             return await consume(m_pack!, cancellationToken).ConfigureAwait(false);
         }

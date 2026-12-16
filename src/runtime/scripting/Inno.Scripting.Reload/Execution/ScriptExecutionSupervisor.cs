@@ -88,6 +88,40 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public Guid productBuildID => m_productBuildID;
 
     /// <summary>
+    /// Creates an independently retired audition owner sharing the project's existing execution budget.
+    /// </summary>
+    /// <returns>
+    /// An owner with no published generation.
+    /// </returns>
+    public ScriptExecutionSupervisor CreateAuditionOwner() => new(m_productBuildID, m_launch, m_workerBudget);
+
+    /// <summary>
+    /// Exchanges an audition operation only with the matching published worker.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact authenticated execution generation.
+    /// </param>
+    /// <param name="operation">
+    /// The operation byte and asset identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange and revokes a failed connection.
+    /// </param>
+    /// <returns>
+    /// The detached audition state, or null after revocation.
+    /// </returns>
+    public async ValueTask<ReadOnlyMemory<byte>?> ExchangeAuditionAsync(
+        ScriptExecutionIdentity identity,
+        ReadOnlyMemory<byte> operation,
+        CancellationToken cancellationToken = default
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.AuditionAudio,
+        input: operation,
+        cancellationToken: cancellationToken
+    ).ConfigureAwait(false)).audition;
+
+    /// <summary>
     /// Starts and prepares a candidate while the existing generation remains authoritative.
     /// </summary>
     /// <param name="identity">
@@ -1080,6 +1114,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
             string? property = null;
+            ReadOnlyMemory<byte>? audition = null;
             ReadOnlyMemory<byte>? sceneEdit = null;
             ScriptExecutionHierarchy? hierarchy = null;
             ScriptExecutionSceneHit? picked = null;
@@ -1092,6 +1127,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
             switch (command)
             {
+                case ScriptExecutionWorldCommand.AuditionAudio:
+                    audition = await m_frames.ExchangeAudioAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    break;
                 case ScriptExecutionWorldCommand.Control:
                     receipt = await active.control.ExchangeAsync(
                         active.channel!,
@@ -1193,6 +1231,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 state,
                 output,
                 property,
+                audition,
                 sceneEdit,
                 sceneEdited,
                 changed,
@@ -1270,6 +1309,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionWorldState? state,
         ScriptExecutionRenderedFrame? output,
         string? property,
+        ReadOnlyMemory<byte>? audition,
         ReadOnlyMemory<byte>? sceneEdit,
         bool sceneEdited,
         bool changed,

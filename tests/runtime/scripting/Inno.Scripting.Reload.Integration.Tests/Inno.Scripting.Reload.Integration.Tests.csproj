@@ -14,6 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="../../../product/fixtures/plugin-contracts/Controller.cs.txt;../../../product/fixtures/plugin-contracts/Tone.editor.cs.txt;../../../product/fixtures/plugin-contracts/ControllerFixture/Assets/Tone.knobpcm" CopyToOutputDirectory="PreserveNewest" Link="AudioFixture/%(Filename)%(Extension)" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" />

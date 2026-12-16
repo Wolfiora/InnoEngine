@@ -397,7 +397,10 @@ public sealed partial class RuntimeSession : IDisposable
             options.kind == RuntimeSessionKind.Edit
         );
         m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
-        m_modules.Start([RuntimeModuleFactory.For<SceneModule>(), scenes, ..options.createServices(this)]);
+        m_modules.Start(
+            [RuntimeModuleFactory.For<SceneModule>(), scenes, .. options.createServices(this)],
+            options.discoverModules
+        );
     }
 
     internal void DisposeFromHost() => Retire();
@@ -554,6 +557,7 @@ public sealed partial class RuntimeSession : IDisposable
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
             randomSeed = options.randomSeed,
+            discoverModules = options.discoverModules,
             createServices = options.createServices
                              ?? throw new ArgumentException("Runtime service provider cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()

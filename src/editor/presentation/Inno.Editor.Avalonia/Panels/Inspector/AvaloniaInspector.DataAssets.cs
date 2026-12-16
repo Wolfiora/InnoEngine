@@ -198,6 +198,7 @@ internal sealed partial class AvaloniaInspector
         {
             AddDataAssetFields(content, documents, data, target);
         }
+        TryAddAudioMixer(data.path, data.assetType);
         if (!data.readOnly)
         {
             SetInspectorHeaderActions(CreateDataAssetActions(data.documentID));

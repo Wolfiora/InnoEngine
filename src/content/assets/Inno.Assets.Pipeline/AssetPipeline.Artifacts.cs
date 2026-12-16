@@ -146,7 +146,7 @@ public sealed partial class AssetPipeline
             serialization
         ) => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken),
         hasRetainedSnapshot: false,
-        cancellationToken
+        cancellationToken: cancellationToken
     );
 
     /// <summary>
@@ -179,20 +179,54 @@ public sealed partial class AssetPipeline
             serialization
         ) => loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken),
         hasRetainedSnapshot: !string.IsNullOrEmpty(existingIdentity),
+        cancellationToken: cancellationToken
+    );
+
+    /// <summary>
+    /// Exports the committed runtime catalog without waiting for the source watcher to settle.
+    /// The caller must reject the result if its asset generation is superseded.
+    /// </summary>
+    /// <param name="prepareDestination">
+    /// Prepares an empty destination and returns its retained snapshot identity, if available.
+    /// Runs on the background Jobs lane.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels export.
+    /// </param>
+    /// <returns>
+    /// The verified identity of the committed runtime content.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public Task<string> ExportCommittedRuntimeArtifactsAsync(
+        Func<(string destinationContentRoot, string? existingIdentity)> prepareDestination,
+        CancellationToken cancellationToken = default
+    ) => RunRuntimeExportAsync(
+        (
+            loader,
+            serialization
+        ) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            (string destinationContentRoot, string? existingIdentity) = prepareDestination();
+            return loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken);
+        },
+        hasRetainedSnapshot: false,
+        committedOnly: true,
         cancellationToken
     );
 
     private async Task<T> RunRuntimeExportAsync<T>(
         Func<AssetLoader, SerializationGeneration, T> export,
         bool hasRetainedSnapshot,
-        CancellationToken cancellationToken
+        bool committedOnly = false,
+        CancellationToken cancellationToken = default
     ) {
         EnsureOwnerThread();
         using IDisposable operationScope = m_generations.AcquireRead("export runtime artifacts");
         cancellationToken.ThrowIfCancellationRequested();
         // A warm Play handoff already reconciled the catalog. Avoid sleeping through two watcher
         // intervals for an empty queue. The loader serializes export against in-flight work.
-        if (!hasRetainedSnapshot || GetFileSystem().hasPendingChanges)
+        if (!committedOnly && (!hasRetainedSnapshot || GetFileSystem().hasPendingChanges))
         {
             WaitForIdle();
         }
