@@ -2,6 +2,17 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Shared input routing and viewport isolation
+
+Windows x64 Debug on PR #147, source `0b08a4e429a77ec22888392d312742d00d95f2b6` following `6ed8058d3` against master `a96a3e4c6`. Local evidence is under `artifacts/input-router-6ed8058d3`.
+
+- DefaultEngine provides one InputRouter, AudioOutput and RenderOutput. The composition callback receives the Session and the existing pipeline lifetime. It registers a source for the Session identity domain. The input module opens and closes a private connection. The route is released after module retirement, including failed startup. Module constructors and script contracts are unchanged.
+- Game View and preview creation share the same source setup. EditorViewportInputs retains focus arbitration, client authority, pointer mapping and text entry. Late endpoints receive physical connections without held controls. Existing tests cover duplicate routing, release, shutdown ordering and isolation without a new test group.
+- Source architecture passed for 266 project owners. Naming, formatting and XML checks covered all 171 changed C# sources. The initial checks identified three implicit local declarations and missing registration disposal XML. See `archFinal.log` and `prmeta.log` for the corrected source and the 32 selected compiled API projects. Git whitespace checks passed.
+- Player Runtime, Editor Interactive, Editor Avalonia, Editor ProjectTests and three benchmark projects built successfully. The scripting benchmark lacked a restore asset file on the first build. The restore and build succeeded in `benchScriptingRestore.log`. The Runtime test build logged a NuGet audit feed warning.
+- 193 distinct targeted cases passed across Runtime, Shell, input, rendering, storage, Editor, Play Mode, isolated execution, plugin scripting and offline MiniAudio. The first plugin preview run exceeded its existing 30-second initial compilation limit during concurrent builds. See `scripts/result.trx` for the first failure and `previewSerial/result.trx` for the isolated pass on the same binaries without timeout or assertion changes.
+- The initial impact plan estimated 74 owners and 121 required checks before the final viewport and test refinements. This is targeted verification. Full product and platform validation, physical device testing, performance measurements and Docs export remain outstanding.
+
 ## Session services and input composition
 
 Windows x64 Debug on PR #147. Source `ce0b9f79be5ac4300a0ab2eb93210eda574bb59a` follows `534b8d68f` against master `a96a3e4c6`. Local logs and TRX files are under `artifacts/runtime-services-534b8d68f`.
