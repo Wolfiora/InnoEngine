@@ -199,7 +199,9 @@ public sealed partial class EditorHostTests : IDisposable
 
     private static InteractionFixture OpenInteractions(
         EditorHostOptions options,
-        Func<EditorProductSession, LifetimeScope, object[]>? compose = null
+        Func<EditorProductSession, LifetimeScope, object[]>? compose = null,
+        bool withRendering = false,
+        bool withScripting = false
     ) {
         var resources = new LifetimeScope();
         var productResources = new LifetimeScope();
@@ -221,18 +223,34 @@ public sealed partial class EditorHostTests : IDisposable
             List<EditorModuleRegistration> modules =
             [
                 ..SceneModuleRegistrations.modules,
+                ..ProjectTests.ProjectTestsModuleRegistrations.modules,
                 EditorModuleRegistration.Create(static () => new Assets.AssetEditingModule()),
+                EditorModuleRegistration.Create(static () => new Assets.AssetImportSettingsEdits()),
+                EditorModuleRegistration.Create(static () => new Settings.ProjectSettingsEditor()),
+                EditorModuleRegistration.Create(static () => new Graph.GraphEditorModule()),
+                EditorModuleRegistration.Create(static () => new Shaders.ShaderGraphDefinitions()),
+                EditorModuleRegistration.Create(static () => new Shaders.ShaderPreviewProviders()),
+                EditorModuleRegistration.Create(static () => new Shaders.ShaderDocuments()),
+                EditorModuleRegistration.Create(static () => new Shaders.ShaderFunctionDocuments()),
                 EditorModuleRegistration.Create(static () => new Shaders.MaterialDocuments()),
                 EditorModuleRegistration.Create(static () => new Rendering.PipelineDocuments())
             ];
+            if (withRendering)
+            {
+                modules.Add(EditorModuleRegistration.Create(static () => new Rendering.EditorRenderingModule()));
+            }
             if (services.OfType<Build.BuildSettingsStore>().Any())
             {
                 modules.Add(EditorModuleRegistration.Create(static () => new Exporting.BuildSettingsEdits()));
             }
             if (services.OfType<EditorPreviewOptions>().Any()) modules.Add(PlayModeModuleRegistrations.preview);
-            if (services.OfType<EditorPlayModeLoop>().Any())
+            bool withPlay = services.OfType<EditorPlayModeLoop>().Any();
+            if (withScripting || withPlay)
             {
                 modules.AddRange(Inno.Editor.Scripting.ScriptingModuleRegistrations.modules);
+            }
+            if (withPlay)
+            {
                 modules.Add(PlayModeModuleRegistrations.play);
                 if (services.OfType<Diagnostics.IEditorConsole>().Any())
                 {

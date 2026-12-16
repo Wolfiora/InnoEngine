@@ -170,7 +170,8 @@ public sealed partial class EditorHostTests
             (
                 _,
                 _
-            ) => [viewportInputs, PreviewComposition(routing: viewportInputs)]
+            ) => [viewportInputs, PreviewComposition(routing: viewportInputs)],
+            withRendering: true
         );
         registerHost(host);
 

@@ -220,7 +220,7 @@ public sealed partial class EditorHostTests
             """);
         Guid objectID;
         Guid generation;
-        using (InteractionFixture host = OpenInteractions(CreateOptions()))
+        using (InteractionFixture host = OpenInteractions(CreateOptions(), withScripting: true))
         {
             Assert.True(host.interactions.TryGetModule(out IEditorScriptCompilation? scripting));
             IScriptCompilationTicket ticket = scripting!.RequestCompilation();
@@ -410,10 +410,12 @@ public sealed partial class EditorHostTests
                     releaseOutput = static () => {}
                 };
                 play = new EditorPlayModeLoop { execution = execution };
+                EditorPreviewOptions composition = PreviewComposition();
                 var previews = new EditorPreviewOptions
                 {
                     execution = execution,
-                    createModules = PreviewComposition().createModules
+                    createModules = composition.createModules,
+                    createBackends = composition.createBackends
                 };
                 return [previews, routing, play];
             }

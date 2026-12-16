@@ -99,7 +99,7 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
         }
         try
         {
-            m_backend.Dispose();
+            m_backend?.Dispose();
         }
         catch (Exception exception)
         {
