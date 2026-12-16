@@ -630,16 +630,14 @@ public sealed class EditorPlayModeController :
             m_inputIdentities = new();
             m_inputEvents = new();
             m_inputModule = new();
-            var inputResources = new LifetimeScope();
-            inputResources.Own(services.input.Register(m_inputIdentities.domainID, services.createInput));
             m_inputModule.Attach(
                 new RuntimeContext(
                     m_inputEvents,
                     m_engineHost.diagnostics,
                     m_inputIdentities,
                     m_engineHost.types,
-                    inputResources,
-                    services: new RuntimeServiceSet([services.input])
+                    new LifetimeScope(),
+                    services: new RuntimeServiceSet([services.input, services.inputBackend])
                 )
             );
             m_input = new EditorExecutionInputBridge(m_inputModule);

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Inno.Assets.Pipeline;
 using Inno.Build;
-using Inno.Core.Execution;
 using Inno.Editor.Core;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -57,13 +56,9 @@ public sealed class EditorHostOptions
     public EditorExecutionWorkerLaunch? executionWorker { get; init; }
 
     /// <summary>
-    /// Supplies the session and its composition lifetime to the service factory.
-    /// Register borrowed connections here for release after module shutdown, including failed startup.
+    /// Provides module factories and services for each local session.
     /// </summary>
-    public Func<RuntimeSession, LifetimeScope, IReadOnlyList<object>> createServices { get; init; } = static (
-        _,
-        _
-    ) => [];
+    public Func<RuntimeSession, IReadOnlyList<object>> createServices { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets a policy transform for the common Edit session before the product supplies its modules and services.

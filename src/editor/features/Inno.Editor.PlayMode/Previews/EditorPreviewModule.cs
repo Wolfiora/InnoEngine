@@ -595,6 +595,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         try
         {
             ScopedAssetLookup runtimeAssets = m_assets.ForScope(AssetDeploymentScope.Runtime);
+            InputBackend? inputBackend = m_options.openInput?.Invoke(preview.viewportID, preview.resources);
             RuntimeSession session = preview.resources.Own(
                 m_engine.CreateSession(new RuntimeSessionOptions
                 {
@@ -602,10 +603,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
-                    createServices = (
-                        owner,
-                        resources
-                    ) => m_options.createServices(owner, resources, preview.viewportID),
+                    createServices = owner => m_options.createServices(owner, inputBackend),
                     assetLookup = runtimeAssets,
                     referenceResolvers = [runtimeAssets]
                 })

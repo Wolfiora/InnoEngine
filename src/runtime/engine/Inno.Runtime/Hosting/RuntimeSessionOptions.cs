@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Inno.Assets;
 using Inno.Content;
-using Inno.Core.Execution;
 using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.References;
@@ -97,13 +96,9 @@ public sealed record RuntimeSessionOptions
     public int jobWorkerCount { get; init; }
 
     /// <summary>
-    /// Supplies the session and its composition lifetime to the service factory.
-    /// Register borrowed connections here for release after module shutdown, including failed startup.
+    /// Provides built-in module factories and services for one session.
     /// </summary>
-    public Func<RuntimeSession, LifetimeScope, IReadOnlyList<object>> createServices { get; init; } = static (
-        _,
-        _
-    ) => [];
+    public Func<RuntimeSession, IReadOnlyList<object>> createServices { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets or initializes the seed of the session's <see cref="Random"/> stream, or null to draw one from operating

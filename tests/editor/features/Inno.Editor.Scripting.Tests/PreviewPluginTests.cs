@@ -24,6 +24,7 @@ using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Types;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Plugins;
 using Inno.Rendering.Runtime;
@@ -100,8 +101,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         var worker = new EditorPlayExecutionOptions
         {
             createSession = project.CreateSession,
-            input = new InputRouter(),
-            createInput = source.CreateBackend,
+            input = new InputExecutionContext(),
+            inputBackend = new InputBackend(source.CreateBackend),
             encodeInput = new EditorExecutionInput().Encode,
             releaseOutput = static () => {}
         };
@@ -109,23 +110,26 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createServices = (
-                session,
-                resources,
-                viewportID
+            openInput = (
+                viewportID,
+                resources
             ) =>
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-                resources.Own(worker.input.Register(session.identities.domainID, input.CreateBackend));
-                return
-                [
-                    RuntimeModuleFactory.For<InputModule>(),
-                    RuntimeModuleFactory.For<StorageModule>(),
-                    worker.input,
-                    new TransientApplicationStorage()
-                ];
-            }
+                return new InputBackend(input.CreateBackend);
+            },
+            createServices = (
+                _,
+                backend
+            ) =>
+            [
+                RuntimeModuleFactory.For<InputModule>(),
+                RuntimeModuleFactory.For<StorageModule>(),
+                worker.input,
+                Assert.IsType<InputBackend>(backend),
+                new TransientApplicationStorage()
+            ]
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
         runtime.Start();
         IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);

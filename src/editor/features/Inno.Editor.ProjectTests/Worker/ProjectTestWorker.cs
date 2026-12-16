@@ -151,10 +151,7 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createServices = (
-                owner,
-                resources
-            ) =>
+            createServices = owner =>
             {
                 if (audio is null) return [];
                 List<object> services =
@@ -166,11 +163,10 @@ public sealed class ProjectTestWorker
                 ];
                 if (m_createInput is not null && m_createUI is not null)
                 {
-                    var input = new InputRouter();
-                    resources.Own(input.Register(owner.identities.domainID, m_createInput));
                     services.Add(RuntimeModuleFactory.For<InputModule>());
                     services.Add(RuntimeModuleFactory.For<UIModule>());
-                    services.Add(input);
+                    services.Add(new InputExecutionContext());
+                    services.Add(new InputBackend(m_createInput));
                     services.Add(m_createUI());
                 }
                 return services;

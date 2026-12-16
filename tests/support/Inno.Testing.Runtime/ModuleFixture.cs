@@ -24,15 +24,12 @@ public sealed class ModuleFixture(params object[] services) : IRuntimeServices
     }
 
     public static T Start<T>(params object[] inputs)
-        where T : RuntimeModule, new() => Start<T>(CreateContext<T>(inputs));
-
-    public static T Start<T>(RuntimeContext context)
         where T : RuntimeModule, new()
     {
         var runtime = new T();
         try
         {
-            runtime.Attach(context);
+            runtime.Attach(CreateContext<T>(inputs));
             return runtime;
         }
         catch

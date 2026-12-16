@@ -13,6 +13,7 @@ using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -74,15 +75,15 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenPreviews(
             new EditorPreviewOptions
             {
-                createServices = (
-                    session,
-                    resources,
-                    viewportID
+                openInput = (
+                    viewportID,
+                    resources
                 ) =>
                 {
                     resources.Track(pending.Task);
-                    return composition.createServices(session, resources, viewportID);
-                }
+                    return composition.openInput!(viewportID, resources);
+                },
+                createServices = composition.createServices
             }
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
@@ -262,30 +263,35 @@ public sealed partial class EditorHostTests
     private static EditorPreviewOptions PreviewComposition(
         Action<EventInputSource>? created = null,
         EditorViewportInputs? routing = null
-    ) => new()
-    {
-        inputs = routing,
-        createServices = (
-            session,
-            resources,
-            viewportID
-        ) =>
-    {
-        EventInputSource input = resources.Own(new EventInputSource(0));
-        if (routing is not null)
+    ) {
+        var input = new InputExecutionContext();
+        return new EditorPreviewOptions
         {
-            resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-        }
-        created?.Invoke(input);
-        var router = new InputRouter();
-        resources.Own(router.Register(session.identities.domainID, input.CreateBackend));
-        return
-        [
-            RuntimeModuleFactory.For<InputModule>(),
-            RuntimeModuleFactory.For<StorageModule>(),
-            router,
-            new TransientApplicationStorage()
-        ];
+            inputs = routing,
+            openInput = (
+                viewportID,
+                resources
+            ) =>
+            {
+                EventInputSource source = resources.Own(new EventInputSource(0));
+                if (routing is not null)
+                {
+                    resources.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+                }
+                created?.Invoke(source);
+                return new InputBackend(source.CreateBackend);
+            },
+            createServices = (
+                _,
+                backend
+            ) =>
+            [
+                RuntimeModuleFactory.For<InputModule>(),
+                RuntimeModuleFactory.For<StorageModule>(),
+                input,
+                Assert.IsType<InputBackend>(backend),
+                new TransientApplicationStorage()
+            ]
+        };
     }
-    };
 }

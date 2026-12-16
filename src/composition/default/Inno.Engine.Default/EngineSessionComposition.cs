@@ -3,6 +3,7 @@ using Inno.Adapter;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Storage;
 
@@ -25,6 +26,9 @@ public sealed class EngineSessionComposition
     /// <param name="selection">
     /// The user's backend selections interpreted only by adapter factories.
     /// </param>
+    /// <param name="inputBackend">
+    /// Opens an independent connection to the input source selected for this session.
+    /// </param>
     /// <param name="artifacts">
     /// The selected authoring or deployed artifact lookup.
     /// </param>
@@ -41,6 +45,7 @@ public sealed class EngineSessionComposition
         RuntimeSession session,
         IAdapterCatalog adapters,
         AdapterSelection selection,
+        InputBackend inputBackend,
         IAssetArtifactLookup artifacts,
         Func<AudioProjectSettings> audioSettings,
         Func<IApplicationStorage> createStorage,
@@ -48,12 +53,14 @@ public sealed class EngineSessionComposition
     ) {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(adapters);
+        ArgumentNullException.ThrowIfNull(inputBackend);
         ArgumentNullException.ThrowIfNull(artifacts);
         ArgumentNullException.ThrowIfNull(audioSettings);
         ArgumentNullException.ThrowIfNull(createStorage);
         this.session = session;
         this.adapters = adapters;
         this.selection = selection;
+        this.inputBackend = inputBackend;
         this.artifacts = artifacts;
         this.audioSettings = audioSettings;
         this.createStorage = createStorage;
@@ -74,6 +81,11 @@ public sealed class EngineSessionComposition
     /// Gets portable backend selection values.
     /// </summary>
     public AdapterSelection selection { get; }
+
+    /// <summary>
+    /// Gets the input configuration for this session.
+    /// </summary>
+    public InputBackend inputBackend { get; }
 
     /// <summary>
     /// Gets immutable encoded content artifacts from the selected host environment.

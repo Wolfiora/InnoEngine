@@ -25,6 +25,7 @@ using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Types;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -74,7 +75,7 @@ public sealed class EditorPlayExecutionTests
                 new ProjectIdentitySettings { projectId = "play-settings-probe" },
                 []
             );
-            var inputRouter = new InputRouter();
+            var inputContext = new InputExecutionContext();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
             using IDisposable endpoint = routing.Register(
@@ -97,8 +98,8 @@ public sealed class EditorPlayExecutionTests
                 execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
-                    input = inputRouter,
-                    createInput = input.CreateBackend,
+                    input = inputContext,
+                    inputBackend = new InputBackend(input.CreateBackend),
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
                 }
@@ -107,17 +108,23 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createServices = (
-                    session,
-                    lifetime,
-                    viewportID
+                openInput = (
+                    viewportID,
+                    lifetime
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    lifetime.Own(inputRouter.Register(session.identities.domainID, source.CreateBackend));
-                    return [RuntimeModuleFactory.For<InputModule>(), inputRouter];
-                }
+                    return new InputBackend(source.CreateBackend);
+                },
+                createServices = (
+                    _,
+                    backend
+                ) => [
+                    RuntimeModuleFactory.For<InputModule>(),
+                    inputContext,
+                    Assert.IsType<InputBackend>(backend)
+                ]
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
             using EditorInteractionRuntime runtime = product.CreateInteractionRuntime(
@@ -1259,10 +1266,13 @@ public sealed class EditorPlayExecutionTests
                 Assert.Null(drawerRequest);
                 Assert.True(actions.AdvancePropertyDrawer(drawer));
                 FinishEdit(Assert.IsType<EditorActionRequest>(drawerRequest));
-                Assert.Equal("""{"x":3,"y":0,"z":0}""", world.ReadProperty(transform.persistentID, "localPosition"));
+                const string DRAWER_POSITION = """{"x":3,"y":0,"z":0}""";
+                Assert.Equal(DRAWER_POSITION, world.ReadProperty(transform.persistentID, "localPosition"));
+                _ = ReadProjectedProperty(transform, "localPosition", DRAWER_POSITION);
                 Assert.Equal(beforeDrawer + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 Assert.Equal(DEFAULT_POSITION, world.ReadProperty(transform.persistentID, "localPosition"));
+                _ = ReadProjectedProperty(transform, "localPosition", DEFAULT_POSITION);
                 _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
                 int transformHistory = actions.GetHistory().undoCount;
                 PumpUntil(() => world.canSubmitSceneEdit);

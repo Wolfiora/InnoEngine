@@ -126,10 +126,7 @@ public sealed class EditorAudioHostTests : IDisposable
         using RuntimeSession play = m_engine.CreateSession(
             CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with
             {
-                createServices = static (
-                    _,
-                    _
-                ) => []
+                createServices = static _ => []
             }
         );
         Assert.Throws<ArgumentException>(() => host.CreateBackend(play));
@@ -152,15 +149,7 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createServices = (
-            owner,
-            _
-        ) => [
-            RuntimeModuleFactory.For<AudioModule>(),
-            m_output,
-            host.CreateBackend(owner),
-            host.CreateContent(owner)
-        ]
+        createServices = owner => [RuntimeModuleFactory.For<AudioModule>(), m_output, host.CreateBackend(owner), host.CreateContent(owner)]
     };
 
     private AudioClipAsset CreateClip()

@@ -127,7 +127,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
             }
-            var inputRouter = new InputRouter();
+            var inputContext = new InputExecutionContext();
             var audioOutput = new AudioOutput();
             var renderOutput = new RenderOutput();
             var input = new FrameInputBackend();
@@ -175,19 +175,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createServices = (
-                    session,
-                    resources
-                ) =>
+                createServices = session =>
                 {
-                    resources.Own(inputRouter.Register(session.identities.domainID, () => backend));
                     List<object> services =
                     [
                         RuntimeModuleFactory.For<InputModule>(),
                         RuntimeModuleFactory.For<AnimationModule>(),
                         RuntimeModuleFactory.For<RenderModule>(),
-                        inputRouter,
+                        inputContext,
                         renderOutput,
+                        new InputBackend(() => backend),
                         new AnimationRuntimeOptions()
                     ];
                     if (kind == RuntimeSessionKind.Preview)

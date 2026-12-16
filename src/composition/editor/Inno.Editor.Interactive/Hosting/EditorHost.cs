@@ -423,14 +423,10 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createServices = (
-                owner,
-                resources
-            ) => CreateLocalEditorServices(
+            createServices = owner => CreateLocalEditorServices(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
-                inputSource,
+                new InputBackend(inputSource.CreateBackend),
                 owner,
-                resources,
                 productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
             configureEditSession = options => options with
@@ -642,12 +638,12 @@ internal sealed class EditorHost : ShellHost
             {
                 createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
                 input = m_composition.input,
-                createInput = () =>
+                inputBackend = new InputBackend(() =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
                     viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
                     return gameInputSource.CreateBackend();
-                },
+                }),
                 encodeInput = new EditorExecutionInput().Encode,
                 beginPublishedPlay = activeAudio.SuspendEditAudio,
                 releaseOutput = () =>
@@ -665,15 +661,17 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
+                    openInput = (
+                        viewportID,
+                        resources
+                    ) => new InputBackend(CreateViewportSource(viewportID, resources).CreateBackend),
                     createServices = (
                         owner,
-                        resources,
-                        viewportID
+                        input
                     ) => CreateLocalEditorServices(
                         activeAudio,
-                        CreateViewportSource(viewportID, resources),
+                        input ?? throw new InvalidOperationException("Interactive previews require viewport input."),
                         owner,
-                        resources,
                         activeAuthoring
                     )
                 },
@@ -731,23 +729,21 @@ internal sealed class EditorHost : ShellHost
 
     private IReadOnlyList<object> CreateLocalEditorServices(
         IEditorAudioHost activeAudio,
-        IInputEventSource activeInputSource,
+        InputBackend inputBackend,
         RuntimeSession owner,
-        LifetimeScope resources,
         EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
-        ArgumentNullException.ThrowIfNull(activeInputSource);
         if (owner.options.kind is not (RuntimeSessionKind.Edit or RuntimeSessionKind.Preview))
         {
             throw new ArgumentException("Interactive Editor services require an Edit or local Preview session.", nameof(owner));
         }
-        resources.Own(m_composition.input.Register(owner.identities.domainID, activeInputSource.CreateBackend));
         return m_composition.CreateSessionServices(
             new EngineSessionComposition(
                 owner,
                 adapters,
                 adapterSelection,
+                inputBackend,
                 owner.options.kind == RuntimeSessionKind.Edit
                 ? activeAuthoring.assets
                 : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),

@@ -291,10 +291,7 @@ internal sealed class GamePlayerHost : ShellHost
             applicationID = manifest.applicationId,
             contentStore = m_content,
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
-            createServices = (
-                owner,
-                resources
-            ) =>
+            createServices = owner =>
             {
                 m_settings = new RuntimeProjectSettings().Open(
                     m_content!,
@@ -307,12 +304,12 @@ internal sealed class GamePlayerHost : ShellHost
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");
                 }
-                resources.Own(m_composition.input.Register(owner.identities.domainID, inputSource.CreateBackend));
                 return m_composition.CreateSessionServices(
                     new EngineSessionComposition(
                         owner,
                         adapters,
                         adapterSelection,
+                        new InputBackend(inputSource.CreateBackend),
                         owner.assets,
                         () => settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID),
                         () => options.createStorage(manifest)

@@ -10,7 +10,6 @@ using Inno.Editor.PlayMode;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering.Runtime;
-using Inno.Runtime.Contracts;
 using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
@@ -18,7 +17,7 @@ namespace Inno.Editor.Application.Tests;
 public sealed class EditorViewportInputsTests
 {
     private readonly Gamepad m_gamepad = new();
-    private readonly InputRouter m_input = new();
+    private readonly InputExecutionContext m_input = new();
 
     [Fact]
     public void RegistrationReservesTheRouteUntilInitializationSucceedsOrRollsBack()
@@ -250,13 +249,9 @@ public sealed class EditorViewportInputsTests
     }
 
     private static InputModule StartInput(
-        InputRouter input,
+        InputExecutionContext input,
         IInputEventSource source
-    ) {
-        RuntimeContext context = ModuleFixture.CreateContext<InputModule>(input);
-        context.resources.Own(input.Register(context.identities.domainID, source.CreateBackend));
-        return ModuleFixture.Start<InputModule>(context);
-    }
+    ) => ModuleFixture.Start<InputModule>(input, new InputBackend(source.CreateBackend));
 
     private sealed class Endpoint : IDisposable
     {
@@ -265,7 +260,7 @@ public sealed class EditorViewportInputsTests
         internal readonly InputModule runtime;
 
         internal Endpoint(
-            InputRouter input,
+            InputExecutionContext input,
             EditorViewportInputs inputs,
             string id
         ) {

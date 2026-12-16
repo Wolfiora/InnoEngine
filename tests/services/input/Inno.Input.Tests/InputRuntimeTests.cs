@@ -7,7 +7,6 @@ using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Events;
-using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Input.Runtime;
@@ -19,7 +18,6 @@ namespace Inno.Input.Tests;
 
 public sealed partial class InputRuntimeTests
 {
-    private readonly InputRouter m_router = new();
     private readonly Gamepad m_gamepad = new();
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
@@ -216,26 +214,22 @@ public sealed partial class InputRuntimeTests
             applicationID = "tests.input",
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.input"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createServices = (
-                owner,
-                resources
-            ) =>
-            {
-                resources.Own(m_router.Register(owner.identities.domainID, source.CreateBackend));
-                return [RuntimeModuleFactory.For<InputModule>(), RuntimeModuleFactory.For<InputProbe>(), m_router, observations];
-            }
+            createServices = _ =>
+            [
+                RuntimeModuleFactory.For<InputModule>(),
+                RuntimeModuleFactory.For<InputProbe>(),
+                m_inputExecutionContext,
+                new InputBackend(source.CreateBackend),
+                observations
+            ]
         };
 
-        IdentityDomainID domain;
         using (RuntimeSession session = host.CreateSession(options))
         {
-            domain = session.identities.domainID;
-            Assert.Throws<InvalidOperationException>(() => m_router.Register(domain, source.CreateBackend));
             source.ProcessEvent(new KeyPressedEvent(1, KeyCode.Enter));
             session.Tick(0.01f);
         }
 
-        using IDisposable replacement = m_router.Register(domain, source.CreateBackend);
         Assert.Equal([true, true], observations);
         Assert.Throws<InvalidOperationException>(() => _ = Input.snapshot);
         if (Directory.Exists(root))
@@ -313,11 +307,7 @@ public sealed partial class InputRuntimeTests
     private InputModule StartInput(
         Func<IInputBackend> createBackend,
         params object[] inputs
-    ) {
-        RuntimeContext context = ModuleFixture.CreateContext<InputModule>([m_router, ..inputs]);
-        context.resources.Own(m_router.Register(context.identities.domainID, createBackend));
-        return ModuleFixture.Start<InputModule>(context);
-    }
+    ) => ModuleFixture.Start<InputModule>([m_inputExecutionContext, new InputBackend(createBackend), ..inputs]);
 
     [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"])]
     private sealed class InputProbe : RuntimeModule

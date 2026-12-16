@@ -4,6 +4,7 @@ using Inno.Animation.Runtime;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
@@ -21,9 +22,9 @@ namespace Inno.Engine.Default;
 public sealed class DefaultEngine
 {
     /// <summary>
-    /// Gets the router shared by sessions with independent input connections.
+    /// Gets the shared execution context that binds input for the active session frame.
     /// </summary>
-    public InputRouter input { get; } = new();
+    public InputExecutionContext input { get; } = new();
 
     /// <summary>
     /// Gets the output shared by the application's playback sessions.
@@ -56,6 +57,7 @@ public sealed class DefaultEngine
             input,
             audio,
             rendering,
+            context.inputBackend,
             new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),

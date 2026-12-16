@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Inno.Core.Execution;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
@@ -22,10 +23,16 @@ public sealed class EditorPreviewOptions
     public EditorPlayExecutionOptions? execution { get; init; }
 
     /// <summary>
-    /// Provides module factories and services for each local session.
+    /// Opens the viewport input source before creating a preview session. The preview owns
+    /// the source and its focus registration until the session retires.
     /// </summary>
-    public Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<object>> createServices { get; init; } = static (
-        _,
+    public Func<string, LifetimeScope, InputBackend>? openInput { get; init; }
+
+    /// <summary>
+    /// Creates the local session services using the selected input configuration, or null
+    /// for previews that do not need an input connection.
+    /// </summary>
+    public Func<RuntimeSession, InputBackend?, IReadOnlyList<object>> createServices { get; init; } = static (
         _,
         _
     ) => [];
