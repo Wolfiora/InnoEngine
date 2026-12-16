@@ -31,7 +31,7 @@ public sealed partial class Renderer
     public void RenderFrame(
         float deltaTime,
         Action? submit = null,
-        RenderBackend? source = null
+        RenderRequestBuffer? source = null
     ) {
         EnsureActive();
         if (m_frameOpen) throw new InvalidOperationException("The renderer already has an open frame.");

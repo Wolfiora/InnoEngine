@@ -13,7 +13,6 @@ using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
-using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -263,35 +262,31 @@ public sealed partial class EditorHostTests
     private static EditorPreviewOptions PreviewComposition(
         Action<EventInputSource>? created = null,
         EditorViewportInputs? routing = null
-    ) {
-        var input = new InputExecutionContext();
-        return new EditorPreviewOptions
+    ) => new()
+    {
+        inputs = routing,
+        openInput = (
+            viewportID,
+            resources
+        ) =>
         {
-            inputs = routing,
-            openInput = (
-                viewportID,
-                resources
-            ) =>
+            EventInputSource source = resources.Own(new EventInputSource(0));
+            if (routing is not null)
             {
-                EventInputSource source = resources.Own(new EventInputSource(0));
-                if (routing is not null)
-                {
-                    resources.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                }
-                created?.Invoke(source);
-                return new InputBackend(source.CreateBackend);
-            },
-            createServices = (
-                _,
-                backend
-            ) =>
-            [
-                RuntimeModuleFactory.For<InputModule>(),
-                RuntimeModuleFactory.For<StorageModule>(),
-                input,
-                Assert.IsType<InputBackend>(backend),
-                new TransientApplicationStorage()
-            ]
-        };
-    }
+                resources.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+            }
+            created?.Invoke(source);
+            return new InputBackend(source.CreateBackend);
+        },
+        createServices = (
+            _,
+            backend
+        ) =>
+        [
+            RuntimeModuleFactory.For<InputModule>(),
+            RuntimeModuleFactory.For<StorageModule>(),
+            Assert.IsType<InputBackend>(backend),
+            new TransientApplicationStorage()
+        ]
+    };
 }

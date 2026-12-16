@@ -75,7 +75,11 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
             m_types,
             events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
-            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter, options: new AudioRuntimeOptions { maxVoices = 1 })
+            new Inno.Audio.Runtime.AudioBackend(
+                _ => device,
+                settings: new AudioProjectSettings { maxVoices = 1 },
+                reporter: reporter
+            )
         );
         using EventHub hub = events.CreateHub();
         List<AudioVoiceCompletedEvent> completions = [];

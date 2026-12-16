@@ -637,7 +637,7 @@ public sealed class EditorPlayModeController :
                     m_inputIdentities,
                     m_engineHost.types,
                     new LifetimeScope(),
-                    services: new RuntimeServiceSet([services.input, services.inputBackend])
+                    services: new RuntimeServiceSet([services.inputBackend])
                 )
             );
             m_input = new EditorExecutionInputBridge(m_inputModule);

@@ -14,7 +14,7 @@ namespace Inno.Input.Runtime;
 [RuntimeModule("inno.runtime.input", order = -1000)]
 public sealed partial class InputModule : RuntimeModule, IInputService, IInputDeviceSource
 {
-    private InputExecutionContext m_input = null!;
+    private readonly InputExecutionContext m_inputExecutionContext = new();
 
     private IInputBackend m_backend = null!;
     private TextRequest? m_textRequest;
@@ -31,7 +31,6 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        m_input = context.services.Get<InputExecutionContext>();
         InputBackend backend = context.services.Get<InputBackend>();
         IdentityAllocator identities = context.identities;
         EventDispatcher events = context.events;
@@ -68,7 +67,7 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
     }
 
     /// <inheritdoc/>
-    protected override IDisposable EnterFrameScope() => m_input.EnterScope(this);
+    protected override IDisposable EnterFrameScope() => m_inputExecutionContext.EnterScope(this);
 
     /// <summary>
     /// Releases the input backend after its frame scope and owned work have quiesced.

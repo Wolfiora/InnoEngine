@@ -127,13 +127,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
             }
-            var inputContext = new InputExecutionContext();
             var audioOutput = new AudioOutput();
             var renderOutput = new RenderOutput();
             var input = new FrameInputBackend();
-            var playRendering = new RenderBackend();
-            using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, playRendering, sceneSet.randomSeed);
-            var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input, RenderBackend rendering)>();
+            using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
+            var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
             using RuntimeScenePreparation preparation = world.BeginScenePreparation();
             Restore(sceneSet);
             EditorExecutionRendering? rendering = null;
@@ -169,7 +167,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             RuntimeSession CreateWorld(
                 RuntimeSessionKind kind,
                 FrameInputBackend inputBackend,
-                RenderBackend renderBackend,
                 int? seed
             ) => host.CreateSession(new RuntimeSessionOptions
             {
@@ -184,10 +181,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RuntimeModuleFactory.For<InputModule>(),
                         RuntimeModuleFactory.For<AnimationModule>(),
                         RuntimeModuleFactory.For<RenderModule>(),
-                        inputContext,
                         renderOutput,
                         new InputBackend(() => inputBackend),
-                        renderBackend,
                         new AnimationRuntimeOptions()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
@@ -219,8 +214,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     return null;
                 }
                 var backend = new FrameInputBackend();
-                var previewRendering = new RenderBackend();
-                RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, previewRendering, start.scene.randomSeed);
+                RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
                     candidate.RestoreSceneSet(
@@ -233,7 +227,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     ScriptExecutionWorldState? state = ReadWorldState(candidate);
                     if (state is not null && state.sceneIDs.Count == 1)
                     {
-                        previews.Add(id, (candidate, backend, previewRendering));
+                        previews.Add(id, (candidate, backend));
                         return state;
                     }
                     return null;
@@ -278,7 +272,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         if (!interactive && createRendering is not null)
                         {
                             PrepareRendering(present: false, operation.size);
-                            image = rendering?.RenderPreview(preview.session, preview.rendering, id, operation.size, cancellationToken);
+                            image = rendering?.RenderPreview(preview.session, id, operation.size, cancellationToken);
                         }
                         m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken)
                             .AsTask()
@@ -381,7 +375,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         presentation.programs,
                         size,
                         renderOutput,
-                        playRendering,
                         () => presentationDelta,
                         presentation.openOutput
                     );
@@ -398,7 +391,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         programs,
                         size,
                         renderOutput,
-                        playRendering,
                         () => presentationDelta
                     );
                 }

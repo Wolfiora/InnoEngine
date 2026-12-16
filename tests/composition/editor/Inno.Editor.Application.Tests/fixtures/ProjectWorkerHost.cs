@@ -68,7 +68,7 @@ internal sealed class ProjectWorkerHost
                 ) =>
                 {
                     maxVoices = settings.maxVoices;
-                    return DefaultEngine.CreateAudioBackend(() => device = new MutedAudioDevice(), () => settings);
+                    return DefaultEngine.CreateAudioBackend(() => device = new MutedAudioDevice(), settings);
                 }
             );
         }

@@ -17,7 +17,6 @@ namespace Inno.Editor.Application.Tests;
 public sealed class EditorViewportInputsTests
 {
     private readonly Gamepad m_gamepad = new();
-    private readonly InputExecutionContext m_input = new();
 
     [Fact]
     public void RegistrationReservesTheRouteUntilInitializationSucceedsOrRollsBack()
@@ -80,8 +79,8 @@ public sealed class EditorViewportInputsTests
     public void FocusTransfersOrderedInputAndReleasesThePreviousSession()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using var first = new Endpoint(m_input, inputs, "first");
-        using var second = new Endpoint(m_input, inputs, "second");
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
         Guid gamepad = Guid.NewGuid();
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Connected));
         Focus(inputs, "first");
@@ -96,7 +95,7 @@ public sealed class EditorViewportInputsTests
         Assert.False(inactive.IsKeyDown(KeyCode.A));
         Assert.Null(inactive.composition);
         Assert.Equal(0, m_gamepad.GetValue(Assert.Single(inactive.devices), GamepadControl.South));
-        using var late = new Endpoint(m_input, inputs, "late");
+        using var late = new Endpoint(inputs, "late");
         Assert.Equal(0, m_gamepad.GetValue(Assert.Single(late.Capture().devices), GamepadControl.South));
 
         Focus(inputs, "second");
@@ -123,8 +122,8 @@ public sealed class EditorViewportInputsTests
     public void AutomationInputFocusesOnlyItsSessionUntilPresentationFocusMoves()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using var first = new Endpoint(m_input, inputs, "first");
-        using var second = new Endpoint(m_input, inputs, "second");
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
         inputs.ReportOutput("first", 1, 200, 300);
         inputs.ReportOutput("second", 1, 200, 300);
         Guid clientID = Guid.NewGuid();
@@ -144,8 +143,8 @@ public sealed class EditorViewportInputsTests
     public void ClosingTheFocusedImageCancelsTextAndDoesNotAffectAnotherPreview()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using var first = new Endpoint(m_input, inputs, "first");
-        using var second = new Endpoint(m_input, inputs, "second");
+        using var first = new Endpoint(inputs, "first");
+        using var second = new Endpoint(inputs, "second");
         Focus(inputs, "first");
         using TextInputSession text = first.runtime.BeginTextInput(new TextInputArea(3f, 4f, 1f, 12f));
         Assert.True(inputs.TryGetTextInput(out uint window, out TextInputRequest? request));
@@ -167,7 +166,7 @@ public sealed class EditorViewportInputsTests
     public void OutputCoordinatesUseTheSessionFrameAndCurrentViewportScale()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using var endpoint = new Endpoint(m_input, inputs, "first");
+        using var endpoint = new Endpoint(inputs, "first");
         Focus(inputs, "first");
         inputs.ProcessEvent(new MouseMovedEvent(7, 45, 70));
         InputSnapshot frame = endpoint.Capture();
@@ -184,7 +183,7 @@ public sealed class EditorViewportInputsTests
     public void VirtualFocusIsClientScopedAndRetirementClearsPressedInputAndCachedControllers()
     {
         using var inputs = new EditorViewportInputs(static _ => null);
-        using var endpoint = new Endpoint(m_input, inputs, "play");
+        using var endpoint = new Endpoint(inputs, "play");
         Guid owner = Guid.NewGuid();
         Guid foreign = Guid.NewGuid();
         Guid gamepad = Guid.NewGuid();
@@ -214,7 +213,7 @@ public sealed class EditorViewportInputsTests
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
-        using InputModule fresh = StartInput(m_input, endpoint.source);
+        using InputModule fresh = StartInput(endpoint.source);
         fresh.BeginFrame(default);
         Assert.Empty(fresh.snapshot.devices);
         fresh.EndFrame(default);
@@ -226,7 +225,7 @@ public sealed class EditorViewportInputsTests
     public void NativeWindowFocusLossReleasesVirtualInput()
     {
         using var inputs = new EditorViewportInputs(_ => 7);
-        using var endpoint = new Endpoint(m_input, inputs, "game-view");
+        using var endpoint = new Endpoint(inputs, "game-view");
         Guid clientID = Guid.NewGuid();
         inputs.ReportOutput("game-view", 1, 200, 300);
         Focus(inputs, "game-view");
@@ -248,10 +247,8 @@ public sealed class EditorViewportInputsTests
         inputs.CompleteFrame();
     }
 
-    private static InputModule StartInput(
-        InputExecutionContext input,
-        IInputEventSource source
-    ) => ModuleFixture.Start<InputModule>(input, new InputBackend(source.CreateBackend));
+    private static InputModule StartInput(IInputEventSource source)
+        => ModuleFixture.Start<InputModule>(new InputBackend(source.CreateBackend));
 
     private sealed class Endpoint : IDisposable
     {
@@ -260,7 +257,6 @@ public sealed class EditorViewportInputsTests
         internal readonly InputModule runtime;
 
         internal Endpoint(
-            InputExecutionContext input,
             EditorViewportInputs inputs,
             string id
         ) {
@@ -270,7 +266,7 @@ public sealed class EditorViewportInputsTests
                 () => source.textInputRequest,
                 () => source.connectedGamepads
             );
-            this.runtime = StartInput(input, source);
+            this.runtime = StartInput(source);
         }
 
         public void Dispose()

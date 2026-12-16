@@ -35,7 +35,6 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly LifetimeScope m_resources = new();
     private readonly Func<float> m_presentationDelta;
     private readonly Renderer m_renderer;
-    private readonly RenderBackend m_playRendering;
     private readonly EditorExecutionViewport m_viewport;
     private readonly Queue<SceneSample> m_samples = new();
     private RuntimeSession m_world;
@@ -64,13 +63,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         IRenderLayerCompositionProgramProvider programs,
         (int width, int height) size,
         RenderOutput renderOutput,
-        RenderBackend playRendering,
         Func<float> presentationDelta,
         Func<string, ExecutionPresentationOutput?>? openOutput = null
     ) {
         m_identity = identity;
         m_presentationDelta = presentationDelta;
-        m_playRendering = playRendering;
         m_device = m_resources.Own(device);
         m_world = world;
         try
@@ -308,13 +305,12 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         }
         m_requestedFrame = frameNumber;
         m_ready = null;
-        RenderFrame(world, m_playRendering, null, size);
+        RenderFrame(world, null, size);
         return m_ready;
     }
 
     internal ScriptExecutionRenderedFrame? RenderPreview(
         RuntimeSession world,
-        RenderBackend rendering,
         Guid id,
         (int width, int height) size,
         CancellationToken cancellationToken
@@ -341,7 +337,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             for (int attempt = 0; attempt < SUBMISSION_LIMIT; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!RenderFrame(world, rendering, viewportID, size))
+                if (!RenderFrame(world, viewportID, size))
                 {
                     break;
                 }
@@ -416,7 +412,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         m_output = output;
         try
         {
-            bool rendered = RenderFrame(world, m_playRendering, output.id, size, acceptGameInput);
+            bool rendered = RenderFrame(world, output.id, size, acceptGameInput);
             bool ready = output.target is { } target
                          ? m_copiedFrame is ulong frame
                            && m_renderer.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
@@ -442,7 +438,6 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
 
     private bool RenderFrame(
         RuntimeSession world,
-        RenderBackend rendering,
         string? viewportID,
         (int width, int height) size,
         bool acceptGameInput = true
@@ -479,7 +474,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 return false;
             }
         }
-        m_renderer.RenderFrame(m_presentationDelta(), source: rendering);
+        m_renderer.RenderFrame(m_presentationDelta(), source: world.modules.Get<RenderModule>().requests);
         return true;
     }
 

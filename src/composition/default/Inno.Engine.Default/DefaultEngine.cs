@@ -4,7 +4,6 @@ using Inno.Animation.Runtime;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
-using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
@@ -21,11 +20,6 @@ namespace Inno.Engine.Default;
 /// </summary>
 public sealed class DefaultEngine
 {
-    /// <summary>
-    /// Gets the shared execution context that binds input for the active session frame.
-    /// </summary>
-    public InputExecutionContext input { get; } = new();
-
     /// <summary>
     /// Gets the output shared by the application's playback sessions.
     /// </summary>
@@ -54,15 +48,10 @@ public sealed class DefaultEngine
             RuntimeModuleFactory.For<UIModule>(),
             RuntimeModuleFactory.For<AudioModule>(),
             RuntimeModuleFactory.For<RenderModule>(),
-            input,
             audio,
             rendering,
             context.inputBackend,
-            context.audioOverride ?? CreateAudioBackend(
-                () => context.adapters.audio.CreateDevice(context.selection.audio),
-                context.audioSettings
-            ),
-            new RenderBackend(),
+            context.audioBackend,
             new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),
@@ -76,28 +65,19 @@ public sealed class DefaultEngine
     /// <param name="createDevice">
     /// Acquires a device, also used after device loss.
     /// </param>
-    /// <param name="audioSettings">
-    /// Reads the active project settings.
+    /// <param name="settings">
+    /// Project settings selected for this playback session.
     /// </param>
     /// <returns>
     /// The session audio backend.
     /// </returns>
     public static AudioBackend CreateAudioBackend(
         Func<IAudioDevice> createDevice,
-        Func<AudioProjectSettings> audioSettings
+        AudioProjectSettings settings
     ) {
-        AudioProjectSettings settings = audioSettings();
-        return new AudioBackend(
-            Open,
-            createDevice,
-            new AudioRuntimeOptions
-            {
-                maxVoices = settings.maxVoices,
-                decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
-                automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
-            },
-            settings
-        );
+        ArgumentNullException.ThrowIfNull(createDevice);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new AudioBackend(Open, createDevice, settings: settings);
 
         IAudioDevice Open(IDiagnosticReporter diagnostics)
         {

@@ -17,11 +17,6 @@ public sealed class EditorPlayExecutionOptions
     public required Func<ScriptExecutionSession> createSession { get; init; }
 
     /// <summary>
-    /// Gets the input execution context shared with the application's local sessions.
-    /// </summary>
-    public required InputExecutionContext input { get; init; }
-
-    /// <summary>
     /// Gets the connection factory selected for the Game View.
     /// </summary>
     public required InputBackend inputBackend { get; init; }

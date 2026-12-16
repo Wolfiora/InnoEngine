@@ -640,7 +640,6 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
         m_output = context.services.Get<AudioOutput>();
         m_backend = backend;
         IAudioDevice device = m_output.Connect(this, backend.createDevice, diagnostics);
-        AudioRuntimeOptions? options = backend.options;
         Func<ContentReadScope> contentScopeProvider = context.content.OpenReadScope;
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(device);
@@ -651,7 +650,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService, IAudioOutputClie
         m_artifacts = artifacts;
         m_events = events;
         m_diagnostics = diagnostics;
-        m_options = (options ?? new AudioRuntimeOptions()).Validate();
+        m_options = backend.CreateOptions();
         m_contentScopeProvider = contentScopeProvider;
         m_extensions = new AudioExtensionRegistry(types);
         m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);

@@ -165,7 +165,6 @@ public sealed class ProjectTestWorker
                 {
                     services.Add(RuntimeModuleFactory.For<InputModule>());
                     services.Add(RuntimeModuleFactory.For<UIModule>());
-                    services.Add(new InputExecutionContext());
                     services.Add(new InputBackend(m_createInput));
                     services.Add(m_createUI());
                 }

@@ -637,7 +637,6 @@ internal sealed class EditorHost : ShellHost
             execution = new EditorPlayExecutionOptions
             {
                 createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
-                input = m_composition.input,
                 inputBackend = new InputBackend(() =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
@@ -744,15 +743,10 @@ internal sealed class EditorHost : ShellHost
                 adapters,
                 adapterSelection,
                 inputBackend,
+                activeAudio.CreateBackend(owner),
                 owner.options.kind == RuntimeSessionKind.Edit
                 ? activeAuthoring.assets
                 : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),
-                () => (
-                    activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings)
-                    && settings is not null
-                    ? settings
-                    : new AudioProjectSettings()
-                ),
                 () => (
                     owner.options.kind == RuntimeSessionKind.Preview
                     ? new TransientApplicationStorage()
@@ -760,8 +754,7 @@ internal sealed class EditorHost : ShellHost
                         adapterSelection.storage,
                         new StorageScope(owner.options.applicationID)
                     )
-                ),
-                activeAudio.CreateBackend(owner)
+                )
             )
         );
     }

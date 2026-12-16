@@ -9,10 +9,8 @@ namespace Inno.Rendering.Runtime;
 /// </summary>
 public sealed class RenderOutput
 {
-    private readonly List<RenderBackend> m_pending = [];
+    private readonly List<RenderRequestBuffer> m_pending = [];
     private Renderer? m_renderer;
-
-    internal bool isConnected => m_renderer is not null;
 
     internal void Connect(Renderer target)
     {
@@ -30,15 +28,23 @@ public sealed class RenderOutput
         m_renderer = null;
     }
 
-    internal void Enqueue(RenderBackend source) => m_pending.Add(source);
-
-    internal void Remove(RenderBackend source)
-    {
-        m_pending.Remove(source);
-        source.Discard();
+    internal void Publish(
+        RenderRequestBuffer source,
+        List<RenderRequest> requests
+    ) {
+        if (m_renderer is null || requests.Count == 0) return;
+        bool enqueue = source.isEmpty;
+        source.Append(requests);
+        if (enqueue) m_pending.Add(source);
     }
 
-    internal void Flush(RenderBackend? source)
+    internal void Remove(RenderRequestBuffer source)
+    {
+        m_pending.Remove(source);
+        source.Clear();
+    }
+
+    internal void Flush(RenderRequestBuffer? source)
     {
         if (source is not null)
         {
@@ -49,13 +55,13 @@ public sealed class RenderOutput
             }
             finally
             {
-                source.Discard();
+                source.Clear();
             }
             return;
         }
         try
         {
-            foreach (RenderBackend pending in m_pending)
+            foreach (RenderRequestBuffer pending in m_pending)
             {
                 pending.Flush(m_renderer!);
             }
@@ -68,9 +74,9 @@ public sealed class RenderOutput
 
     internal void DiscardAll()
     {
-        foreach (RenderBackend pending in m_pending)
+        foreach (RenderRequestBuffer pending in m_pending)
         {
-            pending.Discard();
+            pending.Clear();
         }
         m_pending.Clear();
     }

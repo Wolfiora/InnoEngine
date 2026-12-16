@@ -106,7 +106,6 @@ internal sealed class PluginExecutionWorker(
             createServices = _ =>
             [
                 RuntimeModuleFactory.For<InputModule>(),
-                new InputExecutionContext(),
                 new InputBackend(input.CreateBackend)
             ]
         });

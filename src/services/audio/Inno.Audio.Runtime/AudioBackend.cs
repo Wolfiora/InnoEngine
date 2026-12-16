@@ -13,10 +13,10 @@ namespace Inno.Audio.Runtime;
 /// Creates a replacement after device loss.
 /// </param>
 /// <param name="options">
-/// Playback and decoding limits.
+/// Explicit playback and decoding limits. When omitted, the session uses its project settings.
 /// </param>
 /// <param name="settings">
-/// Initial mixer and master volume, when supplied by the project.
+/// Initial mixer, master volume and default playback limits supplied by the project.
 /// </param>
 /// <param name="register">
 /// Registers the active session and returns a token released when playback stops.
@@ -31,4 +31,16 @@ public sealed record AudioBackend(
     AudioProjectSettings? settings = null,
     Func<IDisposable>? register = null,
     IDiagnosticReporter? reporter = null
-);
+) {
+    internal AudioRuntimeOptions CreateOptions()
+    {
+        if (options is not null) return options.Validate();
+        if (settings is null) return new AudioRuntimeOptions();
+        return new AudioRuntimeOptions
+        {
+            maxVoices = settings.maxVoices,
+            decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
+            automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
+        }.Validate();
+    }
+}

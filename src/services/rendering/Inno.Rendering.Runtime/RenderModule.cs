@@ -10,36 +10,35 @@ namespace Inno.Rendering.Runtime;
 [RuntimeModule("inno.runtime.render-requests", order = 1000)]
 public sealed class RenderModule : RuntimeModule, IRenderRequestSink
 {
-    private readonly List<RenderRequest> m_requests = [];
-    private RenderBackend m_backend = null!;
+    private readonly List<RenderRequest> m_frameRequests = [];
+    private RenderOutput m_output = null!;
     private bool m_produced;
+
+    /// <summary>
+    /// Gets the published requests for rendering this session independently.
+    /// </summary>
+    public RenderRequestBuffer requests { get; } = new();
 
     /// <inheritdoc/>
     public void Submit(RenderRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!isStarted) throw new InvalidOperationException("The session cannot accept render requests.");
-        if (m_requests.Count >= RenderRequestQueue.CAPACITY)
+        if (m_frameRequests.Count >= RenderRequestQueue.CAPACITY)
         {
             throw new InvalidOperationException("The session rendering request queue is at capacity.");
         }
-        m_requests.Add(request);
+        m_frameRequests.Add(request);
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context)
-    {
-        RenderOutput output = context.services.Get<RenderOutput>();
-        RenderBackend backend = context.services.Get<RenderBackend>();
-        backend.Connect(output);
-        m_backend = backend;
-    }
+    protected override void OnStart(RuntimeContext context) => m_output = context.services.Get<RenderOutput>();
 
     /// <inheritdoc/>
     protected override void OnProduceOutput(RuntimeContext context)
     {
-        m_backend.Publish(m_requests);
-        m_requests.Clear();
+        m_output.Publish(requests, m_frameRequests);
+        m_frameRequests.Clear();
         m_produced = true;
     }
 
@@ -47,14 +46,14 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     protected override void OnEndFrame(RuntimeContext context)
     {
         // Requests submitted after output belong to the next frame. Discard an aborted frame.
-        if (!m_produced) m_requests.Clear();
+        if (!m_produced) m_frameRequests.Clear();
         m_produced = false;
     }
 
     /// <inheritdoc/>
     protected override void OnStop(RuntimeContext context)
     {
-        m_requests.Clear();
-        m_backend?.Disconnect();
+        m_frameRequests.Clear();
+        m_output?.Remove(requests);
     }
 }

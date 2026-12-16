@@ -218,7 +218,6 @@ public sealed partial class InputRuntimeTests
             [
                 RuntimeModuleFactory.For<InputModule>(),
                 RuntimeModuleFactory.For<InputProbe>(),
-                m_inputExecutionContext,
                 new InputBackend(source.CreateBackend),
                 observations
             ]
@@ -307,7 +306,7 @@ public sealed partial class InputRuntimeTests
     private InputModule StartInput(
         Func<IInputBackend> createBackend,
         params object[] inputs
-    ) => ModuleFixture.Start<InputModule>([m_inputExecutionContext, new InputBackend(createBackend), ..inputs]);
+    ) => ModuleFixture.Start<InputModule>([new InputBackend(createBackend), ..inputs]);
 
     [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"])]
     private sealed class InputProbe : RuntimeModule

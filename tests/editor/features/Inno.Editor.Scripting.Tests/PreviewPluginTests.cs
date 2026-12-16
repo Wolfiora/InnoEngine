@@ -24,7 +24,6 @@ using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Types;
-using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Plugins;
 using Inno.Rendering.Runtime;
@@ -101,7 +100,6 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         var worker = new EditorPlayExecutionOptions
         {
             createSession = project.CreateSession,
-            input = new InputExecutionContext(),
             inputBackend = new InputBackend(source.CreateBackend),
             encodeInput = new EditorExecutionInput().Encode,
             releaseOutput = static () => {}
@@ -126,7 +124,6 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             [
                 RuntimeModuleFactory.For<InputModule>(),
                 RuntimeModuleFactory.For<StorageModule>(),
-                worker.input,
                 Assert.IsType<InputBackend>(backend),
                 new TransientApplicationStorage()
             ]

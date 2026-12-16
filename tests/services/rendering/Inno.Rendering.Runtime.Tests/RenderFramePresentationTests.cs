@@ -35,11 +35,9 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var output = new RenderOutput();
-        var first = new RenderBackend();
-        var second = new RenderBackend();
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
-        using RenderModule session = ModuleFixture.Start<RenderModule>(output, first);
-        using RenderModule preview = ModuleFixture.Start<RenderModule>(output, second);
+        using RenderModule session = ModuleFixture.Start<RenderModule>(output);
+        using RenderModule preview = ModuleFixture.Start<RenderModule>(output);
         Publish(session, "No display");
         using var renderer = new Renderer(m_types, new RendererOptions(device, new TestDiagnosticSink()), output);
         session.BeginFrame(default);
@@ -47,21 +45,24 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         session.EndFrame(default);
         session.BeginFrame(default);
         session.Submit(CreateRequest("Current", asset));
-        Present(first, "Before output");
+        Present(session.requests, "Before output");
         session.BeforeRender(default);
         session.Render(default);
         session.AfterRender(default);
         session.Submit(CreateRequest("Next", asset));
         session.EndFrame(default);
         Publish(preview, "Preview");
-        Present(second, "Preview frame", "Preview");
-        Present(first, "Current frame", "Current");
+        preview.BeginFrame(default);
+        preview.Submit(CreateRequest("Aborted after publish", asset));
+        preview.EndFrame(default);
+        Present(preview.requests, "Preview frame", "Preview");
+        Present(session.requests, "Current frame", "Current");
         session.BeginFrame(default);
         session.BeforeRender(default);
         session.Render(default);
         session.AfterRender(default);
         session.EndFrame(default);
-        Present(first, "Next frame", "Next");
+        Present(session.requests, "Next frame", "Next");
         Publish(preview, "Retired");
         preview.Dispose();
         Publish(session, "Remaining");
@@ -80,7 +81,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         }
 
         void Present(
-            RenderBackend? source,
+            RenderRequestBuffer? source,
             string label,
             string? expected = null
         ) {

@@ -310,8 +310,11 @@ internal sealed class GamePlayerHost : ShellHost
                         adapters,
                         adapterSelection,
                         new InputBackend(inputSource.CreateBackend),
+                        DefaultEngine.CreateAudioBackend(
+                            () => adapters.audio.CreateDevice(adapterSelection.audio),
+                            settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)
+                        ),
                         owner.assets,
-                        () => settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID),
                         () => options.createStorage(manifest)
                     )
                 );

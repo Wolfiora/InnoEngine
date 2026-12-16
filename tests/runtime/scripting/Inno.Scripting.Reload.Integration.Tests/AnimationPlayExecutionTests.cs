@@ -21,7 +21,6 @@ using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Types;
-using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
@@ -44,7 +43,6 @@ public sealed class AnimationPlayExecutionTests
             using var resources = new LifetimeScope();
             using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
             using IDisposable scope = product.EnterExecutionScope();
-            var inputContext = new InputExecutionContext();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
             using IDisposable endpoint = routing.Register(
@@ -67,7 +65,6 @@ public sealed class AnimationPlayExecutionTests
                 execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
-                    input = inputContext,
                     inputBackend = new InputBackend(input.CreateBackend),
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
@@ -90,7 +87,6 @@ public sealed class AnimationPlayExecutionTests
                     backend
                 ) => [
                     RuntimeModuleFactory.For<InputModule>(),
-                    inputContext,
                     Assert.IsType<InputBackend>(backend)
                 ]
             };

@@ -89,18 +89,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Editor audio can only bind Edit and local Preview sessions.", nameof(session));
         }
-        AudioProjectSettings settings = m_settingsProvider();
         return new AudioBackend(
             CreateDevice,
             m_deviceFactory,
-            new AudioRuntimeOptions
-            {
-                maxVoices = settings.maxVoices,
-                decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
-                automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
-            },
-            settings,
-            () =>
+            settings: m_settingsProvider(),
+            register: () =>
             {
                 ObjectDisposedException.ThrowIf(m_disposed, this);
                 if (!m_sessions.Add(session))
