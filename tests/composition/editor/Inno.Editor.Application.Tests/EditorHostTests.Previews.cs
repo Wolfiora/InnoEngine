@@ -279,8 +279,8 @@ public sealed partial class EditorHostTests
         created?.Invoke(input);
         return
         [
-            EngineModuleFactory.For<InputModule>(),
-            EngineModuleFactory.For<StorageModule>(),
+            RuntimeModuleFactory.For<InputModule>(),
+            RuntimeModuleFactory.For<StorageModule>(),
             new InputRoute(input.CreateBackend),
             new TransientApplicationStorage()
         ];

@@ -38,7 +38,7 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly RuntimeRandom m_random;
     private readonly RetirementBarrier m_retirement;
     private JobScheduler m_jobs = null!;
-    private EngineModulePipeline? m_modules;
+    private RuntimeModulePipeline? m_modules;
     private SerializationGeneration? m_serialization;
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
@@ -101,7 +101,7 @@ public sealed partial class RuntimeSession : IDisposable
     /// <summary>
     /// Gets the dependency-ordered module generation owned by this session.
     /// </summary>
-    public EngineModulePipeline modules
+    public RuntimeModulePipeline modules
         => m_modules ?? throw new InvalidOperationException("Runtime modules are not initialized.");
 
     /// <summary>
@@ -142,12 +142,12 @@ public sealed partial class RuntimeSession : IDisposable
         );
 
     /// <summary>
-    /// Captures external modules and publicly visible built-ins in both schedules on the owner thread.
+    /// Captures external modules and publicly visible built-ins in this session on the owner thread.
     /// </summary>
     /// <returns>
     /// Detached module and backend descriptions for inspection.
     /// </returns>
-    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => [..m_host.DescribeHostModules(), ..modules.Describe()];
+    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => modules.Describe();
 
     /// <summary>
     /// Binds this session's script façades to the current asynchronous execution context.
@@ -396,8 +396,8 @@ public sealed partial class RuntimeSession : IDisposable
             new LifetimeScope(),
             options.kind == RuntimeSessionKind.Edit
         );
-        m_modules = new EngineModulePipeline(context, m_host.retirementTimeout, m_host.generations, m_host);
-        m_modules.Start([EngineModuleFactory.For<SceneModule>(), scenes, ..options.createBackends(this)]);
+        m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
+        m_modules.Start([RuntimeModuleFactory.For<SceneModule>(), scenes, ..options.createBackends(this)]);
     }
 
     internal void DisposeFromHost() => Retire();

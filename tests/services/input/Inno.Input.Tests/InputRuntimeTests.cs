@@ -25,7 +25,7 @@ public sealed partial class InputRuntimeTests
     [Fact]
     public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
     {
-        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule runtime = ModuleFixture.Start<InputModule>(
             new InputRoute(() => new EventInputBackend(0)),
             new IdentityAllocator(),
             new EventDispatcher()
@@ -127,7 +127,7 @@ public sealed partial class InputRuntimeTests
     {
         using var source = new EventInputSource(windowID: 0);
         using IInputBackend retired = source.CreateBackend();
-        using InputModule previous = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule previous = ModuleFixture.Start<InputModule>(
             new InputRoute(() => retired),
             new IdentityAllocator(),
             new EventDispatcher()
@@ -140,7 +140,7 @@ public sealed partial class InputRuntimeTests
         previous.EndFrame(default);
         previous.Detach();
 
-        using InputModule reopened = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule reopened = ModuleFixture.Start<InputModule>(
             new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
@@ -221,7 +221,6 @@ public sealed partial class InputRuntimeTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        host.ConfigureHostModules(new InputHostModule());
         var options = new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
@@ -230,8 +229,8 @@ public sealed partial class InputRuntimeTests
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             createBackends = _ =>
             [
-                EngineModuleFactory.For<InputModule>(),
-                EngineModuleFactory.For<InputProbe>(),
+                RuntimeModuleFactory.For<InputModule>(),
+                RuntimeModuleFactory.For<InputProbe>(),
                 new InputRoute(source.CreateBackend),
                 observations
             ]
@@ -258,7 +257,7 @@ public sealed partial class InputRuntimeTests
         using EventHub hub = events.CreateHub();
         List<InputDeviceChange> observed = [];
         using IDisposable subscription = hub.Listen<InputDeviceEvent>(evnt => observed.Add(evnt.change));
-        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule runtime = ModuleFixture.Start<InputModule>(
             new InputRoute(() => new EventInputBackend(0)),
             new IdentityAllocator(),
             events
@@ -290,12 +289,12 @@ public sealed partial class InputRuntimeTests
     [Fact]
     public void ReconnectingADeviceOnlyChangesItsOwningSession()
     {
-        using InputModule first = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule first = ModuleFixture.Start<InputModule>(
             new InputRoute(() => new EventInputBackend(1)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
-        using InputModule second = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule second = ModuleFixture.Start<InputModule>(
             new InputRoute(() => new EventInputBackend(1)),
             new IdentityAllocator(),
             new EventDispatcher()

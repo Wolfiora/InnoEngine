@@ -15,14 +15,10 @@ namespace Inno.Runtime.Tests;
 public sealed class RuntimeRetirementTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void FailedStartupDrainsBeforeReleasingStartupResources(
-        bool hostLifetime,
-        bool failAttach
-    ) {
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedStartupDrainsBeforeReleasingStartupResources(bool failAttach)
+    {
         string root = Path.Combine(Path.GetTempPath(), "InnoStartupTests", Guid.NewGuid().ToString("N"));
         using EngineHost host = new EngineHostBuilder()
             .UseMetadataSources(
@@ -35,21 +31,14 @@ public sealed class RuntimeRetirementTests
         var failure = new StartupFailure(resource, failAttach);
         try
         {
-            Exception error = hostLifetime
-                              ? Assert.Throws<InvalidOperationException>(() => host.BindHostBackends(
-                                  [
-                                      new HostFailure(),
-                                      failure
-                                  ]
-                              ))
-                              : Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
-                              {
-                                  applicationID = "startup.test",
-                                  kind = RuntimeSessionKind.Play,
-                                  createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
-                                  jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                                  createBackends = _ => [EngineModuleFactory.For<SessionFailure>(), failure]
-                              }));
+            Exception error = Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
+            {
+                applicationID = "startup.test",
+                kind = RuntimeSessionKind.Play,
+                createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
+                jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                createBackends = _ => [RuntimeModuleFactory.For<SessionFailure>(), failure]
+            }));
             Assert.Equal("startup failure", error.Message);
             Assert.True(failure.observedRetainedResource);
             Assert.True(resource.disposed);
@@ -86,7 +75,7 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [EngineModuleFactory.For<StopPendingSubsystem>(), new StopState(resource)]
+            createBackends = _ => [RuntimeModuleFactory.For<StopPendingSubsystem>(), new StopState(resource)]
         });
         StopPendingSubsystem pending = session.modules.Get<StopPendingSubsystem>();
         Assert.Throws<RetirementPendingException>(session.Dispose);
@@ -120,7 +109,7 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createBackends = _ => [EngineModuleFactory.For<PendingSubsystem>(), work, resource]
+                createBackends = _ => [RuntimeModuleFactory.For<PendingSubsystem>(), work, resource]
             });
             PendingSubsystem pending = session.modules.Get<PendingSubsystem>();
 
@@ -198,13 +187,6 @@ public sealed class RuntimeRetirementTests
             catch (OperationCanceledException) { }
             observedRetainedResource = !resource.disposed;
         }
-    }
-
-    private sealed class HostFailure : HostModule
-    {
-        protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
-
-        protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
     }
 
     [RuntimeModule("tests.failure.session")]

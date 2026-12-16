@@ -7,9 +7,9 @@ namespace Inno.Runtime;
 /// Supplies a fresh built-in session module for each activation. The declaration stays on the module type.
 /// External modules are discovered from the active script catalog.
 /// </summary>
-public sealed class EngineModuleFactory
+public sealed class RuntimeModuleFactory
 {
-    private EngineModuleFactory(
+    private RuntimeModuleFactory(
         Type implementation,
         Func<RuntimeModule> create
     ) {
@@ -26,7 +26,7 @@ public sealed class EngineModuleFactory
     /// <returns>
     /// A stateless factory for the selected composition.
     /// </returns>
-    public static EngineModuleFactory For<T>()
+    public static RuntimeModuleFactory For<T>()
         where T : RuntimeModule, new() => new(typeof(T), static () => new T());
 
     internal Type implementation { get; }

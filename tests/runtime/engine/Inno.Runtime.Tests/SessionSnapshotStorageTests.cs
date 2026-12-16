@@ -139,7 +139,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             referenceResolvers = [m_assets],
             createBackends = _ =>
             [
-                EngineModuleFactory.For<StorageModule>(),
+                RuntimeModuleFactory.For<StorageModule>(),
                 new FileSystemApplicationStorage(Path.Combine(m_root, storage))
             ]
         });

@@ -54,7 +54,8 @@ public abstract class AudioRuntimeFixture : IDisposable
         int maxVoices = 128,
         long decodedCacheBudgetBytes = 128L * 1024 * 1024,
         long automaticStreamingThresholdBytes = 1024
-    ) => ModuleFixture.Start<AudioModule, AudioHostModule>(
+    ) => ModuleFixture.Start<AudioModule>(
+        new AudioOutput(),
         m_types,
         m_events,
         new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),

@@ -211,7 +211,7 @@ public sealed class EditorViewportInputsTests
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
-        using InputModule fresh = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule fresh = ModuleFixture.Start<InputModule>(
             new InputRoute(endpoint.source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
@@ -270,7 +270,7 @@ public sealed class EditorViewportInputsTests
                 () => source.textInputRequest,
                 () => source.connectedGamepads
             );
-            this.runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+            this.runtime = ModuleFixture.Start<InputModule>(
                 new InputRoute(source.CreateBackend),
                 new IdentityAllocator(),
                 new EventDispatcher()

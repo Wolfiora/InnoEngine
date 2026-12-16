@@ -99,12 +99,11 @@ internal sealed class PluginExecutionWorker(
         CancellationToken cancellationToken
     ) {
         using var input = new EventInputSource(1, supportsTextInput: true);
-        host.ConfigureHostModules(new InputHostModule());
         using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
         {
             kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [EngineModuleFactory.For<InputModule>(), new InputRoute(input.CreateBackend)]
+            createBackends = _ => [RuntimeModuleFactory.For<InputModule>(), new InputRoute(input.CreateBackend)]
         });
         List<IModuleSource> sources = [];
         m_worker.LoadCompilation(channel, project, host.modules, Bind, cancellationToken);
@@ -253,7 +252,7 @@ internal sealed class PluginExecutionWorker(
                         kind = RuntimeSessionKind.Play,
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
-                        createBackends = _ => [EngineModuleFactory.For<StorageModule>(), new FileSystemApplicationStorage(storage)]
+                        createBackends = _ => [RuntimeModuleFactory.For<StorageModule>(), new FileSystemApplicationStorage(storage)]
                     })
                 );
             }

@@ -10,11 +10,10 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderHostModule
+public sealed partial class Renderer
 {
     private RenderViewport ResolvePrimaryPresentationViewport(RenderPresentationSize size)
     {
@@ -46,7 +45,7 @@ public sealed partial class RenderHostModule
                     "RENDER_PRESENTATION_VIEWPORT_FAILED",
                     $"The primary presentation viewport was invalid and the complete surface was used: {exception.Message}",
                     DiagnosticSeverity.Error,
-                    "RenderHostModule"
+                    "Renderer"
                 )
             );
             return fullViewport;

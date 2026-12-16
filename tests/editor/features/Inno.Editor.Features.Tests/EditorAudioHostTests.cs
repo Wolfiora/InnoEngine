@@ -21,6 +21,7 @@ public sealed class EditorAudioHostTests : IDisposable
     private readonly AudioClipMetadataCodec m_audioClipMetadataCodec = new();
 
     private readonly FakeArtifactLookup m_artifacts = new();
+    private readonly AudioOutput m_output = new();
     private readonly EngineHost m_engine;
     private readonly string m_root;
 
@@ -35,7 +36,6 @@ public sealed class EditorAudioHostTests : IDisposable
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        m_engine.ConfigureHostModules(new AudioHostModule());
     }
 
     public void Dispose()
@@ -149,7 +149,7 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createBackends = owner => [EngineModuleFactory.For<AudioModule>(), host.CreateBackend(owner), host.CreateContent(owner)]
+        createBackends = owner => [RuntimeModuleFactory.For<AudioModule>(), m_output, host.CreateBackend(owner), host.CreateContent(owner)]
     };
 
     private AudioClipAsset CreateClip()

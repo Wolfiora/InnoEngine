@@ -21,13 +21,14 @@ namespace Inno.Engine.Default;
 public sealed class DefaultEngine
 {
     /// <summary>
-    /// Installs input routing and audio output once before application sessions start.
+    /// Gets the output shared by the application's playback sessions.
     /// </summary>
-    /// <param name="host">
-    /// The engine that owns the shared devices.
-    /// </param>
-    public void ConfigureHost(EngineHost host)
-        => host.ConfigureHostModules(new InputHostModule(), new AudioHostModule());
+    public AudioOutput audio { get; } = new();
+
+    /// <summary>
+    /// Gets the destination for requests from all local sessions.
+    /// </summary>
+    public RenderOutput rendering { get; } = new();
 
     /// <summary>
     /// Composes the default session modules and their platform services.
@@ -40,14 +41,16 @@ public sealed class DefaultEngine
     /// </returns>
     public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context)
         => [
-            EngineModuleFactory.For<InputModule>(),
-            EngineModuleFactory.For<AnimationModule>(),
-            EngineModuleFactory.For<StorageModule>(),
-            EngineModuleFactory.For<TextModule>(),
-            EngineModuleFactory.For<UIModule>(),
-            EngineModuleFactory.For<AudioModule>(),
-            EngineModuleFactory.For<RenderModule>(),
+            RuntimeModuleFactory.For<InputModule>(),
+            RuntimeModuleFactory.For<AnimationModule>(),
+            RuntimeModuleFactory.For<StorageModule>(),
+            RuntimeModuleFactory.For<TextModule>(),
+            RuntimeModuleFactory.For<UIModule>(),
+            RuntimeModuleFactory.For<AudioModule>(),
+            RuntimeModuleFactory.For<RenderModule>(),
             new InputRoute(context.inputSource.CreateBackend),
+            audio,
+            rendering,
             new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),
@@ -85,17 +88,7 @@ public sealed class DefaultEngine
                 decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
                 automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
             },
-            (
-                runtime,
-                _
-            ) =>
-            {
-                if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-                    || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume)
-                ) {
-                    throw new InvalidOperationException("The configured audio mixer or volume could not be applied.");
-                }
-            }
+            settings
         );
 
         IAudioDevice Open(IDiagnosticReporter diagnostics)

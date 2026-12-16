@@ -637,7 +637,7 @@ public sealed class EditorPlayModeController :
                     m_inputIdentities,
                     m_engineHost.types,
                     new LifetimeScope(),
-                    backends: new RuntimeBackendSet(m_engineHost, [new InputRoute(services.createInput)])
+                    backends: new RuntimeBackendSet([new InputRoute(services.createInput)])
                 )
             );
             m_input = new EditorExecutionInputBridge(m_inputModule);

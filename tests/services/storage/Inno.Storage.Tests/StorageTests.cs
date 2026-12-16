@@ -185,8 +185,8 @@ public sealed class StorageTests
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                 createBackends = _ =>
                 [
-                    EngineModuleFactory.For<StorageModule>(),
-                    EngineModuleFactory.For<StorageProbe>(),
+                    RuntimeModuleFactory.For<StorageModule>(),
+                    RuntimeModuleFactory.For<StorageProbe>(),
                     new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
                 ]
             };

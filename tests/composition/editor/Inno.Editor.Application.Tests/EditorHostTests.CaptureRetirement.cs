@@ -23,9 +23,7 @@ using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
-using Inno.Runtime.Contracts;
 using Inno.Scene;
-using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -110,11 +108,10 @@ public sealed partial class EditorHostTests
         bool disconnectOwnerPipe,
         bool prepareColdTexture
     ) {
-        RenderHostModule? runtime = null;
+        Renderer? runtime = null;
         EditorRenderingHostService? renderingHost = null;
         FailOncePresentationContext? presentation = null;
         EditorAutomationServer? server = null;
-        long frameIndex = 0;
         int businessFrameCount = 0;
         bool activeBusinessFrameDrainRejected = false;
         EditorHostOptions defaults = CreateOptions();
@@ -143,7 +140,7 @@ public sealed partial class EditorHostTests
                 );
                 EditorViewportInputs inputs = viewportInputs;
                 IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
-                RenderHostModule renderRuntime = ModuleFixture.Start<RenderHostModule>(
+                var renderRuntime = new Renderer(
                     composition.engine.types,
                     new Inno.Rendering.Runtime.RenderBackend(
                         composition.resources.Own(device),
@@ -151,7 +148,7 @@ public sealed partial class EditorHostTests
                         targetArtifacts: runtimeArtifacts
                     )
                 );
-                RenderHostModule rendering = composition.resources.Own(renderRuntime);
+                Renderer rendering = composition.resources.Own(renderRuntime);
                 runtime = rendering;
                 if (failFirstPresentationRegistration)
                 {
@@ -177,22 +174,17 @@ public sealed partial class EditorHostTests
 
         void AdvanceFrame()
         {
-            RenderHostModule rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
-            if (!rendering.isStarted)
+            Renderer rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
+            rendering.RenderFrame(0f, () =>
             {
-            }
-            var frame = new RuntimeFrame(frameIndex++, 0f, 0f, 0f, 0f, 1f, false);
-            rendering.BeginFrame(frame);
-            rendering.BeforeRender(frame);
-            if (failOrdinaryEndFrame && !activeBusinessFrameDrainRejected)
-            {
-                Assert.Throws<InvalidOperationException>(rendering.DrainPendingReadbacksForShutdown);
-                activeBusinessFrameDrainRejected = true;
-            }
-            host.Update(0f);
-            _ = server?.Pump();
-            rendering.AfterRender(default);
-            rendering.EndFrame(default);
+                if (failOrdinaryEndFrame && !activeBusinessFrameDrainRejected)
+                {
+                    Assert.Throws<InvalidOperationException>(rendering.DrainPendingReadbacksForShutdown);
+                    activeBusinessFrameDrainRejected = true;
+                }
+                host.Update(0f);
+                _ = server?.Pump();
+            });
             businessFrameCount++;
             host.DrainFrameBoundary();
         }

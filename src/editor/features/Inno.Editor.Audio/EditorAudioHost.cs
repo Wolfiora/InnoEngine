@@ -14,7 +14,7 @@ using Inno.Scene;
 namespace Inno.Editor.Audio;
 
 /// <summary>
-/// Owns audio devices, previews, and diagnostics for local Editor worlds.
+/// Coordinates playback, previews and diagnostics for local Editor worlds.
 /// </summary>
 public sealed class EditorAudioHost : IEditorAudioHost
 {
@@ -23,7 +23,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly Func<IAudioDevice> m_deviceFactory;
     private readonly DiagnosticHub m_diagnostics;
     private readonly Func<AudioProjectSettings> m_settingsProvider;
-    private readonly Dictionary<RuntimeSession, AudioModule> m_sessions = [];
+    private readonly HashSet<RuntimeSession> m_sessions = [];
     private readonly TypeCatalog m_types;
     private readonly bool m_allowMutedDeviceFallback;
     private bool m_disposed;
@@ -99,18 +99,15 @@ public sealed class EditorAudioHost : IEditorAudioHost
                 decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
                 automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
             },
-            (
-                runtime,
-                context
-            ) =>
+            settings,
+            () =>
             {
-                if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-                    || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume)
-                ) {
-                    throw new InvalidOperationException("The configured Editor mixer or master volume could not be applied.");
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+                if (!m_sessions.Add(session))
+                {
+                    throw new InvalidOperationException("The session already has an active audio registration.");
                 }
-                m_sessions.Add(session, runtime);
-                context.resources.Own(new SessionAudioRegistration(this, session, runtime));
+                return new SessionAudioRegistration(this, session);
             }
         );
     }
@@ -141,11 +138,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(playResources);
-        foreach ((RuntimeSession session, AudioModule runtime) in m_sessions)
+        foreach (RuntimeSession session in m_sessions)
         {
             if (session.options.kind == RuntimeSessionKind.Edit)
             {
-                playResources.Own(runtime.SuspendOutput());
+                playResources.Own(GetRuntime(session).SuspendOutput());
             }
         }
     }
@@ -236,32 +233,25 @@ public sealed class EditorAudioHost : IEditorAudioHost
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(session);
-        return m_sessions.TryGetValue(session, out AudioModule? runtime)
-               ? runtime
+        return m_sessions.Contains(session)
+               ? session.modules.Get<AudioModule>()
                : throw new InvalidOperationException("The runtime session has no active Editor audio lease.");
-    }
-
-    private void ReleaseRuntime(
-        RuntimeSession session,
-        AudioModule runtime
-    ) {
-        if (!m_sessions.TryGetValue(session, out AudioModule? active)
-            || !ReferenceEquals(active, runtime)
-        ) {
-            return;
-        }
-        m_sessions.Remove(session);
     }
 
     private sealed class SessionAudioRegistration(
         EditorAudioHost owner,
-        RuntimeSession session,
-        AudioModule runtime
+        RuntimeSession session
     ) : IDisposable
     {
+        private EditorAudioHost? m_owner = owner;
+
         /// <summary>
         /// Removes only this session's runtime registration from the editor audio owner.
         /// </summary>
-        public void Dispose() => owner.ReleaseRuntime(session, runtime);
+        public void Dispose()
+        {
+            m_owner?.m_sessions.Remove(session);
+            m_owner = null;
+        }
     }
 }

@@ -46,7 +46,7 @@ internal sealed class GamePlayerHost : ShellHost
     private IRuntimeContentStore? m_content;
     private ProjectSettingsStore? m_settings;
     private RuntimeSession? m_session;
-    private RenderHostModule? m_rendering;
+    private Renderer? m_rendering;
     private DiagnosticLogSink? m_diagnosticLogs;
     private DiagnosticReporter? m_renderDiagnostics;
 
@@ -85,7 +85,14 @@ internal sealed class GamePlayerHost : ShellHost
     /// <param name="frame">
     /// Immutable timing and identity for the current shell frame.
     /// </param>
-    protected override void OnFrame(ShellFrame frame) => session.Tick(frame.deltaTime);
+    protected override void OnFrame(ShellFrame frame)
+    {
+        using (rendering.EnterExecutionScope())
+        {
+            session.Tick(frame.deltaTime);
+        }
+        rendering.RenderFrame(frame.deltaTime);
+    }
 
     /// <summary>
     /// Writes deterministic rendering statistics after a bounded smoke run completes.
@@ -126,6 +133,7 @@ internal sealed class GamePlayerHost : ShellHost
         List<Exception> failures = [];
         Attempt(() => m_session?.Dispose());
         m_session = null;
+        Attempt(() => m_rendering?.Dispose());
         m_rendering = null;
         Attempt(() => m_settings?.Dispose());
         m_settings = null;
@@ -266,7 +274,7 @@ internal sealed class GamePlayerHost : ShellHost
     private ProjectSettingsStore settings
         => m_settings ?? throw new InvalidOperationException("The Player settings owner is not initialized.");
 
-    private RenderHostModule rendering
+    private Renderer rendering
         => m_rendering ?? throw new InvalidOperationException("The Player rendering runtime is not initialized.");
 
     private void InitializeRuntime(
@@ -276,7 +284,6 @@ internal sealed class GamePlayerHost : ShellHost
         InitializeAdapterResources();
         m_diagnosticLogs = new DiagnosticLogSink(m_engine.diagnostics, m_engine.logs);
         m_renderDiagnostics = m_engine.diagnostics.CreateReporter(new DiagnosticSource("inno.player.rendering", "Rendering"));
-        m_composition.ConfigureHost(m_engine);
         m_session = m_engine.CreateSession(new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Player,
@@ -335,9 +342,7 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        m_rendering = new RenderHostModule();
-        _ = m_engine.BindHostBackends([m_rendering, renderBackend]);
-        UseHostPipeline(m_engine.hostModules);
+        m_rendering = new Renderer(m_engine.types, renderBackend, m_composition.rendering);
         using (settings.EnterExecutionScope())
         using (m_animationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())

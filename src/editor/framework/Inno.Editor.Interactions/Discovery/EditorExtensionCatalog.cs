@@ -625,7 +625,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
 
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)
     {
-        foreach (ModuleRegistration registration in snapshot.hostModules)
+        foreach (ModuleRegistration registration in snapshot.localModules)
         {
             if (registration.isBuiltIn && registration.module is IEditorPanelModeSource source
                 && IsModuleAvailable(snapshot, registration.module)

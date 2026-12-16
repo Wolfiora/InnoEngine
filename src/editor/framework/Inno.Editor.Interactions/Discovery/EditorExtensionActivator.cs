@@ -286,7 +286,7 @@ internal sealed class EditorExtensionActivator
         return instance is EditorModule module
                ? constructed.Concat(
                    previous.moduleGraph.GetDependencies(
-                       previous.hostModules.Single(item => ReferenceEquals(item.module, module)).attribute.id
+                       previous.localModules.Single(item => ReferenceEquals(item.module, module)).attribute.id
                    ).Select(id => previous.modules.Single(item => item.attribute.id == id).module)
                )
                : constructed;

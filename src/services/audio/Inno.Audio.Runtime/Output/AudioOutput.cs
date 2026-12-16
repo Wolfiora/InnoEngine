@@ -5,61 +5,77 @@ using Inno.Core.Execution;
 
 namespace Inno.Audio.Runtime;
 
-internal sealed class AudioOutput
+/// <summary>
+/// Shares one device between connected playback sessions and closes it after the last disconnect.
+/// </summary>
+public sealed class AudioOutput
 {
-    private readonly List<AudioModule> m_sessions = [];
+    private readonly List<IAudioOutputClient> m_sessions = [];
     private IAudioDevice? m_device;
     private AudioDeviceCandidate? m_candidateRetirement;
     private bool m_frameOpen;
     private bool m_advanced;
     private float m_deviceRecoveryElapsed;
 
-    internal void BeginFrame()
+    /// <summary>
+    /// Groups updates from several sessions so the device advances once during this frame.
+    /// </summary>
+    public void BeginFrame()
     {
         m_frameOpen = true;
         m_advanced = false;
     }
 
-    internal void EndFrame() => m_frameOpen = false;
-
-    internal void Stop()
-    {
-        m_candidateRetirement?.Dispose();
-        m_candidateRetirement = null;
-        CloseOutput();
-        m_sessions.Clear();
-    }
+    /// <summary>
+    /// Ends a shared frame. Outside a frame each playback update advances the device.
+    /// </summary>
+    public void EndFrame() => m_frameOpen = false;
 
     internal IAudioDevice Connect(
-        AudioModule session,
-        AudioBackend backend,
+        IAudioOutputClient session,
+        Func<IDiagnosticReporter, IAudioDevice> createDevice,
         IDiagnosticReporter diagnostics
     ) {
-        m_device ??= backend.createDevice(diagnostics) ?? throw new InvalidOperationException("Missing application audio device.");
+        EnsureAvailable();
+        m_device ??= createDevice(diagnostics) ?? throw new InvalidOperationException("Missing application audio device.");
         m_sessions.Add(session);
         return m_device;
     }
 
-    internal void Disconnect(AudioModule session)
+    internal void Disconnect(IAudioOutputClient session)
     {
         if (!m_sessions.Contains(session)) return;
         if (m_sessions.Count == 1)
         {
+            List<Exception>? failures = null;
+            try
+            {
+                m_candidateRetirement?.Dispose();
+            }
+            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+            {
+                failures = [failure];
+            }
+            m_candidateRetirement = null;
             try
             {
                 CloseOutput();
             }
             catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
             {
+                (failures ??= []).Add(failure);
+            }
+            if (failures is not null)
+            {
                 m_sessions.Remove(session);
-                throw;
+                throw new AggregateException("Audio output shutdown failed.", failures);
             }
         }
         m_sessions.Remove(session);
     }
 
     internal void Advance(
-        AudioModule session,
+        IAudioOutputClient session,
         float deltaTime,
         Func<IAudioDevice>? recover,
         float interval,
@@ -74,7 +90,7 @@ internal sealed class AudioOutput
         long budget = Math.Max(64L, 2L * maxVoices);
         while (budget-- > 0 && m_device!.TryDequeueCompletion(out AudioDeviceCompletion completion))
         {
-            foreach (AudioModule owner in m_sessions)
+            foreach (IAudioOutputClient owner in m_sessions)
             {
                 if (owner.RouteCompletion(completion)) break;
             }
@@ -85,6 +101,7 @@ internal sealed class AudioOutput
         IAudioDevice replacement,
         AudioExtensionRegistry extensions
     ) {
+        EnsureAvailable();
         if (ReferenceEquals(replacement, m_device))
         {
             throw new ArgumentException("The replacement must be a different device instance.", nameof(replacement));
@@ -92,7 +109,7 @@ internal sealed class AudioOutput
         m_candidateRetirement = new AudioDeviceCandidate(replacement);
         try
         {
-            foreach (AudioModule session in m_sessions)
+            foreach (IAudioOutputClient session in m_sessions)
             {
                 m_candidateRetirement.Prepare(session.mixer);
             }
@@ -149,9 +166,17 @@ internal sealed class AudioOutput
         m_deviceRecoveryElapsed = 0f;
     }
 
+    internal void EnsureAvailable()
+    {
+        if (m_candidateRetirement is not null)
+        {
+            throw new InvalidOperationException("Audio device replacement has not completed.");
+        }
+    }
+
     private void RetireOutput(List<Exception> failures)
     {
-        foreach (AudioModule session in m_sessions)
+        foreach (IAudioOutputClient session in m_sessions)
         {
             failures.AddRange(session.RetireOutput());
         }
@@ -185,7 +210,7 @@ internal sealed class AudioOutput
     }
 
     private void AdvanceDeviceRecovery(
-        AudioModule session,
+        IAudioOutputClient session,
         float deltaTime,
         Func<IAudioDevice>? recover,
         float interval

@@ -18,8 +18,6 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
-using Inno.Testing.Runtime;
 
 namespace Inno.Rendering.Runtime.Tests;
 
@@ -33,7 +31,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     {
         DotNetModuleSource plugin = CreateRenderingPluginRequest();
         m_modules.Load(plugin);
-        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
+        using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
@@ -54,7 +52,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     [Fact]
     public void ContributorRegistrationChangesTakeEffectOnTheNextFrame()
     {
-        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
+        using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
@@ -82,7 +80,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     public void FailedContributorDoesNotPublishResourcesPassesOrPersistentDiagnostics()
     {
         var diagnostics = new TestDiagnosticSink();
-        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
+        using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
         );
@@ -91,9 +89,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
         var accepted = new CountingContributor();
         runtime.RegisterContributor(failing);
         runtime.RegisterContributor(accepted);
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
         Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_FRAME_CONTRIBUTOR_FAILED");
         Assert.DoesNotContain(proxy.lastGraph!.passes, pass => pass.name.Contains("Discarded", StringComparison.Ordinal));
         proxy.ReleaseRecordedGraph();
@@ -107,16 +103,13 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     public void UnresolvedModelDiagnosticRemainsUntilTheCauseIsResolved()
     {
         var diagnostics = new TestDiagnosticSink();
-        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
+        using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
         );
         for (int frame = 0; frame < 3; frame++)
         {
-            BeginRenderFrame(runtime, 0f);
-            runtime.Render(default);
-            runtime.AfterRender(default);
-            runtime.EndFrame(default);
+            runtime.RenderFrame(0f);
             Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_OUTPUT_MODEL_UNAVAILABLE");
             proxy.ReleaseRecordedGraph();
         }
@@ -132,7 +125,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
         int contributorCount,
         bool fail
     ) {
-        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
+        using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
@@ -163,7 +156,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     [InlineData(0)]
     public void ContributorRetirementCyclesRebuildAfterRegistrationAndCompleteTheFollowingEmptyFrame(int contributorCount)
     {
-        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
+        using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
@@ -192,7 +185,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private WeakReference CompleteCollectibleContributorFrame(
-        RenderHostModule runtime,
+        Renderer runtime,
         TestDeviceProxy proxy,
         bool rejectGraph
     ) {
@@ -211,7 +204,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     }
 
     private static void CompleteContributorRetirementCycle(
-        RenderHostModule runtime,
+        Renderer runtime,
         TestDeviceProxy proxy,
         IReadOnlyList<CountingContributor> contributors
     ) {
@@ -228,17 +221,15 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     }
 
     private static void CompleteContributorFrame(
-        RenderHostModule runtime,
+        Renderer runtime,
         TestDeviceProxy proxy
     ) {
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
         Assert.Equal(1, ReadGraphCompileCount(runtime));
         proxy.ReleaseRecordedGraph();
     }
 
-    private static int ReadGraphCompileCount(RenderHostModule runtime)
+    private static int ReadGraphCompileCount(Renderer runtime)
     {
         using IDisposable scope = runtime.EnterExecutionScope();
         return GraphicsSettings.frameStatistics!.graphCompileCount;

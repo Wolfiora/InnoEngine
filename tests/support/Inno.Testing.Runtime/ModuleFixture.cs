@@ -1,5 +1,4 @@
 using System;
-using System.ComponentModel.Design;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Inno.Adapter.Modules.DotNet;
@@ -20,21 +19,12 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
     public bool TryGet<T>([NotNullWhen(true)] out T? value)
         where T : class
     {
-        value = backends.OfType<T>().SingleOrDefault() ?? backends.OfType<ServiceContainer>().SingleOrDefault()?.GetService(typeof(T)) as T;
+        value = backends.OfType<T>().SingleOrDefault();
         return value is not null;
     }
 
-    public static T Start<T, THost>(params object[] inputs)
-        where T : RuntimeModule, new()
-        where THost : HostModule, new()
-    {
-        var devices = new ServiceContainer();
-        THost host = Start<THost>([..inputs, devices]);
-        return Start<T>([..inputs, devices, host]);
-    }
-
     public static T Start<T>(params object[] inputs)
-        where T : EngineModule, new()
+        where T : RuntimeModule, new()
     {
         var runtime = new T();
         try
@@ -50,19 +40,9 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
     }
 
     public static RuntimeContext CreateContext<T>(params object[] inputs)
-        where T : EngineModule
+        where T : RuntimeModule
     {
         var resources = new LifetimeScope();
-        if (!inputs.OfType<ServiceContainer>().Any())
-        {
-            inputs = [..inputs, resources.Own(new ServiceContainer())];
-        }
-        if (inputs.OfType<HostModule>().SingleOrDefault() is { } owner)
-        {
-            resources.Own(inputs.OfType<ServiceContainer>().Single());
-            resources.Own(owner);
-            inputs = inputs.Where(static item => item is not HostModule).ToArray();
-        }
         var backend = new ModuleFixture(inputs);
         if (!backend.TryGet(out TypeCatalog? types))
         {

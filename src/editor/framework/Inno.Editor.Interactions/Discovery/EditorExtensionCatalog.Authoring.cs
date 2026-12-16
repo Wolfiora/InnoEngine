@@ -41,7 +41,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             .Where(item => item.assignmentJson is not null)
             .GroupBy(item => item.typeID)
             .ToDictionary(group => group.Key, group => group.ToArray());
-        IEditorSettingProjection? projection = snapshot.hostModules
+        IEditorSettingProjection? projection = snapshot.localModules
             .Select(item => item.module)
             .OfType<IEditorSettingProjection>()
             .SingleOrDefault();
@@ -72,7 +72,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             };
             languages.Add(language.id, new TextLanguageRegistration(declaration, provider));
         }
-        List<ModuleRegistration> modules = [.. snapshot.modules[..snapshot.hostModules.Length]];
+        List<ModuleRegistration> modules = [.. snapshot.modules[..snapshot.localModules.Length]];
         var glyphs = new HashSet<string>(StringComparer.Ordinal);
         // One request drives the entire worker graph, irrespective of its number of modules.
         long revision = manifest.revision;
@@ -91,7 +91,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
                 {
                     throw new InvalidOperationException($"Duplicate or unknown icon binding '{icon.id}'.");
                 }
-                IEditorIconModuleFactory factory = snapshot.hostModules.Select(static item => item.module)
+                IEditorIconModuleFactory factory = snapshot.localModules.Select(static item => item.module)
                     .OfType<IEditorIconModuleFactory>()
                     .Single();
                 module = factory.CreateIconModule(icon.typeID, icon.id, icon.text, icon.version);
@@ -115,7 +115,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             var attribute = new EditorPanelAttribute(panel.id, panel.title, defaultOpen: panel.defaultOpen);
             IEditorPreviewPanelFactory? factory = panel.preview is null
                                                   ? null
-                                                  : snapshot.hostModules.Select(static item => item.module)
+                                                  : snapshot.localModules.Select(static item => item.module)
                                                       .OfType<IEditorPreviewPanelFactory>()
                                                       .Single();
             Type[] contracts = panel.references?.Select(Resolve).ToArray() ?? [];
@@ -206,23 +206,23 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             handlers.Activate();
             settings?.Apply();
             catalog.m_dataInspectors = inspectors;
-            if (m_previousModules.Length > snapshot.hostModules.Length)
+            if (m_previousModules.Length > snapshot.localModules.Length)
             {
                 catalog.SaveState();
             }
-            StateRegistration[] state = CreateStateRegistrations(modules[snapshot.hostModules.Length..], []);
+            StateRegistration[] state = CreateStateRegistrations(modules[snapshot.localModules.Length..], []);
             snapshot.generation = Guid.NewGuid();
             snapshot.actions = actions;
             snapshot.queries = queries;
             snapshot.moduleGraph = CreateGraph(modules);
-            foreach (ModuleRegistration host in snapshot.hostModules)
+            foreach (ModuleRegistration local in snapshot.localModules)
             {
-                string id = host.attribute.id;
+                string id = local.attribute.id;
                 snapshot.moduleGraph.ReplaceDependencies(id, m_previousGraph.GetDependencies(id));
             }
             snapshot.modules = modules;
             snapshot.state = [.. snapshot.hostState, .. state];
-            for (int index = snapshot.hostModules.Length; index < modules.Length; index++)
+            for (int index = snapshot.localModules.Length; index < modules.Length; index++)
             {
                 ModuleRegistration registration = modules[index];
                 catalog.m_state.RestoreModuleProperties(registration.attribute.id, registration.module);
@@ -247,7 +247,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             settings?.Complete();
             handlers.Complete();
             catalog.m_interactions.CompleteGenerationTransition();
-            foreach (ModuleRegistration registration in snapshot.hostModules)
+            foreach (ModuleRegistration registration in snapshot.localModules)
             {
                 if (registration.module is IEditorPreviewPanelFactory factory)
                 {
@@ -290,7 +290,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
 
         private void Stop(ModuleRegistration[] registrations)
         {
-            for (int index = registrations.Length - 1; index >= snapshot.hostModules.Length; index--)
+            for (int index = registrations.Length - 1; index >= snapshot.localModules.Length; index--)
             {
                 ModuleRegistration registration = registrations[index];
                 if (snapshot.startedModules.Remove(registration.module))

@@ -3,10 +3,10 @@ using System.Collections.Immutable;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Detached description of one module or host object without live type or instance references.
+/// Detached description of one module or backend without live type or instance references.
 /// </summary>
 /// <param name="id">
-/// Stable module or host object identifier.
+/// Stable module or backend identifier.
 /// </param>
 /// <param name="name">
 /// Display name.
@@ -33,7 +33,7 @@ namespace Inno.Runtime;
 /// Direct prerequisites by ID.
 /// </param>
 /// <param name="isModule">
-/// False for host services and backends.
+/// False for backends.
 /// </param>
 public sealed record RuntimeModuleInfo(
     string id,

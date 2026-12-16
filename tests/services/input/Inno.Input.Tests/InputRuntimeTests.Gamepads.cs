@@ -19,7 +19,7 @@ public sealed partial class InputRuntimeTests
         using var source = new EventInputSource(1);
         var events = new EventDispatcher();
         using EventHub hub = events.CreateHub();
-        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule runtime = ModuleFixture.Start<InputModule>(
             new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             events
@@ -49,7 +49,7 @@ public sealed partial class InputRuntimeTests
         Guid first = Guid.NewGuid();
         Guid second = Guid.NewGuid();
         source.ProcessEvent(new GamepadEvent(first, GamepadEventKind.Connected));
-        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule runtime = ModuleFixture.Start<InputModule>(
             new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
@@ -82,12 +82,12 @@ public sealed partial class InputRuntimeTests
     public void FocusLossClearsGamepadsAndSourceRetirementDisconnectsThem()
     {
         using var source = new EventInputSource(1);
-        using InputModule first = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule first = ModuleFixture.Start<InputModule>(
             new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );
-        using InputModule second = ModuleFixture.Start<InputModule, InputHostModule>(
+        using InputModule second = ModuleFixture.Start<InputModule>(
             new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()

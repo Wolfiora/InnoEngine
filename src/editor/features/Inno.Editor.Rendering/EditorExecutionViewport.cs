@@ -90,8 +90,8 @@ public sealed class EditorExecutionViewport : IDisposable
     /// <summary>
     /// Submits the applicable contributor for one viewport into the isolated world.
     /// </summary>
-    /// <param name="runtime">
-    /// The execution device's render runtime.
+    /// <param name="renderer">
+    /// The execution device's renderer.
     /// </param>
     /// <param name="viewportID">
     /// Stable identity of this world output.
@@ -115,7 +115,7 @@ public sealed class EditorExecutionViewport : IDisposable
     /// Whether a contributor submitted a frame.
     /// </returns>
     public bool TrySubmit(
-        RenderHostModule runtime,
+        Renderer renderer,
         string viewportID,
         ContentReadScope content,
         RenderOutputInput input,
@@ -137,8 +137,8 @@ public sealed class EditorExecutionViewport : IDisposable
             scene ? m_scene : m_game,
             content,
             new EditorViewportPresentation(Color.DARKGRAY),
-            runtime.viewContent,
-            runtime.currentFrameIndex,
+            renderer.viewContent,
+            renderer.currentFrameIndex,
             input
         );
         EditorViewportContributorRegistry.Registration? selected = null;
@@ -164,7 +164,7 @@ public sealed class EditorExecutionViewport : IDisposable
             const int REGION_LIMIT = 4096;
             sceneRegions = contribution.pickRegions is { Count: <= REGION_LIMIT } regions ? [.. regions] : default;
         }
-        runtime.Submit(
+        renderer.Submit(
             new RenderRequest(
                 viewportID + ":" + selected.attribute.id,
                 target,

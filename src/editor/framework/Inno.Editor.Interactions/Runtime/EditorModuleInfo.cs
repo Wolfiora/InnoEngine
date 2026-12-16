@@ -3,10 +3,10 @@ using System.Collections.Immutable;
 namespace Inno.Editor.Interactions;
 
 /// <summary>
-/// Detached description of one module or host object without live type or instance references.
+/// Detached description of one module or service without live type or instance references.
 /// </summary>
 /// <param name="id">
-/// Stable module or host object identifier.
+/// Stable module or service identifier.
 /// </param>
 /// <param name="name">
 /// Display name.
@@ -33,7 +33,7 @@ namespace Inno.Editor.Interactions;
 /// Direct prerequisites by ID.
 /// </param>
 /// <param name="isModule">
-/// False for host services and backends.
+/// False for services and backends.
 /// </param>
 public sealed record EditorModuleInfo(
     string id,

@@ -18,7 +18,7 @@ internal sealed class AvaloniaEditorModules : Grid
     private readonly Action<string?> m_select;
     private readonly TreeView m_tree = new();
     private readonly TextBox m_search = new() { PlaceholderText = "Search modules and services" };
-    private readonly ComboBox m_scope = new() { ItemsSource = new[] { "Editor", "Runtime", "Host" }, SelectedIndex = 0 };
+    private readonly ComboBox m_scope = new() { ItemsSource = new[] { "Editor", "Runtime" }, SelectedIndex = 0 };
     private readonly Dictionary<string, TreeViewItem> m_items = new(StringComparer.Ordinal);
     private IReadOnlyList<EditorModuleInfo> m_rows = [];
     private string? m_selection;
@@ -35,7 +35,7 @@ internal sealed class AvaloniaEditorModules : Grid
         RowDefinitions = new RowDefinitions("Auto,*");
         AutomationProperties.SetName(this, "Modules");
         AutomationProperties.SetName(m_scope, "Module scope");
-        AutomationProperties.SetName(m_search, "Search modules and host objects");
+        AutomationProperties.SetName(m_search, "Search modules and services");
         var toolbar = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
@@ -89,13 +89,12 @@ internal sealed class AvaloniaEditorModules : Grid
 
     internal string KeyFor(EditorModuleInfo row)
     {
-        string scope = runtimeView ? selectedOwner.ToLowerInvariant() : "editor";
+        string scope = runtimeView ? "session" : "editor";
         string kind = row.isModule ? "module" : "service";
         return $"{ModulesPanel.SELECTION_PREFIX}{scope}/{kind}/{row.id}";
     }
 
-    internal IReadOnlyList<EditorModuleInfo> Read()
-        => runtimeView ? m_read(true).Where(row => row.owner == selectedOwner).ToArray() : m_read(false);
+    internal IReadOnlyList<EditorModuleInfo> Read() => m_read(runtimeView);
 
     internal bool Contains(string key) => m_rows.Any(row => KeyFor(row) == key);
 
@@ -136,8 +135,6 @@ internal sealed class AvaloniaEditorModules : Grid
         Rebuild();
         return true;
     }
-
-    private string selectedOwner => m_scope.SelectedIndex == 2 ? "Host" : "Session";
 
     private void SyncSelection()
     {

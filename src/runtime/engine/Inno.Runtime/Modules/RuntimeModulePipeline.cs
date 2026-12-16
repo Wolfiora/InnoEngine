@@ -13,20 +13,18 @@ using Inno.Runtime.Contracts;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Drives explicitly composed application services or a dependency-ordered session generation.
+/// Drives a dependency-ordered generation of session modules.
 /// </summary>
-public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
+public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 {
-    private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly LifetimeScope m_resources;
     private readonly RuntimeContext m_context;
-    private readonly EngineHost m_engine;
     private readonly List<Exception> m_retirementFailures = [];
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
     private readonly GenerationCoordinator m_generations;
     private RuntimeBackendSet m_backends;
-    private Func<Type, EngineModule?>? m_resolve;
+    private Func<Type, RuntimeModule?>? m_resolve;
     private List<Entry> m_entries = [];
     private ExtensionRegistry? m_extensions;
     private DiagnosticReporter? m_reporter;
@@ -48,28 +46,23 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     /// <param name="generations">
     /// The shared gate faulted by irreversible retirement failure.
     /// </param>
-    /// <param name="engine">
-    /// Engine providing platform devices to this owner.
-    /// </param>
-    internal EngineModulePipeline(
+    internal RuntimeModulePipeline(
         RuntimeContext context,
         TimeSpan retirementTimeout,
-        GenerationCoordinator generations,
-        EngineHost engine
+        GenerationCoordinator generations
     ) {
         ArgumentNullException.ThrowIfNull(context);
         m_context = context;
-        m_engine = engine;
-        m_backends = new RuntimeBackendSet(engine, []);
+        m_backends = new RuntimeBackendSet([]);
         m_resources = context.resources;
         m_retirementTimeout = retirementTimeout;
         m_generations = generations;
     }
 
     /// <summary>
-    /// Gets session declarations in execution order. Explicitly registered application services have no declarations.
+    /// Gets session declarations in execution order.
     /// </summary>
-    public IReadOnlyList<EngineModuleDescriptor> descriptors => isHost ? [] : m_entries.Select(static entry => entry.descriptor).ToArray();
+    public IReadOnlyList<RuntimeModuleDescriptor> descriptors => m_entries.Select(static entry => entry.descriptor).ToArray();
 
     /// <summary>
     /// Gets immutable diagnostics for unavailable optional modules; no exception or extension instance is retained.
@@ -85,29 +78,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     public IReadOnlyList<RuntimeModuleInfo> Describe()
     {
         List<RuntimeModuleInfo> rows = [];
-        if (isHost)
-        {
-            foreach (Entry entry in m_entries)
-            {
-                Type type = entry.module.GetType();
-                if (!type.IsVisible) continue;
-                rows.Add(
-                    new RuntimeModuleInfo(
-                        type.FullName ?? type.Name,
-                        type.Name,
-                        type.FullName ?? type.Name,
-                        type.Assembly.GetName().Name ?? string.Empty,
-                        "Built-in",
-                        "Started",
-                        owner,
-                        rows.Count + 1,
-                        [],
-                        true
-                    )
-                );
-            }
-        }
-        else if (m_extensions is not null)
+        if (m_extensions is not null)
         {
             DescribeSession(rows);
         }
@@ -221,11 +192,10 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     public void FixedUpdate(RuntimeFixedFrame frame)
     {
         EnsureFrame();
-        if (isHost) throw new InvalidOperationException("Only sessions advance fixed simulation steps.");
         ExecuteForward(static (
             module,
             state
-        ) => ((RuntimeModule)module).FixedUpdate(state), frame);
+        ) => module.FixedUpdate(state), frame);
     }
 
     /// <summary>
@@ -259,19 +229,13 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     }
 
     /// <summary>
-    /// Opens output resources, accepts product requests and submits each owner's output once.
+    /// Runs the output phases for this session once.
     /// </summary>
     /// <param name="frame">
     /// The frame timing snapshot.
     /// </param>
-    /// <param name="submit">
-    /// Control-thread presentation code that submits requests while output is open.
-    /// Without presentation, only device-independent modules produce output.
-    /// </param>
-    public void RenderFrame(
-        RuntimeFrame frame,
-        Action? submit = null
-    ) {
+    public void RenderFrame(RuntimeFrame frame)
+    {
         EnsureFrame();
         int preparedCount = 0;
         List<Exception> failures = [];
@@ -280,7 +244,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
             for (int index = 0; index < m_entries.Count; index++)
             {
                 Entry entry = m_entries[index];
-                if (!entry.quarantined && (!entry.deviceBound || submit is not null))
+                if (!entry.quarantined)
                 {
                     try
                     {
@@ -294,7 +258,6 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
                 }
                 preparedCount++;
             }
-            submit?.Invoke();
             ExecuteForward(static (
                 module,
                 state
@@ -389,7 +352,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
         {
             m_retirementFailures.Add(exception);
         }
-        m_backends = new RuntimeBackendSet(m_engine, []);
+        m_backends = new RuntimeBackendSet([]);
         m_disposed = true;
         if (m_retirementFailures.Count > 0)
         {
@@ -401,11 +364,11 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
 
     internal void Start(IReadOnlyList<object> backends)
     {
-        if (backends.Any(static item => item is EngineModule))
+        if (backends.Any(static item => item is RuntimeModule))
         {
             throw new InvalidOperationException("Sessions accept module factories and platform backends only.");
         }
-        m_backends = new RuntimeBackendSet(m_engine, backends);
+        m_backends = new RuntimeBackendSet(backends);
         try
         {
             m_extensions = new ExtensionRegistry(this);
@@ -423,10 +386,6 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
             throw;
         }
     }
-
-    private bool isHost { get; set; }
-
-    private string owner => isHost ? "Host" : "Session";
 
     private void DescribeSession(List<RuntimeModuleInfo> rows)
     {
@@ -447,7 +406,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
         }
         foreach (Binding binding in m_extensions!.ordered)
         {
-            EngineModuleDescriptor descriptor = binding.descriptor;
+            RuntimeModuleDescriptor descriptor = binding.descriptor;
             if (!visible.TryGetValue(descriptor.id.value, out Type? type)) continue;
             (Entry? active, int position) = started.GetValueOrDefault(descriptor.id);
             IEnumerable<string> dependencies = active?.dependencies ?? descriptor.dependencies.Select(item => item.value);
@@ -460,7 +419,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
                     assembly,
                     binding.builtIn ? "Built-in" : assembly,
                     active is null ? "Unavailable" : active.quarantined ? "Quarantined" : "Started",
-                    owner,
+                    "Session",
                     position,
                     [..dependencies.Where(visible.ContainsKey)],
                     true
@@ -486,7 +445,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
                     assembly,
                     builtIn ? "Built-in" : assembly,
                     "Started",
-                    owner,
+                    "Session",
                     0,
                     [],
                     false
@@ -500,13 +459,6 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
         Binding binding
     ) {
         entry.module = binding.create();
-        Attach(entry.module, m_backends);
-    }
-
-    private void Attach(
-        EngineModule module,
-        RuntimeBackendSet backends
-    ) {
         var context = new RuntimeContext(
             m_context.events,
             m_context.diagnostics,
@@ -514,16 +466,16 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
             m_context.types,
             new LifetimeScope(),
             m_context.isEditMode,
-            isHost ? null : this,
-            backends,
-            backends.TryGet(out IRuntimeContent? content) ? content : null
+            this,
+            m_backends,
+            m_backends.TryGet(out IRuntimeContent? content) ? content : null
         );
-        module.Attach(context);
+        entry.module.Attach(context);
     }
 
-    private void Release(int retain = 0)
+    private void Release()
     {
-        while (m_entries.Count > retain)
+        while (m_entries.Count > 0)
         {
             Entry entry = m_entries[^1];
             try
@@ -543,7 +495,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     }
 
     private void RejectOrReport(
-        EngineModuleDescriptor descriptor,
+        RuntimeModuleDescriptor descriptor,
         string reason
     ) {
         if (descriptor.requirement == RuntimeModuleRequirement.Required)
@@ -577,7 +529,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     }
 
     private void ExecuteForward<TState>(
-        Action<EngineModule, TState> action,
+        Action<RuntimeModule, TState> action,
         TState state,
         bool output = false
     ) {
@@ -596,7 +548,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
     }
 
     private void ExecuteCleanup<TState>(
-        Action<EngineModule, TState> action,
+        Action<RuntimeModule, TState> action,
         TState state,
         int count,
         bool completeOutput = false
@@ -660,7 +612,7 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
         foreach (Binding binding in bindings)
         {
             ArgumentNullException.ThrowIfNull(binding);
-            EngineModuleDescriptor descriptor = binding.descriptor;
+            RuntimeModuleDescriptor descriptor = binding.descriptor;
             if (!byID.TryAdd(descriptor.id.value, binding))
             {
                 throw new InvalidOperationException($"Runtime module ID '{descriptor.id}' is duplicated.");
@@ -711,19 +663,14 @@ public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
         entry.module = null!;
     }
 
-    private sealed class Entry(EngineModuleDescriptor? declaration = null)
+    private sealed class Entry(RuntimeModuleDescriptor declaration)
     {
-        internal EngineModuleDescriptor descriptor
-        {
-            get => declaration ?? throw new InvalidOperationException("Application services have no session descriptor.");
-            set => declaration = value;
-        }
+        internal RuntimeModuleDescriptor descriptor { get; set; } = declaration;
 
-        internal EngineModule module { get; set; } = null!;
+        internal RuntimeModule module { get; set; } = null!;
 
         internal string[] dependencies { get; set; } = [];
         internal bool external { get; init; }
-        internal bool deviceBound { get; init; }
         internal bool quarantined { get; set; }
         internal bool prepared { get; set; }
     }

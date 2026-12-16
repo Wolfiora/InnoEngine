@@ -18,7 +18,7 @@ public sealed class RuntimeContext
     private readonly IRuntimeContent? m_content;
 
     /// <summary>
-    /// Creates the explicit construction boundary for a host or session pipeline.
+    /// Creates the explicit construction boundary for a session module.
     /// </summary>
     /// <param name="events">
     /// The owner event dispatcher.
@@ -116,11 +116,8 @@ public sealed class RuntimeContext
     /// Gets modules in this session, tracking dependencies requested during startup.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The callback belongs to a Host module or has no session lookup.
+    /// The context has no session lookup.
     /// </exception>
-    /// <remarks>
-    /// Host modules cannot depend on other modules.
-    /// </remarks>
     public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("Module lookup requires a session.");
 
     /// <summary>

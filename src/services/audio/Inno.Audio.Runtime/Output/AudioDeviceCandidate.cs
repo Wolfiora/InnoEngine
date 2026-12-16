@@ -56,7 +56,7 @@ internal sealed class AudioDeviceCandidate : IDisposable
 
     internal void Prepare(AudioMixerOwner previous) => m_mixers.Add(previous.PrepareReplacement(m_device!));
 
-    internal void Commit(IReadOnlyList<AudioModule> sessions)
+    internal void Commit(IReadOnlyList<IAudioOutputClient> sessions)
     {
         for (int index = 0; index < sessions.Count; index++)
         {

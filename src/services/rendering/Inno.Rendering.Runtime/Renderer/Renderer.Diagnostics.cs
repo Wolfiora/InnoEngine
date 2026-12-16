@@ -10,11 +10,10 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderHostModule
+public sealed partial class Renderer
 {
     private void PublishModelDiagnostic(string message)
         => PublishFrameIssue(new Diagnostic("RENDER_OUTPUT_MODEL_UNAVAILABLE", message, DiagnosticSeverity.Warning));

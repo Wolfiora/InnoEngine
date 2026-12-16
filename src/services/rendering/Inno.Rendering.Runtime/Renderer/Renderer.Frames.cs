@@ -10,57 +10,62 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderHostModule
+public sealed partial class Renderer
 {
     /// <summary>
-    /// Captures snapshots and binds service façades.
-    /// </summary>
-    /// <param name="context">
-    /// The variable frame timing.
-    /// </param>
-    protected override void OnBeginFrame(RuntimeContext context)
-        => m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input) ? input!.snapshot : InputSnapshot.empty;
-
-    /// <inheritdoc/>
-    protected override IDisposable EnterFrameScope() => EnterExecutionScope();
-
-    /// <summary>
-    /// Opens resources required for this frame's output.
-    /// </summary>
-    /// <param name="context">
-    /// The variable frame timing.
-    /// </param>
-    protected override void OnPrepareOutput(RuntimeContext context) => BeginRendering(context.frame.unscaledDeltaTime);
-
-    /// <summary>
-    /// Collects output commands without executing managed code on a native realtime callback.
-    /// </summary>
-    /// <param name="context">
-    /// The variable frame timing.
-    /// </param>
-    protected override void OnProduceOutput(RuntimeContext context) => CollectRendering(context.frame.unscaledDeltaTime);
-
-    /// <summary>
-    /// Submits output and closes output-specific temporary resources.
-    /// </summary>
-    /// <param name="context">
-    /// The variable frame timing.
-    /// </param>
-    protected override void OnCompleteOutput(RuntimeContext context) => CompleteRendering(context.frame.unscaledDeltaTime);
-
-    /// <summary>
-    /// Prepares frame-scoped state before render requests are submitted.
+    /// Collects requests and submits a single device frame on the application thread.
     /// </summary>
     /// <param name="deltaTime">
-    /// The elapsed frame time in seconds.
+    /// Elapsed time in seconds for model and request providers.
     /// </param>
-    private void BeginRendering(float deltaTime)
-    {
+    /// <param name="submit">
+    /// Optional presentation work performed after opening the frame and before collecting requests.
+    /// </param>
+    public void RenderFrame(
+        float deltaTime,
+        Action? submit = null
+    ) {
         EnsureActive();
+        if (m_frameOpen) throw new InvalidOperationException("The renderer already has an open frame.");
+        using IDisposable graphics = EnterExecutionScope();
+        try
+        {
+            BeginRendering();
+        }
+        catch
+        {
+            lock (m_requests)
+            {
+                m_requests.pendingRequests.Clear();
+                m_requests.pendingCompositions.Clear();
+            }
+            throw;
+        }
+        try
+        {
+            submit?.Invoke();
+            CollectRendering(deltaTime);
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            try
+            {
+                CompleteRendering();
+            }
+            catch (Exception cleanup)
+            {
+                throw new AggregateException("Frame preparation and submission failed.", failure, cleanup);
+            }
+            throw;
+        }
+        CompleteRendering();
+    }
+
+    private void BeginRendering()
+    {
         PruneRetiredGenerations();
         EnsureRequestProviders();
         m_currentFrameIssues.Clear();
@@ -130,9 +135,8 @@ public sealed partial class RenderHostModule
             return;
         }
 
-        using IDisposable executionScope = EnterExecutionScope();
         using ContentReadScope content = GetFrameContentScope();
-        InputSnapshot input = m_inputSnapshotProvider?.Invoke() ?? m_frameInput;
+        InputSnapshot input = m_inputSnapshotProvider?.Invoke() ?? InputSnapshot.empty;
         RenderOutputInput outputInput = CreatePrimaryOutputInput(input);
         var context = new RenderRequestProviderContext(
             this,
@@ -195,7 +199,7 @@ public sealed partial class RenderHostModule
                     "RENDER_CONTENT_SCOPE_FAILED",
                     $"The host content scope failed and an empty scope was used for this frame: {exception}",
                     DiagnosticSeverity.Error,
-                    "RenderHostModule"
+                    "Renderer"
                 )
             );
             return ContentReadScope.empty;
@@ -205,12 +209,8 @@ public sealed partial class RenderHostModule
     /// <summary>
     /// Completes the current render frame and releases frame-scoped state.
     /// </summary>
-    /// <param name="deltaTime">
-    /// The elapsed frame time in seconds.
-    /// </param>
-    private void CompleteRendering(float deltaTime)
+    private void CompleteRendering()
     {
-        _ = deltaTime;
         if (!m_frameOpen)
         {
             return;
@@ -439,7 +439,7 @@ public sealed partial class RenderHostModule
         /// <param name="item">
         /// The stored item associated with the validated handle.
         /// </param>
-public void Submit(ViewContentItem item)
+        public void Submit(ViewContentItem item)
         {
             ArgumentNullException.ThrowIfNull(item);
             m_items.Add(item);

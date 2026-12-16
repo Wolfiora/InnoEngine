@@ -10,7 +10,6 @@ using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
 using Inno.Testing.Content;
-using Inno.Testing.Runtime;
 
 namespace Inno.Benchmark.Rendering;
 
@@ -28,7 +27,7 @@ public class RenderResourceBenchmarks
     private readonly RenderTextureDescriptor m_descriptor = new(320, 256, RenderTextureFormat.RGBA8, RenderTextureUsage.Sampled);
     private BenchmarkServices m_services = null!;
     private DiagnosticReporter m_reporter = null!;
-    private RenderHostModule m_runtime = null!;
+    private Renderer m_renderer = null!;
     private CountingStore m_content = null!;
     private CountingRenderDevice m_device = null!;
     private TextureAsset m_texture = null!;
@@ -83,7 +82,7 @@ public class RenderResourceBenchmarks
             )] = m_renderShaderArtifactCodec.Encode(artifact)
         };
         m_content = new CountingStore(new ContentTestStore(payloads));
-        m_runtime = ModuleFixture.Start<RenderHostModule>(
+        m_renderer = new Renderer(
             m_services.types,
             new Inno.Rendering.Runtime.RenderBackend(
                 m_device,
@@ -116,7 +115,7 @@ public class RenderResourceBenchmarks
     }
 
     [Benchmark]
-    public void FirstTexture() => m_runtime.resources.PrewarmTexture(m_texture);
+    public void FirstTexture() => m_renderer.resources.PrewarmTexture(m_texture);
 
     [Benchmark]
     public void RepeatTexture() => FirstTexture();
@@ -124,7 +123,7 @@ public class RenderResourceBenchmarks
     [Benchmark]
     public void FirstMaterial()
     {
-        if (m_runtime.resources.PrewarmMaterial(m_material) != RenderTargetArtifactStatus.Ready)
+        if (m_renderer.resources.PrewarmMaterial(m_material) != RenderTargetArtifactStatus.Ready)
         {
             throw new InvalidOperationException("Material artifact unavailable.");
         }
@@ -145,7 +144,7 @@ public class RenderResourceBenchmarks
     [IterationCleanup]
     public void Cleanup()
     {
-        m_runtime.Dispose();
+        m_renderer.Dispose();
         m_content.Dispose();
         m_device.Dispose();
         m_reporter.Dispose();
@@ -156,7 +155,7 @@ public class RenderResourceBenchmarks
         => (m_content.opens, m_content.bytes, m_device.creates, m_device.uploads);
 
     private PersistentTextureHandle Acquire(long revision)
-        => m_runtime.resources.AcquireTexture(m_id, revision, m_descriptor, [ConstructInput()], "Bench raw");
+        => m_renderer.resources.AcquireTexture(m_id, revision, m_descriptor, [ConstructInput()], "Bench raw");
 
     private sealed class CountingStore(ContentTestStore store) : IRuntimeContentStore
     {

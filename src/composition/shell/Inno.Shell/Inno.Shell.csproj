@@ -12,8 +12,6 @@
     <ProjectReference
       Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj"
       PrivateAssets="compile" />
-    <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
-    <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
     <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Events/Inno.Core.Events.csproj" />
     <ProjectReference Include="../../../adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" />

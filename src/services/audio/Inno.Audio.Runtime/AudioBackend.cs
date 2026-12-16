@@ -1,6 +1,5 @@
 using System;
 using Inno.Core.Diagnostics;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Audio.Runtime;
 
@@ -16,8 +15,11 @@ namespace Inno.Audio.Runtime;
 /// <param name="options">
 /// Playback and decoding limits.
 /// </param>
-/// <param name="configure">
-/// Applies session mixer settings and registers the started owner.
+/// <param name="settings">
+/// Initial mixer and master volume, when supplied by the project.
+/// </param>
+/// <param name="register">
+/// Registers the active session and returns a token released when playback stops.
 /// </param>
 /// <param name="reporter">
 /// Optional host-owned diagnostic destination.
@@ -26,6 +28,7 @@ public sealed record AudioBackend(
     Func<IDiagnosticReporter, IAudioDevice> createDevice,
     Func<IAudioDevice>? recover = null,
     AudioRuntimeOptions? options = null,
-    Action<AudioModule, RuntimeContext>? configure = null,
+    AudioProjectSettings? settings = null,
+    Func<IDisposable>? register = null,
     IDiagnosticReporter? reporter = null
 );

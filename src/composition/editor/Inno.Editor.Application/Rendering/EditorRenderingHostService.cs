@@ -34,7 +34,7 @@ public sealed class EditorRenderingHostService :
 {
     private const int CAPTURE_COPY_FRAMES = 3;
 
-    private readonly RenderHostModule m_runtime;
+    private readonly Renderer m_renderer;
     private readonly EditorRenderTargetArtifactProvider m_targetArtifacts;
     private readonly IPresentationContext? m_presentation;
     private readonly EditorViewportInputs m_inputs;
@@ -57,8 +57,8 @@ public sealed class EditorRenderingHostService :
     /// <summary>
     /// Registers an owned Editor render contributor using borrowed product services.
     /// </summary>
-    /// <param name="runtime">
-    /// The product's active render runtime.
+    /// <param name="renderer">
+    /// The product's active renderer.
     /// </param>
     /// <param name="presentation">
     /// The interactive presentation context, or null for offscreen output only.
@@ -73,50 +73,50 @@ public sealed class EditorRenderingHostService :
     /// The shared viewport input router.
     /// </param>
     public EditorRenderingHostService(
-        RenderHostModule runtime,
+        Renderer renderer,
         IPresentationContext? presentation,
         EditorRenderTargetArtifactProvider targetArtifacts,
         EditorReloadCoordinator reloads,
         EditorViewportInputs inputs
     ) {
-        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(renderer);
         ArgumentNullException.ThrowIfNull(targetArtifacts);
         ArgumentNullException.ThrowIfNull(inputs);
         m_targetArtifacts = targetArtifacts;
         m_inputs = inputs;
-        m_runtime = runtime;
+        m_renderer = renderer;
         m_presentation = presentation;
         ArgumentNullException.ThrowIfNull(reloads);
         m_reloadRegistration = reloads.Register(this);
-        m_runtime.SetPrimaryModelOutputEnabled(false);
-        m_runtime.RegisterContributor(this);
+        m_renderer.SetPrimaryModelOutputEnabled(false);
+        m_renderer.RegisterContributor(this);
     }
 
     /// <summary>
     /// Gets the active rendering-device generation.
     /// </summary>
-    public uint deviceGeneration => m_runtime.deviceGeneration;
+    public uint deviceGeneration => m_renderer.deviceGeneration;
 
     /// <summary>
     /// Gets the immutable feature and limit set reported by the active graphics backend.
     /// </summary>
-    public GraphicsCapabilities capabilities => m_runtime.resources.capabilities;
+    public GraphicsCapabilities capabilities => m_renderer.resources.capabilities;
 
     /// <summary>
     /// Gets the collector shared by Editor render outputs.
     /// </summary>
-    public IViewContentCollector viewContent => m_runtime.viewContent;
+    public IViewContentCollector viewContent => m_renderer.viewContent;
 
     /// <summary>
     /// Gets the current frame index scalar measured or assigned by the current instance.
     /// </summary>
-    public ulong currentFrameIndex => m_runtime.currentFrameIndex;
+    public ulong currentFrameIndex => m_renderer.currentFrameIndex;
 
     /// <inheritdoc/>
-    public RenderFrameStatistics? frameStatistics => m_runtime.frameStatistics;
+    public RenderFrameStatistics? frameStatistics => m_renderer.frameStatistics;
 
     /// <inheritdoc/>
-    public string? defaultPipelineTypeID => m_runtime.defaultPipelineTypeID;
+    public string? defaultPipelineTypeID => m_renderer.defaultPipelineTypeID;
 
     /// <inheritdoc/>
     public RenderGraphSnapshot? latestGraphCapture
@@ -137,7 +137,7 @@ public sealed class EditorRenderingHostService :
     {
         ObjectDisposedException.ThrowIf(m_retiring, this);
         _ = latestGraphCapture;
-        m_pendingGraphCapture = m_runtime.RequestGraphCaptureAsync();
+        m_pendingGraphCapture = m_renderer.RequestGraphCaptureAsync();
         return m_pendingGraphCapture;
     }
 
@@ -157,7 +157,7 @@ public sealed class EditorRenderingHostService :
             return null;
         }
         frameIndex = currentFrameIndex - 1;
-        return m_runtime.targets.GetOutputStatus(state.target, frameIndex);
+        return m_renderer.targets.GetOutputStatus(state.target, frameIndex);
     }
 
     /// <summary>
@@ -271,14 +271,14 @@ public sealed class EditorRenderingHostService :
         {
             m_previewsByID.Remove(preview.handle.value);
         }
-        m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
-        m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.RESOURCE_SUFFIX));
+        m_renderer.resources.Release(new RenderPersistentResourceID(viewportID));
+        m_renderer.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.RESOURCE_SUFFIX));
         if (!m_viewports.Remove(viewportID, out ViewportState? state))
         {
             return;
         }
         Unregister(state);
-        m_runtime.targets.Release(state.target);
+        m_renderer.targets.Release(state.target);
     }
 
     /// <summary>
@@ -309,7 +309,7 @@ public sealed class EditorRenderingHostService :
             EditorShaderArtifactValidationSnapshot snapshot;
             try
             {
-                m_runtime.resources.ValidateShaderArtifact(state.artifact!);
+                m_renderer.resources.ValidateShaderArtifact(state.artifact!);
                 snapshot = new(EditorShaderCompilationState.Succeeded, []);
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
@@ -558,7 +558,7 @@ public sealed class EditorRenderingHostService :
     /// Renders the value presentation for the current editor frame.
     /// </summary>
     /// <param name="output">
-    /// The import output writer that receives runtime data and dependency declarations.
+    /// The import output writer that receives renderer data and dependency declarations.
     /// </param>
     /// <param name="logicalSize">
     /// The logical size consumed by draw; ownership remains with the caller unless explicitly stated otherwise.
@@ -631,11 +631,11 @@ public sealed class EditorRenderingHostService :
             )).ToArray();
         if (layers.Length == 1)
         {
-            m_runtime.Submit(layers[0], replaceQueued: true);
+            m_renderer.Submit(layers[0], replaceQueued: true);
         }
         else
         {
-            m_runtime.SubmitComposition(
+            m_renderer.SubmitComposition(
                 $"Editor:{composition.viewportID}",
                 target,
                 viewport,
@@ -644,7 +644,7 @@ public sealed class EditorRenderingHostService :
             );
         }
 
-        if (m_runtime.targets.TryGetTexture(state.target, out PersistentTextureHandle resident)
+        if (m_renderer.targets.TryGetTexture(state.target, out PersistentTextureHandle resident)
             && resident != state.residentTexture
         ) {
             bool replacesResident = state.residentTexture != default;
@@ -702,12 +702,12 @@ public sealed class EditorRenderingHostService :
         foreach (ViewportState state in m_viewports.Values)
         {
             Unregister(state);
-            m_runtime.targets.Release(state.target);
+            m_renderer.targets.Release(state.target);
         }
         foreach (string viewportID in m_viewports.Keys)
         {
-            m_runtime.resources.Release(new RenderPersistentResourceID(viewportID));
-            m_runtime.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.RESOURCE_SUFFIX));
+            m_renderer.resources.Release(new RenderPersistentResourceID(viewportID));
+            m_renderer.resources.Release(new RenderPersistentResourceID(viewportID + EditorViewportCapture.RESOURCE_SUFFIX));
         }
         foreach (PreviewState preview in m_renderedPreviews.Values)
         {
@@ -729,7 +729,7 @@ public sealed class EditorRenderingHostService :
         m_retiring = true;
         m_pendingGraphCapture = null;
         m_latestGraphCapture = null;
-        _ = m_runtime.UnregisterContributor(this);
+        _ = m_renderer.UnregisterContributor(this);
         m_reloadRegistration.Dispose();
         try
         {
@@ -756,7 +756,7 @@ public sealed class EditorRenderingHostService :
     IGenerationChange IEditorReloadParticipant.Capture(AssemblyReloadContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new RenderingReloadTransaction(this, m_runtime.BeginExtensionReload());
+        return new RenderingReloadTransaction(this, m_renderer.BeginExtensionReload());
     }
 
     void IEditorReloadParticipant.RefreshDiagnostics() {}
@@ -771,7 +771,7 @@ public sealed class EditorRenderingHostService :
     {
         try
         {
-            m_runtime.DrainPendingReadbacksForShutdown();
+            m_renderer.DrainPendingReadbacksForShutdown();
         }
         catch (Exception drainFailure)
         {
@@ -819,7 +819,7 @@ public sealed class EditorRenderingHostService :
             }
             if (!m_viewports.TryGetValue(capture.viewportID, out ViewportState? state)
                 || state.generation != capture.output.generation
-                || m_runtime.targets.GetOutputStatus(state.target, capture.copiedFrame.Value) != RenderTargetArtifactStatus.Ready
+                || m_renderer.targets.GetOutputStatus(state.target, capture.copiedFrame.Value) != RenderTargetArtifactStatus.Ready
             ) {
                 m_submittedCaptures.RemoveAt(index);
                 capture.TrySetException(
@@ -830,7 +830,7 @@ public sealed class EditorRenderingHostService :
             try
             {
                 if (!capture.StartReadback(
-                    token => m_runtime.resources.ReadTextureAsync(capture.texture, 0, token).AsTask()
+                    token => m_renderer.resources.ReadTextureAsync(capture.texture, 0, token).AsTask()
                 ) && !capture.readbackPending
                 ) {
                     m_submittedCaptures.RemoveAt(index);
@@ -911,7 +911,7 @@ public sealed class EditorRenderingHostService :
         {
             var data = new RenderFrameData();
             data.Set(EditorViewportCapturePipeline.CHANNEL, capture);
-            m_runtime.Submit(
+            m_renderer.Submit(
                 new RenderRequest(
                     $"Editor:{composition.viewportID}:capture",
                     target,
@@ -940,7 +940,7 @@ public sealed class EditorRenderingHostService :
             try
             {
                 int bytes = checked(descriptor.width * descriptor.height * 4);
-                capture.texture = m_runtime.resources.AcquireTexture(
+                capture.texture = m_renderer.resources.AcquireTexture(
                     new RenderPersistentResourceID(capture.viewportID + EditorViewportCapture.RESOURCE_SUFFIX),
                     0,
                     descriptor,
@@ -967,7 +967,7 @@ public sealed class EditorRenderingHostService :
         }
         foreach (((Guid, string) key, TexturePreviewRequest request) in m_previewRequests)
         {
-            if (m_runtime.resources.TryResolveTextureArtifact(request.reference, out PersistentTextureHandle resident))
+            if (m_renderer.resources.TryResolveTextureArtifact(request.reference, out PersistentTextureHandle resident))
             {
                 RegisterPreparedTexture(key, request, resident);
             }

@@ -1,17 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel.Design;
-using System.Linq;
 using Inno.Core.Diagnostics;
-using Inno.Core.Events;
 using Inno.Core.Execution;
-using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Runtime;
 
@@ -22,9 +17,6 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
-    private EngineModulePipeline? m_hostModules;
-    private BackendLease? m_backendLease;
-    private bool m_changingModules;
     private RetirementBarrier? m_retirement;
     private List<Exception>? m_retirementFailures;
     private bool m_disposed;
@@ -99,42 +91,6 @@ public sealed class EngineHost : IDisposable
     public SerializationRegistry serialization { get; private set; } = null!;
 
     /// <summary>
-    /// Gets the application frame pipeline shared by every session. The engine starts it on first use
-    /// or before the first session and disposes it after the last session. Callers borrow this pipeline.
-    /// </summary>
-    public EngineModulePipeline hostModules
-    {
-        get
-        {
-            lock (m_sync)
-            {
-                EnsureAdmission();
-                return m_hostModules ?? StartHostModules([]);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Starts application services in registration order before the first session or device binding.
-    /// </summary>
-    /// <param name="services">
-    /// Instances owned by this engine until shutdown, independent of device changes.
-    /// </param>
-    public void ConfigureHostModules(params HostModule[] services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        lock (m_sync)
-        {
-            EnsureAdmission();
-            if (m_hostModules is not null)
-            {
-                throw new InvalidOperationException("Host modules have already been configured or started.");
-            }
-            StartHostModules(services);
-        }
-    }
-
-    /// <summary>
     /// Creates an isolated Edit, Play, or Player runtime session.
     /// </summary>
     /// <param name="options">
@@ -160,7 +116,6 @@ public sealed class EngineHost : IDisposable
                 throw new InvalidOperationException("The engine host is retiring and cannot acquire new owners.");
             }
             generations.EnsureReady("create a runtime session");
-            _ = hostModules;
             var session = new RuntimeSession(this, options);
             m_sessions.Add(session);
             try
@@ -173,34 +128,6 @@ public sealed class EngineHost : IDisposable
                 throw;
             }
             return session;
-        }
-    }
-
-    /// <summary>
-    /// Binds application devices to the shared modules before startup or between frames.
-    /// </summary>
-    /// <param name="backends">
-    /// Device-bound application service instances and borrowed platform services. Only one binding can be active.
-    /// </param>
-    /// <returns>
-    /// A lease that retires device-dependent modules before their devices are released.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// Devices are already bound or the engine cannot change its modules.
-    /// </exception>
-    public IDisposable BindHostBackends(IReadOnlyList<object> backends)
-    {
-        ArgumentNullException.ThrowIfNull(backends);
-        lock (m_sync)
-        {
-            EnsureAdmission();
-            if (m_backendLease is not null)
-            {
-                throw new InvalidOperationException("This engine host already has a device binding.");
-            }
-            _ = hostModules;
-            ChangeBackends(backends);
-            return m_backendLease = new BackendLease(this);
         }
     }
 
@@ -219,11 +146,10 @@ public sealed class EngineHost : IDisposable
         generations.EnsureRetirementSafe();
         try
         {
-            // Metadata-only hosts are thread-neutral; attached modules enforce their own control thread.
             m_retirement ??= new RetirementBarrier("EngineHost", retirementTimeout);
             if (!m_retirement.TryComplete(DisposeCore))
             {
-                throw new RetirementPendingException("EngineHost is still draining owned sessions or pipelines.");
+                throw new RetirementPendingException("EngineHost is still draining owned sessions.");
             }
         }
         catch (Exception failure) when (RetirementPendingException.Find(failure) is RetirementTimeoutException)
@@ -242,70 +168,13 @@ public sealed class EngineHost : IDisposable
         }
     }
 
-    internal ServiceContainer devices { get; } = new();
-
     internal TimeSpan retirementTimeout { get; }
-
-    internal IEnumerable<RuntimeModuleInfo> DescribeHostModules() => m_hostModules?.Describe() ?? [];
 
     internal void Release(RuntimeSession session)
     {
         lock (m_sync)
         {
             m_sessions.Remove(session);
-        }
-    }
-
-    private void EnsureAdmission()
-    {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_stopping || m_changingModules)
-        {
-            throw new InvalidOperationException("The engine cannot acquire modules during startup or retirement.");
-        }
-        generations.EnsureReady("acquire host modules");
-    }
-
-    private EngineModulePipeline StartHostModules(IReadOnlyList<HostModule> services)
-    {
-        var resources = new LifetimeScope();
-        var context = new RuntimeContext(
-            resources.Own(new EventDispatcher()),
-            diagnostics,
-            resources.Own(new IdentityAllocator()),
-            types,
-            resources
-        );
-        var pipeline = new EngineModulePipeline(context, retirementTimeout, generations, this);
-        m_changingModules = true;
-        m_hostModules = pipeline;
-        try
-        {
-            pipeline.StartHost(services);
-            return pipeline;
-        }
-        catch (Exception failure)
-        {
-            RetireFailedStartup(pipeline, failure);
-            m_hostModules = null;
-            throw;
-        }
-        finally
-        {
-            m_changingModules = false;
-        }
-    }
-
-    private void ChangeBackends(IReadOnlyList<object> backends)
-    {
-        m_changingModules = true;
-        try
-        {
-            m_hostModules!.ChangeBackends(backends);
-        }
-        finally
-        {
-            m_changingModules = false;
         }
     }
 
@@ -336,28 +205,10 @@ public sealed class EngineHost : IDisposable
                 (m_retirementFailures ??= []).Add(exception);
             }
         }
-        if (m_hostModules is not null)
-        {
-            try
-            {
-                m_hostModules.Dispose();
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                (m_retirementFailures ??= []).Add(exception);
-            }
-        }
         m_sessions.Clear();
-        m_hostModules = null;
-        m_backendLease = null;
         m_disposed = true;
         try
         {
-            devices.Dispose();
             serialization.Dispose();
         }
         catch (Exception exception)
@@ -424,21 +275,6 @@ public sealed class EngineHost : IDisposable
                 throw;
             }
             throw failure;
-        }
-    }
-
-    private sealed class BackendLease(EngineHost host) : IDisposable
-    {
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            lock (host.m_sync)
-            {
-                if (host.m_backendLease != this) return;
-                host.EnsureAdmission();
-                host.ChangeBackends([]);
-                host.m_backendLease = null;
-            }
         }
     }
 }

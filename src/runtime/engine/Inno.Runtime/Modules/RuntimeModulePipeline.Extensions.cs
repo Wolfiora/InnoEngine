@@ -8,17 +8,17 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Runtime;
 
-public sealed partial class EngineModulePipeline
+public sealed partial class RuntimeModulePipeline
 {
     private sealed record Binding(
-        EngineModuleDescriptor descriptor,
+        RuntimeModuleDescriptor descriptor,
         Type implementation,
         bool builtIn,
         bool requiresRestart,
-        Func<EngineModule> create
+        Func<RuntimeModule> create
     );
 
-    private sealed class ExtensionRegistry(EngineModulePipeline pipeline)
+    private sealed class ExtensionRegistry(RuntimeModulePipeline pipeline)
         : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
         private readonly AssemblyClassifier m_classifier = new();
@@ -134,7 +134,7 @@ public sealed partial class EngineModulePipeline
         protected override Generation Build(TypeCacheSnapshot types)
         {
             List<Binding> bindings = [];
-            foreach (EngineModuleFactory factory in pipeline.m_backends.factories)
+            foreach (RuntimeModuleFactory factory in pipeline.m_backends.factories)
             {
                 Type type = factory.implementation;
                 Add(type, types.GetTypeRef(type), true, factory.create);
@@ -161,7 +161,7 @@ public sealed partial class EngineModulePipeline
                 Type type,
                 TypeRef reference,
                 bool builtIn,
-                Func<EngineModule> create
+                Func<RuntimeModule> create
             ) {
                 if (!typeof(RuntimeModule).IsAssignableFrom(type)
                     || types.GetAttribute<RuntimeModuleAttribute>(reference, inherit: false) is not { } declaration
@@ -170,7 +170,7 @@ public sealed partial class EngineModulePipeline
                         $"Module '{type.FullName}' requires {typeof(RuntimeModule).Name} and its declaration."
                     );
                 }
-                var descriptor = new EngineModuleDescriptor(
+                var descriptor = new RuntimeModuleDescriptor(
                     new RuntimeModuleID(declaration.id),
                     declaration.order,
                     declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),

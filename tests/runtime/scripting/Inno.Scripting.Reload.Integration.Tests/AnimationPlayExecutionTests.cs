@@ -81,7 +81,7 @@ public sealed class AnimationPlayExecutionTests
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [EngineModuleFactory.For<InputModule>(), new InputRoute(source.CreateBackend)];
+                    return [RuntimeModuleFactory.For<InputModule>(), new InputRoute(source.CreateBackend)];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
@@ -318,7 +318,6 @@ public sealed class AnimationPlayExecutionTests
         createEngineHost = static () =>
         {
             EngineHost engine = ScriptExecutionTestHost.CreateHost();
-            engine.ConfigureHostModules(new InputHostModule());
             return engine;
         },
         deferReloadsToFrameBoundary = true,

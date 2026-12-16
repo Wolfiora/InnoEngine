@@ -39,7 +39,7 @@ public sealed class EditorPreviewMiniAudioTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        engine.ConfigureHostModules(new AudioHostModule());
+        var output = new AudioOutput();
         var artifacts = new AudioArtifactLookup();
         List<MiniAudioDevice> devices = [];
         using var audio = new EditorAudioHost(
@@ -54,8 +54,8 @@ public sealed class EditorPreviewMiniAudioTests
             },
             allowMutedDeviceFallback: false
         );
-        using RuntimeSession edit = engine.CreateSession(CreateOptions(audio, root, RuntimeSessionKind.Edit, "edit"));
-        using RuntimeSession preview = engine.CreateSession(CreateOptions(audio, root, RuntimeSessionKind.Preview, "preview"));
+        using RuntimeSession edit = engine.CreateSession(CreateOptions(audio, output, root, RuntimeSessionKind.Edit, "edit"));
+        using RuntimeSession preview = engine.CreateSession(CreateOptions(audio, output, root, RuntimeSessionKind.Preview, "preview"));
         Assert.Single(devices);
         Assert.NotSame(edit.modules, preview.modules);
         Assert.True(edit.modules.TryGet(out AudioModule? editAudio));
@@ -112,6 +112,7 @@ public sealed class EditorPreviewMiniAudioTests
 
     private static RuntimeSessionOptions CreateOptions(
         EditorAudioHost audio,
+        AudioOutput output,
         string root,
         RuntimeSessionKind kind,
         string name
@@ -121,7 +122,12 @@ public sealed class EditorPreviewMiniAudioTests
         applicationID = "tests.preview.audio." + name,
         createLogSink = _ => new FileLogSink(Path.Combine(root, name, "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createBackends = session => [EngineModuleFactory.For<AudioModule>(), audio.CreateBackend(session), audio.CreateContent(session)]
+        createBackends = session => [
+            RuntimeModuleFactory.For<AudioModule>(),
+            output,
+            audio.CreateBackend(session),
+            audio.CreateContent(session)
+        ]
     };
 
     private static AudioClipAsset CreateClip(

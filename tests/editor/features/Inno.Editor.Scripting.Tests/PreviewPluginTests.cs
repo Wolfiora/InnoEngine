@@ -68,7 +68,6 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             }
         );
         using var fixture = new ScriptingFixture(Install);
-        fixture.host.ConfigureHostModules(new InputHostModule());
         bool deferActivation = false;
         Action? pendingActivation = null;
         var reloads = new EditorReloadCoordinator(activate =>
@@ -119,8 +118,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
                 return
                 [
-                    EngineModuleFactory.For<InputModule>(),
-                    EngineModuleFactory.For<StorageModule>(),
+                    RuntimeModuleFactory.For<InputModule>(),
+                    RuntimeModuleFactory.For<StorageModule>(),
                     new InputRoute(input.CreateBackend),
                     new TransientApplicationStorage()
                 ];

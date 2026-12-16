@@ -7,7 +7,7 @@ namespace Inno.Runtime.Contracts;
 /// <summary>
 /// Describes stable ordering and dependency requirements for one engine module.
 /// </summary>
-public sealed class EngineModuleDescriptor
+public sealed class RuntimeModuleDescriptor
 {
     /// <summary>
     /// Creates an immutable engine module descriptor.
@@ -27,7 +27,7 @@ public sealed class EngineModuleDescriptor
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="id"/> is invalid or a dependency is invalid, duplicated, or self-referential.
     /// </exception>
-    public EngineModuleDescriptor(
+    public RuntimeModuleDescriptor(
         RuntimeModuleID id,
         int order = 0,
         IReadOnlyList<RuntimeModuleID>? dependencies = null,

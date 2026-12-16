@@ -15,7 +15,7 @@ internal sealed partial class EditorExtensionCatalog
         ScriptAuthoringSession session,
         AuthoringManifest manifest
     ) {
-        List<ActionRegistration> actions = [.. snapshot.hostActions];
+        List<ActionRegistration> actions = [.. snapshot.localActions];
         var ids = new HashSet<string>(actions.Select(static value => value.id), StringComparer.Ordinal);
         foreach (AuthoringAction declaration in manifest.actions)
         {
@@ -42,7 +42,7 @@ internal sealed partial class EditorExtensionCatalog
         ScriptAuthoringSession session,
         AuthoringManifest manifest
     ) {
-        List<QueryRegistration> queries = [.. snapshot.hostQueries];
+        List<QueryRegistration> queries = [.. snapshot.localQueries];
         var ids = new HashSet<string>(queries.Select(static value => value.id), StringComparer.Ordinal);
         foreach (AuthoringTextQuery declaration in manifest.queries)
         {

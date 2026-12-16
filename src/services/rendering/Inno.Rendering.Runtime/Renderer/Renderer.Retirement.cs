@@ -11,11 +11,10 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderHostModule
+public sealed partial class Renderer
 {
     private bool m_resourceServiceNeedsFrameProgress;
     private bool m_retirementFrameOpen;

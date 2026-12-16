@@ -101,7 +101,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
-            host.ConfigureHostModules(new InputHostModule(), new AudioHostModule());
             IExecutionAnimationSnapshot playback = animation ?? new ExecutionAnimationSnapshot(host.serialization);
             (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
@@ -128,6 +127,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
             }
+            var renderOutput = new RenderOutput();
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -140,10 +140,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
             ScriptExecutionHierarchy? previousHierarchy = null;
             var clock = new Stopwatch();
-            Stopwatch hostClock = Stopwatch.StartNew();
-            float lastHostTime = 0;
-            long hostFrame = 0;
-            RuntimeFrame currentHostFrame = default;
+            Stopwatch presentationClock = Stopwatch.StartNew();
+            float presentationDelta = 0;
             bool running = false;
             bool interactive = false;
             long frameNumber = 0;
@@ -179,15 +177,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     List<object> backends =
                     [
-                        EngineModuleFactory.For<InputModule>(),
-                        EngineModuleFactory.For<AnimationModule>(),
-                        EngineModuleFactory.For<RenderModule>(),
+                        RuntimeModuleFactory.For<InputModule>(),
+                        RuntimeModuleFactory.For<AnimationModule>(),
+                        RuntimeModuleFactory.For<RenderModule>(),
+                        renderOutput,
                         new InputRoute(() => backend),
                         new AnimationRuntimeOptions()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
-                        backends.Add(EngineModuleFactory.For<StorageModule>());
+                        backends.Add(RuntimeModuleFactory.For<StorageModule>());
                         backends.Add(new TransientApplicationStorage());
                     }
                     else if (createPlayAudio is not null)
@@ -195,7 +194,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         backends.Add(
                             new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes))
                         );
-                        backends.Add(EngineModuleFactory.For<AudioModule>());
+                        backends.Add(RuntimeModuleFactory.For<AudioModule>());
+                        backends.Add(new AudioOutput());
                         backends.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
                     return backends;
@@ -332,33 +332,15 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 backend.pending = snapshot;
                 try
                 {
-                    EngineModulePipeline modules = host.hostModules;
-                    RuntimeFrame frame = currentHostFrame = NextHostFrame();
-                    try
-                    {
-                        modules.BeginFrame(frame);
-                        session.Tick(deltaTime);
-                        modules.Update(frame);
-                        modules.LateUpdate(frame);
-                        modules.RenderFrame(frame);
-                    }
-                    finally
-                    {
-                        modules.EndFrame(frame);
-                    }
+                    presentationDelta = (float)presentationClock.Elapsed.TotalSeconds;
+                    presentationClock.Restart();
+                    using IDisposable? graphics = rendering?.EnterExecutionScope();
+                    session.Tick(deltaTime);
                 }
                 finally
                 {
                     backend.pending = default;
                 }
-            }
-
-            RuntimeFrame NextHostFrame()
-            {
-                float time = (float)hostClock.Elapsed.TotalSeconds;
-                float elapsed = time - lastHostTime;
-                lastHostTime = time;
-                return new RuntimeFrame(hostFrame++, time, time, elapsed, elapsed, 1f, false);
             }
 
             void PrepareRendering(
@@ -391,7 +373,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         presentation.device,
                         presentation.programs,
                         size,
-                        () => currentHostFrame,
+                        renderOutput,
+                        () => presentationDelta,
                         presentation.openOutput
                     );
                 }
@@ -406,7 +389,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         device,
                         programs,
                         size,
-                        () => currentHostFrame
+                        renderOutput,
+                        () => presentationDelta
                     );
                 }
             }

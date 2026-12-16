@@ -54,7 +54,8 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     public async Task PreloadCompletesOnlyAfterPreparationAndCancellationReleasesReservation()
     {
         var device = new ReadyAudioDevice { clipState = AudioClipState.Preparing };
-        using AudioModule runtime = ModuleFixture.Start<AudioModule, AudioHostModule>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -87,7 +88,8 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.artifact", "Artifact"));
-        using AudioModule runtime = ModuleFixture.Start<AudioModule, AudioHostModule>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -123,7 +125,8 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice { clipState = AudioClipState.Preparing };
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.cancel", "Cancel"));
-        using AudioModule runtime = ModuleFixture.Start<AudioModule, AudioHostModule>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -191,7 +194,8 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
     ) {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.query", "Query"));
-        using AudioModule runtime = ModuleFixture.Start<AudioModule, AudioHostModule>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -240,7 +244,8 @@ public sealed class AudioPreloadTests : AudioRuntimeFixture
             failClipRetirement = true
         };
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.rollback", "Rollback"));
-        using AudioModule runtime = ModuleFixture.Start<AudioModule, AudioHostModule>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),

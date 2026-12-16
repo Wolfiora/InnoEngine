@@ -1429,7 +1429,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEditor.Interactions;
             using InnoEngine.Runtime;
 
-            public abstract class Shared : HostModule
+            public abstract class Shared : EngineHost
             {
                 protected void Register(System.IDisposable resource) => Own(resource);
             }
@@ -1445,7 +1445,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             """);
         ScriptCompilationResult result = m_fixture.Compile();
         Assert.False(result.success);
-        Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains("HostModule", StringComparison.Ordinal));
+        Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains("EngineHost", StringComparison.Ordinal));
         Assert.Equal(3, result.diagnostics.Count(item => item.id == "CS0103" && item.message.Contains("Own", StringComparison.Ordinal)));
         Assert.Contains(result.diagnostics, item => item.id == "CS0115" && item.message.Contains("OnDispose", StringComparison.Ordinal));
     }

@@ -10,12 +10,11 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
 /// <summary>
-/// Creates a render runtime without installing any concrete pipeline.
+/// Supplies device and presentation inputs to a renderer.
 /// </summary>
 /// <param name="device">
 /// Active backend-neutral device.
@@ -53,10 +52,6 @@ namespace Inno.Rendering.Runtime;
 /// Optional persistent color target for the host's model output. The host controls its extent at frame boundaries.
 /// When omitted, models use the device's primary presentation surface.
 /// </param>
-/// <exception cref="ArgumentException">
-/// The contributor sequence contains a null entry or the same contributor more than once.
-/// No rendering generation is registered in this case.
-/// </exception>
 public sealed record RenderBackend(
     IRenderDevice device,
     IDiagnosticReporter diagnostics,

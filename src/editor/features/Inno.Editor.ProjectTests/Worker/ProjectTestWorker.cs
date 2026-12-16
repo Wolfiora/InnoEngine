@@ -76,7 +76,6 @@ public sealed class ProjectTestWorker
         ScriptTestLoader loader,
         CancellationToken cancellationToken
     ) {
-        host.ConfigureHostModules(new InputHostModule(), new AudioHostModule());
         var server = new ScriptRoleServer(ScriptWorkerRole.ProjectTests, directory);
         var catalog = new ProjectTestCatalog();
         ProjectTestDescriptor[]? tests = null;
@@ -153,12 +152,13 @@ public sealed class ProjectTestWorker
             referenceResolvers = [assets],
             createBackends = owner => (
                 audio is null ? [] : [
-                    EngineModuleFactory.For<AudioModule>(),
+                    RuntimeModuleFactory.For<AudioModule>(),
+                    new AudioOutput(),
                     audio.CreateBackend(owner),
                     audio.CreateContent(owner),
                     .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [
-                        EngineModuleFactory.For<InputModule>(),
-                        EngineModuleFactory.For<UIModule>(),
+                        RuntimeModuleFactory.For<InputModule>(),
+                        RuntimeModuleFactory.For<UIModule>(),
                         new InputRoute(m_createInput),
                         m_createUI()
                     ]
