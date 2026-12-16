@@ -334,7 +334,8 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        Inno.Runtime.RuntimeModulePipeline hostPipeline = m_engine.CreateHostPipeline([renderBackend]);
+        _ = m_engine.BindHostBackends([renderBackend]);
+        RuntimeModulePipeline hostPipeline = m_engine.hostModules;
         m_rendering = hostPipeline.Get<RenderRuntime>();
         UseHostPipeline(hostPipeline);
         using (settings.EnterExecutionScope())

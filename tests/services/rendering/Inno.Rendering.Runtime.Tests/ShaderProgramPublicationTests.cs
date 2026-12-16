@@ -323,7 +323,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         };
         RunResourceFrame(runtime);
         device.pendingProgramRetirements = 1;
-        // RuntimeModule.Dispose drains its retirement barrier on the owner thread. The first
+        // EngineModule.Dispose drains its retirement barrier on the owner thread. The first
         // attempt is unfinished; the same retained program must be retried before teardown completes.
         runtime.Dispose();
         Assert.Equal(2, device.destroyedPrograms.Count);

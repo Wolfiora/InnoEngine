@@ -24,7 +24,7 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
     }
 
     public static T Start<T>(params object[] inputs)
-        where T : RuntimeModule, new()
+        where T : EngineModule, new()
     {
         var runtime = new T();
         runtime.Attach(CreateContext<T>(inputs));
@@ -32,7 +32,7 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
     }
 
     public static RuntimeContext CreateContext<T>(params object[] inputs)
-        where T : RuntimeModule
+        where T : EngineModule
     {
         var backend = new ModuleFixture(inputs);
         var resources = new LifetimeScope();
@@ -52,7 +52,6 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
             inputs.OfType<IdentityAllocator>().SingleOrDefault() ?? new IdentityAllocator(),
             types,
             resources,
-            RuntimeModuleLifetime.Session,
             backends: backend,
             content: inputs.OfType<IRuntimeContent>().SingleOrDefault()
         );

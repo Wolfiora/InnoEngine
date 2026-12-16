@@ -21,7 +21,9 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
-    private readonly List<RuntimeModulePipeline> m_hostPipelines = [];
+    private RuntimeModulePipeline? m_hostModules;
+    private BackendLease? m_backendLease;
+    private bool m_changingModules;
     private RetirementBarrier? m_retirement;
     private List<Exception>? m_retirementFailures;
     private bool m_disposed;
@@ -96,6 +98,22 @@ public sealed class EngineHost : IDisposable
     public SerializationRegistry serialization { get; private set; } = null!;
 
     /// <summary>
+    /// Gets the application frame pipeline shared by every session. The engine starts it on first use
+    /// or before the first session and disposes it after the last session. Callers borrow this pipeline.
+    /// </summary>
+    public RuntimeModulePipeline hostModules
+    {
+        get
+        {
+            lock (m_sync)
+            {
+                EnsureAdmission();
+                return m_hostModules ?? StartHostModules([]);
+            }
+        }
+    }
+
+    /// <summary>
     /// Creates an isolated Edit, Play, or Player runtime session.
     /// </summary>
     /// <param name="options">
@@ -121,11 +139,12 @@ public sealed class EngineHost : IDisposable
                 throw new InvalidOperationException("The engine host is retiring and cannot acquire new owners.");
             }
             generations.EnsureReady("create a runtime session");
+            RuntimeModulePipeline shared = hostModules;
             var session = new RuntimeSession(this, options);
             m_sessions.Add(session);
             try
             {
-                session.Start();
+                session.Start(shared);
             }
             catch (Exception failure)
             {
@@ -137,48 +156,36 @@ public sealed class EngineHost : IDisposable
     }
 
     /// <summary>
-    /// Creates host-owned modules that outlive individual Edit, Play or Player sessions.
+    /// Binds application devices to the shared modules before startup or between frames.
     /// </summary>
     /// <param name="backends">
-    /// The fixed platform objects supplied to this pipeline.
+    /// Platform services borrowed until the binding is released. Only one binding can be active.
     /// </param>
     /// <returns>
-    /// A pipeline owned by this EngineHost and borrowed by the application's Shell.
+    /// A lease that retires device-dependent modules before their devices are released.
     /// </returns>
-    /// <exception cref="ObjectDisposedException">
-    /// The engine host is disposed.
+    /// <exception cref="InvalidOperationException">
+    /// Devices are already bound or the engine cannot change its modules.
     /// </exception>
-    public RuntimeModulePipeline CreateHostPipeline(IReadOnlyList<object>? backends = null)
+    public IDisposable BindHostBackends(IReadOnlyList<object> backends)
     {
+        ArgumentNullException.ThrowIfNull(backends);
         lock (m_sync)
         {
-            ObjectDisposedException.ThrowIf(m_disposed, this);
-            if (m_stopping)
+            EnsureAdmission();
+            if (m_backendLease is not null)
             {
-                throw new InvalidOperationException("The engine host is retiring and cannot acquire new owners.");
+                throw new InvalidOperationException("This engine host already has a device binding.");
             }
-            generations.EnsureReady("create a host module pipeline");
-            var context = new RuntimeContext(
-                new EventDispatcher(),
-                diagnostics,
-                new IdentityAllocator(),
-                types,
-                new LifetimeScope(),
-                RuntimeModuleLifetime.Host
-            );
-            var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations);
-            m_hostPipelines.Add(pipeline);
-            try
+            if (m_hostModules is null)
             {
-                pipeline.Start(backends ?? []);
+                StartHostModules(backends);
             }
-            catch (Exception failure)
+            else
             {
-                RetireFailedStartup(pipeline, failure);
-                m_hostPipelines.Remove(pipeline);
-                throw;
+                ChangeBackends(backends);
             }
-            return pipeline;
+            return m_backendLease = new BackendLease(this);
         }
     }
 
@@ -222,13 +229,59 @@ public sealed class EngineHost : IDisposable
 
     internal TimeSpan retirementTimeout { get; }
 
-    internal IEnumerable<RuntimeModuleInfo> DescribeHostModules() => m_hostPipelines.SelectMany(pipeline => pipeline.Describe());
+    internal IEnumerable<RuntimeModuleInfo> DescribeHostModules() => m_hostModules?.Describe() ?? [];
 
     internal void Release(RuntimeSession session)
     {
         lock (m_sync)
         {
             m_sessions.Remove(session);
+        }
+    }
+
+    private void EnsureAdmission()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_stopping || m_changingModules)
+        {
+            throw new InvalidOperationException("The engine cannot acquire modules during startup or retirement.");
+        }
+        generations.EnsureReady("acquire host modules");
+    }
+
+    private RuntimeModulePipeline StartHostModules(IReadOnlyList<object> backends)
+    {
+        var context = new RuntimeContext(new EventDispatcher(), diagnostics, new IdentityAllocator(), types, new LifetimeScope());
+        var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations, hostModules: null);
+        m_changingModules = true;
+        m_hostModules = pipeline;
+        try
+        {
+            pipeline.Start(backends);
+            return pipeline;
+        }
+        catch (Exception failure)
+        {
+            RetireFailedStartup(pipeline, failure);
+            m_hostModules = null;
+            throw;
+        }
+        finally
+        {
+            m_changingModules = false;
+        }
+    }
+
+    private void ChangeBackends(IReadOnlyList<object> backends)
+    {
+        m_changingModules = true;
+        try
+        {
+            m_hostModules!.ChangeBackends(backends);
+        }
+        finally
+        {
+            m_changingModules = false;
         }
     }
 
@@ -259,11 +312,11 @@ public sealed class EngineHost : IDisposable
                 (m_retirementFailures ??= []).Add(exception);
             }
         }
-        for (int index = m_hostPipelines.Count - 1; index >= 0; index--)
+        if (m_hostModules is not null)
         {
             try
             {
-                m_hostPipelines[index].Dispose();
+                m_hostModules.Dispose();
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -275,7 +328,8 @@ public sealed class EngineHost : IDisposable
             }
         }
         m_sessions.Clear();
-        m_hostPipelines.Clear();
+        m_hostModules = null;
+        m_backendLease = null;
         m_disposed = true;
         try
         {
@@ -345,6 +399,20 @@ public sealed class EngineHost : IDisposable
                 throw;
             }
             throw failure;
+        }
+    }
+
+    private sealed class BackendLease(EngineHost host) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (host.m_sync)
+            {
+                if (host.m_backendLease != this) return;
+                host.EnsureAdmission();
+                host.ChangeBackends([]);
+                host.m_backendLease = null;
+            }
         }
     }
 }

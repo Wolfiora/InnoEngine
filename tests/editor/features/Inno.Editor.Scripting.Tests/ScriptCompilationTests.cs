@@ -238,10 +238,14 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         fixture.Write("InputConsumer.cs", """
             using InnoEngine.Input;
             using InnoEngine.Runtime;
+            [HostModule("fixture.shared", order = -1)]
+            public sealed class Shared : HostModule {}
+
             [RuntimeModule("fixture.consumer", dependencies = ["fixture.controller"])]
             public sealed class Consumer : RuntimeModule
             {
                 private InputDeviceConnection? m_device;
+                protected override void OnStart(RuntimeContext context) => context.hostModules.Get<Shared>();
                 protected override void OnUpdate(RuntimeContext context) => m_device ??= Input.ConnectDevice("fixture.consumer");
                 protected override void OnStop(RuntimeContext context) => m_device?.Dispose();
             }

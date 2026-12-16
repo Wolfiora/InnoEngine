@@ -53,7 +53,7 @@ public sealed class EditorPlayModeLoop
             row.assembly,
             row.source,
             row.status,
-            row.lifetime,
+            row.owner,
             row.position,
             row.dependencies,
             row.isModule

@@ -17,8 +17,8 @@ namespace Inno.Rendering.Runtime;
 /// <summary>
 /// Owns the sole graphics frame boundary and executes model-neutral render requests.
 /// </summary>
-[RuntimeModule("inno.runtime.rendering", order = 1000, lifetime = RuntimeModuleLifetime.Host, backend = typeof(RenderBackend))]
-public sealed partial class RenderRuntime : RuntimeModule, IRenderRequestSink, IViewContentCollector
+[HostModule("inno.runtime.rendering", order = 1000, backend = typeof(RenderBackend))]
+public sealed partial class RenderRuntime : HostModule, IRenderRequestSink, IViewContentCollector
 {
     private const int MAX_QUEUED_REQUESTS = 4096;
 

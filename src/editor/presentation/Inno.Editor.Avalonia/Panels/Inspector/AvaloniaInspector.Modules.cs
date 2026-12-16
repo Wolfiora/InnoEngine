@@ -46,7 +46,7 @@ internal sealed partial class AvaloniaInspector
         AddField("Assembly", row.assembly);
         AddField("Source", row.source);
         AddField("Status", row.status);
-        AddField("Lifetime", row.lifetime);
+        AddField("Owner", row.owner);
         if (!row.isModule) return true;
         AddField("Start order", row.position == 0 ? "—" : row.position.ToString());
         AddLinks("Dependencies", rows.Where(other => other.isModule && row.dependencies.Contains(other.id)));

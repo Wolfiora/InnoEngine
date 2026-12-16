@@ -138,6 +138,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
             ScriptExecutionHierarchy? previousHierarchy = null;
             var clock = new Stopwatch();
+            var hostClock = Stopwatch.StartNew();
+            float lastHostTime = 0;
+            long hostFrame = 0;
             bool running = false;
             bool interactive = false;
             long frameNumber = 0;
@@ -308,7 +311,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 m_frames.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
-            static void Tick(
+            void Tick(
                 RuntimeSession session,
                 FrameInputBackend backend,
                 ReadOnlyMemory<byte> snapshot,
@@ -317,12 +320,38 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 backend.pending = snapshot;
                 try
                 {
-                    session.Tick(deltaTime);
+                    if (rendering is not null)
+                    {
+                        session.Tick(deltaTime);
+                        return;
+                    }
+                    RuntimeModulePipeline modules = host.hostModules;
+                    RuntimeFrame frame = NextHostFrame();
+                    try
+                    {
+                        modules.BeginFrame(frame);
+                        session.Tick(deltaTime);
+                        modules.Update(frame);
+                        modules.LateUpdate(frame);
+                        modules.RenderFrame(frame);
+                    }
+                    finally
+                    {
+                        modules.EndFrame(frame);
+                    }
                 }
                 finally
                 {
                     backend.pending = default;
                 }
+            }
+
+            RuntimeFrame NextHostFrame()
+            {
+                float time = (float)hostClock.Elapsed.TotalSeconds;
+                float elapsed = time - lastHostTime;
+                lastHostTime = time;
+                return new RuntimeFrame(hostFrame++, time, time, elapsed, elapsed, 1f, false);
             }
 
             void PrepareRendering(
@@ -355,13 +384,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         presentation.device,
                         presentation.programs,
                         size,
+                        NextHostFrame,
                         presentation.openOutput
                     );
                 }
                 else if (!present && createRendering is not null)
                 {
                     (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
-                    rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size);
+                    rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size, NextHostFrame);
                 }
             }
 
@@ -541,7 +571,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void ServeFrames()
             {
-                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> schedule =
+                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> ReadSchedule() =>
                 [
                     ..world.DescribeModules().Select(row => new ScriptExecutionModuleInfo(
                         row.id,
@@ -550,7 +580,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         row.assembly,
                         row.source,
                         row.status,
-                        row.lifetime,
+                        row.owner,
                         row.position,
                         row.dependencies,
                         row.isModule
@@ -640,7 +670,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
                         ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
-                        if (current is not null) current = current with { modules = schedule };
+                        if (current is not null) current = current with { modules = ReadSchedule() };
                         m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
                             .AsTask()
                             .GetAwaiter()

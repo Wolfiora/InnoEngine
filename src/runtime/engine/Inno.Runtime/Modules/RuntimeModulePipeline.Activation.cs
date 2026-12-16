@@ -38,7 +38,7 @@ public sealed partial class RuntimeModulePipeline
             m_resolve = null;
         }
 
-        RuntimeModule? Resolve(Type contract)
+        EngineModule? Resolve(Type contract)
         {
             string[] matches = byID
                 .Where(pair => (

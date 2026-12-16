@@ -639,7 +639,6 @@ public sealed class EditorPlayModeController :
                     m_inputIdentities,
                     m_engineHost.types,
                     m_inputResources,
-                    RuntimeModuleLifetime.Session,
                     backends: new RuntimeBackendSet([services.createInput()])
                 )
             );

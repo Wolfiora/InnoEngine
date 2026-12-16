@@ -18,7 +18,7 @@ internal sealed class AvaloniaEditorModules : Grid
     private readonly Action<string?> m_select;
     private readonly TreeView m_tree = new();
     private readonly TextBox m_search = new() { PlaceholderText = "Search modules and services" };
-    private readonly ComboBox m_scope = new() { ItemsSource = new[] { "Editor", "Runtime" }, SelectedIndex = 0 };
+    private readonly ComboBox m_scope = new() { ItemsSource = new[] { "Editor", "Runtime", "Host" }, SelectedIndex = 0 };
     private readonly Dictionary<string, TreeViewItem> m_items = new(StringComparer.Ordinal);
     private IReadOnlyList<EditorModuleInfo> m_rows = [];
     private string? m_selection;
@@ -85,12 +85,19 @@ internal sealed class AvaloniaEditorModules : Grid
         };
     }
 
-    internal bool runtimeView => m_scope.SelectedIndex == 1;
+    internal bool runtimeView => m_scope.SelectedIndex > 0;
+
+    private string selectedOwner => m_scope.SelectedIndex == 2 ? "Host" : "Session";
 
     internal string KeyFor(EditorModuleInfo row)
-        => $"{ModulesPanel.SELECTION_PREFIX}{(runtimeView ? "runtime" : "editor")}/{(row.isModule ? "module" : "host")}/{row.id}";
+    {
+        string scope = runtimeView ? selectedOwner.ToLowerInvariant() : "editor";
+        string kind = row.isModule ? "module" : "service";
+        return $"{ModulesPanel.SELECTION_PREFIX}{scope}/{kind}/{row.id}";
+    }
 
-    internal IReadOnlyList<EditorModuleInfo> Read() => m_read(runtimeView);
+    internal IReadOnlyList<EditorModuleInfo> Read()
+        => runtimeView ? m_read(true).Where(row => row.owner == selectedOwner).ToArray() : m_read(false);
 
     internal bool Contains(string key) => m_rows.Any(row => KeyFor(row) == key);
 

@@ -14,6 +14,7 @@ namespace Inno.Runtime.Contracts;
 public sealed class RuntimeContext
 {
     private readonly IRuntimeModules? m_modules;
+    private readonly IRuntimeModules? m_hostModules;
     private readonly IRuntimeBackends? m_backends;
     private readonly IRuntimeContent? m_content;
 
@@ -35,9 +36,6 @@ public sealed class RuntimeContext
     /// <param name="resources">
     /// The pipeline-owned construction lifetime.
     /// </param>
-    /// <param name="lifetime">
-    /// The scope in which created modules will live.
-    /// </param>
     /// <param name="isEditMode">
     /// Whether simulation belongs to an authoring session.
     /// </param>
@@ -50,6 +48,9 @@ public sealed class RuntimeContext
     /// <param name="content">
     /// The content deployment, when available.
     /// </param>
+    /// <param name="hostModules">
+    /// Shared module lookup supplied to session callbacks by their engine host.
+    /// </param>
     /// <exception cref="ArgumentNullException">
     /// A required foundation service is null.
     /// </exception>
@@ -60,17 +61,18 @@ public sealed class RuntimeContext
         IdentityAllocator identities,
         TypeCatalog types,
         LifetimeScope resources,
-        RuntimeModuleLifetime lifetime,
         bool isEditMode = false,
         IRuntimeModules? modules = null,
         IRuntimeBackends? backends = null,
-        IRuntimeContent? content = null
+        IRuntimeContent? content = null,
+        IRuntimeModules? hostModules = null
     ) {
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(resources);
+        m_hostModules = hostModules;
         m_modules = modules;
         m_backends = backends;
         m_content = content;
@@ -79,7 +81,6 @@ public sealed class RuntimeContext
         this.identities = identities;
         this.types = types;
         this.resources = resources;
-        this.lifetime = lifetime;
         this.isEditMode = isEditMode;
     }
 
@@ -113,11 +114,6 @@ public sealed class RuntimeContext
     public LifetimeScope resources { get; }
 
     /// <summary>
-    /// Gets the owner scope used to validate binding lifetimes.
-    /// </summary>
-    public RuntimeModuleLifetime lifetime { get; }
-
-    /// <summary>
     /// Gets whether scaled simulation should be disabled for authoring.
     /// </summary>
     public bool isEditMode { get; }
@@ -126,6 +122,14 @@ public sealed class RuntimeContext
     /// Gets modules, starting and tracking dependencies requested during startup.
     /// </summary>
     public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("No module owner.");
+
+    /// <summary>
+    /// Gets the shared host services. In a host callback this is the local module lookup.
+    /// </summary>
+    /// <remarks>
+    /// Resolve services at use time. A device change or script reload can replace a provider between frames.
+    /// </remarks>
+    public IRuntimeModules hostModules => m_hostModules ?? throw new InvalidOperationException("No engine host is bound.");
 
     /// <summary>
     /// Gets fixed platform backends.

@@ -36,7 +36,7 @@ public sealed class RuntimeRetirementTests
         try
         {
             Exception error = hostLifetime
-                              ? Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([failure]))
+                              ? Assert.Throws<InvalidOperationException>(() => host.BindHostBackends([failure]))
                               : Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
                               {
                                   applicationID = "startup.test",
@@ -184,24 +184,31 @@ public sealed class RuntimeRetirementTests
         }
     }
 
-    [RuntimeModule("tests.failure.host", lifetime = RuntimeModuleLifetime.Host, backend = typeof(StartupFailure))]
-    private sealed class HostFailure : FailingSubsystem;
-
-    [RuntimeModule("tests.failure.session", backend = typeof(StartupFailure))]
-    private sealed class SessionFailure : FailingSubsystem;
-
-    private abstract class FailingSubsystem : RuntimeModule
+    [HostModule("tests.failure.host", backend = typeof(StartupFailure))]
+    private sealed class HostFailure : HostModule
     {
-        protected override void OnStart(RuntimeContext context)
-        {
-            StartupFailure failure = context.backends.Get<StartupFailure>();
-            context.resources.Own(failure.resource);
-            LifetimeScope scope = failure.failAttach ? lifetime : context.resources;
-            scope.Track(failure.DrainAsync(scope.cancellationToken));
-            throw new InvalidOperationException("startup failure");
-        }
+        protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
 
         protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
+    }
+
+    [RuntimeModule("tests.failure.session", backend = typeof(StartupFailure))]
+    private sealed class SessionFailure : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
+
+        protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
+    }
+
+    private static void FailStartup(
+        RuntimeContext context,
+        LifetimeScope resources
+    ) {
+        StartupFailure failure = context.backends.Get<StartupFailure>();
+        context.resources.Own(failure.resource);
+        LifetimeScope scope = failure.failAttach ? resources : context.resources;
+        scope.Track(failure.DrainAsync(scope.cancellationToken));
+        throw new InvalidOperationException("startup failure");
     }
 
     private sealed record StopState(Resource resource);

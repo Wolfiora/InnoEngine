@@ -32,7 +32,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
+    private readonly Func<RuntimeFrame> m_nextFrame;
     private readonly RuntimeModulePipeline m_pipeline;
+    private readonly IDisposable m_devices;
     private readonly RenderRuntime m_runtime;
     private readonly EditorExecutionViewport m_viewport;
     private readonly Queue<SceneSample> m_samples = new();
@@ -44,7 +46,6 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private PersistentTextureHandle m_shared;
     private Output? m_output;
     private long m_presentedFrame = -1;
-    private long m_renderFrame;
     private RenderTextureDescriptor? m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
     private Task<RenderTextureReadbackResult>? m_pending;
@@ -62,9 +63,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         IRenderDevice device,
         IRenderLayerCompositionProgramProvider programs,
         (int width, int height) size,
+        Func<RuntimeFrame> nextFrame,
         Func<string, ExecutionPresentationOutput?>? openOutput = null
     ) {
         m_identity = identity;
+        m_nextFrame = nextFrame;
         m_device = device;
         m_world = world;
         m_viewport = new EditorExecutionViewport(host.types);
@@ -103,8 +106,17 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
-            m_pipeline = host.CreateHostPipeline([renderBackend]);
-            m_runtime = m_pipeline.Get<RenderRuntime>();
+            m_pipeline = host.hostModules;
+            m_devices = host.BindHostBackends([renderBackend]);
+            try
+            {
+                m_runtime = m_pipeline.Get<RenderRuntime>();
+            }
+            catch
+            {
+                m_devices.Dispose();
+                throw;
+            }
         }
         catch
         {
@@ -135,7 +147,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             }
             finally
             {
-                m_pipeline.Dispose();
+                m_devices.Dispose();
             }
         }
         finally
@@ -472,18 +484,12 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             return false;
         }
         m_runtime.SetPrimaryModelOutputEnabled(!useViewport);
-        var frame = new RuntimeFrame(
-            m_renderFrame++,
-            Time.time,
-            Time.unscaledTime,
-            Time.deltaTime,
-            Time.unscaledDeltaTime,
-            Time.timeScale,
-            Time.isPaused
-        );
-        m_pipeline.BeginFrame(frame);
+        RuntimeFrame frame = m_nextFrame();
         try
         {
+            m_pipeline.BeginFrame(frame);
+            m_pipeline.Update(frame);
+            m_pipeline.LateUpdate(frame);
             if (useViewport)
             {
                 using ContentReadScope content = m_sceneContentSource.CreateScope(world.scenes);

@@ -23,7 +23,7 @@ namespace Inno.Scripting.Execution;
 /// <param name="status">
 /// Lifecycle state at capture.
 /// </param>
-/// <param name="lifetime">
+/// <param name="owner">
 /// Owning scope.
 /// </param>
 /// <param name="position">
@@ -42,7 +42,7 @@ public sealed record ScriptExecutionModuleInfo(
     string assembly,
     string source,
     string status,
-    string lifetime,
+    string owner,
     int position,
     ImmutableArray<string> dependencies,
     bool isModule

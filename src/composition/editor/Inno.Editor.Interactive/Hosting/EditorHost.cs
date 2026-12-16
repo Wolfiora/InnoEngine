@@ -591,10 +591,10 @@ internal sealed class EditorHost : ShellHost
             targetArtifacts: renderArtifacts,
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline([renderBackend]);
+        m_resources.Register(engineHost.BindHostBackends([renderBackend]).Dispose);
+        RuntimeModulePipeline hostPipeline = engineHost.hostModules;
         RenderRuntime renderingLayer = hostPipeline.Get<RenderRuntime>();
         m_rendering = renderingLayer;
-        m_resources.Register(hostPipeline.Dispose);
         UseHostPipeline(hostPipeline);
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
         EditorRenderingHostService renderingHost = m_resources.Acquire(

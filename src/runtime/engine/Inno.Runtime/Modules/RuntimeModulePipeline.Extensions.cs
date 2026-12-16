@@ -14,6 +14,7 @@ public sealed partial class RuntimeModulePipeline
         RuntimeModuleDescriptor descriptor,
         Type implementation,
         bool builtIn,
+        bool usesBackend,
         bool requiresRestart,
         TypeCacheSnapshot catalog
     );
@@ -25,42 +26,94 @@ public sealed partial class RuntimeModulePipeline
 
         internal Binding[] ordered => current.ordered;
 
+        // A worker can switch between offscreen capture and interactive presentation without
+        // restarting its engine. Reuse the reload transaction and keep unrelated modules alive.
+        internal void ChangeBackends(RuntimeBackendSet backends)
+        {
+            Generation previous = current;
+            RuntimeBackendSet original = pipeline.m_backends;
+            pipeline.m_backends = backends;
+            Generation? candidate = null;
+            try
+            {
+                candidate = Build(pipeline.m_context.types.current);
+                OnActivating(previous, candidate);
+            }
+            catch
+            {
+                pipeline.m_backends = original;
+                if (candidate is not null)
+                {
+                    OnActivationRolledBack(previous, candidate);
+                    Retire(candidate);
+                }
+                throw;
+            }
+            OnActivationCompleted(previous, candidate);
+            previous.ordered = candidate.ordered;
+            Retire(previous);
+        }
+
         /// <inheritdoc/>
         protected override Generation Build(TypeCacheSnapshot types)
+            => pipeline.isHost
+                ? Discover<HostModuleAttribute, HostModule>(types)
+                : Discover<RuntimeModuleAttribute, RuntimeModule>(types);
+
+        private void Retire(Generation generation)
+        {
+            try
+            {
+                new RetirementBarrier("Host device modules", pipeline.m_retirementTimeout).Wait(() => DisposeSnapshot(generation));
+            }
+            catch (Exception failure)
+            {
+                pipeline.m_generations.Fault(failure);
+                throw;
+            }
+        }
+
+        private Generation Discover<TDeclaration, TModule>(TypeCacheSnapshot types)
+            where TDeclaration : EngineModuleAttribute
+            where TModule : EngineModule
         {
             List<Binding> bindings = [];
-            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
+            foreach (TypeRef reference in types.GetTypesWithAttribute<TDeclaration>())
             {
                 Type type = reference.Resolve(types);
                 if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)) continue;
-                RuntimeModuleAttribute declaration = types.GetAttribute<RuntimeModuleAttribute>(
+                TDeclaration declaration = types.GetAttribute<TDeclaration>(
                     reference,
                     inherit: false
                 )!;
-                if (!Enum.IsDefined(declaration.lifetime))
-                {
-                    throw new InvalidOperationException($"Unknown owner scope for module '{declaration.id}'.");
-                }
-                if (declaration.lifetime != pipeline.m_context.lifetime) continue;
-
                 if (declaration.backend is { } contract && !pipeline.m_backends.types.Any(contract.IsAssignableFrom))
                 {
                     continue;
                 }
-                if (!typeof(RuntimeModule).IsAssignableFrom(type)
+                if (!typeof(TModule).IsAssignableFrom(type)
                     || type.GetConstructor(Type.EmptyTypes) is null
                     || !types.CanCreateInstance(reference)
                 ) {
-                    throw new InvalidOperationException($"Runtime module '{type.FullName}' requires a public parameterless constructor.");
+                    throw new InvalidOperationException(
+                        $"Module '{type.FullName}' must derive from {typeof(TModule).Name} and have a public parameterless constructor."
+                    );
                 }
                 var descriptor = new RuntimeModuleDescriptor(
                     new RuntimeModuleID(declaration.id),
                     declaration.order,
                     declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),
-                    declaration.lifetime,
                     declaration.requirement
                 );
-                bindings.Add(new Binding(descriptor, type, domain == AssemblyDomain.InnoInternal, declaration.requiresRestart, types));
+                bindings.Add(
+                    new Binding(
+                        descriptor,
+                        type,
+                        domain == AssemblyDomain.InnoInternal,
+                        declaration.backend is not null,
+                        declaration.requiresRestart,
+                        types
+                    )
+                );
             }
             Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
             Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
@@ -161,7 +214,7 @@ public sealed partial class RuntimeModulePipeline
 
     private sealed class Generation(Binding[] ordered)
     {
-        internal Binding[] ordered { get; } = ordered;
+        internal Binding[] ordered { get; set; } = ordered;
         internal List<Entry>? before { get; set; }
         internal List<Entry> release { get; } = [];
         internal List<Exception> failures { get; } = [];

@@ -17,14 +17,16 @@ namespace Inno.Runtime;
 /// </summary>
 public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 {
+    private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly LifetimeScope m_resources;
     private readonly RuntimeContext m_context;
+    private readonly IRuntimeModules? m_hostModules;
     private readonly List<Exception> m_retirementFailures = [];
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
     private readonly GenerationCoordinator m_generations;
     private RuntimeBackendSet m_backends = new([]);
-    private Func<Type, RuntimeModule?>? m_resolve;
+    private Func<Type, EngineModule?>? m_resolve;
     private List<Entry> m_entries = [];
     private ExtensionRegistry? m_extensions;
     private DiagnosticReporter? m_reporter;
@@ -46,16 +48,21 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     /// <param name="generations">
     /// The shared gate faulted by irreversible retirement failure.
     /// </param>
+    /// <param name="hostModules">
+    /// The shared services for a session, or null when constructing the host itself.
+    /// </param>
     internal RuntimeModulePipeline(
         RuntimeContext context,
         TimeSpan retirementTimeout,
-        GenerationCoordinator generations
+        GenerationCoordinator generations,
+        IRuntimeModules? hostModules
     ) {
         ArgumentNullException.ThrowIfNull(context);
         m_context = context;
         m_resources = context.resources;
         m_retirementTimeout = retirementTimeout;
         m_generations = generations;
+        m_hostModules = hostModules;
     }
 
     /// <summary>
@@ -108,7 +115,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
                     assembly,
                     binding.builtIn ? "Built-in" : assembly,
                     active is null ? "Unavailable" : "Started",
-                    descriptor.lifetime.ToString(),
+                    owner,
                     position,
                     [..dependencies.Where(visible.ContainsKey)],
                     true
@@ -130,7 +137,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
                     assembly,
                     builtIn ? "Built-in" : assembly,
                     "Started",
-                    m_context.lifetime.ToString(),
+                    owner,
                     0,
                     [],
                     false
@@ -234,10 +241,11 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     public void FixedUpdate(RuntimeFixedFrame frame)
     {
         EnsureFrame();
+        if (isHost) throw new InvalidOperationException("Only sessions advance fixed simulation steps.");
         ExecuteForward(static (
             module,
             state
-        ) => module.FixedUpdate(state), frame);
+        ) => ((RuntimeModule)module).FixedUpdate(state), frame);
     }
 
     /// <summary>
@@ -396,6 +404,16 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
+    internal void ChangeBackends(IReadOnlyList<object> backends)
+    {
+        EnsureActive();
+        if (!isHost || m_ownerThread != Environment.CurrentManagedThreadId || m_frameOpen || m_resolve is not null)
+        {
+            throw new InvalidOperationException("Only an idle host can change devices.");
+        }
+        m_extensions!.ChangeBackends(new RuntimeBackendSet(backends));
+    }
+
     internal void Start(IReadOnlyList<object> backends)
     {
         m_backends = new RuntimeBackendSet(backends);
@@ -417,23 +435,29 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
+    private bool isHost => m_hostModules is null;
+
+    private string owner => isHost ? "Host" : "Session";
+
     private void Attach(
         Entry entry,
         Binding binding
     ) {
+        // Device-independent host modules survive rebinding and must not retain the old device set.
+        RuntimeBackendSet backends = isHost && !binding.usesBackend ? new RuntimeBackendSet([]) : m_backends;
         var context = new RuntimeContext(
             m_context.events,
             m_context.diagnostics,
             m_context.identities,
             m_context.types,
             entry.resources,
-            m_context.lifetime,
             m_context.isEditMode,
             this,
-            m_backends,
-            m_backends.TryGet(out IRuntimeContent? content) ? content : null
+            backends,
+            backends.TryGet(out IRuntimeContent? content) ? content : null,
+            m_hostModules ?? this
         );
-        entry.module = (RuntimeModule)binding.catalog.CreateInstance(binding.implementation);
+        entry.module = (EngineModule)binding.catalog.CreateInstance(binding.implementation);
         entry.module.Attach(context);
         entry.isAttached = true;
     }
@@ -478,7 +502,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     }
 
     private void ExecuteForward<TState>(
-        Action<RuntimeModule, TState> action,
+        Action<EngineModule, TState> action,
         TState state
     ) {
         foreach (Entry entry in m_entries)
@@ -488,7 +512,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     }
 
     private void ExecuteCleanup<TState>(
-        Action<RuntimeModule, TState> action,
+        Action<EngineModule, TState> action,
         TState state,
         int count
     ) {
@@ -642,7 +666,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     {
         internal RuntimeModuleDescriptor descriptor { get; } = descriptor;
 
-        internal RuntimeModule module { get; set; } = null!;
+        internal EngineModule module { get; set; } = null!;
 
         internal LifetimeScope resources { get; } = new();
 

@@ -330,7 +330,7 @@ public sealed partial class RuntimeSession : IDisposable
 
     internal bool StopCoroutine(CoroutineHandle handle) => m_coroutines.StopCoroutine(handle);
 
-    internal void Start()
+    internal void Start(IRuntimeModules hostModules)
     {
         m_jobs = new JobScheduler(
             options.jobExecutionMode switch
@@ -394,10 +394,9 @@ public sealed partial class RuntimeSession : IDisposable
             m_identities,
             m_host.types,
             new LifetimeScope(),
-            RuntimeModuleLifetime.Session,
             options.kind == RuntimeSessionKind.Edit
         );
-        m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
+        m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations, hostModules);
         m_modules.Start([scenes, ..options.createBackends(this)]);
     }
 

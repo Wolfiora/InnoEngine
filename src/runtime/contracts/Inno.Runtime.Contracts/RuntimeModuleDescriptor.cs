@@ -21,9 +21,6 @@ public sealed class RuntimeModuleDescriptor
     /// <param name="dependencies">
     /// Features that must attach and execute before this module.
     /// </param>
-    /// <param name="lifetime">
-    /// The exclusive Host or Session lifetime required by this module.
-    /// </param>
     /// <param name="requirement">
     /// Whether startup must succeed or may remain explicitly unavailable after complete compensation.
     /// </param>
@@ -34,16 +31,11 @@ public sealed class RuntimeModuleDescriptor
         RuntimeModuleID id,
         int order = 0,
         IReadOnlyList<RuntimeModuleID>? dependencies = null,
-        RuntimeModuleLifetime lifetime = RuntimeModuleLifetime.Session,
         RuntimeModuleRequirement requirement = RuntimeModuleRequirement.Required
     ) {
         if (!id.isValid)
         {
             throw new ArgumentException("A runtime module requires a valid ID.", nameof(id));
-        }
-        if (!Enum.IsDefined(lifetime))
-        {
-            throw new ArgumentOutOfRangeException(nameof(lifetime));
         }
         if (!Enum.IsDefined(requirement))
         {
@@ -65,7 +57,6 @@ public sealed class RuntimeModuleDescriptor
         this.id = id;
         this.order = order;
         this.dependencies = Array.AsReadOnly(dependencySnapshot);
-        this.lifetime = lifetime;
         this.requirement = requirement;
     }
 
@@ -73,11 +64,6 @@ public sealed class RuntimeModuleDescriptor
     /// Gets the unique module protocol identifier.
     /// </summary>
     public RuntimeModuleID id { get; }
-
-    /// <summary>
-    /// Gets the exclusive owner scope required by this module.
-    /// </summary>
-    public RuntimeModuleLifetime lifetime { get; }
 
     /// <summary>
     /// Gets the deterministic order used after dependency constraints.
