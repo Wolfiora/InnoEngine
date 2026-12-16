@@ -68,6 +68,7 @@
           <SolidColorBrush x:Key="EditorPressedBrush">#29FFFFFF</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSelectionBrush">#52303B</SolidColorBrush>
           <SolidColorBrush x:Key="EditorModuleSelectionBrush">#2A4371</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorModuleIconBrush">#57965C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTabSelectionBrush">#402833</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="EditorTabSelectionBrush" />
           <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="EditorTextBrush" />
@@ -235,6 +236,7 @@
           <SolidColorBrush x:Key="EditorPressedBrush">#20000000</SolidColorBrush>
           <SolidColorBrush x:Key="EditorSelectionBrush">#F8D4E3</SolidColorBrush>
           <SolidColorBrush x:Key="EditorModuleSelectionBrush">#D0DFFE</SolidColorBrush>
+          <SolidColorBrush x:Key="EditorModuleIconBrush">#208A3C</SolidColorBrush>
           <SolidColorBrush x:Key="EditorTabSelectionBrush">#FCE5EF</SolidColorBrush>
           <StaticResource x:Key="DockTabActiveBackgroundBrush" ResourceKey="EditorTabSelectionBrush" />
           <StaticResource x:Key="DockTabActiveForegroundBrush" ResourceKey="EditorTextBrush" />
@@ -525,6 +527,10 @@
   <Style Selector="Grid.editor-icon-label > TextBlock.editor-glyph">
     <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
+  <Style Selector="Grid.editor-icon-label > TextBlock.editor-module-icon">
+    <Setter Property="Foreground" Value="{DynamicResource EditorModuleIconBrush}" />
+  </Style>
+
   <Style Selector="StackPanel.inspector-body">
     <Setter Property="Margin" Value="8,0" />
     <Setter Property="Spacing" Value="3" />

@@ -154,7 +154,8 @@ internal sealed class AvaloniaEditorModules : Grid
                 string label = $"{row.name} {row.id} {row.source} {row.status} {row.typeName}";
                 if (!label.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
                 var header = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,2*,Auto,Auto"), ColumnSpacing = 8 };
-                Grid title = EditorIcon.Label(EditorIcon.Resolve(modules ? IconIDs.LAYER : IconIDs.SETTINGS), row.name);
+                Grid title = EditorIcon.Label(EditorIcon.Resolve(IconIDs.SETTINGS), row.name, out TextBlock glyph);
+                glyph.Classes.Add("editor-module-icon");
                 header.Children.Add(title);
                 AddLabel(row.id, 1, true);
                 AddLabel(row.status, 2, false);
