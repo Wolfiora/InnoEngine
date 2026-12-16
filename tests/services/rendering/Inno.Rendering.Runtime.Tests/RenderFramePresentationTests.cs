@@ -31,31 +31,66 @@ namespace Inno.Rendering.Runtime.Tests;
 public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 {
     [Fact]
-    public void SessionForwardsEachRequestOnceAndDiscardsAbortedFrames()
+    public void SessionsPublishOnceToTheirOwnFramesAndDiscardAbortedOrRetiredRequests()
     {
-        List<RenderRequest> submitted = [];
-        using RenderModule session = ModuleFixture.Start<RenderModule>(new Output(submitted));
-        var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
-        RenderRequest current = CreateRequest("Current", asset);
-        RenderRequest next = CreateRequest("Next", asset);
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        var output = new RenderOutput();
+        var first = new RenderBackend();
+        var second = new RenderBackend();
+        var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
+        using RenderModule session = ModuleFixture.Start<RenderModule>(output, first);
+        using RenderModule preview = ModuleFixture.Start<RenderModule>(output, second);
+        Publish(session, "No display");
+        using var renderer = new Renderer(m_types, new RendererOptions(device, new TestDiagnosticSink()), output);
         session.BeginFrame(default);
         session.Submit(CreateRequest("Aborted", asset));
         session.EndFrame(default);
         session.BeginFrame(default);
-        session.Submit(current);
-        Assert.Empty(submitted);
+        session.Submit(CreateRequest("Current", asset));
+        Present(first, "Before output");
         session.BeforeRender(default);
         session.Render(default);
         session.AfterRender(default);
-        session.Submit(next);
+        session.Submit(CreateRequest("Next", asset));
         session.EndFrame(default);
-        Assert.Same(current, Assert.Single(submitted));
+        Publish(preview, "Preview");
+        Present(second, "Preview frame", "Preview");
+        Present(first, "Current frame", "Current");
         session.BeginFrame(default);
         session.BeforeRender(default);
         session.Render(default);
         session.AfterRender(default);
         session.EndFrame(default);
-        Assert.Equal([current, next], submitted);
+        Present(first, "Next frame", "Next");
+        Publish(preview, "Retired");
+        preview.Dispose();
+        Publish(session, "Remaining");
+        Present(null, "Combined", "Remaining");
+
+        void Publish(
+            RenderModule module,
+            string name
+        ) {
+            module.BeginFrame(default);
+            module.Submit(CreateRequest(name, asset));
+            module.BeforeRender(default);
+            module.Render(default);
+            module.AfterRender(default);
+            module.EndFrame(default);
+        }
+
+        void Present(
+            RenderBackend? source,
+            string label,
+            string? expected = null
+        ) {
+            renderer.Submit(CreateRequest(label, asset, priority: -1));
+            renderer.RenderFrame(0f, source: source);
+            string[] names = expected is null
+                             ? [$"Request[0] {label}/Visible"]
+                             : [$"Request[0] {label}/Visible", $"Request[1] {expected}/Visible"];
+            Assert.Equal(names, Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes.Select(static pass => pass.name));
+        }
     }
 
     [Theory]
@@ -68,7 +103,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.allocationCounters = reportsAllocations
                                    ? new RenderDeviceAllocationCounters(device.generation, 17, 23, 11)
                                    : null;
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink()));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         using IDisposable executionScope = runtime.EnterExecutionScope();
         var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
@@ -109,7 +144,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out _);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         using IDisposable executionScope = runtime.EnterExecutionScope();
 
@@ -152,7 +187,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         using var renderer = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(new RecordingRenderDevice(), new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(new RecordingRenderDevice(), new TestDiagnosticSink())
         );
         using IDisposable scope = renderer.EnterExecutionScope();
         GraphicsSettings.defaultPipeline = new RenderPipelineAsset();
@@ -174,11 +209,11 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         secondProxy.frameCounters = new RenderDeviceFrameCounters(7, 1);
         using var first = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(firstDevice, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(firstDevice, new TestDiagnosticSink())
         );
         using var second = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(secondDevice, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(secondDevice, new TestDiagnosticSink())
         );
         var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
 
@@ -218,7 +253,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         TestRequestProvider.pipeline = asset;
         TestRequestProvider.enabled = true;
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink()));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
 
         runtime.RenderFrame(1f / 60f);
 
@@ -237,7 +272,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         TestRequestProvider.enabled = true;
         var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 device,
                 new TestDiagnosticSink(),
                 primaryPresentationViewportProvider: static size => new RenderViewport(
@@ -280,7 +315,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         SecondTestRenderModel.enabled = true;
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 device,
                 diagnostics,
                 primaryPresentationViewportProvider: static _ => new RenderViewport(100, 200, 800, 600),
@@ -340,7 +375,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, diagnostics, modelOutputTarget: target)
+            new Inno.Rendering.Runtime.RendererOptions(device, diagnostics, modelOutputTarget: target)
         );
 
         runtime.RenderFrame(0f);
@@ -361,7 +396,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(new RecordingRenderDevice(), diagnostics)
+            new Inno.Rendering.Runtime.RendererOptions(new RecordingRenderDevice(), diagnostics)
         );
         runtime.RenderFrame(0f);
         Assert.Contains(diagnostics.items, item => (
@@ -382,7 +417,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 device,
                 diagnostics,
                 compositionProgramProvider: new TestCompositionProgramProvider()
@@ -428,7 +463,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 device,
                 diagnostics,
                 compositionProgramProvider: new TestCompositionProgramProvider()
@@ -468,7 +503,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         runtime.Submit(CreateRequest("Viewport", asset, priority: -10));
@@ -490,7 +525,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var contributor = new SideEffectContributor();
         var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), [contributor])
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), [contributor])
         );
         runtime.Submit(CreateRequest("Second", asset, priority: 10));
         runtime.Submit(CreateRequest("First", asset, priority: -10));
@@ -516,7 +551,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink()));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Overlay", asset, priority: 100));
         runtime.Submit(CreateRequest("Base", asset, priority: 0));
 
@@ -541,7 +576,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.EXTENSION_ID };
         var valid = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, diagnostics));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, diagnostics));
         runtime.Submit(CreateRequest("A Failed", failed));
         runtime.Submit(CreateRequest("B Valid", valid));
 
@@ -593,7 +628,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var artifacts = new DelayedArtifactProvider(compiler) { shaderStatus = shaderStatus };
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, diagnostics, targetArtifacts: artifacts)
+            new Inno.Rendering.Runtime.RendererOptions(device, diagnostics, targetArtifacts: artifacts)
         );
         var shaderPipeline = new RenderPipelineAsset { pipelineTypeId = PendingShaderPipeline.EXTENSION_ID };
         var clearPipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
@@ -626,7 +661,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.presentationSize = null;
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         var asset = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
         const RenderTextureUsage USAGE = RenderTextureUsage.ColorAttachment | RenderTextureUsage.Sampled;
@@ -655,7 +690,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.failNextEndFrame = true;
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         var pipeline = new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID };
         var descriptor = new RenderTextureDescriptor(32, 24, RenderTextureFormat.RGBA8, RenderTextureUsage.ColorAttachment);
@@ -678,7 +713,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         TestRequestProvider.enabled = true;
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         runtime.RenderFrame(0f);
         Assert.Equal(0, FirstTestRenderModel.buildCount);
@@ -696,16 +731,11 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.presentationSize = default(RenderPresentationSize);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         Assert.Throws<InvalidOperationException>(() => runtime.RenderFrame(0f));
         Assert.False(proxy.frameOpen);
         Assert.Equal(1, proxy.endFrameCount);
-    }
-
-    private sealed class Output(List<RenderRequest> submitted) : IRenderRequestSink
-    {
-        public void Submit(RenderRequest request) => submitted.Add(request);
     }
 
     private sealed class TestContent : IdentityObject;

@@ -65,7 +65,7 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
     /// <param name="types">
     /// Extension types available to rendering.
     /// </param>
-    /// <param name="backend">
+    /// <param name="options">
     /// Device and presentation inputs supplied by the application.
     /// </param>
     /// <param name="output">
@@ -77,19 +77,19 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
     /// </exception>
     public Renderer(
         TypeCatalog types,
-        RenderBackend backend,
+        RendererOptions options,
         RenderOutput? output = null
     ) {
         ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(options);
         m_output = output;
         try
         {
-            m_device = backend.device ?? throw new ArgumentNullException(nameof(backend.device));
-            m_diagnostics = backend.diagnostics ?? throw new ArgumentNullException(nameof(backend.diagnostics));
-            RenderResourceLimits resourceLimits = backend.resourceLimits ?? new RenderResourceLimits();
+            m_device = options.device ?? throw new ArgumentNullException(nameof(options.device));
+            m_diagnostics = options.diagnostics ?? throw new ArgumentNullException(nameof(options.diagnostics));
+            RenderResourceLimits resourceLimits = options.resourceLimits ?? new RenderResourceLimits();
             resourceLimits.Validate();
-            if (backend.contributors is { } contributors)
+            if (options.contributors is { } contributors)
             {
                 foreach (IRenderFrameGraphContributor contributor in contributors)
                 {
@@ -101,16 +101,16 @@ public sealed partial class Renderer : IDisposable, IRenderRequestSink, IViewCon
                 }
             }
             m_contributorSnapshot = new RenderContributorSnapshot(m_contributors);
-            m_contentScopeProvider = backend.contentScopeProvider;
-            m_inputSnapshotProvider = backend.inputSnapshotProvider;
-            m_primaryInputSurfaceSizeProvider = backend.primaryInputSurfaceSizeProvider;
-            m_primaryPresentationViewportProvider = backend.primaryPresentationViewportProvider;
-            m_modelOutputTarget = backend.modelOutputTarget;
+            m_contentScopeProvider = options.contentScopeProvider;
+            m_inputSnapshotProvider = options.inputSnapshotProvider;
+            m_primaryInputSurfaceSizeProvider = options.primaryInputSurfaceSizeProvider;
+            m_primaryPresentationViewportProvider = options.primaryPresentationViewportProvider;
+            m_modelOutputTarget = options.modelOutputTarget;
             m_extensions = new RenderExtensionRegistry(types);
             m_graphicsSettings = new GraphicsSettingsState(m_device.capabilities);
-            m_resourceService = new RenderResourceService(m_device, m_diagnostics, backend.targetArtifacts, resourceLimits);
+            m_resourceService = new RenderResourceService(m_device, m_diagnostics, options.targetArtifacts, resourceLimits);
             m_uploads = new RenderFrameUploadService(m_device, resourceLimits);
-            m_compositor = new RenderLayerCompositor(m_device, backend.compositionProgramProvider);
+            m_compositor = new RenderLayerCompositor(m_device, options.compositionProgramProvider);
             this.targets = new RenderTargetStore(m_device, resourceLimits.targets);
             EnsureActive();
             m_output?.Connect(this);

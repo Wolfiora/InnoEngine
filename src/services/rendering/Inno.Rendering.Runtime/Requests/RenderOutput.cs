@@ -1,20 +1,18 @@
 using System;
+using System.Collections.Generic;
 
 namespace Inno.Rendering.Runtime;
 
 /// <summary>
-/// Routes session requests to the current renderer. A session without a display retains no requests.
+/// Shares a presentation destination across sessions. A renderer can be replaced between
+/// frames without retaining requests from the previous device.
 /// </summary>
-public sealed class RenderOutput : IRenderRequestSink
+public sealed class RenderOutput
 {
+    private readonly List<RenderBackend> m_pending = [];
     private Renderer? m_renderer;
 
-    /// <inheritdoc/>
-    public void Submit(RenderRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        m_renderer?.Submit(request);
-    }
+    internal bool isConnected => m_renderer is not null;
 
     internal void Connect(Renderer target)
     {
@@ -27,6 +25,53 @@ public sealed class RenderOutput : IRenderRequestSink
 
     internal void Disconnect(Renderer target)
     {
-        if (ReferenceEquals(m_renderer, target)) m_renderer = null;
+        if (!ReferenceEquals(m_renderer, target)) return;
+        DiscardAll();
+        m_renderer = null;
+    }
+
+    internal void Enqueue(RenderBackend source) => m_pending.Add(source);
+
+    internal void Remove(RenderBackend source)
+    {
+        m_pending.Remove(source);
+        source.Discard();
+    }
+
+    internal void Flush(RenderBackend? source)
+    {
+        if (source is not null)
+        {
+            if (!m_pending.Remove(source)) return;
+            try
+            {
+                source.Flush(m_renderer!);
+            }
+            finally
+            {
+                source.Discard();
+            }
+            return;
+        }
+        try
+        {
+            foreach (RenderBackend pending in m_pending)
+            {
+                pending.Flush(m_renderer!);
+            }
+        }
+        finally
+        {
+            DiscardAll();
+        }
+    }
+
+    internal void DiscardAll()
+    {
+        foreach (RenderBackend pending in m_pending)
+        {
+            pending.Discard();
+        }
+        m_pending.Clear();
     }
 }

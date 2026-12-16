@@ -24,15 +24,21 @@ public sealed partial class Renderer
     /// <param name="submit">
     /// Optional presentation work performed after opening the frame and before collecting requests.
     /// </param>
+    /// <param name="source">
+    /// Present only this session when multiple worlds are rendered independently. Omit to
+    /// collect all sessions contributing to a single application frame.
+    /// </param>
     public void RenderFrame(
         float deltaTime,
-        Action? submit = null
+        Action? submit = null,
+        RenderBackend? source = null
     ) {
         EnsureActive();
         if (m_frameOpen) throw new InvalidOperationException("The renderer already has an open frame.");
         using IDisposable graphics = EnterExecutionScope();
         try
         {
+            m_output?.Flush(source);
             BeginRendering();
         }
         catch

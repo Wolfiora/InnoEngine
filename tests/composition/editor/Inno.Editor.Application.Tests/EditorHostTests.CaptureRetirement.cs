@@ -142,7 +142,7 @@ public sealed partial class EditorHostTests
                 IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
                 var renderRuntime = new Renderer(
                     composition.engine.types,
-                    new Inno.Rendering.Runtime.RenderBackend(
+                    new Inno.Rendering.Runtime.RendererOptions(
                         composition.resources.Own(device),
                         diagnostics,
                         targetArtifacts: runtimeArtifacts

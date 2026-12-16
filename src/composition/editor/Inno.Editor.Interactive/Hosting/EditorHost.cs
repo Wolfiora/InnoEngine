@@ -607,14 +607,14 @@ internal sealed class EditorHost : ShellHost
         LifetimeScope gameResources = m_resources.Acquire(static () => new LifetimeScope(), static scope => scope.Dispose());
         IInputEventSource gameInputSource = CreateViewportSource(EditorViewportInputs.GAME_VIEW, gameResources);
         m_resources.Register(activeProduct.SubscribeEvents(viewportInputs.ProcessEvent).Dispose);
-        var renderBackend = new RenderBackend(
+        var rendererOptions = new RendererOptions(
             renderDevice,
             renderDiagnostics,
             contributors: [presentation],
             targetArtifacts: renderArtifacts,
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        var renderer = new Renderer(engineHost.types, renderBackend, m_composition.rendering);
+        var renderer = new Renderer(engineHost.types, rendererOptions, m_composition.rendering);
         m_resources.Register(renderer.Dispose);
         m_rendering = renderer;
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;

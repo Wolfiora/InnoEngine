@@ -409,6 +409,7 @@ public sealed partial class Renderer
             {
                 throw new InvalidOperationException("Rendering extension candidates have not been activated.");
             }
+            m_owner.m_output?.DiscardAll();
             try
             {
                 var resources = new LifetimeScope();

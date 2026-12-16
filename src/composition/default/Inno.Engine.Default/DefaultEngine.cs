@@ -58,15 +58,16 @@ public sealed class DefaultEngine
             audio,
             rendering,
             context.inputBackend,
+            context.audioOverride ?? CreateAudioBackend(
+                () => context.adapters.audio.CreateDevice(context.selection.audio),
+                context.audioSettings
+            ),
+            new RenderBackend(),
             new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),
             context.adapters.ui.CreateBackend(context.selection.ui),
-            new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes)),
-            context.audioOverride ?? CreateAudioBackend(
-                () => context.adapters.audio.CreateDevice(context.selection.audio),
-                context.audioSettings
-            )
+            new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes))
         ];
 
     /// <summary>

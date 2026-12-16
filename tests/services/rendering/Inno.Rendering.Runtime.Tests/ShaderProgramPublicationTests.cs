@@ -40,7 +40,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var previewDiagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, projectDiagnostics, targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, projectDiagnostics, targetArtifacts: provider)
         );
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle canonical = default;
@@ -126,7 +126,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var preview = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, project, targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, project, targetArtifacts: provider)
         );
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle lastGood = default;
@@ -185,7 +185,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         RenderMaterialPass Read()
         {
@@ -225,7 +225,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         List<GraphicsPipelineHandle> resolved = [];
         ResourceProbePipeline.action = resources =>
@@ -268,7 +268,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         ResourceProbePipeline.action = resources =>
         {
@@ -302,7 +302,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         ResourceProbePipeline.action = resources =>
         {

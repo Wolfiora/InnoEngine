@@ -324,7 +324,7 @@ internal sealed class GamePlayerHost : ShellHost
             .Get<AnimationModule>();
         InputModule inputRuntime = session.modules
             .Get<InputModule>();
-        var renderBackend = new RenderBackend(
+        var rendererOptions = new RendererOptions(
             renderDevice,
             m_renderDiagnostics,
             targetArtifacts: new ContentRenderTargetArtifactProvider(
@@ -342,7 +342,7 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        m_rendering = new Renderer(m_engine.types, renderBackend, m_composition.rendering);
+        m_rendering = new Renderer(m_engine.types, rendererOptions, m_composition.rendering);
         using (settings.EnterExecutionScope())
         using (m_animationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())

@@ -5,14 +5,13 @@ using Inno.Runtime.Contracts;
 namespace Inno.Rendering.Runtime;
 
 /// <summary>
-/// Collects this session's requests until its output phase. A worker can acquire or release
-/// a presentation device between frames without replacing the session.
+/// Collects one session's requests and publishes them at the end of its simulation frame.
 /// </summary>
 [RuntimeModule("inno.runtime.render-requests", order = 1000)]
 public sealed class RenderModule : RuntimeModule, IRenderRequestSink
 {
     private readonly List<RenderRequest> m_requests = [];
-    private IRenderRequestSink? m_output;
+    private RenderBackend m_backend = null!;
     private bool m_produced;
 
     /// <inheritdoc/>
@@ -28,18 +27,18 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(RuntimeContext context) => context.services.TryGet(out m_output);
+    protected override void OnStart(RuntimeContext context)
+    {
+        RenderOutput output = context.services.Get<RenderOutput>();
+        RenderBackend backend = context.services.Get<RenderBackend>();
+        backend.Connect(output);
+        m_backend = backend;
+    }
 
     /// <inheritdoc/>
     protected override void OnProduceOutput(RuntimeContext context)
     {
-        if (m_requests.Count != 0 && m_output is not null)
-        {
-            foreach (RenderRequest request in m_requests)
-            {
-                m_output.Submit(request);
-            }
-        }
+        m_backend.Publish(m_requests);
         m_requests.Clear();
         m_produced = true;
     }
@@ -56,6 +55,6 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     protected override void OnStop(RuntimeContext context)
     {
         m_requests.Clear();
-        m_output = null;
+        m_backend?.Disconnect();
     }
 }

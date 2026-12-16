@@ -84,7 +84,7 @@ public class RenderResourceBenchmarks
         m_content = new CountingStore(new ContentTestStore(payloads));
         m_renderer = new Renderer(
             m_services.types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 m_device,
                 m_reporter,
                 targetArtifacts:

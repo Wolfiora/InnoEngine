@@ -36,7 +36,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(backend, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(backend, new TestDiagnosticSink())
         );
         device.failNextEndFrame = true;
         Assert.Throws<InvalidOperationException>(runtime.DrainPendingReadbacksForShutdown);
@@ -53,7 +53,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(backend, new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(backend, new TestDiagnosticSink())
         );
         var owner = new AssetRuntimeOwner();
         var geometry = new GeometryAsset(3, 3, 1, default, default);
@@ -102,7 +102,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 backend,
                 new TestDiagnosticSink(),
                 resourceLimits: new RenderResourceLimits { resourcesPerKind = 1 }
@@ -142,7 +142,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice(supportsReadback: true);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 device,
                 new TestDiagnosticSink(),
                 resourceLimits: new RenderResourceLimits { pendingReadbacks = 1 }
@@ -206,7 +206,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 backend,
                 new TestDiagnosticSink(),
                 resourceLimits:
@@ -232,7 +232,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink()));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Readback", asset));
 
         runtime.RenderFrame(0f);
@@ -261,7 +261,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink()));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Upload", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID }));
         runtime.Submit(CreateRequest("Readback", new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID }));
         runtime.RenderFrame(0f);
@@ -289,7 +289,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         ReadbackPipeline.texture = device.textureHandle;
         ReadbackPipeline.cancellationToken = cancellation.Token;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
-        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink()));
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Canceled Readback", asset));
 
         runtime.RenderFrame(0f);

@@ -33,7 +33,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
         m_modules.Load(plugin);
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
                 new TestDiagnosticSink()
             )
@@ -54,7 +54,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     {
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
                 new TestDiagnosticSink()
             )
@@ -82,7 +82,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
+            new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
         );
         runtime.SetPrimaryModelOutputEnabled(false);
         var failing = new CountingContributor { fail = true };
@@ -105,7 +105,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
+            new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out TestDeviceProxy proxy), diagnostics)
         );
         for (int frame = 0; frame < 3; frame++)
         {
@@ -127,7 +127,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     ) {
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
                 new TestDiagnosticSink()
             )
@@ -158,7 +158,7 @@ public sealed class RenderContributorTests : RenderRuntimeFixture
     {
         using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out TestDeviceProxy proxy),
                 new TestDiagnosticSink()
             )
