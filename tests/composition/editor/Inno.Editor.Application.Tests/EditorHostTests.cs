@@ -193,7 +193,7 @@ public sealed partial class EditorHostTests : IDisposable
                 new ReflectionTypeCatalogSource(),
                 new ReflectionSerializationMetadataSource()
             ).Build();
-            engine.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
+            engine.ConfigureHostModules(new InputHostModule());
             observeEngine?.Invoke(engine);
             return engine;
         }

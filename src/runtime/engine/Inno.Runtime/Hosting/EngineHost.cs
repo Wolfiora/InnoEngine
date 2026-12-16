@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.Design;
 using System.Linq;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
@@ -21,8 +22,7 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
-    private IReadOnlyList<EngineModuleFactory> m_sharedFactories = [];
-    private RuntimeModulePipeline? m_hostModules;
+    private EngineModulePipeline? m_hostModules;
     private BackendLease? m_backendLease;
     private bool m_changingModules;
     private RetirementBarrier? m_retirement;
@@ -102,7 +102,7 @@ public sealed class EngineHost : IDisposable
     /// Gets the application frame pipeline shared by every session. The engine starts it on first use
     /// or before the first session and disposes it after the last session. Callers borrow this pipeline.
     /// </summary>
-    public RuntimeModulePipeline hostModules
+    public EngineModulePipeline hostModules
     {
         get
         {
@@ -115,22 +115,22 @@ public sealed class EngineHost : IDisposable
     }
 
     /// <summary>
-    /// Selects persistent application modules before the first session or device binding.
+    /// Starts application services in registration order before the first session or device binding.
     /// </summary>
-    /// <param name="factories">
-    /// Fresh module constructors that remain available across device changes.
+    /// <param name="services">
+    /// Instances owned by this engine until shutdown, independent of device changes.
     /// </param>
-    public void ConfigureHostModules(params EngineModuleFactory[] factories)
+    public void ConfigureHostModules(params HostModule[] services)
     {
-        ArgumentNullException.ThrowIfNull(factories);
+        ArgumentNullException.ThrowIfNull(services);
         lock (m_sync)
         {
             EnsureAdmission();
-            if (m_hostModules is not null || m_sharedFactories.Count != 0)
+            if (m_hostModules is not null)
             {
                 throw new InvalidOperationException("Host modules have already been configured or started.");
             }
-            m_sharedFactories = [.. factories];
+            StartHostModules(services);
         }
     }
 
@@ -160,12 +160,12 @@ public sealed class EngineHost : IDisposable
                 throw new InvalidOperationException("The engine host is retiring and cannot acquire new owners.");
             }
             generations.EnsureReady("create a runtime session");
-            RuntimeModulePipeline shared = hostModules;
+            _ = hostModules;
             var session = new RuntimeSession(this, options);
             m_sessions.Add(session);
             try
             {
-                session.Start(shared);
+                session.Start();
             }
             catch (Exception failure)
             {
@@ -180,7 +180,7 @@ public sealed class EngineHost : IDisposable
     /// Binds application devices to the shared modules before startup or between frames.
     /// </summary>
     /// <param name="backends">
-    /// Device-bound Host module factories and borrowed platform services. Only one binding can be active.
+    /// Device-bound application service instances and borrowed platform services. Only one binding can be active.
     /// </param>
     /// <returns>
     /// A lease that retires device-dependent modules before their devices are released.
@@ -198,14 +198,8 @@ public sealed class EngineHost : IDisposable
             {
                 throw new InvalidOperationException("This engine host already has a device binding.");
             }
-            if (m_hostModules is null)
-            {
-                StartHostModules(backends);
-            }
-            else
-            {
-                ChangeBackends(backends);
-            }
+            _ = hostModules;
+            ChangeBackends(backends);
             return m_backendLease = new BackendLease(this);
         }
     }
@@ -248,6 +242,8 @@ public sealed class EngineHost : IDisposable
         }
     }
 
+    internal ServiceContainer devices { get; } = new();
+
     internal TimeSpan retirementTimeout { get; }
 
     internal IEnumerable<RuntimeModuleInfo> DescribeHostModules() => m_hostModules?.Describe() ?? [];
@@ -270,7 +266,7 @@ public sealed class EngineHost : IDisposable
         generations.EnsureReady("acquire host modules");
     }
 
-    private RuntimeModulePipeline StartHostModules(IReadOnlyList<object> backends)
+    private EngineModulePipeline StartHostModules(IReadOnlyList<HostModule> services)
     {
         var resources = new LifetimeScope();
         var context = new RuntimeContext(
@@ -280,12 +276,12 @@ public sealed class EngineHost : IDisposable
             types,
             resources
         );
-        var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations, hostModules: null, m_sharedFactories);
+        var pipeline = new EngineModulePipeline(context, retirementTimeout, generations, this);
         m_changingModules = true;
         m_hostModules = pipeline;
         try
         {
-            pipeline.Start(backends);
+            pipeline.StartHost(services);
             return pipeline;
         }
         catch (Exception failure)
@@ -356,12 +352,12 @@ public sealed class EngineHost : IDisposable
             }
         }
         m_sessions.Clear();
-        m_sharedFactories = [];
         m_hostModules = null;
         m_backendLease = null;
         m_disposed = true;
         try
         {
+            devices.Dispose();
             serialization.Dispose();
         }
         catch (Exception exception)

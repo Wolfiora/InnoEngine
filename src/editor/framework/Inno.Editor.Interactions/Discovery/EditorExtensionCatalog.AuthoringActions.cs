@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Core.Serialization;
 using Inno.Scripting.Api;
 using Inno.Scripting.Reload;
@@ -84,7 +85,13 @@ internal sealed partial class EditorExtensionCatalog
                 context.interactions.GetHistory().isFaulted,
                 (context.argument as LabelArgument)?.label
             );
-            string reason = session.InvokeAsync(revision, declaration.id, input).GetAwaiter().GetResult();
+            Task<EditorActionResult> result = InvokeAsync(input);
+            return declaration.transactional ? result.GetAwaiter().GetResult() : EditorActionResult.Pending(result);
+        }
+
+        private async Task<EditorActionResult> InvokeAsync(AuthoringActionInput input)
+        {
+            string reason = await session.InvokeAsync(revision, declaration.id, input).ConfigureAwait(false);
             return reason.Length == 0 ? EditorActionResult.Success() : EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
         }
     }

@@ -11,6 +11,7 @@ using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Xml.Linq;
 using Xunit;
 using Inno.Assets;
@@ -37,6 +38,7 @@ using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scene.Components;
+using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
 using Inno.Scripting.Reload;
 using Inno.Testing.Scripting;
@@ -241,14 +243,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         fixture.Write("InputConsumer.cs", """
             using InnoEngine.Input;
             using InnoEngine.Runtime;
-            [HostModule("fixture.shared", order = -1)]
-            public sealed class Shared : HostModule {}
-
             [RuntimeModule("fixture.consumer", dependencies = ["fixture.controller"])]
             public sealed class Consumer : RuntimeModule
             {
                 private InputDeviceConnection? m_device;
-                protected override void OnStart(RuntimeContext context) => context.hostModules.Get<Shared>();
                 protected override void OnUpdate(RuntimeContext context) => m_device ??= Input.ConnectDevice("fixture.consumer");
                 protected override void OnStop(RuntimeContext context) => m_device?.Dispose();
             }
@@ -1347,11 +1345,29 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.False(reload.isCompilationPending);
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("ProcessIsolation", "Required")]
-    public void StalledEditorUpdateRetiresTheWorkerAndAllowsReplacement()
+    public void StalledEditorRequestRetiresTheWorkerAndAllowsReplacement(bool action)
     {
-        m_fixture.Write("Stalled.editor.cs", """
+        m_fixture.Write(
+            "Stalled.editor.cs",
+            action
+            ? """
+            using InnoEditor.Authoring;
+
+            public sealed class Stalled : IAuthoringAction
+            {
+                public AuthoringAction action => new("test.stalled", "Stall");
+                public string Execute(AuthoringActionInput input)
+                {
+                    System.Threading.Thread.Sleep(30000);
+                    return "";
+                }
+            }
+            """
+            : """
             using InnoEditor.Interactions;
 
             [EditorModule("test.stalled")]
@@ -1359,7 +1375,8 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             {
                 protected override void OnUpdate(EditorContext context) => System.Threading.Thread.Sleep(30000);
             }
-            """);
+            """
+        );
         var reloads = new EditorReloadCoordinator();
         using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
         reload.Start();
@@ -1370,7 +1387,23 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         runtime.Start();
         Assert.Equal(1, reload.authoring.workerCount);
         using Process stalled = Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
-        runtime.Update(new EditorFrame(0.1f, 1f, true));
+        if (action)
+        {
+            Task<string> pending = reload.authoring.InvokeAsync(
+                reload.authoring.manifest!.revision,
+                "test.stalled",
+                new AuthoringActionInput(0, false, null)
+            );
+            AggregateException failure = Assert.Throws<AggregateException>(() =>
+            {
+                _ = pending.Wait(TimeSpan.FromSeconds(5));
+            });
+            Assert.IsType<TimeoutException>(failure.GetBaseException());
+        }
+        else
+        {
+            runtime.Update(new EditorFrame(0.1f, 1f, true));
+        }
         Assert.True(stalled.WaitForExit(10_000));
         Assert.True(
             SpinWait.SpinUntil(() =>
@@ -1412,6 +1445,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             """);
         ScriptCompilationResult result = m_fixture.Compile();
         Assert.False(result.success);
+        Assert.Contains(result.diagnostics, item => item.id == "CS0246" && item.message.Contains("HostModule", StringComparison.Ordinal));
         Assert.Equal(3, result.diagnostics.Count(item => item.id == "CS0103" && item.message.Contains("Own", StringComparison.Ordinal)));
         Assert.Contains(result.diagnostics, item => item.id == "CS0115" && item.message.Contains("OnDispose", StringComparison.Ordinal));
     }

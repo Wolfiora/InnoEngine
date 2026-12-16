@@ -27,7 +27,7 @@ public sealed class DefaultEngine
     /// The engine that owns the shared devices.
     /// </param>
     public void ConfigureHost(EngineHost host)
-        => host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>(), EngineModuleFactory.For<AudioHostModule>());
+        => host.ConfigureHostModules(new InputHostModule(), new AudioHostModule());
 
     /// <summary>
     /// Composes the default session modules and their platform services.

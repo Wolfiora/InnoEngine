@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Core.Collections;
 using Inno.Editor.Core;
@@ -347,6 +348,9 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
     ) : EditorHistoryHandler
     {
         /// <inheritdoc/>
+        protected override bool requiresAsync => true;
+
+        /// <inheritdoc/>
         protected override void Validate(EditorHistoryChange change)
         {
             if (change.kind != kind || session.manifest?.revision != generation)
@@ -361,7 +365,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             EditorHistoryChange change,
             EditorHistoryDirection direction
         ) {
-            string error = Transition(change, direction, false);
+            string error = TransitionAsync(change, direction, false).GetAwaiter().GetResult();
             return error.Length == 0 ? EditorHistoryAvailability.Available() : EditorHistoryAvailability.Unavailable(error);
         }
 
@@ -370,18 +374,25 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             EditorHistoryContext context,
             EditorHistoryChange change,
             EditorHistoryDirection direction
+        ) => EditorHistoryResult.Failure("Project history requires asynchronous Undo or Redo.");
+
+        /// <inheritdoc/>
+        protected override async ValueTask<EditorHistoryResult> ApplyAsync(
+            EditorHistoryContext context,
+            EditorHistoryChange change,
+            EditorHistoryDirection direction
         ) {
-            string error = Transition(change, direction, true);
+            string error = await TransitionAsync(change, direction, true).ConfigureAwait(false);
             return error.Length == 0 ? EditorHistoryResult.Success() : EditorHistoryResult.Failure(error);
         }
 
-        private string Transition(
+        private Task<string> TransitionAsync(
             EditorHistoryChange change,
             EditorHistoryDirection direction,
             bool apply
         ) {
             var transition = new AuthoringTransition(change.payload.ReadBytes(), direction == EditorHistoryDirection.Redo, apply);
-            return session.TransitionAsync(generation, kind, transition).GetAwaiter().GetResult();
+            return session.TransitionAsync(generation, kind, transition);
         }
     }
 }

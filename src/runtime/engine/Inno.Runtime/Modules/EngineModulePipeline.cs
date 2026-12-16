@@ -13,20 +13,19 @@ using Inno.Runtime.Contracts;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Owns the dependency-ordered runtime module generation for one Host or Session scope.
+/// Drives explicitly composed application services or a dependency-ordered session generation.
 /// </summary>
-public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
+public sealed partial class EngineModulePipeline : IDisposable, IRuntimeModules
 {
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly LifetimeScope m_resources;
     private readonly RuntimeContext m_context;
-    private readonly IRuntimeModules? m_hostModules;
-    private readonly IReadOnlyList<EngineModuleFactory> m_sharedFactories;
+    private readonly EngineHost m_engine;
     private readonly List<Exception> m_retirementFailures = [];
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
     private readonly GenerationCoordinator m_generations;
-    private RuntimeBackendSet m_backends = new([]);
+    private RuntimeBackendSet m_backends;
     private Func<Type, EngineModule?>? m_resolve;
     private List<Entry> m_entries = [];
     private ExtensionRegistry? m_extensions;
@@ -49,32 +48,28 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     /// <param name="generations">
     /// The shared gate faulted by irreversible retirement failure.
     /// </param>
-    /// <param name="hostModules">
-    /// The shared services for a session, or null when constructing the host itself.
+    /// <param name="engine">
+    /// Engine providing platform devices to this owner.
     /// </param>
-    /// <param name="sharedFactories">
-    /// Device-independent Host factories retained across output changes.
-    /// </param>
-    internal RuntimeModulePipeline(
+    internal EngineModulePipeline(
         RuntimeContext context,
         TimeSpan retirementTimeout,
         GenerationCoordinator generations,
-        IRuntimeModules? hostModules,
-        IReadOnlyList<EngineModuleFactory>? sharedFactories = null
+        EngineHost engine
     ) {
         ArgumentNullException.ThrowIfNull(context);
         m_context = context;
+        m_engine = engine;
+        m_backends = new RuntimeBackendSet(engine, []);
         m_resources = context.resources;
         m_retirementTimeout = retirementTimeout;
         m_generations = generations;
-        m_hostModules = hostModules;
-        m_sharedFactories = sharedFactories ?? [];
     }
 
     /// <summary>
-    /// Gets the active immutable module descriptors in execution order.
+    /// Gets session declarations in execution order. Explicitly registered application services have no declarations.
     /// </summary>
-    public IReadOnlyList<RuntimeModuleDescriptor> descriptors => m_entries.Select(static entry => entry.descriptor).ToArray();
+    public IReadOnlyList<EngineModuleDescriptor> descriptors => isHost ? [] : m_entries.Select(static entry => entry.descriptor).ToArray();
 
     /// <summary>
     /// Gets immutable diagnostics for unavailable optional modules; no exception or extension instance is retained.
@@ -89,67 +84,34 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     /// </returns>
     public IReadOnlyList<RuntimeModuleInfo> Describe()
     {
-        if (m_extensions is null) return [];
         List<RuntimeModuleInfo> rows = [];
-        var started = new Dictionary<RuntimeModuleID, (Entry entry, int position)>();
-        foreach (Entry entry in m_entries)
+        if (isHost)
         {
-            started.Add(entry.descriptor.id, (entry, started.Count + 1));
-        }
-        var visible = new Dictionary<string, Type>(StringComparer.Ordinal);
-        foreach (Binding binding in m_extensions.ordered)
-        {
-            RuntimeModuleID id = binding.descriptor.id;
-            Type type = binding.implementation;
-            if (!binding.builtIn || type.IsVisible)
+            foreach (Entry entry in m_entries)
             {
-                visible.Add(id.value, type);
+                Type type = entry.module.GetType();
+                if (!type.IsVisible) continue;
+                rows.Add(
+                    new RuntimeModuleInfo(
+                        type.FullName ?? type.Name,
+                        type.Name,
+                        type.FullName ?? type.Name,
+                        type.Assembly.GetName().Name ?? string.Empty,
+                        "Built-in",
+                        "Started",
+                        owner,
+                        rows.Count + 1,
+                        [],
+                        true
+                    )
+                );
             }
         }
-        foreach (Binding binding in m_extensions.ordered)
+        else if (m_extensions is not null)
         {
-            RuntimeModuleDescriptor descriptor = binding.descriptor;
-            if (!visible.TryGetValue(descriptor.id.value, out Type? type)) continue;
-            (Entry? active, int position) = started.GetValueOrDefault(descriptor.id);
-            IEnumerable<string> dependencies = active?.dependencies ?? descriptor.dependencies.Select(item => item.value);
-            string assembly = type.Assembly.GetName().Name ?? string.Empty;
-            rows.Add(
-                new RuntimeModuleInfo(
-                    descriptor.id.value,
-                    type.Name,
-                    type.FullName ?? type.Name,
-                    assembly,
-                    binding.builtIn ? "Built-in" : assembly,
-                    active is null ? "Unavailable" : active.quarantined ? "Quarantined" : "Started",
-                    owner,
-                    position,
-                    [..dependencies.Where(visible.ContainsKey)],
-                    true
-                )
-            );
+            DescribeSession(rows);
         }
-        var classifier = new AssemblyClassifier();
-        foreach (Type type in m_backends.types)
-        {
-            if (!type.IsVisible) continue;
-            string assembly = type.Assembly.GetName().Name ?? string.Empty;
-            bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
-                           && domain == AssemblyDomain.InnoInternal;
-            rows.Add(
-                new RuntimeModuleInfo(
-                    type.FullName ?? type.Name,
-                    type.Name,
-                    type.FullName ?? type.Name,
-                    assembly,
-                    builtIn ? "Built-in" : assembly,
-                    "Started",
-                    owner,
-                    0,
-                    [],
-                    false
-                )
-            );
-        }
+        DescribeBackends(rows);
         return rows.AsReadOnly();
     }
 
@@ -303,7 +265,8 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     /// The frame timing snapshot.
     /// </param>
     /// <param name="submit">
-    /// Optional control-thread presentation code that submits requests while output is open.
+    /// Control-thread presentation code that submits requests while output is open.
+    /// Without presentation, only device-independent modules produce output.
     /// </param>
     public void RenderFrame(
         RuntimeFrame frame,
@@ -317,7 +280,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             for (int index = 0; index < m_entries.Count; index++)
             {
                 Entry entry = m_entries[index];
-                if (!entry.quarantined)
+                if (!entry.quarantined && (!entry.deviceBound || submit is not null))
                 {
                     try
                     {
@@ -335,7 +298,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             ExecuteForward(static (
                 module,
                 state
-            ) => module.Render(state), frame);
+            ) => module.Render(state), frame, output: true);
         }
         catch (Exception failure)
         {
@@ -426,7 +389,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             m_retirementFailures.Add(exception);
         }
-        m_backends = new RuntimeBackendSet([]);
+        m_backends = new RuntimeBackendSet(m_engine, []);
         m_disposed = true;
         if (m_retirementFailures.Count > 0)
         {
@@ -436,19 +399,13 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    internal void ChangeBackends(IReadOnlyList<object> backends)
-    {
-        EnsureActive();
-        if (!isHost || m_ownerThread != Environment.CurrentManagedThreadId || m_frameOpen || m_resolve is not null)
-        {
-            throw new InvalidOperationException("Only an idle host can change devices.");
-        }
-        m_extensions!.ChangeBackends(new RuntimeBackendSet(backends));
-    }
-
     internal void Start(IReadOnlyList<object> backends)
     {
-        m_backends = new RuntimeBackendSet(backends);
+        if (backends.Any(static item => item is EngineModule))
+        {
+            throw new InvalidOperationException("Sessions accept module factories and platform backends only.");
+        }
+        m_backends = new RuntimeBackendSet(m_engine, backends);
         try
         {
             m_extensions = new ExtensionRegistry(this);
@@ -467,17 +424,89 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    private bool isHost => m_hostModules is null;
+    private bool isHost { get; set; }
 
     private string owner => isHost ? "Host" : "Session";
+
+    private void DescribeSession(List<RuntimeModuleInfo> rows)
+    {
+        var started = new Dictionary<RuntimeModuleID, (Entry entry, int position)>();
+        foreach (Entry entry in m_entries)
+        {
+            started.Add(entry.descriptor.id, (entry, started.Count + 1));
+        }
+        var visible = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach (Binding binding in m_extensions!.ordered)
+        {
+            RuntimeModuleID id = binding.descriptor.id;
+            Type type = binding.implementation;
+            if (!binding.builtIn || type.IsVisible)
+            {
+                visible.Add(id.value, type);
+            }
+        }
+        foreach (Binding binding in m_extensions!.ordered)
+        {
+            EngineModuleDescriptor descriptor = binding.descriptor;
+            if (!visible.TryGetValue(descriptor.id.value, out Type? type)) continue;
+            (Entry? active, int position) = started.GetValueOrDefault(descriptor.id);
+            IEnumerable<string> dependencies = active?.dependencies ?? descriptor.dependencies.Select(item => item.value);
+            string assembly = type.Assembly.GetName().Name ?? string.Empty;
+            rows.Add(
+                new RuntimeModuleInfo(
+                    descriptor.id.value,
+                    type.Name,
+                    type.FullName ?? type.Name,
+                    assembly,
+                    binding.builtIn ? "Built-in" : assembly,
+                    active is null ? "Unavailable" : active.quarantined ? "Quarantined" : "Started",
+                    owner,
+                    position,
+                    [..dependencies.Where(visible.ContainsKey)],
+                    true
+                )
+            );
+        }
+    }
+
+    private void DescribeBackends(List<RuntimeModuleInfo> rows)
+    {
+        var classifier = new AssemblyClassifier();
+        foreach (Type type in m_backends.types)
+        {
+            if (!type.IsVisible) continue;
+            string assembly = type.Assembly.GetName().Name ?? string.Empty;
+            bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                           && domain == AssemblyDomain.InnoInternal;
+            rows.Add(
+                new RuntimeModuleInfo(
+                    type.FullName ?? type.Name,
+                    type.Name,
+                    type.FullName ?? type.Name,
+                    assembly,
+                    builtIn ? "Built-in" : assembly,
+                    "Started",
+                    owner,
+                    0,
+                    [],
+                    false
+                )
+            );
+        }
+    }
 
     private void Attach(
         Entry entry,
         Binding binding
     ) {
-        // Device-independent host modules survive rebinding and must not retain the old device set.
-        RuntimeBackendSet backends = isHost && !binding.deviceBound ? new RuntimeBackendSet([]) : m_backends;
         entry.module = binding.create();
+        Attach(entry.module, m_backends);
+    }
+
+    private void Attach(
+        EngineModule module,
+        RuntimeBackendSet backends
+    ) {
         var context = new RuntimeContext(
             m_context.events,
             m_context.diagnostics,
@@ -485,17 +514,16 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             m_context.types,
             new LifetimeScope(),
             m_context.isEditMode,
-            this,
+            isHost ? null : this,
             backends,
-            backends.TryGet(out IRuntimeContent? content) ? content : null,
-            m_hostModules ?? this
+            backends.TryGet(out IRuntimeContent? content) ? content : null
         );
-        entry.module.Attach(context);
+        module.Attach(context);
     }
 
-    private void Release()
+    private void Release(int retain = 0)
     {
-        while (m_entries.Count > 0)
+        while (m_entries.Count > retain)
         {
             Entry entry = m_entries[^1];
             try
@@ -515,7 +543,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     }
 
     private void RejectOrReport(
-        RuntimeModuleDescriptor descriptor,
+        EngineModuleDescriptor descriptor,
         string reason
     ) {
         if (descriptor.requirement == RuntimeModuleRequirement.Required)
@@ -550,11 +578,12 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 
     private void ExecuteForward<TState>(
         Action<EngineModule, TState> action,
-        TState state
+        TState state,
+        bool output = false
     ) {
         foreach (Entry entry in m_entries)
         {
-            if (entry.quarantined) continue;
+            if (entry.quarantined || output && !entry.prepared) continue;
             try
             {
                 action(entry.module, state);
@@ -631,7 +660,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         foreach (Binding binding in bindings)
         {
             ArgumentNullException.ThrowIfNull(binding);
-            RuntimeModuleDescriptor descriptor = binding.descriptor;
+            EngineModuleDescriptor descriptor = binding.descriptor;
             if (!byID.TryAdd(descriptor.id.value, binding))
             {
                 throw new InvalidOperationException($"Runtime module ID '{descriptor.id}' is duplicated.");
@@ -682,14 +711,19 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         entry.module = null!;
     }
 
-    private sealed class Entry(RuntimeModuleDescriptor descriptor)
+    private sealed class Entry(EngineModuleDescriptor? declaration = null)
     {
-        internal RuntimeModuleDescriptor descriptor { get; set; } = descriptor;
+        internal EngineModuleDescriptor descriptor
+        {
+            get => declaration ?? throw new InvalidOperationException("Application services have no session descriptor.");
+            set => declaration = value;
+        }
 
         internal EngineModule module { get; set; } = null!;
 
         internal string[] dependencies { get; set; } = [];
         internal bool external { get; init; }
+        internal bool deviceBound { get; init; }
         internal bool quarantined { get; set; }
         internal bool prepared { get; set; }
     }

@@ -318,7 +318,7 @@ public sealed class AnimationPlayExecutionTests
         createEngineHost = static () =>
         {
             EngineHost engine = ScriptExecutionTestHost.CreateHost();
-            engine.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
+            engine.ConfigureHostModules(new InputHostModule());
             return engine;
         },
         deferReloadsToFrameBoundary = true,

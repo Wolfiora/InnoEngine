@@ -76,7 +76,7 @@ public sealed class ProjectTestWorker
         ScriptTestLoader loader,
         CancellationToken cancellationToken
     ) {
-        host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>(), EngineModuleFactory.For<AudioHostModule>());
+        host.ConfigureHostModules(new InputHostModule(), new AudioHostModule());
         var server = new ScriptRoleServer(ScriptWorkerRole.ProjectTests, directory);
         var catalog = new ProjectTestCatalog();
         ProjectTestDescriptor[]? tests = null;

@@ -35,7 +35,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void SessionForwardsEachRequestOnceAndDiscardsAbortedFrames()
     {
         List<RenderRequest> submitted = [];
-        using RenderModule session = ModuleFixture.Start<RenderModule, Output>(submitted);
+        using RenderModule session = ModuleFixture.Start<RenderModule>(new Output(submitted));
         var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
         RenderRequest current = CreateRequest("Current", asset);
         RenderRequest next = CreateRequest("Next", asset);
@@ -776,9 +776,9 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         Assert.Equal(1, proxy.endFrameCount);
     }
 
-    private sealed class Output : HostModule, IRenderRequestSink
+    private sealed class Output(List<RenderRequest> submitted) : IRenderRequestSink
     {
-        public void Submit(RenderRequest request) => context.backends.Get<List<RenderRequest>>().Add(request);
+        public void Submit(RenderRequest request) => submitted.Add(request);
     }
 
     private sealed class TestContent : IdentityObject;

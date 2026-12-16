@@ -38,7 +38,7 @@ public sealed class RuntimeRetirementTests
             Exception error = hostLifetime
                               ? Assert.Throws<InvalidOperationException>(() => host.BindHostBackends(
                                   [
-                                      EngineModuleFactory.For<HostFailure>(),
+                                      new HostFailure(),
                                       failure
                                   ]
                               ))
@@ -200,7 +200,6 @@ public sealed class RuntimeRetirementTests
         }
     }
 
-    [HostModule("tests.failure.host")]
     private sealed class HostFailure : HostModule
     {
         protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);

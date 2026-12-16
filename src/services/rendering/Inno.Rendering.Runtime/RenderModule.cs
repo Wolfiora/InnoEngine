@@ -19,7 +19,7 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     {
         ArgumentNullException.ThrowIfNull(request);
         if (!isStarted) throw new InvalidOperationException("The session cannot accept render requests.");
-        if (m_requests.Count >= RenderHostModule.MAX_QUEUED_REQUESTS)
+        if (m_requests.Count >= RenderRequestQueue.CAPACITY)
         {
             throw new InvalidOperationException("The session rendering request queue is at capacity.");
         }
@@ -29,7 +29,7 @@ public sealed class RenderModule : RuntimeModule, IRenderRequestSink
     /// <inheritdoc/>
     protected override void OnProduceOutput(RuntimeContext context)
     {
-        if (m_requests.Count != 0 && context.hostModules.TryGet(out IRenderRequestSink? output))
+        if (m_requests.Count != 0 && context.backends.TryGet(out IRenderRequestSink? output))
         {
             foreach (RenderRequest request in m_requests)
             {

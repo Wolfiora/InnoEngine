@@ -83,15 +83,15 @@ public sealed partial class RenderHostModule
             m_primaryPresentationViewport = m_primaryPresentationSize is RenderPresentationSize available
                                             ? ResolvePrimaryPresentationViewport(available)
                                             : null;
-            lock (m_requestLock)
+            lock (m_requests)
             {
-                m_currentRequests.Clear();
-                m_currentRequests.AddRange(m_pendingRequests);
-                m_pendingRequests.Clear();
-                m_currentCompositions.Clear();
-                m_currentCompositions.AddRange(m_pendingCompositions);
-                m_pendingCompositions.Clear();
-                m_acceptingCurrentFrame = true;
+                m_requests.currentRequests.Clear();
+                m_requests.currentRequests.AddRange(m_requests.pendingRequests);
+                m_requests.pendingRequests.Clear();
+                m_requests.currentCompositions.Clear();
+                m_requests.currentCompositions.AddRange(m_requests.pendingCompositions);
+                m_requests.pendingCompositions.Clear();
+                m_requests.acceptingCurrentFrame = true;
             }
         }
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
@@ -223,9 +223,9 @@ public sealed partial class RenderHostModule
         RenderGraphCompileResult? recordedOutput = null;
         try
         {
-            lock (m_requestLock)
+            lock (m_requests)
             {
-                m_acceptingCurrentFrame = false;
+                m_requests.acceptingCurrentFrame = false;
             }
 
             RenderGraphBuilder graph = CreateGraph();
@@ -234,11 +234,11 @@ public sealed partial class RenderHostModule
             CompleteViewContentFrame();
             int requestIndex = 0;
             RenderPresentationComposer presentation = m_scratch.presentation;
-            foreach (RenderRequest request in m_currentRequests)
+            foreach (RenderRequest request in m_requests.currentRequests)
             {
                 m_scratch.scheduled.Add(new ScheduledWork(m_scratch.scheduled.Count, request.priority, request.name, request, null));
             }
-            foreach (CompositionRequest composition in m_currentCompositions)
+            foreach (CompositionRequest composition in m_requests.currentCompositions)
             {
                 m_scratch.scheduled.Add(
                     new ScheduledWork(m_scratch.scheduled.Count, composition.priority, composition.name, null, composition)
@@ -374,8 +374,8 @@ public sealed partial class RenderHostModule
             m_deviceFrameEndFailed = deviceFrameEndFailed;
             ReconcileFrameIssues();
             m_uploads.EndFrame();
-            m_currentRequests.Clear();
-            m_currentCompositions.Clear();
+            m_requests.currentRequests.Clear();
+            m_requests.currentCompositions.Clear();
             m_frameIndex++;
             m_graphicsSettings.frameStatistics = new RenderFrameStatistics(
                 m_frameIndex,

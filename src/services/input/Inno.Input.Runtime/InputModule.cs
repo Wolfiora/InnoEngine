@@ -16,7 +16,8 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
-    private InputHostModule m_host = null!;
+    private InputConnections m_connectionsOwner = null!;
+    private IInputBackend m_backend = null!;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
 
@@ -36,10 +37,11 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
         EventDispatcher events = context.events;
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(events);
-        m_host = context.hostModules.Get<InputHostModule>();
+        m_connectionsOwner = context.backends.Get<InputConnections>();
         m_identities = identities;
         m_events = events;
-        m_host.Connect(route, this);
+        m_backend = m_connectionsOwner.Open(route);
+        m_backend.AttachDevices(this);
     }
 
     /// <summary>
@@ -53,7 +55,7 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
         m_capturingBackend = true;
         try
         {
-            snapshot = m_host.Capture(this, context.frame.frameIndex);
+            snapshot = m_backend.Capture(context.frame.frameIndex);
         }
         finally
         {
@@ -100,7 +102,7 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
         }
         try
         {
-            m_host?.Disconnect(this);
+            if (m_backend is not null) m_connectionsOwner.Disconnect(m_backend);
         }
         catch (Exception exception)
         {

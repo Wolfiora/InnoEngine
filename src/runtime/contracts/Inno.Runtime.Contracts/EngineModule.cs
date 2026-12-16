@@ -9,7 +9,7 @@ namespace Inno.Runtime.Contracts;
 /// Enforces one control-thread lifecycle while derived runtimes compose their own domain services.
 /// </summary>
 /// <remarks>
-/// Provide a public parameterless constructor. Resolve backends and modules during OnStart and retain them
+/// Session modules require a public parameterless constructor. Resolve dependencies during OnStart and retain them
 /// only through OnStop. The owner discards stopped instances and starts replacements with a new context.
 /// Unsubscribe from events, stop background work and release resources acquired by the module in OnStop.
 /// </remarks>

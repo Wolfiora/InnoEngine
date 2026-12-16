@@ -353,6 +353,10 @@ public sealed class ScriptReloadHost : IDisposable
     public void ReconcileInputs()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_authoring.TakeStopError() is { } stopError)
+        {
+            m_activationDiagnostics.Publish(new Diagnostic("INNO-EXT-STOP", stopError, DiagnosticSeverity.Error, semanticID: "authoring"));
+        }
         if (m_authoring.TakeUpdateFailure() is { } failure)
         {
             bool recover = failure.fingerprint is { } fingerprint && fingerprint != m_recoveredFingerprint

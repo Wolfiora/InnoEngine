@@ -46,27 +46,10 @@ public sealed partial class RenderHostModule
         bool replaceQueued
     ) {
         ArgumentNullException.ThrowIfNull(request);
-        lock (m_requestLock)
+        lock (m_requests)
         {
             EnsureActive();
-            List<RenderRequest> queue = m_acceptingCurrentFrame ? m_currentRequests : m_pendingRequests;
-            if (replaceQueued)
-            {
-                for (int index = queue.Count - 1; index >= 0; index--)
-                {
-                    if (queue[index].target == request.target && queue[index].name == request.name)
-                    {
-                        queue[index] = request;
-                        return;
-                    }
-                }
-            }
-            if (m_currentRequests.Count + m_pendingRequests.Count
-                + m_currentCompositions.Count + m_pendingCompositions.Count >= MAX_QUEUED_REQUESTS
-            ) {
-                throw new InvalidOperationException("The rendering request queue is at capacity.");
-            }
-            queue.Add(request);
+            m_requests.Submit(request, replaceQueued);
         }
     }
 
@@ -121,15 +104,15 @@ public sealed partial class RenderHostModule
             throw new ArgumentException($"The device cannot sample and render model layers in '{format}'.", nameof(format));
         }
         var composition = new CompositionRequest(name, target, viewport, format, layers.ToArray(), priority);
-        lock (m_requestLock)
+        lock (m_requests)
         {
             EnsureActive();
-            if (m_currentRequests.Count + m_pendingRequests.Count
-                + m_currentCompositions.Count + m_pendingCompositions.Count >= MAX_QUEUED_REQUESTS
+            if (m_requests.currentRequests.Count + m_requests.pendingRequests.Count
+                + m_requests.currentCompositions.Count + m_requests.pendingCompositions.Count >= RenderRequestQueue.CAPACITY
             ) {
                 throw new InvalidOperationException("The rendering request queue is at capacity.");
             }
-            (m_acceptingCurrentFrame ? m_currentCompositions : m_pendingCompositions).Add(composition);
+            (m_requests.acceptingCurrentFrame ? m_requests.currentCompositions : m_requests.pendingCompositions).Add(composition);
         }
     }
 
@@ -224,15 +207,6 @@ public sealed partial class RenderHostModule
     }
 
     private void EnsureRequestProviders() => m_requestProviders = m_extensions.extensions.providers;
-
-    private sealed record CompositionRequest(
-        string name,
-        RenderTarget target,
-        RenderViewport viewport,
-        RenderTextureFormat format,
-        RenderRequest[] layers,
-        int priority
-    );
 
     private readonly record struct ScheduledWork(
         int order,

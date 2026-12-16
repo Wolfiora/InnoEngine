@@ -392,13 +392,13 @@ public sealed partial class RenderHostModule
                 entry.lastGood = candidate.lastGood;
             }
             m_owner.m_requestProviders = m_candidateRequestProviders;
-            lock (m_owner.m_requestLock)
+            lock (m_owner.m_requests)
             {
-                m_owner.m_acceptingCurrentFrame = false;
-                m_owner.m_pendingRequests.Clear();
-                m_owner.m_currentRequests.Clear();
-                m_owner.m_pendingCompositions.Clear();
-                m_owner.m_currentCompositions.Clear();
+                m_owner.m_requests.acceptingCurrentFrame = false;
+                m_owner.m_requests.pendingRequests.Clear();
+                m_owner.m_requests.currentRequests.Clear();
+                m_owner.m_requests.pendingCompositions.Clear();
+                m_owner.m_requests.currentCompositions.Clear();
             }
             m_activated = true;
         }
@@ -455,16 +455,16 @@ public sealed partial class RenderHostModule
                     entry.lastGood = previous.lastGood;
                 }
                 m_owner.m_requestProviders = m_previousRequestProviders;
-                lock (m_owner.m_requestLock)
+                lock (m_owner.m_requests)
                 {
-                    m_owner.m_pendingRequests.Clear();
-                    m_owner.m_pendingRequests.AddRange(m_previousPendingRequests!);
-                    m_owner.m_currentRequests.Clear();
-                    m_owner.m_currentRequests.AddRange(m_previousCurrentRequests!);
-                    m_owner.m_pendingCompositions.Clear();
-                    m_owner.m_pendingCompositions.AddRange(m_previousPendingCompositions!);
-                    m_owner.m_currentCompositions.Clear();
-                    m_owner.m_currentCompositions.AddRange(m_previousCurrentCompositions!);
+                    m_owner.m_requests.pendingRequests.Clear();
+                    m_owner.m_requests.pendingRequests.AddRange(m_previousPendingRequests!);
+                    m_owner.m_requests.currentRequests.Clear();
+                    m_owner.m_requests.currentRequests.AddRange(m_previousCurrentRequests!);
+                    m_owner.m_requests.pendingCompositions.Clear();
+                    m_owner.m_requests.pendingCompositions.AddRange(m_previousPendingCompositions!);
+                    m_owner.m_requests.currentCompositions.Clear();
+                    m_owner.m_requests.currentCompositions.AddRange(m_previousCurrentCompositions!);
                 }
             }
             try
@@ -495,16 +495,16 @@ public sealed partial class RenderHostModule
                     new GenerationState(entry.attemptedTypeCacheVersion, entry.attemptedFingerprint, entry.lastGood)
                 );
             }
-            lock (owner.m_requestLock)
+            lock (owner.m_requests)
             {
                 return new RenderRuntimeReloadSession(
                     owner,
                     previous,
                     owner.m_requestProviders,
-                    [.. owner.m_pendingRequests],
-                    [.. owner.m_currentRequests],
-                    [.. owner.m_pendingCompositions],
-                    [.. owner.m_currentCompositions]
+                    [.. owner.m_requests.pendingRequests],
+                    [.. owner.m_requests.currentRequests],
+                    [.. owner.m_requests.pendingCompositions],
+                    [.. owner.m_requests.currentCompositions]
                 );
             }
         }

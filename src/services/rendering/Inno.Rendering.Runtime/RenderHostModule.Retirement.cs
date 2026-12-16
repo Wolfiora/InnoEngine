@@ -101,7 +101,7 @@ public sealed partial class RenderHostModule
         }
         if (m_retirement is null)
         {
-            lock (m_requestLock)
+            lock (m_requests)
             {
                 m_retirement = new RenderRetirementQueue();
                 m_graphCapture?.TrySetCanceled();
@@ -114,13 +114,13 @@ public sealed partial class RenderHostModule
             {
                 m_graphicsSettings?.Retire();
                 m_requestProviders = null;
-                lock (m_requestLock)
+                lock (m_requests)
                 {
-                    m_acceptingCurrentFrame = false;
-                    m_pendingRequests.Clear();
-                    m_currentRequests.Clear();
-                    m_pendingCompositions.Clear();
-                    m_currentCompositions.Clear();
+                    m_requests.acceptingCurrentFrame = false;
+                    m_requests.pendingRequests.Clear();
+                    m_requests.currentRequests.Clear();
+                    m_requests.pendingCompositions.Clear();
+                    m_requests.currentCompositions.Clear();
                 }
                 lock (m_contributorLock)
                 {

@@ -39,7 +39,7 @@ public sealed class EditorPreviewMiniAudioTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        engine.ConfigureHostModules(EngineModuleFactory.For<AudioHostModule>());
+        engine.ConfigureHostModules(new AudioHostModule());
         var artifacts = new AudioArtifactLookup();
         List<MiniAudioDevice> devices = [];
         using var audio = new EditorAudioHost(

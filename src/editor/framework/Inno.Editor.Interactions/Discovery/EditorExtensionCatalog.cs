@@ -566,26 +566,20 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         {
             return TryFindModule(snapshot, out module);
         }
-        foreach (ModuleRegistration registration in snapshot.modules.OrderBy(static value => value.attribute.id, StringComparer.Ordinal))
+        ModuleRegistration? registration = FindModule<TModule>(snapshot, true, optional ? m_context.callbackModule : null);
+        if (registration?.module is not TModule candidate)
         {
-            if (registration.module is not TModule candidate
-                || ReferenceEquals(registration.module, m_context.callbackModule) && optional
-                || snapshot.quarantinedModules.Contains(registration.module)
-            ) {
-                continue;
-            }
-            snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
-            CheckCycle(snapshot.moduleGraph);
-            if (!snapshot.startedModules.Contains(registration.module))
-            {
-                ActivateModule(snapshot, registration);
-            }
-            module = candidate;
-            return true;
+            module = null;
+            return false;
         }
-
-        module = null;
-        return false;
+        snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
+        CheckCycle(snapshot.moduleGraph);
+        if (!snapshot.startedModules.Contains(registration.module))
+        {
+            ActivateModule(snapshot, registration);
+        }
+        module = candidate;
+        return true;
     }
 
     private ModuleRegistration CreateModuleRegistration(
@@ -681,21 +675,34 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         [NotNullWhen(true)] out TModule? module
     ) where TModule : class
     {
-        if (snapshot is not null)
-        {
-            foreach (ModuleRegistration registration in snapshot.modules)
-            {
-                if (registration.module is TModule candidate
-                    && IsModuleAvailable(snapshot, registration.module)
-                ) {
-                    module = candidate;
-                    return true;
-                }
-            }
-        }
+        module = snapshot is null ? null : FindModule<TModule>(snapshot, false, null)?.module as TModule;
+        return module is not null;
+    }
 
-        module = null;
-        return false;
+    private static ModuleRegistration? FindModule<TModule>(
+        Snapshot snapshot,
+        bool starting,
+        EditorModule? excluded
+    ) where TModule : class
+    {
+        ModuleRegistration? match = null;
+        foreach (ModuleRegistration registration in snapshot.modules)
+        {
+            if (registration.module is not TModule || ReferenceEquals(registration.module, excluded)
+                || snapshot.quarantinedModules.Contains(registration.module)
+                || !starting && !snapshot.startedModules.Contains(registration.module)
+            ) {
+                continue;
+            }
+            if (match is not null)
+            {
+                throw new InvalidOperationException(
+                    $"Ambiguous Editor module '{typeof(TModule)}' provided by '{match.attribute.id}' and '{registration.attribute.id}'."
+                );
+            }
+            match = registration;
+        }
+        return match;
     }
 
     private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)

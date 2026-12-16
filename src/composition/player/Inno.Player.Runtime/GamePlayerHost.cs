@@ -335,10 +335,9 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        _ = m_engine.BindHostBackends([EngineModuleFactory.For<RenderHostModule>(), renderBackend]);
-        RuntimeModulePipeline hostPipeline = m_engine.hostModules;
-        m_rendering = hostPipeline.Get<RenderHostModule>();
-        UseHostPipeline(hostPipeline);
+        m_rendering = new RenderHostModule();
+        _ = m_engine.BindHostBackends([m_rendering, renderBackend]);
+        UseHostPipeline(m_engine.hostModules);
         using (settings.EnterExecutionScope())
         using (m_animationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())

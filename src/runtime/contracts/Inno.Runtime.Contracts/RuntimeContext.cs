@@ -14,7 +14,6 @@ namespace Inno.Runtime.Contracts;
 public sealed class RuntimeContext
 {
     private readonly IRuntimeModules? m_modules;
-    private readonly IRuntimeModules? m_hostModules;
     private readonly IRuntimeBackends? m_backends;
     private readonly IRuntimeContent? m_content;
 
@@ -48,9 +47,6 @@ public sealed class RuntimeContext
     /// <param name="content">
     /// The content deployment, when available.
     /// </param>
-    /// <param name="hostModules">
-    /// Shared module lookup supplied to session callbacks by their engine host.
-    /// </param>
     /// <exception cref="ArgumentNullException">
     /// A required foundation service is null.
     /// </exception>
@@ -64,15 +60,13 @@ public sealed class RuntimeContext
         bool isEditMode = false,
         IRuntimeModules? modules = null,
         IRuntimeBackends? backends = null,
-        IRuntimeContent? content = null,
-        IRuntimeModules? hostModules = null
+        IRuntimeContent? content = null
     ) {
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(diagnostics);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(resources);
-        m_hostModules = hostModules;
         m_modules = modules;
         m_backends = backends;
         m_content = content;
@@ -119,17 +113,15 @@ public sealed class RuntimeContext
     public bool isEditMode { get; }
 
     /// <summary>
-    /// Gets modules, starting and tracking dependencies requested during startup.
+    /// Gets modules in this session, tracking dependencies requested during startup.
     /// </summary>
-    public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("No module owner.");
-
-    /// <summary>
-    /// Gets the shared host services. In a host callback this is the local module lookup.
-    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The callback belongs to a Host module or has no session lookup.
+    /// </exception>
     /// <remarks>
-    /// Resolve services at use time. A device change or script reload can replace a provider between frames.
+    /// Host modules cannot depend on other modules.
     /// </remarks>
-    public IRuntimeModules hostModules => m_hostModules ?? throw new InvalidOperationException("No engine host is bound.");
+    public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("Module lookup requires a session.");
 
     /// <summary>
     /// Gets fixed platform backends.

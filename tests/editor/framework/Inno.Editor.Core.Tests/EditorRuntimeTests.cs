@@ -136,6 +136,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void FeatureLookupReturnsOnlyStartedNonQuarantinedModules()
     {
+        Assert.Throws<InvalidOperationException>(() => m_runtime.interactions.TryGetModule<EditorModule>(out _));
         Assert.True(m_runtime.interactions.TryGetModule<TestModule>(out TestModule? first));
         Assert.NotNull(first);
         Assert.True(m_runtime.interactions.TryGetModule<TestModule>(out TestModule? again));

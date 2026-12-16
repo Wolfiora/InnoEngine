@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.Design;
 using System.Linq;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
@@ -17,25 +18,18 @@ namespace Inno.Rendering.Runtime;
 /// <summary>
 /// Owns the sole graphics frame boundary and executes model-neutral render requests.
 /// </summary>
-[HostModule("inno.runtime.rendering", order = 1000)]
 public sealed partial class RenderHostModule : HostModule, IRenderRequestSink, IViewContentCollector
 {
-    internal const int MAX_QUEUED_REQUESTS = 4096;
-
     private static readonly RenderPhaseID PRESENTATION_BACKGROUND_PHASE = new("inno.runtime.presentation-background");
 
     private static readonly RenderClearColor PRESENTATION_BACKGROUND_COLOR = new(0f, 0f, 0f, 1f);
 
     private readonly InputExecutionContext m_inputExecutionContext = new();
     private readonly GraphicsSettingsExecutionContext m_graphicsSettingsExecutionContext = new();
-    private readonly object m_requestLock = new();
+    private readonly RenderRequestQueue m_requests = new();
     private readonly object m_contributorLock = new();
     private readonly Dictionary<RenderPipelineAsset, GenerationCacheEntry> m_generations = [];
     private readonly List<RenderPipelineAsset> m_retiredAssets = [];
-    private readonly List<RenderRequest> m_pendingRequests = [];
-    private readonly List<RenderRequest> m_currentRequests = [];
-    private readonly List<CompositionRequest> m_pendingCompositions = [];
-    private readonly List<CompositionRequest> m_currentCompositions = [];
     private readonly List<IRenderFrameGraphContributor> m_contributors = [];
     private readonly RenderFrameScratch m_scratch = new();
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_previousFrameIssues = [];
@@ -58,7 +52,6 @@ public sealed partial class RenderHostModule : HostModule, IRenderRequestSink, I
     private ulong m_frameIndex;
     private uint m_graphGeneration;
     private RenderExtensionRegistry.RequestProviderGeneration? m_requestProviders;
-    private bool m_acceptingCurrentFrame;
     private bool m_disposed;
     private RenderRetirementQueue? m_retirement;
     private bool m_frameOpen;
@@ -231,6 +224,7 @@ public sealed partial class RenderHostModule : HostModule, IRenderRequestSink, I
         m_compositor = new RenderLayerCompositor(m_device, compositionProgramProvider);
         targets = new RenderTargetStore(device, resourceLimits.targets);
         EnsureActive();
+        context.backends.Get<IServiceContainer>().AddService(typeof(IRenderRequestSink), m_requests);
     }
 
     /// <summary>
@@ -240,7 +234,11 @@ public sealed partial class RenderHostModule : HostModule, IRenderRequestSink, I
     /// <param name="context">
     /// The active module owner.
     /// </param>
-    protected override void OnStop(RuntimeContext context) => ReleaseRendering();
+    protected override void OnStop(RuntimeContext context)
+    {
+        context.backends.Get<IServiceContainer>().RemoveService(typeof(IRenderRequestSink));
+        ReleaseRendering();
+    }
 
     private void EnsureActive()
     {

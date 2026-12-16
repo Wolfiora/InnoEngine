@@ -8,7 +8,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Runtime;
 
-public sealed partial class RuntimeModulePipeline
+public sealed partial class EngineModulePipeline
 {
     private List<Entry> Activate(
         Binding[] registrations,
@@ -68,7 +68,7 @@ public sealed partial class RuntimeModulePipeline
             {
                 return null;
             }
-            RuntimeModuleDescriptor descriptor = registration.descriptor;
+            EngineModuleDescriptor descriptor = registration.descriptor;
             foreach (RuntimeModuleID dependency in descriptor.dependencies)
             {
                 if (StartOne(dependency.value) is not null) continue;
@@ -85,7 +85,7 @@ public sealed partial class RuntimeModulePipeline
                 Attach(entry, registration);
                 CheckCycle(graph);
                 entry.dependencies = graph.GetDependencies(id).ToArray();
-                entry.descriptor = new RuntimeModuleDescriptor(
+                entry.descriptor = new EngineModuleDescriptor(
                     descriptor.id,
                     descriptor.order,
                     entry.dependencies.Select(static dependency => new RuntimeModuleID(dependency)).ToArray(),

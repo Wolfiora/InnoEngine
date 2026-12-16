@@ -32,8 +32,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
     private readonly DiagnosticReporter m_diagnostics;
-    private readonly Func<RuntimeFrame> m_nextFrame;
-    private readonly RuntimeModulePipeline m_pipeline;
+    private readonly Func<RuntimeFrame> m_currentFrame;
     private readonly IDisposable m_devices;
     private readonly RenderHostModule m_runtime;
     private readonly EditorExecutionViewport m_viewport;
@@ -63,11 +62,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         IRenderDevice device,
         IRenderLayerCompositionProgramProvider programs,
         (int width, int height) size,
-        Func<RuntimeFrame> nextFrame,
+        Func<RuntimeFrame> currentFrame,
         Func<string, ExecutionPresentationOutput?>? openOutput = null
     ) {
         m_identity = identity;
-        m_nextFrame = nextFrame;
+        m_currentFrame = currentFrame;
         m_device = device;
         m_world = world;
         m_viewport = new EditorExecutionViewport(host.types);
@@ -106,17 +105,8 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
-            m_pipeline = host.hostModules;
-            m_devices = host.BindHostBackends([EngineModuleFactory.For<RenderHostModule>(), renderBackend]);
-            try
-            {
-                m_runtime = m_pipeline.Get<RenderHostModule>();
-            }
-            catch
-            {
-                m_devices.Dispose();
-                throw;
-            }
+            m_runtime = new RenderHostModule();
+            m_devices = host.BindHostBackends([m_runtime, renderBackend]);
         }
         catch
         {
@@ -484,12 +474,10 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             return false;
         }
         m_runtime.SetPrimaryModelOutputEnabled(!useViewport);
-        RuntimeFrame frame = m_nextFrame();
+        RuntimeFrame frame = m_currentFrame();
         try
         {
-            m_pipeline.BeginFrame(frame);
-            m_pipeline.Update(frame);
-            m_pipeline.LateUpdate(frame);
+            m_runtime.BeginFrame(frame);
             if (useViewport)
             {
                 using ContentReadScope content = m_sceneContentSource.CreateScope(world.scenes);
@@ -514,12 +502,20 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                     return false;
                 }
             }
-            m_pipeline.RenderFrame(frame);
+            m_runtime.BeforeRender(frame);
+            try
+            {
+                m_runtime.Render(frame);
+            }
+            finally
+            {
+                m_runtime.AfterRender(frame);
+            }
             return true;
         }
         finally
         {
-            m_pipeline.EndFrame(frame);
+            m_runtime.EndFrame(frame);
         }
     }
 

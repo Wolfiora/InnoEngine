@@ -221,7 +221,7 @@ public sealed partial class InputRuntimeTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
+        host.ConfigureHostModules(new InputHostModule());
         var options = new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,

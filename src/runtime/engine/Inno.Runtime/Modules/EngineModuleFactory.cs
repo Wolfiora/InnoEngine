@@ -4,14 +4,14 @@ using Inno.Runtime.Contracts;
 namespace Inno.Runtime;
 
 /// <summary>
-/// Supplies a fresh built-in module for each activation. The declaration stays on the module type.
+/// Supplies a fresh built-in session module for each activation. The declaration stays on the module type.
 /// External modules are discovered from the active script catalog.
 /// </summary>
 public sealed class EngineModuleFactory
 {
     private EngineModuleFactory(
         Type implementation,
-        Func<EngineModule> create
+        Func<RuntimeModule> create
     ) {
         this.implementation = implementation;
         this.create = create;
@@ -27,9 +27,9 @@ public sealed class EngineModuleFactory
     /// A stateless factory for the selected composition.
     /// </returns>
     public static EngineModuleFactory For<T>()
-        where T : EngineModule, new() => new(typeof(T), static () => new T());
+        where T : RuntimeModule, new() => new(typeof(T), static () => new T());
 
     internal Type implementation { get; }
 
-    internal Func<EngineModule> create { get; }
+    internal Func<RuntimeModule> create { get; }
 }

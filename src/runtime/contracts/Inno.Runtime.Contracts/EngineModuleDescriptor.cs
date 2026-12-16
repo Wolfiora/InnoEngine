@@ -5,15 +5,15 @@ using System.Linq;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Describes stable ordering and dependency requirements for one runtime module.
+/// Describes stable ordering and dependency requirements for one engine module.
 /// </summary>
-public sealed class RuntimeModuleDescriptor
+public sealed class EngineModuleDescriptor
 {
     /// <summary>
-    /// Creates an immutable runtime module descriptor.
+    /// Creates an immutable engine module descriptor.
     /// </summary>
     /// <param name="id">
-    /// The unique module protocol identifier.
+    /// The session declaration ID.
     /// </param>
     /// <param name="order">
     /// The deterministic tie-break order among otherwise independent modules.
@@ -27,7 +27,7 @@ public sealed class RuntimeModuleDescriptor
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="id"/> is invalid or a dependency is invalid, duplicated, or self-referential.
     /// </exception>
-    public RuntimeModuleDescriptor(
+    public EngineModuleDescriptor(
         RuntimeModuleID id,
         int order = 0,
         IReadOnlyList<RuntimeModuleID>? dependencies = null,

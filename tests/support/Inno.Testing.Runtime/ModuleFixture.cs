@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel.Design;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Inno.Adapter.Modules.DotNet;
@@ -14,12 +15,12 @@ namespace Inno.Testing.Runtime;
 public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
 {
     public T Get<T>()
-        where T : class => backends.OfType<T>().Single();
+        where T : class => TryGet(out T? value) ? value : throw new InvalidOperationException($"Missing backend '{typeof(T)}'.");
 
     public bool TryGet<T>([NotNullWhen(true)] out T? value)
         where T : class
     {
-        value = backends.OfType<T>().SingleOrDefault();
+        value = backends.OfType<T>().SingleOrDefault() ?? backends.OfType<ServiceContainer>().SingleOrDefault()?.GetService(typeof(T)) as T;
         return value is not null;
     }
 
@@ -27,8 +28,9 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
         where T : RuntimeModule, new()
         where THost : HostModule, new()
     {
-        THost host = Start<THost>(inputs);
-        return Start<T>([..inputs, new SharedModules(host)]);
+        var devices = new ServiceContainer();
+        THost host = Start<THost>([..inputs, devices]);
+        return Start<T>([..inputs, devices, host]);
     }
 
     public static T Start<T>(params object[] inputs)
@@ -50,8 +52,18 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
     public static RuntimeContext CreateContext<T>(params object[] inputs)
         where T : EngineModule
     {
-        var backend = new ModuleFixture(inputs);
         var resources = new LifetimeScope();
+        if (!inputs.OfType<ServiceContainer>().Any())
+        {
+            inputs = [..inputs, resources.Own(new ServiceContainer())];
+        }
+        if (inputs.OfType<HostModule>().SingleOrDefault() is { } owner)
+        {
+            resources.Own(inputs.OfType<ServiceContainer>().Single());
+            resources.Own(owner);
+            inputs = inputs.Where(static item => item is not HostModule).ToArray();
+        }
+        var backend = new ModuleFixture(inputs);
         if (!backend.TryGet(out TypeCatalog? types))
         {
             ModuleHost host = resources.Own(
@@ -62,8 +74,6 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
             );
             types = resources.Own(new TypeCatalog(host, new ReflectionTypeCatalogSource()));
         }
-        SharedModules? shared = inputs.OfType<SharedModules>().SingleOrDefault();
-        if (shared is not null) resources.Own(shared);
         return new RuntimeContext(
             inputs.OfType<EventDispatcher>().SingleOrDefault() ?? resources.Own(new EventDispatcher()),
             new Inno.Core.Diagnostics.DiagnosticHub(),
@@ -71,23 +81,7 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
             types,
             resources,
             backends: backend,
-            content: inputs.OfType<IRuntimeContent>().SingleOrDefault(),
-            hostModules: shared
+            content: inputs.OfType<IRuntimeContent>().SingleOrDefault()
         );
-    }
-
-    private sealed class SharedModules(HostModule host) : IRuntimeModules, IDisposable
-    {
-        public T Get<T>()
-            where T : class => (host as T) ?? throw new InvalidOperationException();
-
-        public bool TryGet<T>([NotNullWhen(true)] out T? value)
-            where T : class
-        {
-            value = host as T;
-            return value is not null;
-        }
-
-        public void Dispose() => host.Dispose();
     }
 }

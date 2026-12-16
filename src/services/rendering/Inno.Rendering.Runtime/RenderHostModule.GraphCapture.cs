@@ -20,7 +20,7 @@ public sealed partial class RenderHostModule
     [ScriptingApiIgnore]
     public Task<RenderGraphSnapshot> RequestGraphCaptureAsync()
     {
-        lock (m_requestLock)
+        lock (m_requests)
         {
             EnsureActive();
             m_graphCapture ??= new TaskCompletionSource<RenderGraphSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);

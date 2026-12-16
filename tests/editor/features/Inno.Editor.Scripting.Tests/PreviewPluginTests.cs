@@ -68,7 +68,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             }
         );
         using var fixture = new ScriptingFixture(Install);
-        fixture.host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
+        fixture.host.ConfigureHostModules(new InputHostModule());
         bool deferActivation = false;
         Action? pendingActivation = null;
         var reloads = new EditorReloadCoordinator(activate =>

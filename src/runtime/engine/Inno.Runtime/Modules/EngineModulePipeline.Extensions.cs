@@ -8,29 +8,22 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Runtime;
 
-public sealed partial class RuntimeModulePipeline
+public sealed partial class EngineModulePipeline
 {
     private sealed record Binding(
-        RuntimeModuleDescriptor descriptor,
+        EngineModuleDescriptor descriptor,
         Type implementation,
         bool builtIn,
-        bool deviceBound,
         bool requiresRestart,
         Func<EngineModule> create
     );
 
-    private sealed class ExtensionRegistry(RuntimeModulePipeline pipeline)
+    private sealed class ExtensionRegistry(EngineModulePipeline pipeline)
         : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
         private readonly AssemblyClassifier m_classifier = new();
 
         internal Binding[] ordered => current.ordered;
-
-        /// <inheritdoc/>
-        protected override Generation Build(TypeCacheSnapshot types)
-            => pipeline.isHost
-               ? Discover<HostModuleAttribute, HostModule>(types)
-               : Discover<RuntimeModuleAttribute, RuntimeModule>(types);
 
         /// <inheritdoc/>
         protected override void OnActivating(
@@ -137,61 +130,16 @@ public sealed partial class RuntimeModulePipeline
             }
         }
 
-        // A worker can switch between offscreen capture and interactive presentation without
-        // restarting its engine. Reuse the reload transaction and keep unrelated modules alive.
-        internal void ChangeBackends(RuntimeBackendSet backends)
-        {
-            Generation previous = current;
-            RuntimeBackendSet original = pipeline.m_backends;
-            pipeline.m_backends = backends;
-            Generation? candidate = null;
-            try
-            {
-                candidate = Build(pipeline.m_context.types.current);
-                OnActivating(previous, candidate);
-            }
-            catch
-            {
-                pipeline.m_backends = original;
-                if (candidate is not null)
-                {
-                    OnActivationRolledBack(previous, candidate);
-                    Retire(candidate);
-                }
-                throw;
-            }
-            OnActivationCompleted(previous, candidate);
-            previous.ordered = candidate.ordered;
-            Retire(previous);
-        }
-
-        private void Retire(Generation generation)
-        {
-            try
-            {
-                new RetirementBarrier("Host device modules", pipeline.m_retirementTimeout).Wait(() => DisposeSnapshot(generation));
-            }
-            catch (Exception failure)
-            {
-                pipeline.m_generations.Fault(failure);
-                throw;
-            }
-        }
-
-        private Generation Discover<TDeclaration, TModule>(TypeCacheSnapshot types)
-            where TDeclaration : EngineModuleAttribute
-            where TModule : EngineModule
+        /// <inheritdoc/>
+        protected override Generation Build(TypeCacheSnapshot types)
         {
             List<Binding> bindings = [];
-            foreach (EngineModuleFactory factory in pipeline.m_sharedFactories)
-            {
-                Register(factory, false);
-            }
             foreach (EngineModuleFactory factory in pipeline.m_backends.factories)
             {
-                Register(factory, pipeline.isHost);
+                Type type = factory.implementation;
+                Add(type, types.GetTypeRef(type), true, factory.create);
             }
-            foreach (TypeRef reference in types.GetTypesWithAttribute<TDeclaration>())
+            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
             {
                 Type type = reference.Resolve(types);
                 if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out AssemblyScope scope)
@@ -203,46 +151,39 @@ public sealed partial class RuntimeModulePipeline
                 {
                     throw new InvalidOperationException($"Module '{type.FullName}' requires a public parameterless constructor.");
                 }
-                Add(type, reference, false, false, () => (EngineModule)types.CreateInstance(type));
+                Add(type, reference, false, () => (RuntimeModule)types.CreateInstance(type));
             }
             Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
             Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
             return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray());
 
-            void Register(
-                EngineModuleFactory factory,
-                bool deviceBound
-            ) {
-                Type type = factory.implementation;
-                Add(type, types.GetTypeRef(type), true, deviceBound, factory.create);
-            }
-
             void Add(
                 Type type,
                 TypeRef reference,
                 bool builtIn,
-                bool deviceBound,
                 Func<EngineModule> create
             ) {
-                if (!typeof(TModule).IsAssignableFrom(type)
-                    || types.GetAttribute<TDeclaration>(reference, inherit: false) is not { } declaration
+                if (!typeof(RuntimeModule).IsAssignableFrom(type)
+                    || types.GetAttribute<RuntimeModuleAttribute>(reference, inherit: false) is not { } declaration
                 ) {
-                    throw new InvalidOperationException($"Module '{type.FullName}' requires {typeof(TModule).Name} and its declaration.");
+                    throw new InvalidOperationException(
+                        $"Module '{type.FullName}' requires {typeof(RuntimeModule).Name} and its declaration."
+                    );
                 }
-                var descriptor = new RuntimeModuleDescriptor(
+                var descriptor = new EngineModuleDescriptor(
                     new RuntimeModuleID(declaration.id),
                     declaration.order,
                     declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),
                     declaration.requirement
                 );
-                bindings.Add(new Binding(descriptor, type, builtIn, deviceBound, declaration.requiresRestart, create));
+                bindings.Add(new Binding(descriptor, type, builtIn, declaration.requiresRestart, create));
             }
         }
     }
 
     private sealed class Generation(Binding[] ordered)
     {
-        internal Binding[] ordered { get; set; } = ordered;
+        internal Binding[] ordered { get; } = ordered;
         internal List<Entry>? before { get; set; }
         internal List<Entry> release { get; } = [];
         internal List<Exception> failures { get; } = [];

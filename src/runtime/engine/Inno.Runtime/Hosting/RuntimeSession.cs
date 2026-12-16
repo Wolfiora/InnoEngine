@@ -38,7 +38,7 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly RuntimeRandom m_random;
     private readonly RetirementBarrier m_retirement;
     private JobScheduler m_jobs = null!;
-    private RuntimeModulePipeline? m_modules;
+    private EngineModulePipeline? m_modules;
     private SerializationGeneration? m_serialization;
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
@@ -101,7 +101,7 @@ public sealed partial class RuntimeSession : IDisposable
     /// <summary>
     /// Gets the dependency-ordered module generation owned by this session.
     /// </summary>
-    public RuntimeModulePipeline modules
+    public EngineModulePipeline modules
         => m_modules ?? throw new InvalidOperationException("Runtime modules are not initialized.");
 
     /// <summary>
@@ -330,7 +330,7 @@ public sealed partial class RuntimeSession : IDisposable
 
     internal bool StopCoroutine(CoroutineHandle handle) => m_coroutines.StopCoroutine(handle);
 
-    internal void Start(IRuntimeModules hostModules)
+    internal void Start()
     {
         m_jobs = new JobScheduler(
             options.jobExecutionMode switch
@@ -396,7 +396,7 @@ public sealed partial class RuntimeSession : IDisposable
             new LifetimeScope(),
             options.kind == RuntimeSessionKind.Edit
         );
-        m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations, hostModules);
+        m_modules = new EngineModulePipeline(context, m_host.retirementTimeout, m_host.generations, m_host);
         m_modules.Start([EngineModuleFactory.For<SceneModule>(), scenes, ..options.createBackends(this)]);
     }
 

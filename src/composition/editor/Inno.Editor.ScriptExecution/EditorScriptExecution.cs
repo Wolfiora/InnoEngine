@@ -101,7 +101,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
-            host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>(), EngineModuleFactory.For<AudioHostModule>());
+            host.ConfigureHostModules(new InputHostModule(), new AudioHostModule());
             IExecutionAnimationSnapshot playback = animation ?? new ExecutionAnimationSnapshot(host.serialization);
             (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
@@ -143,6 +143,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             Stopwatch hostClock = Stopwatch.StartNew();
             float lastHostTime = 0;
             long hostFrame = 0;
+            RuntimeFrame currentHostFrame = default;
             bool running = false;
             bool interactive = false;
             long frameNumber = 0;
@@ -331,13 +332,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 backend.pending = snapshot;
                 try
                 {
-                    if (rendering is not null)
-                    {
-                        session.Tick(deltaTime);
-                        return;
-                    }
-                    RuntimeModulePipeline modules = host.hostModules;
-                    RuntimeFrame frame = NextHostFrame();
+                    EngineModulePipeline modules = host.hostModules;
+                    RuntimeFrame frame = currentHostFrame = NextHostFrame();
                     try
                     {
                         modules.BeginFrame(frame);
@@ -395,14 +391,23 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         presentation.device,
                         presentation.programs,
                         size,
-                        NextHostFrame,
+                        () => currentHostFrame,
                         presentation.openOutput
                     );
                 }
                 else if (!present && createRendering is not null)
                 {
                     (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
-                    rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size, NextHostFrame);
+                    rendering = new EditorExecutionRendering(
+                        identity,
+                        host,
+                        world,
+                        content,
+                        device,
+                        programs,
+                        size,
+                        () => currentHostFrame
+                    );
                 }
             }
 
@@ -505,10 +510,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ) {
                 input.retainHeld = retainHeld;
                 PrepareRendering(present: true);
-                using (IDisposable? graphics = rendering?.EnterExecutionScope())
-                {
-                    Tick(world, input, snapshot, world.options.fixedDeltaTime);
-                }
+                Tick(world, input, snapshot, world.options.fixedDeltaTime);
                 rendering?.NavigateScene(sceneNavigation);
                 presentedViewports = rendering?.Present(world, ReadFrame(), requestedViewports, presentedViewports) ?? default;
             }
@@ -742,10 +744,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
                     captureSize = requestOutput ? request.size : null;
                     PrepareRendering(present: false);
-                    using (IDisposable? graphics = rendering?.EnterExecutionScope())
-                    {
-                        Tick(world, input, request.input, request.deltaTime);
-                    }
+                    Tick(world, input, request.input, request.deltaTime);
                     frameNumber = checked(frameNumber + 1);
                     ScriptExecutionRenderedFrame? output = requestOutput ? rendering?.Render(world, frameNumber, request.size) : null;
                     m_frames.ReplyWithOutputAsync(channel, output, input.textInput, UpdateHierarchy(), cancellationToken)

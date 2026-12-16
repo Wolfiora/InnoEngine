@@ -99,7 +99,7 @@ internal sealed class PluginExecutionWorker(
         CancellationToken cancellationToken
     ) {
         using var input = new EventInputSource(1, supportsTextInput: true);
-        host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
+        host.ConfigureHostModules(new InputHostModule());
         using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
         {
             kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,

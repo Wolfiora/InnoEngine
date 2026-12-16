@@ -23,7 +23,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService
     private readonly List<Exception> m_retirementFailures = [];
     private IAssetArtifactLookup m_artifacts = null!;
     private Func<ContentReadScope>? m_contentScopeProvider;
-    private AudioHostModule m_host = null!;
+    private AudioOutput m_output = null!;
     private AudioBackend m_backend = null!;
     private IDiagnosticReporter m_diagnostics = null!;
     private EventDispatcher m_events = null!;
@@ -434,7 +434,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService
     {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(replacement);
-        m_host.ReplaceDevice(replacement, m_extensions);
+        m_output.ReplaceDevice(replacement, m_extensions);
     }
 
     /// <summary>
@@ -564,7 +564,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService
         }
         m_content.Update(m_extensions.extensions.providers, deltaTime);
         m_voices.PrepareVoices();
-        m_host.Advance(this, deltaTime, m_backend.recover, m_options.deviceRecoveryIntervalSeconds, m_options.maxVoices);
+        m_output.Advance(this, deltaTime, m_backend.recover, m_options.deviceRecoveryIntervalSeconds, m_options.maxVoices);
         m_clipCache.CompletePreloads();
         m_voices.DrainCompletions();
         m_voices.RefreshStates();
@@ -604,9 +604,9 @@ public sealed class AudioModule : RuntimeModule, IAudioService
                 new DiagnosticSource($"inno.audio.{context.identities.domainID}", "Audio")
             )
         );
-        m_host = context.hostModules.Get<AudioHostModule>();
+        m_output = context.backends.Get<AudioOutput>();
         m_backend = backend;
-        IAudioDevice device = m_host.Connect(this, backend, diagnostics);
+        IAudioDevice device = m_output.Connect(this, backend, diagnostics);
         AudioRuntimeOptions? options = backend.options;
         Func<ContentReadScope> contentScopeProvider = context.content.OpenReadScope;
         ArgumentNullException.ThrowIfNull(types);
@@ -691,7 +691,7 @@ public sealed class AudioModule : RuntimeModule, IAudioService
         List<Exception> failures = RetireBackend(AudioCompletionReason.Stopped);
         try
         {
-            m_host?.Disconnect(this);
+            m_output?.Disconnect(this);
         }
         catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {

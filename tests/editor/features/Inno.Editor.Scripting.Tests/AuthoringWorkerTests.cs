@@ -58,6 +58,15 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         Assert.True(result.success, FormatDiagnostics(result));
         Assert.True(reload.ApplyPendingReload());
         ScriptAuthoringSession session = reload.authoring;
+        using Process previous = Process.GetProcessById(session.processID!.Value);
+        reload.ReloadScripting();
+        Assert.True(m_fixture.CompilePending(reload).success);
+        Assert.True(reload.ApplyPendingReload());
+        Assert.True(SpinWait.SpinUntil(() => reload.retirement.IsCompletedSuccessfully, TimeSpan.FromSeconds(15)));
+        Assert.True(previous.HasExited);
+        reload.ReconcileInputs();
+        Assert.False(reload.isFaulted);
+        Assert.Equal(1, session.workerCount);
         using Process process = Process.GetProcessById(session.processID!.Value);
         reload.Dispose();
         Assert.Null(session.manifest);
@@ -104,6 +113,16 @@ public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
         var query = new AuthoringQuery(revision, 1, Guid.NewGuid(), "[]", "6");
         Task<AuthoringEdit[]>? request = busy ? session.ExecuteAsync("tests.stall", query) : null;
         Assert.False(request?.IsCompleted ?? false);
+        if (busy)
+        {
+            Task<string> queued = session.CaptureTextAsync(revision, "tests.wait");
+            AggregateException expired = Assert.Throws<AggregateException>(() =>
+            {
+                _ = queued.Wait(TimeSpan.FromSeconds(5));
+            });
+            Assert.IsType<TimeoutException>(expired.GetBaseException());
+            Assert.False(process.HasExited);
+        }
 
         reload.Dispose();
         Assert.Null(session.manifest);

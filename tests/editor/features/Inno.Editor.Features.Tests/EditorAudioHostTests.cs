@@ -35,7 +35,7 @@ public sealed class EditorAudioHostTests : IDisposable
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        m_engine.ConfigureHostModules(EngineModuleFactory.For<AudioHostModule>());
+        m_engine.ConfigureHostModules(new AudioHostModule());
     }
 
     public void Dispose()

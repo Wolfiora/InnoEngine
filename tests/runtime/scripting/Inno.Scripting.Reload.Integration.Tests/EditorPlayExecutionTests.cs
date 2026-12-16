@@ -2170,7 +2170,7 @@ public sealed class EditorPlayExecutionTests
         createEngineHost = static () =>
         {
             EngineHost engine = ScriptExecutionTestHost.CreateHost();
-            engine.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
+            engine.ConfigureHostModules(new InputHostModule());
             return engine;
         },
         deferReloadsToFrameBoundary = true,
