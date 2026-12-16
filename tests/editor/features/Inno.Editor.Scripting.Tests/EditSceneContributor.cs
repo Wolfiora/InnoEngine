@@ -6,8 +6,6 @@ namespace Inno.Editor.Scripting.Tests;
 [EditorViewportContributorExtension("tests.edit-scene", "inno.editor.viewport.scene")]
 public sealed class EditSceneContributor : EditorViewportContributor
 {
-    internal static int builds { get; private set; }
-
     public override bool CanContribute(EditorViewportContext context) => context.viewportID == "scene-view";
 
     public override EditorViewportContribution Build(EditorViewportContext context)
@@ -15,4 +13,6 @@ public sealed class EditSceneContributor : EditorViewportContributor
         builds++;
         return new EditorViewportContribution(new RenderFrameData());
     }
+
+    internal static int builds { get; private set; }
 }
