@@ -369,7 +369,10 @@ public sealed class RuntimeSessionTests : IDisposable
             createLogSink = baseline.createLogSink,
             fixedDeltaTime = baseline.fixedDeltaTime,
             jobExecutionMode = baseline.jobExecutionMode,
-            createServices = _ => [RuntimeModuleFactory.For<FirstProbe>(), RuntimeModuleFactory.For<SecondProbe>(), events]
+            createServices = (
+                _,
+                _
+            ) => [RuntimeModuleFactory.For<FirstProbe>(), RuntimeModuleFactory.For<SecondProbe>(), events]
         };
         RuntimeSession session = host.CreateSession(options);
 

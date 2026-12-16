@@ -100,6 +100,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         var worker = new EditorPlayExecutionOptions
         {
             createSession = project.CreateSession,
+            input = new InputRouter(),
             createInput = source.CreateBackend,
             encodeInput = new EditorExecutionInput().Encode,
             releaseOutput = static () => {}
@@ -116,11 +117,12 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
+                resources.Own(worker.input.Register(session.identities.domainID, input.CreateBackend));
                 return
                 [
                     RuntimeModuleFactory.For<InputModule>(),
                     RuntimeModuleFactory.For<StorageModule>(),
-                    input,
+                    worker.input,
                     new TransientApplicationStorage()
                 ];
             }

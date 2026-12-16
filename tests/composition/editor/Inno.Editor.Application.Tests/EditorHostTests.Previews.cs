@@ -277,11 +277,13 @@ public sealed partial class EditorHostTests
             resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
         }
         created?.Invoke(input);
+        var router = new InputRouter();
+        resources.Own(router.Register(session.identities.domainID, input.CreateBackend));
         return
         [
             RuntimeModuleFactory.For<InputModule>(),
             RuntimeModuleFactory.For<StorageModule>(),
-            input,
+            router,
             new TransientApplicationStorage()
         ];
     }

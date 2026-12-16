@@ -423,10 +423,14 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createServices = owner => CreateLocalEditorServices(
+            createServices = (
+                owner,
+                resources
+            ) => CreateLocalEditorServices(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
                 owner,
+                resources,
                 productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
             configureEditSession = options => options with
@@ -581,21 +585,31 @@ internal sealed class EditorHost : ShellHost
             static inputs => inputs.Dispose()
         );
         m_viewportInputs = viewportInputs;
-        IInputEventSource gameInputSource = m_resources.Acquire(
-            () => adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true),
-            static source => source.Dispose()
-        );
         foreach (Guid connection in inputSource.connectedGamepads)
         {
-            gameInputSource.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
+            viewportInputs.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
         }
-        IDisposable gameInputRegistration = viewportInputs.Register(
-            EditorViewportInputs.GAME_VIEW,
-            gameInputSource.ProcessEvent,
-            () => gameInputSource.textInputRequest,
-            () => gameInputSource.connectedGamepads
-        );
-        m_resources.Register(gameInputRegistration.Dispose);
+
+        IInputEventSource CreateViewportSource(
+            string viewportID,
+            LifetimeScope resources
+        ) {
+            IInputEventSource source = resources.Own(
+                adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true)
+            );
+            resources.Own(
+                viewportInputs.Register(
+                    viewportID,
+                    source.ProcessEvent,
+                    () => source.textInputRequest,
+                    () => source.connectedGamepads
+                )
+            );
+            return source;
+        }
+
+        LifetimeScope gameResources = m_resources.Acquire(static () => new LifetimeScope(), static scope => scope.Dispose());
+        IInputEventSource gameInputSource = CreateViewportSource(EditorViewportInputs.GAME_VIEW, gameResources);
         m_resources.Register(activeProduct.SubscribeEvents(viewportInputs.ProcessEvent).Dispose);
         var renderBackend = new RenderBackend(
             renderDevice,
@@ -627,6 +641,7 @@ internal sealed class EditorHost : ShellHost
             execution = new EditorPlayExecutionOptions
             {
                 createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
+                input = m_composition.input,
                 createInput = () =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
@@ -654,25 +669,13 @@ internal sealed class EditorHost : ShellHost
                         owner,
                         resources,
                         viewportID
-                    ) =>
-                    {
-                        IInputEventSource source = resources.Own(
-                            adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true)
-                        );
-                        foreach (Guid connection in inputSource.connectedGamepads)
-                        {
-                            source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
-                        }
-                        resources.Own(
-                            viewportInputs.Register(
-                                viewportID,
-                                source.ProcessEvent,
-                                () => source.textInputRequest,
-                                () => source.connectedGamepads
-                            )
-                        );
-                        return CreateLocalEditorServices(activeAudio, source, owner, activeAuthoring);
-                    }
+                    ) => CreateLocalEditorServices(
+                        activeAudio,
+                        CreateViewportSource(viewportID, resources),
+                        owner,
+                        resources,
+                        activeAuthoring
+                    )
                 },
                 new EditorAutomationServerOptions
                 {
@@ -730,6 +733,7 @@ internal sealed class EditorHost : ShellHost
         IEditorAudioHost activeAudio,
         IInputEventSource activeInputSource,
         RuntimeSession owner,
+        LifetimeScope resources,
         EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
@@ -738,12 +742,12 @@ internal sealed class EditorHost : ShellHost
         {
             throw new ArgumentException("Interactive Editor services require an Edit or local Preview session.", nameof(owner));
         }
+        resources.Own(m_composition.input.Register(owner.identities.domainID, activeInputSource.CreateBackend));
         return m_composition.CreateSessionServices(
             new EngineSessionComposition(
                 owner,
                 adapters,
                 adapterSelection,
-                activeInputSource,
                 owner.options.kind == RuntimeSessionKind.Edit
                 ? activeAuthoring.assets
                 : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),

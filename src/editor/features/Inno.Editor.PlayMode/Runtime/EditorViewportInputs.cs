@@ -47,7 +47,7 @@ public sealed class EditorViewportInputs : IDisposable
     }
 
     /// <summary>
-    /// Registers one session endpoint without acquiring ownership of its input source.
+    /// Registers a borrowed endpoint and reports connected physical gamepads without replaying held controls.
     /// </summary>
     /// <param name="viewportID">
     /// The rendering identity owned by this session.
@@ -100,6 +100,11 @@ public sealed class EditorViewportInputs : IDisposable
             Guid[]? connectedGamepads = readConnectedGamepads?.Invoke().ToArray();
             deliver(new WindowFocusChangedEvent(0, false));
             ObjectDisposedException.ThrowIf(m_disposed, this);
+            foreach (Guid connection in m_physicalGamepads.Except(connectedGamepads ?? []).ToArray())
+            {
+                deliver(new GamepadEvent(connection, GamepadEventKind.Connected));
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+            }
 
             if (connectedGamepads is not null)
             {

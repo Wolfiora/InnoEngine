@@ -43,6 +43,7 @@ public sealed class AnimationPlayExecutionTests
             using var resources = new LifetimeScope();
             using EditorProductSession product = EditorProductSession.Open(CreateOptions(project), resources);
             using IDisposable scope = product.EnterExecutionScope();
+            var inputRouter = new InputRouter();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
             using IDisposable endpoint = routing.Register(
@@ -65,6 +66,7 @@ public sealed class AnimationPlayExecutionTests
                 execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
+                    input = inputRouter,
                     createInput = input.CreateBackend,
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
@@ -74,14 +76,15 @@ public sealed class AnimationPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createServices = static (
+                createServices = (
                     session,
                     lifetime,
                     _
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [RuntimeModuleFactory.For<InputModule>(), source];
+                    lifetime.Own(inputRouter.Register(session.identities.domainID, source.CreateBackend));
+                    return [RuntimeModuleFactory.For<InputModule>(), inputRouter];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };

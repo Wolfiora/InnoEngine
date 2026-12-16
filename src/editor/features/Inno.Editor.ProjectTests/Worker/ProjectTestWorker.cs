@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -150,20 +151,30 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createServices = owner => (
-                audio is null ? [] : [
+            createServices = (
+                owner,
+                resources
+            ) =>
+            {
+                if (audio is null) return [];
+                List<object> services =
+                [
                     RuntimeModuleFactory.For<AudioModule>(),
                     new AudioOutput(),
                     audio.CreateBackend(owner),
-                    audio.CreateContent(owner),
-                    .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [
-                        RuntimeModuleFactory.For<InputModule>(),
-                        RuntimeModuleFactory.For<UIModule>(),
-                        new InputSource(m_createInput),
-                        m_createUI()
-                    ]
-                ]
-            )
+                    audio.CreateContent(owner)
+                ];
+                if (m_createInput is not null && m_createUI is not null)
+                {
+                    var input = new InputRouter();
+                    resources.Own(input.Register(owner.identities.domainID, m_createInput));
+                    services.Add(RuntimeModuleFactory.For<InputModule>());
+                    services.Add(RuntimeModuleFactory.For<UIModule>());
+                    services.Add(input);
+                    services.Add(m_createUI());
+                }
+                return services;
+            }
         });
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable? audioScope = audio?.EnterExecutionScope(session);

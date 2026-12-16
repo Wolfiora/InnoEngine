@@ -74,6 +74,7 @@ public sealed class EditorPlayExecutionTests
                 new ProjectIdentitySettings { projectId = "play-settings-probe" },
                 []
             );
+            var inputRouter = new InputRouter();
             using var input = new EventInputSource(0);
             using var routing = new EditorViewportInputs(static _ => null);
             using IDisposable endpoint = routing.Register(
@@ -96,6 +97,7 @@ public sealed class EditorPlayExecutionTests
                 execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
+                    input = inputRouter,
                     createInput = input.CreateBackend,
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
@@ -113,7 +115,8 @@ public sealed class EditorPlayExecutionTests
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    return [RuntimeModuleFactory.For<InputModule>(), source];
+                    lifetime.Own(inputRouter.Register(session.identities.domainID, source.CreateBackend));
+                    return [RuntimeModuleFactory.For<InputModule>(), inputRouter];
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };

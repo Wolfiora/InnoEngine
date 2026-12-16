@@ -1,9 +1,8 @@
 using BenchmarkDotNet.Attributes;
 using Inno.Adapter.Input;
-using Inno.Core.Events;
-using Inno.Core.Identity;
 using Inno.Input;
 using Inno.Input.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Testing.Runtime;
 
 namespace Inno.Benchmark.Input;
@@ -22,11 +21,10 @@ public class DeviceInputBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        m_runtime = ModuleFixture.Start<InputModule>(
-            new InputSource(() => new EventInputBackend(0)),
-            new IdentityAllocator(),
-            new EventDispatcher()
-        );
+        var input = new InputRouter();
+        RuntimeContext context = ModuleFixture.CreateContext<InputModule>(input);
+        context.resources.Own(input.Register(context.identities.domainID, static () => new EventInputBackend(0)));
+        m_runtime = ModuleFixture.Start<InputModule>(context);
         m_left = m_runtime.ConnectDevice("benchmark.dial");
         m_right = m_runtime.ConnectDevice("benchmark.dial");
         m_snapshot = CaptureTwoDevices();

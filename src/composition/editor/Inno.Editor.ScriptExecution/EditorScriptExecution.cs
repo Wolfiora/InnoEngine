@@ -127,6 +127,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
             }
+            var inputRouter = new InputRouter();
+            var audioOutput = new AudioOutput();
             var renderOutput = new RenderOutput();
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
@@ -173,15 +175,19 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createServices = session =>
+                createServices = (
+                    session,
+                    resources
+                ) =>
                 {
+                    resources.Own(inputRouter.Register(session.identities.domainID, () => backend));
                     List<object> services =
                     [
                         RuntimeModuleFactory.For<InputModule>(),
                         RuntimeModuleFactory.For<AnimationModule>(),
                         RuntimeModuleFactory.For<RenderModule>(),
+                        inputRouter,
                         renderOutput,
-                        new InputSource(() => backend),
                         new AnimationRuntimeOptions()
                     ];
                     if (kind == RuntimeSessionKind.Preview)
@@ -195,7 +201,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes))
                         );
                         services.Add(RuntimeModuleFactory.For<AudioModule>());
-                        services.Add(new AudioOutput());
+                        services.Add(audioOutput);
                         services.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
                     return services;

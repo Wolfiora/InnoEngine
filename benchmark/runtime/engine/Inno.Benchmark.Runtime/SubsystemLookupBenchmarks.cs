@@ -99,7 +99,10 @@ public class SubsystemLookupBenchmarks
             applicationID = "bench.lookup",
             kind = RuntimeSessionKind.Play,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createServices = _ => modules[..subsystemCount]
+            createServices = (
+                _,
+                _
+            ) => modules[..subsystemCount]
         });
     }
 

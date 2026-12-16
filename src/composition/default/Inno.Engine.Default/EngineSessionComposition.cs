@@ -3,7 +3,6 @@ using Inno.Adapter;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
-using Inno.Input;
 using Inno.Runtime;
 using Inno.Storage;
 
@@ -26,9 +25,6 @@ public sealed class EngineSessionComposition
     /// <param name="selection">
     /// The user's backend selections interpreted only by adapter factories.
     /// </param>
-    /// <param name="inputSource">
-    /// The window or viewport input source selected for this session.
-    /// </param>
     /// <param name="artifacts">
     /// The selected authoring or deployed artifact lookup.
     /// </param>
@@ -45,7 +41,6 @@ public sealed class EngineSessionComposition
         RuntimeSession session,
         IAdapterCatalog adapters,
         AdapterSelection selection,
-        IInputSource inputSource,
         IAssetArtifactLookup artifacts,
         Func<AudioProjectSettings> audioSettings,
         Func<IApplicationStorage> createStorage,
@@ -53,14 +48,12 @@ public sealed class EngineSessionComposition
     ) {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(adapters);
-        ArgumentNullException.ThrowIfNull(inputSource);
         ArgumentNullException.ThrowIfNull(artifacts);
         ArgumentNullException.ThrowIfNull(audioSettings);
         ArgumentNullException.ThrowIfNull(createStorage);
         this.session = session;
         this.adapters = adapters;
         this.selection = selection;
-        this.inputSource = inputSource;
         this.artifacts = artifacts;
         this.audioSettings = audioSettings;
         this.createStorage = createStorage;
@@ -81,11 +74,6 @@ public sealed class EngineSessionComposition
     /// Gets portable backend selection values.
     /// </summary>
     public AdapterSelection selection { get; }
-
-    /// <summary>
-    /// Gets the input source selected for this session.
-    /// </summary>
-    public IInputSource inputSource { get; }
 
     /// <summary>
     /// Gets immutable encoded content artifacts from the selected host environment.

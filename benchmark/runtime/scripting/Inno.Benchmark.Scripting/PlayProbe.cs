@@ -18,6 +18,7 @@ using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Types;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -62,6 +63,7 @@ internal sealed class PlayProbe(
             execution = new EditorPlayExecutionOptions
             {
                 createSession = () => m_world = new ScriptExecutionSession(product.project, product.execution!),
+                input = new InputRouter(),
                 createInput = input.CreateBackend,
                 encodeInput = new EditorExecutionInput().Encode,
                 releaseOutput = static () => {}

@@ -1,6 +1,7 @@
 using System;
 using Inno.Core.Execution;
 using Inno.Input;
+using Inno.Input.Runtime;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
@@ -14,6 +15,11 @@ public sealed class EditorPlayExecutionOptions
     /// Gets the factory for one isolated Play world.
     /// </summary>
     public required Func<ScriptExecutionSession> createSession { get; init; }
+
+    /// <summary>
+    /// Gets the input router shared with the application's local sessions.
+    /// </summary>
+    public required InputRouter input { get; init; }
 
     /// <summary>
     /// Gets the factory for the Game View's session-scoped input endpoint.

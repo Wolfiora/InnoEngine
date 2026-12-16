@@ -11,8 +11,8 @@ namespace Inno.Editor.PlayMode;
 /// </summary>
 /// <remarks>
 /// This composition boundary is not a script API. The factory must provide independent input and transient
-/// storage; it must never borrow the ordinary game's input queue or persistent sandbox. Resources added to
-/// the lifetime retire after the session and its modules. Preview simulation is owner-thread driven.
+/// storage. Preview resources retire after the modules stop, including failed startup. Preview simulation runs
+/// on the owner thread.
 /// </remarks>
 public sealed class EditorPreviewOptions
 {

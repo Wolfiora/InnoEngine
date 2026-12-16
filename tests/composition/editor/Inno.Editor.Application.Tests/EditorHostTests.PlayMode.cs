@@ -16,6 +16,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
+using Inno.Input.Runtime;
 using Inno.Plugins;
 using Inno.Runtime;
 using Inno.Scene;
@@ -375,6 +376,7 @@ public sealed partial class EditorHostTests
         execution = new EditorPlayExecutionOptions
         {
             createSession = createSession ?? (() => new ScriptExecutionSession(product.project, product.execution!)),
+            input = new InputRouter(),
             createInput = input.CreateBackend,
             encodeInput = new EditorExecutionInput().Encode,
             beginPublishedPlay = beginPublishedPlay,

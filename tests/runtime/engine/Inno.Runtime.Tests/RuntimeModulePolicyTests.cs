@@ -45,7 +45,10 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         {
             kind = RuntimeSessionKind.Preview,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createServices = _ => [RuntimeModuleFactory.For<World>(), stopped]
+            createServices = (
+                _,
+                _
+            ) => [RuntimeModuleFactory.For<World>(), stopped]
         };
         using RuntimeSession first = m_host.CreateSession(options);
         using RuntimeSession second = m_host.CreateSession(options);
@@ -256,7 +259,10 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         {
             kind = RuntimeSessionKind.Preview,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createServices = _ => [RuntimeModuleFactory.For<TimeoutProbeModule>(), timeout]
+            createServices = (
+                _,
+                _
+            ) => [RuntimeModuleFactory.For<TimeoutProbeModule>(), timeout]
         };
         Assert.Throws<RetirementTimeoutException>(() => host.CreateSession(options));
         Assert.Equal(0, timeout.releaseCount);
@@ -276,7 +282,10 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         {
             kind = RuntimeSessionKind.Preview,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createServices = _ => services
+            createServices = (
+                _,
+                _
+            ) => services
         });
 
     private static void StartProbe<T>(

@@ -2,8 +2,6 @@ using System;
 using System.Linq;
 using Xunit;
 using Inno.Adapter.Input;
-using Inno.Core.Events;
-using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
@@ -11,6 +9,7 @@ using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 using Inno.Input;
 using Inno.Input.Runtime;
+using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Testing.Runtime;
 
@@ -286,11 +285,10 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
         Assert.Empty(gameInput.connectedGamepads);
-        using InputModule freshInput = ModuleFixture.Start<InputModule>(
-            gameInput,
-            new IdentityAllocator(),
-            new EventDispatcher()
-        );
+        var router = new InputRouter();
+        RuntimeContext context = ModuleFixture.CreateContext<InputModule>(router);
+        context.resources.Own(router.Register(context.identities.domainID, gameInput.CreateBackend));
+        using InputModule freshInput = ModuleFixture.Start<InputModule>(context);
         freshInput.BeginFrame(default);
         Assert.Empty(freshInput.snapshot.devices);
         freshInput.EndFrame(default);

@@ -122,7 +122,10 @@ public sealed class EditorPreviewMiniAudioTests
         applicationID = "tests.preview.audio." + name,
         createLogSink = _ => new FileLogSink(Path.Combine(root, name, "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createServices = session => [
+        createServices = (
+            session,
+            _
+        ) => [
             RuntimeModuleFactory.For<AudioModule>(),
             output,
             audio.CreateBackend(session),

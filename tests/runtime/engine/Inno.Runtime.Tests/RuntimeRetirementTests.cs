@@ -28,7 +28,8 @@ public sealed class RuntimeRetirementTests
             )
             .Build();
         var resource = new Resource();
-        var failure = new StartupFailure(resource, failAttach);
+        var registration = new Resource();
+        var failure = new StartupFailure(resource, registration, failAttach);
         try
         {
             Exception error = Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
@@ -37,10 +38,18 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createServices = _ => [RuntimeModuleFactory.For<SessionFailure>(), failure]
+                createServices = (
+                    _,
+                    resources
+                ) =>
+                {
+                    resources.Own(registration);
+                    return [RuntimeModuleFactory.For<SessionFailure>(), failure];
+                }
             }));
             Assert.Equal("startup failure", error.Message);
             Assert.True(failure.observedRetainedResource);
+            Assert.Equal(1, registration.disposeCount);
             Assert.True(resource.disposed);
             Assert.Equal(1, resource.disposeCount);
             host.generations.EnsureReady("start after compensated startup");
@@ -75,7 +84,10 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createServices = _ => [RuntimeModuleFactory.For<StopPendingModule>(), new StopState(resource)]
+            createServices = (
+                _,
+                _
+            ) => [RuntimeModuleFactory.For<StopPendingModule>(), new StopState(resource)]
         });
         StopPendingModule pending = session.modules.Get<StopPendingModule>();
         Assert.Throws<RetirementPendingException>(session.Dispose);
@@ -109,7 +121,10 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createServices = _ => [RuntimeModuleFactory.For<PendingModule>(), work, resource]
+                createServices = (
+                    _,
+                    _
+                ) => [RuntimeModuleFactory.For<PendingModule>(), work, resource]
             });
             PendingModule pending = session.modules.Get<PendingModule>();
 
@@ -174,6 +189,7 @@ public sealed class RuntimeRetirementTests
 
     private sealed record StartupFailure(
         Resource resource,
+        Resource registration,
         bool failAttach
     ) {
         internal bool observedRetainedResource;
@@ -194,7 +210,12 @@ public sealed class RuntimeRetirementTests
     {
         protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
 
-        protected override void OnStop(RuntimeContext context) => Assert.False(context.services.Get<StartupFailure>().resource.disposed);
+        protected override void OnStop(RuntimeContext context)
+        {
+            StartupFailure failure = context.services.Get<StartupFailure>();
+            Assert.False(failure.resource.disposed);
+            Assert.False(failure.registration.disposed);
+        }
     }
 
     private sealed record StopState(Resource resource);

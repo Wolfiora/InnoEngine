@@ -21,6 +21,11 @@ namespace Inno.Engine.Default;
 public sealed class DefaultEngine
 {
     /// <summary>
+    /// Gets the router shared by sessions with independent input connections.
+    /// </summary>
+    public InputRouter input { get; } = new();
+
+    /// <summary>
     /// Gets the output shared by the application's playback sessions.
     /// </summary>
     public AudioOutput audio { get; } = new();
@@ -48,7 +53,7 @@ public sealed class DefaultEngine
             RuntimeModuleFactory.For<UIModule>(),
             RuntimeModuleFactory.For<AudioModule>(),
             RuntimeModuleFactory.For<RenderModule>(),
-            context.inputSource,
+            input,
             audio,
             rendering,
             new AnimationRuntimeOptions(),

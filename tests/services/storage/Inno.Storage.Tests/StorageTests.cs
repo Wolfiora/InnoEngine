@@ -183,7 +183,10 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createServices = _ =>
+                createServices = (
+                    _,
+                    _
+                ) =>
                 [
                     RuntimeModuleFactory.For<StorageModule>(),
                     RuntimeModuleFactory.For<StorageProbe>(),
