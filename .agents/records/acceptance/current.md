@@ -2,6 +2,26 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Gameplay feature integration
+
+Windows x64 Debug. Base `master` at `a0d08b001`, scene PR #148 at `3b3b1dfe6`. Source commit `be46e91e2`, tree `eb3377438d2b91e96f24304485f2cb4a66a6f3e2`. Build logs and test results are local under `artifacts/gameplay-integration-3b3b1dfe6`. The integration started at #148. The source branches and master were unchanged.
+
+| Port | Original tip | Integration PR | Accepted ownership |
+| --- | --- | --- | --- |
+| Rendering | `467584cc6` | #149 | Scoped provider batches, Session requests and named output overlays |
+| Input | `e86bb704c` | #150 | Per-frame actions, project profiles, binding history and stored overrides |
+| UI | `6ab5d4720` | #151 | Shared document and font retirement, isolated backends and per-view submissions |
+| Animation | `b1a1a888f` | #152 | Session playback, scene binding, asynchronous inspection and explicit recovery |
+| Audio | `77b472065` | #153 | Edit audition, worker decoding, mixer state and deployment checks |
+
+- The initial planner selected 267 affected owners and 350 checks. Local acceptance was limited to affected contracts, representative consumers and targeted Windows builds. Full cross-platform acceptance remains unverified.
+- The early input merge exposed stale input test setup, missing event imports, a viewport reference and a counter field in the wrong generated script. Those were fixed before the isolated Play repair scenario passed. UI resource extraction required redirecting language checks. The initial native launch lacked a deployment index. Retrying with the official Editor's SDK target and product properties passed all 15 RmlUi service checks (`nativeUI2`).
+- The first merged worker run (`liveCombo`) passed. A later run (`liveFinal`) observed the grouped edit before the worker was ready. The scenario now waits for the existing admission signal after the preceding rejected operation. The same submission, fault, atomic rollback and history assertions remain. All four cases passed together in `liveRepeat`.
+- The combined targeted runs passed 268 distinct tests with zero skips. Input 31, UI 7, animation 30, audio runtime 55, rendering runtime 86, asset history and editor audio 17, runtime property binding and recovery 2, scripting 2, editor input and viewports 10, isolated workers 4 and scene serialization and Transform 24. Use the corresponding `*Final` results with `liveRepeat` and `sceneRepeat`. The seven audio ownership cases in `featuresRepeat` were rechecked and counted only once.
+- Initial source and metadata findings covered formatting, member order, explicit XML, argument layout and reference groups. After correction, `releaseCheckedArch.log` passed the source architecture check for 267 projects and style and XML checks for 318 changed sources. The initial absolute project selection failed. Relative paths selected all 36 production owners, and `finalMeta3.log` passed compiled API validation.
+- Build CLI, Avalonia, Player runtime and Windows Editor built successfully. The Editor build reported deferred automatic cache maintenance. No artifacts were retired. The focused Rendering2D package and FlappyBird with installed plugins compiled in separate sample copies. Complete Rendering2D Editor authoring still depends on retired contracts.
+- These ports do not demonstrate default GPU composition of UI mesh deltas, isolated action telemetry in the Editor, asset reference resolution in custom authoring settings (#146), interactive or hardware acceptance, Player distribution, remote CI, performance or Docs publication. No GUI was used.
+
 ## Scene behavior ownership
 
 Windows x64 Debug against `a0d08b001` (merge of #147). The staged source and test tree before this record was `b96ed08dacabe73976d59ca63e617a2a25c14023`. Local logs and TRX files are under `artifacts/scene-behaviors-a0d08b001`.
