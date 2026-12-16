@@ -2,6 +2,31 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Module shutdown, isolation and preview restart
+
+Windows x64 Debug, source `38fae8c6f` following `f4bf5d9c9` on `refactor/split-module-ownership`. The PR base is `a96a3e4c6`. Evidence is in `artifacts/module-recovery-f4bf5d9c9`. The earlier launch and API records below are historical.
+
+- Host, Runtime and Editor modules have a single cleanup override, `OnStop`. It also compensates partial startup. A pending stop can be retried. Completed stop callbacks do not run again while Core Jobs drains. Callback subscriptions, queued background work and IO admission use Core Execution. Work that is already executing must cooperate with shutdown.
+- When an external Host or Runtime callback fails, the pipeline quarantines that module and downstream consumers, keeps unrelated callbacks running and balances open frame cleanup. Editor update failures follow the dependency graph. A failed update barrier only disables its owner. Isolated Editor errors reach the host diagnostics.
+- An exited or unresponsive authoring process loses the entire worker generation. The editor attempts one automatic replacement for the same deployed content. Another failure stays visible until code changes or an explicit compilation succeeds. A successful manual rebuild with unchanged sources can recreate a lost worker.
+- A successful script reload restarts published client previews from the editing scene after old readbacks drain. The logical preview ID, initializer input, random seed, pause, rate and view dimensions survive. Runtime progress, live scene references and in-flight captures do not. Failed compilation leaves the previous preview running.
+
+### Review
+
+Architecture and organization keep scheduling in Core Jobs and admission ownership in Core Execution. The existing pipelines own fault handling. The preview module owns replay of detached start arguments. The abstraction remains three module declarations with a single cleanup hook, with no new script-facing contract. Reuse and extensibility are exercised by real project modules running through the same dependency and frame paths. The failure boundary is still one process for the entire isolated generation. Arbitrary threads, external subscriptions, unmanaged allocations and non-returning in-process callbacks require author cleanup or process termination.
+
+State and interaction checks cover partial startup, pending work, script deletion and replacement, canceled capture, stale scene references, independently updating modules, manual recovery and ordinary Play. Editor Core and Interactions cover Undo, Redo and menu queries. Presentation changes are confined to icon resource retirement. Layout, menu labels and visual styling are unchanged. Control granularity is unchanged. No interactive visual assessment, input device session, performance comparison or long-running memory convergence test was performed.
+
+### Acceptance
+
+Repository source architecture passed for 266 projects. Naming, style and XML checks covered 35 changed C# files with no outstanding findings. Compiled API validation passed for 17 affected projects. Avalonia built in Debug. The script compiler rejects the removed cleanup override and module resource transfer methods.
+
+731 distinct tests passed across 17 test projects. The selected scripting cases use real workers. They include two consecutive process exits, manual recovery with unchanged code, a blocked update, failed and successful reloads, an active capture, and a failing provider in each of the authoring and preview workers. Final TRX directories are `exec1`, `jobs1`, `modules`, `extreload`, `runtime2`, `input`, `audio`, `render`, `core5`, `inter2`, `features2`, `settings2`, `playmode`, `icons`, `app2`, `scripts4`, `reload1`.
+
+The initial test build lacked a direct Jobs reference and a panel fixture still used the old type name. The first source check flagged the visibility of a lifetime field. A private field now stays behind the common frame callback. A failing barrier property originally disabled its consumers. The existing test exposed that regression and now passes. Two initial scripting cases exceeded the existing startup deadline under concurrent SDK work. The recovery test also exposed the distinction between a completed compilation ticket and the next ready editor frame. The final tests use the original timeouts and require successful publication, a live worker and resolved diagnostics.
+
+The local validation plan selected 113 checks for 63 affected owners. This run covered selected checks from the plan. Native products, full product journeys, cross-platform validation and Docs export were not run. No separate Docs edits, publication or release were made.
+
 ## Editor frames and manual resource cleanup
 
 Windows x64 Debug, source `1c70ead4d` following `fe6e4df35`. This replaces the request-driven update behavior described below. Editor frames now supply time and focus to the isolated generation. Each admitted tick updates its dependency graph once. Eight pending frames bound queue growth and excess elapsed time carries forward. A two-second deadline starts after admission to the worker channel. A stalled worker loses its entire generation. A replacement can start after the failed process exits. Module authors release their own resources in OnStop, including partial startup. The engine still unwinds its service bindings, subscriptions and tracked work.
