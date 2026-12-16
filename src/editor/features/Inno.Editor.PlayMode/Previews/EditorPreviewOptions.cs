@@ -22,9 +22,13 @@ public sealed class EditorPreviewOptions
     public EditorPlayExecutionOptions? execution { get; init; }
 
     /// <summary>
-    /// Gets the factory creating fresh subsystem bindings for each candidate preview.
+    /// Creates the fixed platform objects for each local session.
     /// </summary>
-    public required Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; }
+    public Func<RuntimeSession, LifetimeScope, string, IReadOnlyList<object>> createBackends { get; init; } = static (
+        _,
+        _,
+        _
+    ) => [];
 
     /// <summary>
     /// Gets the borrowed product input owner, or null for a host without interactive preview surfaces.

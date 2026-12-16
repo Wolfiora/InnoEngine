@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -7,15 +6,18 @@ namespace Inno.Editor.Scene;
     "authoring/invoke",
     description = "Invokes one versioned project command and applies its edits as a single history entry."
 )]
-internal sealed class InvokeAuthoringAction(SceneQueries scenes) : EditorAction<EngineObject, AuthoringInvocation>
+internal sealed class InvokeAuthoringAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<AuthoringInvocation>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<EngineObject, AuthoringInvocation> context)
-        => context.targets.Count == 1 && scenes.CanInvoke(context.argument)
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The command requires one target and an idle, current authoring generation.");
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, AuthoringInvocation> context)
+        => context.targets.Count == 1
+           ? Availability(edits.CheckAuthoringCommand(context.target, context.argument))
+           : EditorActionAvailability.Unavailable("The command requires one authoring target.");
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<EngineObject, AuthoringInvocation> context)
-        => scenes.Invoke(EditorObjectReference.Capture(context.target), context.argument, context.cancellationToken);
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, AuthoringInvocation> context)
+        => Complete(edits.InvokeAuthoringCommandAsync(context.target, context.argument, context.cancellationToken), [context.target]);
 }

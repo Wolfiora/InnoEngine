@@ -93,7 +93,7 @@ internal sealed partial class EditorSceneWorkspace
         string oldPath,
         string newPath
     ) {
-        foreach (SceneDocument document in m_documents.Values)
+        foreach (SceneDocument document in m_store.documents.Values)
         {
             if (!string.Equals(document.sourcePath, oldPath, StringComparison.OrdinalIgnoreCase)
                 || document.scene.isDestroyed
@@ -110,7 +110,7 @@ internal sealed partial class EditorSceneWorkspace
         string newPath
     ) {
         string oldPrefix = oldPath + "/";
-        foreach (SceneDocument document in m_documents.Values)
+        foreach (SceneDocument document in m_store.documents.Values)
         {
             if (document.scene.isDestroyed
                 || !document.sourcePath.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)
@@ -227,7 +227,7 @@ internal sealed partial class EditorSceneWorkspace
         for (int i = 0; i < loaded.Count; i++)
         {
             GameScene scene = loaded[i];
-            if (m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
+            if (m_store.documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
                 && !ReferenceEquals(document.scene, scene)
             ) {
                 document.scene = scene;

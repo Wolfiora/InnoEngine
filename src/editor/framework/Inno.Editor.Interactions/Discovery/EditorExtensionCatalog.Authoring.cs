@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
+using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
@@ -70,7 +71,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             };
             languages.Add(language.id, new TextLanguageRegistration(declaration, provider));
         }
-        List<ModuleRegistration> modules = [.. snapshot.hostModules];
+        List<ModuleRegistration> modules = [.. snapshot.modules[..snapshot.hostModules.Length]];
         var glyphs = new HashSet<string>(StringComparer.Ordinal);
         foreach (AuthoringModule declaration in manifest.modules)
         {
@@ -91,7 +92,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
                 module = new ProjectModule();
             }
             var attribute = new EditorModuleAttribute(declaration.id);
-            modules.Add(new ModuleRegistration(attribute, module.GetType(), module, false, declaration.pluginID, declaration.name));
+            modules.Add(new ModuleRegistration(attribute, module.GetType(), module, false, declaration.pluginID, declaration));
         }
         List<PanelRegistration> panels = [.. snapshot.hostPanels];
         foreach (AuthoringPanel panel in manifest.panels)
@@ -155,6 +156,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         private readonly Guid m_generation = snapshot.generation;
         private readonly ActionRegistration[] m_previousActions = snapshot.actions;
         private readonly QueryRegistration[] m_previousQueries = snapshot.queries;
+        private readonly DependencyGraph<string> m_previousGraph = snapshot.moduleGraph;
         private readonly ModuleRegistration[] m_previousModules = snapshot.modules;
         private readonly StateRegistration[] m_previousState = snapshot.state;
         private readonly PanelRegistration[] m_previous = snapshot.panels;
@@ -175,7 +177,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         public void Apply()
         {
             catalog.m_interactions.RetireClientEdit();
-            catalog.m_interactions.PrepareGenerationTransition();
+            catalog.m_interactions.PrepareGenerationTransition(modules.Select(item => item.module));
             m_transition = true;
             handlers.Activate();
             settings?.Apply();
@@ -188,6 +190,12 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             snapshot.generation = Guid.NewGuid();
             snapshot.actions = actions;
             snapshot.queries = queries;
+            snapshot.moduleGraph = CreateGraph(modules);
+            foreach (ModuleRegistration host in snapshot.hostModules)
+            {
+                string id = host.attribute.id;
+                snapshot.moduleGraph.ReplaceDependencies(id, m_previousGraph.GetDependencies(id));
+            }
             snapshot.modules = modules;
             snapshot.state = [.. snapshot.hostState, .. state];
             for (int index = snapshot.hostModules.Length; index < modules.Length; index++)
@@ -234,6 +242,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             snapshot.actions = m_previousActions;
             snapshot.queries = m_previousQueries;
             snapshot.panels = m_previous;
+            snapshot.moduleGraph = m_previousGraph;
             snapshot.modules = m_previousModules;
             snapshot.state = m_previousState;
             catalog.m_projectLanguages = m_languages;
@@ -289,23 +298,21 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
     ) : EditorContentPanel
     {
         /// <inheritdoc/>
-        protected override void BuildContent(
-            EditorPanelContent content,
-            EditorContext context
-        ) {
+        protected override void BuildContent(EditorContext context)
+        {
             if (declaration.preview is { } preview)
             {
                 EditorActionRequest request = factory!.CreatePreview(context, preview.initializer, preview.initialState, preview.paused);
-                content.StartPreview(context.actions, request);
+                ui.StartPreview(context.actions, request);
             }
             for (int index = 0; index < contracts.Length; index++)
             {
                 AuthoringReference field = declaration.references![index];
-                content.AddAssetReference(contracts[index], field.label, null, _ => {});
+                ui.AddAssetReference(contracts[index], field.label, null, _ => {});
             }
             foreach (string label in declaration.labels)
             {
-                content.AddLabel(label);
+                ui.AddLabel(label);
             }
         }
     }

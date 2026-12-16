@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -362,19 +363,8 @@ public sealed partial class CliWorkflowTests
             })
         );
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/enter" }));
-        JsonElement playState = await owner.SendAsync(new { operation = "query", query = "play-mode/state" });
-        Succeeded(playState);
-        for (int attempt = 0; attempt < 20
-                              && playState.GetProperty("data").GetProperty("outputGeneration").GetUInt64() == 0;
-             attempt++
-        ) {
-            await Task.Delay(25);
-            playState = await owner.SendAsync(new { operation = "query", query = "play-mode/state" });
-            Succeeded(playState);
-        }
-        JsonElement playData = playState.GetProperty("data");
+        JsonElement playData = await WaitForGameOutputAsync();
         ulong playGeneration = playData.GetProperty("outputGeneration").GetUInt64();
-        Assert.NotEqual(0UL, playGeneration);
         object[] playTargets = [Target(playData.GetProperty("scenes")[0])];
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/pause" }));
         Succeeded(
@@ -426,16 +416,52 @@ public sealed partial class CliWorkflowTests
             $"Unexpected CLI cleanup diagnostic: {stderr}"
         );
 
+        async Task<JsonElement> WaitForGameOutputAsync()
+        {
+            // Play can acknowledge entry before the compositor installs the first worker frame.
+            Stopwatch elapsed = Stopwatch.StartNew();
+            while (true)
+            {
+                JsonElement response = await owner.SendAsync(new { operation = "query", query = "play-mode/state" });
+                Succeeded(response);
+                JsonElement data = response.GetProperty("data");
+                if (data.TryGetProperty("failure", out JsonElement failure) && failure.ValueKind == JsonValueKind.String)
+                {
+                    Assert.Fail($"Play failed before the first Game output: {failure.GetString()}");
+                }
+                if (data.GetProperty("outputGeneration").GetUInt64() != 0)
+                {
+                    return data;
+                }
+                if (elapsed.Elapsed >= TimeSpan.FromSeconds(30))
+                {
+                    RetainEditorFailure(editor);
+                    await RetainEditorLogsAsync(editor);
+                    throw new TimeoutException($"Game output stayed unavailable for {elapsed.Elapsed}: {data.GetRawText()}");
+                }
+                await Task.Delay(50);
+            }
+        }
+
         async Task AssertGameInputMarkerAsync(string expectedName)
         {
-            JsonElement objects = await owner.SendAsync(
-                new { operation = "query", query = "scene/objects", targets = playTargets }
-            );
-            Succeeded(objects);
+            JsonElement objects = default;
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                objects = await owner.SendAsync(
+                    new { operation = "query", query = "scene/objects", targets = playTargets }
+                );
+                Succeeded(objects);
+                if (objects.GetProperty("data").EnumerateArray().Any(item => (
+                        item.GetProperty("name").GetString() == expectedName
+                    ))
+                ) {
+                    return;
+                }
+                await Task.Delay(25);
+            }
             Assert.True(
-                objects.GetProperty("data").EnumerateArray().Any(item => (
-                    item.GetProperty("name").GetString() == expectedName
-                )),
+                false,
                 $"The loaded Game did not expose its {expectedName} input marker: {objects.GetRawText()}"
             );
         }

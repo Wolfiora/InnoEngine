@@ -19,27 +19,16 @@ namespace Inno.Editor.Shaders;
 /// <summary>
 /// Renders isolated Shader previews using the active generation's rendering contracts.
 /// </summary>
-[EditorModule("rendering.shader-preview-providers", order: 175)]
+[EditorModule("rendering.shader-preview-providers", order = 175)]
 public sealed class ShaderPreviewProviders : EditorModule
 {
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
-    private readonly TypeCatalog m_types;
-    private readonly Registry m_registry;
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-
-    internal ShaderPreviewProviders(
-        TypeCatalog types,
-        AssetPipeline assets,
-        SerializationRegistry serialization
-    ) {
-        m_types = types;
-        m_registry = new Registry(types);
-        m_assets = assets;
-        m_serialization = serialization;
-    }
+    private TypeCatalog m_types = default!;
+    private Registry m_registry = default!;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
 
     /// <summary>
     /// Captures a standalone raster draft with an Editor-local preview technique when the graph has no authored techniques.
@@ -126,6 +115,18 @@ public sealed class ShaderPreviewProviders : EditorModule
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => m_registry.Dispose();
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_types = types;
+        m_registry = new Registry(types);
+        m_assets = assets;
+        m_serialization = serialization;
+    }
 
     private bool TryResolve(
         ShaderPreviewContext context,

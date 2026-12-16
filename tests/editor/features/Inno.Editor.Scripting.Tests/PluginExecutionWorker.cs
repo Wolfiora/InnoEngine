@@ -13,6 +13,7 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
+using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Input;
@@ -100,11 +101,9 @@ internal sealed class PluginExecutionWorker(
         using var input = new EventInputSource(1, supportsTextInput: true);
         using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
         {
-            kind = scenario == "input" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
+            kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = _ => [RuntimeSubsystemBinding.For(
-                owner => new InputRuntime(input.CreateBackend(), owner.identities, owner.events)
-            )]
+            createBackends = _ => [input.CreateBackend()]
         });
         List<IModuleSource> sources = [];
         m_worker.LoadCompilation(channel, project, host.modules, Bind, cancellationToken);
@@ -163,6 +162,10 @@ internal sealed class PluginExecutionWorker(
             {
                 CheckInput(host, session, input);
             }
+            else if (scenario == "scene")
+            {
+                CheckScene(host, session, request.deltaTime);
+            }
             else
             {
                 CheckDevices(session, request.deltaTime, trace);
@@ -189,6 +192,26 @@ internal sealed class PluginExecutionWorker(
             sources.Add(source);
             return source;
         }
+    }
+
+    private void CheckScene(
+        EngineHost host,
+        RuntimeSession session,
+        float deltaTime
+    ) {
+        using IDisposable scope = session.EnterExecutionScope();
+        TypeCacheSnapshot catalog = host.types.current;
+        Type[] pluginTypes = [.. catalog.types.Select(reference => reference.Resolve(catalog))];
+        GameScene scene = SceneManager.LoadNewScene("Plugin scene");
+        GameObject owner = scene.CreateObject("Plugin owner");
+        GameComponent component = owner.AddComponent(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneComponent"));
+        GameSystem system = scene.AddSystem(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneSystem"));
+
+        session.Tick(deltaTime);
+
+        Assert.Same(system, SceneManager.FindCommitted<GameSystem>(system.identity.persistentID));
+        SerializedProperty value = Assert.Single(host.serialization.GetProperties(component), property => property.name == "value");
+        Assert.Equal(1, Assert.IsType<int>(value.GetValue()));
     }
 
     private void RunSnapshots(
@@ -229,10 +252,7 @@ internal sealed class PluginExecutionWorker(
                         kind = RuntimeSessionKind.Play,
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
-                        createSubsystems = _ =>
-                        [
-                            RuntimeSubsystemBinding.For(_ => new StorageRuntime(new FileSystemApplicationStorage(storage)))
-                        ]
+                        createBackends = _ => [new FileSystemApplicationStorage(storage)]
                     })
                 );
             }
@@ -261,7 +281,7 @@ internal sealed class PluginExecutionWorker(
         float deltaTime,
         string trace
     ) {
-        InputRuntime input = session.subsystems.GetRequiredSubsystem<InputRuntime>();
+        InputRuntime input = session.modules.Get<InputRuntime>();
         session.Tick(deltaTime);
         if (scenario == "removed")
         {
@@ -269,8 +289,8 @@ internal sealed class PluginExecutionWorker(
             return;
         }
 
-        Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        Assert.Contains(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
+        Assert.Contains(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
+        Assert.Contains(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
         if (m_controller is null)
         {
             session.Tick(deltaTime);
@@ -288,9 +308,9 @@ internal sealed class PluginExecutionWorker(
 
     private void CheckRemoved(RuntimeSession session)
     {
-        Assert.Empty(session.subsystems.GetRequiredSubsystem<InputRuntime>().snapshot.devices);
-        Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
-        Assert.DoesNotContain(session.subsystems.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
+        Assert.Empty(session.modules.Get<InputRuntime>().snapshot.devices);
+        Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
+        Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
     }
 
     private void CheckInput(

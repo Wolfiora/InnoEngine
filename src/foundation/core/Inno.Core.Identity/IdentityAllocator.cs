@@ -11,7 +11,7 @@ public sealed class IdentityAllocator : IDisposable
 {
     private readonly IdentityRegistry m_registry;
     private readonly object m_observerSync = new();
-    private Action<IdentityObject>? m_objectUnregistered;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<IdentityObject>> m_objectUnregistered = new();
 
     /// <summary>
     /// Creates an isolated runtime identity domain.
@@ -89,14 +89,14 @@ public sealed class IdentityAllocator : IDisposable
             lock (m_observerSync)
             {
                 ObjectDisposedException.ThrowIf(m_registry.retired, this);
-                m_objectUnregistered += value;
+                m_objectUnregistered.Add(value);
             }
         }
         remove
         {
             lock (m_observerSync)
             {
-                m_objectUnregistered -= value;
+                m_objectUnregistered.Remove(value);
             }
         }
     }
@@ -206,7 +206,7 @@ public sealed class IdentityAllocator : IDisposable
         Action<IdentityObject>? handlers;
         lock (m_observerSync)
         {
-            handlers = m_objectUnregistered;
+            handlers = m_objectUnregistered.snapshot;
         }
         if (handlers is null)
         {
@@ -291,7 +291,7 @@ public sealed class IdentityAllocator : IDisposable
         lock (m_observerSync)
         {
             m_registry.Retire();
-            m_objectUnregistered = null;
+            m_objectUnregistered.Clear();
         }
     }
 

@@ -17,66 +17,6 @@ namespace Inno.Editor.Scene;
 public sealed partial class SceneEdits
 {
     /// <summary>
-    /// Refreshes one component from the running Play world and optionally applies a serialized change.
-    /// </summary>
-    /// <param name="id">
-    /// Stable identity in the currently presented Play scene.
-    /// </param>
-    /// <param name="change">
-    /// Synchronous owner-thread edit. Return false to reject the change. The caller owns its history entry.
-    /// </param>
-    /// <returns>
-    /// The borrowed presentation component for this update, or null outside Play, after removal or on rejection.
-    /// </returns>
-    [ScriptingApiIgnore]
-    public GameComponent? AccessPlayComponent(
-        Guid id,
-        Func<GameComponent, bool>? change = null
-    ) {
-        using IDisposable scope = m_workspace.EnterSceneExecutionScope();
-        if (m_workspace.canPersist || m_workspace.Find<GameComponent>(id) is not { isDestroyed: false } target)
-        {
-            return null;
-        }
-        m_workspace.RefreshPlayProperties(target);
-        if (change is null)
-        {
-            return target;
-        }
-        IReadOnlyList<SerializationPropertySnapshot> before = Capture();
-        try
-        {
-            if (change(target))
-            {
-                IReadOnlyList<SerializationPropertySnapshot> after = Capture();
-                List<string> changed = [];
-                for (int index = 0; index < before.Count; index++)
-                {
-                    if (!before[index].data.Span.SequenceEqual(after[index].data.Span))
-                    {
-                        changed.Add(after[index].name);
-                    }
-                }
-                if (changed.Count != 0)
-                {
-                    m_workspace.PublishPlayProperties(target, changed, after);
-                }
-                return target;
-            }
-        }
-        catch (Exception exception)
-        {
-            RollbackAndRethrow(exception, () => RestoreSnapshots(target, before));
-            throw;
-        }
-        RestoreSnapshots(target, before);
-        return null;
-
-        IReadOnlyList<SerializationPropertySnapshot> Capture()
-            => m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
-    }
-
-    /// <summary>
     /// Renames a loaded scene and records the two display strings.
     /// </summary>
     /// <param name="scene">
@@ -88,7 +28,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// The user-facing history entry name.
     /// </param>
-    public void RenameScene(
+    private void RenameLocalScene(
         GameScene scene,
         string name,
         string historyName = "Rename Scene"
@@ -120,7 +60,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// The user-facing history entry name.
     /// </param>
-    public void RenameGameObject(
+    private void RenameLocalGameObject(
         GameObject gameObject,
         string name,
         string historyName = "Rename GameObject"
@@ -152,7 +92,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// An optional user-facing history entry name.
     /// </param>
-    public void SetGameObjectActive(
+    private void SetLocalGameObjectActive(
         GameObject gameObject,
         bool active,
         string? historyName = null
@@ -173,25 +113,7 @@ public sealed partial class SceneEdits
         );
     }
 
-    /// <summary>
-    /// Changes the tag of a live GameObject and records the two ordinal tag strings.
-    /// </summary>
-    /// <param name="gameObject">
-    /// The live GameObject whose tag should change.
-    /// </param>
-    /// <param name="tag">
-    /// The requested non-empty tag.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="gameObject"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="tag"/> or <paramref name="historyName"/> is empty.
-    /// </exception>
-    public void SetGameObjectTag(
+    private void SetLocalGameObjectTag(
         GameObject gameObject,
         string tag,
         string historyName = "Set GameObject Tag"
@@ -213,25 +135,7 @@ public sealed partial class SceneEdits
         );
     }
 
-    /// <summary>
-    /// Changes the layer of a live GameObject and records the two stable numeric layer slots.
-    /// </summary>
-    /// <param name="gameObject">
-    /// The live GameObject whose layer should change.
-    /// </param>
-    /// <param name="layer">
-    /// The requested project layer slot.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="gameObject"/> is <see langword="null"/>.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    /// Thrown when <paramref name="historyName"/> is empty.
-    /// </exception>
-    public void SetGameObjectLayer(
+    private void SetLocalGameObjectLayer(
         GameObject gameObject,
         GameLayer layer,
         string historyName = "Set GameObject Layer"
@@ -272,7 +176,7 @@ public sealed partial class SceneEdits
     /// <returns>
     /// <see langword="true"/> when the property value changed and a history entry was recorded.
     /// </returns>
-    public bool ChangeProperty(
+    private bool ChangeProperty(
         EngineObject target,
         string propertyName,
         Action mutation,
@@ -283,9 +187,12 @@ public sealed partial class SceneEdits
         ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
         ArgumentNullException.ThrowIfNull(mutation);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
+        if (m_workspace.playHierarchy is not null)
+        {
+            throw new InvalidOperationException("Worker properties require an exact projected target.");
+        }
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(ResolveOwnerScene(target));
-        m_workspace.RefreshPlayProperties(target);
         IReadOnlyList<SerializationPropertySnapshot> before = OrderPropertySnapshots(
             m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets),
             propertyName
@@ -345,29 +252,16 @@ public sealed partial class SceneEdits
             return false;
         }
         ScenePropertyHistoryData data = ScenePropertyHistoryData.Create(target.identity.persistentID, propertyName, [.. deltas]);
-        bool published = false;
         RecordWithRollback(
-            () =>
-            {
-                m_workspace.PublishPlayProperties(target, deltas.Select(static delta => delta.propertyName), after);
-                published = true;
-                m_interactions.history.RecordApplied(
-                    historyName,
-                    new EditorHistoryChange(
-                        SceneHistoryKinds.PROPERTY,
-                        EditorHistoryPayload.FromBytes(data.Encode()),
-                        mergeKey
-                    )
-                );
-            },
-            () =>
-            {
-                RestorePropertyDeltas(target, deltas, useAfter: false);
-                if (published)
-                {
-                    m_workspace.PublishPlayProperties(target, deltas.Select(static delta => delta.propertyName), before);
-                }
-            }
+            () => m_interactions.history.RecordApplied(
+                historyName,
+                new EditorHistoryChange(
+                    SceneHistoryKinds.PROPERTY,
+                    EditorHistoryPayload.FromBytes(data.Encode()),
+                    mergeKey
+                )
+            ),
+            () => RestorePropertyDeltas(target, deltas, useAfter: false)
         );
         return true;
     }

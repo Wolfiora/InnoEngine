@@ -40,5 +40,5 @@ internal sealed class RedoEditorAction : EditorAction
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
-        => EditorActionResult.FromHistory(context.history.Redo());
+        => EditorActionResult.FromHistory(context.history.RedoAsync());
 }

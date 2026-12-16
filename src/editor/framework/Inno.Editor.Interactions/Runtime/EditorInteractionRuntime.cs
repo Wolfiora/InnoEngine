@@ -8,6 +8,7 @@ using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
@@ -86,11 +87,15 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// The host-owned logging router used by editor infrastructure.
     /// </param>
     /// <param name="hostServices">
-    /// Stable host-owned services that editor extension constructors may request by assignable contract. Services
+    /// Stable host-owned services that modules resolve through <see cref="EditorContext.services"/> and other
+    /// editor extension constructors may request by assignable contract. Services
     /// implementing <see cref="IEditorShutdownParticipant"/> advance their own retirement after a client barrier.
     /// </param>
     /// <param name="enterExecution">
     /// Opens the owning product session for synchronous callbacks. Standalone catalogs may omit a session.
+    /// </param>
+    /// <param name="moduleIDs">
+    /// Optional module IDs for a reduced host. Omit to discover all modules.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="context"/> or <paramref name="hostServices"/> is <see langword="null"/>.
@@ -100,7 +105,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         TypeCatalog types,
         LogRouter logs,
         IEnumerable<object> hostServices,
-        Func<IDisposable>? enterExecution = null
+        Func<IDisposable>? enterExecution = null,
+        IEnumerable<string>? moduleIDs = null
     ) : base(context)
     {
         ArgumentNullException.ThrowIfNull(types);
@@ -108,7 +114,18 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         ArgumentNullException.ThrowIfNull(hostServices);
         m_enterExecution = enterExecution;
         Logger logger = logs.CreateLogger<EditorInteractionRuntime>();
-        object[] services = hostServices.ToArray();
+        TypeCacheSnapshot snapshot = types.current;
+        var classifier = new AssemblyClassifier();
+        IEnumerable<object> stores = snapshot.GetTypesImplementing<IEditorDocumentStore>()
+            .Select(reference => reference.Resolve(snapshot))
+            .Where(type => (
+                !type.IsAbstract
+                && !type.Assembly.IsCollectible
+                && classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                && domain == AssemblyDomain.InnoInternal
+            ))
+            .Select(snapshot.CreateInstance);
+        object[] services = [..hostServices, ..stores];
         m_shutdownParticipants = services.OfType<IEditorShutdownParticipant>().ToArray();
         m_interactions = new EditorInteractions(
             context,
@@ -124,10 +141,12 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             m_interactions,
             logger,
             new object[] { logs }.Concat(services),
-            InvalidateDescriptions
+            InvalidateDescriptions,
+            moduleIDs
         );
         m_interactions.Attach(m_catalog);
         AttachModuleLookup(m_catalog);
+        context.serviceLookup = m_catalog.services;
         context.interactionHost = m_interactions;
     }
 
@@ -312,6 +331,10 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         }
         m_disposed = true;
         DetachModuleLookup(m_catalog);
+        if (ReferenceEquals(context.serviceLookup, m_catalog.services))
+        {
+            context.serviceLookup = null;
+        }
         context.interactionHost = null;
         m_panels = [];
         m_modals = [];

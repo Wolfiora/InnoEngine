@@ -55,10 +55,10 @@ public sealed class GameRuntimeManifest : ISerializable
     public GameRuntimePlugin[] plugins { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the dependency-ordered managed modules in the frozen Player generation.
+    /// Gets or sets the dependency-ordered managed code units in the frozen Player generation.
     /// </summary>
     [SerializableProperty]
-    public GameRuntimeModule[] modules { get; set; } = [];
+    public GameRuntimeCodeUnit[] modules { get; set; } = [];
 
     /// <summary>
     /// Validates startup identity, dimensions, scene, and Plugin ordering.
@@ -100,27 +100,14 @@ public sealed class GameRuntimeManifest : ISerializable
             throw new InvalidDataException("Game Plugin contributions and runtime modules cannot be null.");
         }
 
-        var accepted = new HashSet<string>(StringComparer.Ordinal);
-        foreach (GameRuntimePlugin plugin in plugins)
-        {
-            plugin.Validate();
-            if (!accepted.Add(plugin.id))
-            {
-                throw new InvalidDataException($"Game Plugin '{plugin.id}' is declared more than once.");
-            }
-            string? missing = plugin.dependencies.FirstOrDefault(dependency => !accepted.Contains(dependency));
-            if (missing is not null)
-            {
-                throw new InvalidDataException($"Game Plugin '{plugin.id}' appears before dependency '{missing}'.");
-            }
-        }
+        GameRuntimePlugin.ValidateContributions(plugins);
 
+        var accepted = new HashSet<string>(StringComparer.Ordinal);
         if (modules.Length == 0)
         {
             throw new InvalidDataException("A game runtime manifest requires a managed module generation.");
         }
-        accepted.Clear();
-        foreach (GameRuntimeModule module in modules)
+        foreach (GameRuntimeCodeUnit module in modules)
         {
             if (module is null)
             {
@@ -151,11 +138,6 @@ public sealed class GameRuntimeManifest : ISerializable
     public IReadOnlyList<ProjectSettingsContributor> CreateSettingContributors()
     {
         Validate();
-        return plugins.Select(static plugin => new ProjectSettingsContributor(
-            plugin.id,
-            plugin.dependencies,
-            plugin.overrides,
-            plugin.settings
-        )).ToArray();
+        return GameRuntimePlugin.CreateSettingContributors(plugins);
     }
 }

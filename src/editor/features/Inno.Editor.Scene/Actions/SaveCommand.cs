@@ -4,7 +4,6 @@ using System.Linq;
 using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -12,7 +11,8 @@ namespace Inno.Editor.Scene;
 [EditorMenu(SceneActionIDs.SAVE, "editor/main-menu", "File/Save", order: 100)]
 [EditorShortcut(SceneActionIDs.SAVE, KeyCode.S, primary: true)]
 internal sealed class SaveCommand(
-    IEditorSceneWorkspace workspace,
+    SceneQueries queries,
+    SceneEdits edits,
     IEditorDocumentService documents,
     LogRouter logs
 ) : EditorAction
@@ -29,8 +29,8 @@ internal sealed class SaveCommand(
     /// The validated editor action state that represents the completed operation.
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
-        => workspace.canPersist
-           && (workspace.activeScene is not null || documents.documents.Any(static document => document.isDirty))
+        => edits.canPersistDocuments
+           && (queries.GetAuthoringScenes(count: 1).Count != 0 || documents.documents.Any(static document => document.isDirty))
            ? EditorActionAvailability.available
            : EditorActionAvailability.Unavailable("No open scene or unsaved document can be saved in this Editor session.");
 
@@ -45,22 +45,53 @@ internal sealed class SaveCommand(
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
     {
-        bool savedDocuments = documents.SaveAll();
-        try
+        context.cancellationToken.ThrowIfCancellationRequested();
+        if (!edits.canPersistDocuments)
         {
-            IReadOnlyList<GameScene> scenes = workspace.scenes;
-            for (int i = 0; i < scenes.Count; i++)
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Saving requires the authoring workspace.");
+        }
+        int savedDocuments = 0;
+        List<string> failures = [];
+        foreach (EditorDocumentContext document in documents.documents.ToArray())
+        {
+            if (context.cancellationToken.IsCancellationRequested)
             {
-                _ = workspace.Save(scenes[i], string.Empty);
+                break;
+            }
+            if (!document.isDirty)
+            {
+                continue;
+            }
+            try
+            {
+                if (documents.Save(document.documentID))
+                {
+                    savedDocuments++;
+                }
+                else
+                {
+                    failures.Add($"Document '{document.assetPath}' could not be saved.");
+                }
+            }
+            catch (Exception exception)
+            {
+                m_log.Write(LogLevel.Error, "Failed to save Editor document '{0}': {1}", [document.assetPath, exception]);
+                failures.Add($"Document '{document.assetPath}' could not be saved: {exception.Message}");
             }
         }
-        catch (Exception exception)
+        (SceneEditResult sceneResult, int savedScenes) = edits.SaveOpenScenes(context.cancellationToken);
+        if (sceneResult.succeeded && failures.Count == 0)
         {
-            m_log.Write(LogLevel.Error, "Failed to save open scenes: {0}", [exception]);
-            return EditorActionResult.Failure(EditorActionStatus.Failed, "Saving open scenes failed: " + exception.Message);
+            return EditorActionResult.Success();
         }
-        return savedDocuments
-               ? EditorActionResult.Success()
-               : EditorActionResult.Failure(EditorActionStatus.Failed, "One or more Editor documents could not be saved.");
+
+        if (sceneResult.message is { } reason)
+        {
+            failures.Add(sceneResult.status == SceneEditStatus.Canceled ? "Canceled before the next save." : reason);
+        }
+        return EditorActionResult.Failure(
+            sceneResult.status == SceneEditStatus.Canceled ? EditorActionStatus.Canceled : EditorActionStatus.Failed,
+            $"Confirmed saves: {savedDocuments} document(s), {savedScenes} scene(s). {string.Join(" ", failures)}"
+        );
     }
 }

@@ -10,6 +10,8 @@ public sealed class EditorSceneViewportSession : IDisposable
 {
     private readonly IEditorInteractionHost m_host;
     private readonly string m_viewportID;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_interactionCancelledObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_modeRetiredObservers = new();
     private EditorSceneModeContext? m_context;
     private IEditorSceneModeSession? m_mode;
     private IEditorSceneToolSession? m_tool;
@@ -51,12 +53,20 @@ public sealed class EditorSceneViewportSession : IDisposable
     /// <summary>
     /// Notifies the presentation after transient input was cancelled.
     /// </summary>
-    public event Action? interactionCancelled;
+    public event Action? interactionCancelled
+    {
+        add => m_interactionCancelledObservers.Add(value);
+        remove => m_interactionCancelledObservers.Remove(value);
+    }
 
     /// <summary>
     /// Notifies the presentation after the current mode and its resources retire.
     /// </summary>
-    public event Action? modeRetired;
+    public event Action? modeRetired
+    {
+        add => m_modeRetiredObservers.Add(value);
+        remove => m_modeRetiredObservers.Remove(value);
+    }
 
     /// <summary>
     /// Replaces the active mode and retires any tool owned by the previous mode.
@@ -214,7 +224,7 @@ public sealed class EditorSceneViewportSession : IDisposable
                 }
                 finally
                 {
-                    interactionCancelled?.Invoke();
+                    m_interactionCancelledObservers.snapshot?.Invoke();
                 }
             }
         }
@@ -319,7 +329,7 @@ public sealed class EditorSceneViewportSession : IDisposable
                     }
                     finally
                     {
-                        modeRetired?.Invoke();
+                        m_modeRetiredObservers.snapshot?.Invoke();
                     }
                 }
             }

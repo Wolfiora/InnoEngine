@@ -11,14 +11,14 @@ using InnoEngine.Events;
 using InnoEngine.Input;
 using InnoEngine.Runtime;
 
-[RuntimeSubsystem("fixture.controller", dependencies = ["inno.runtime.input"])]
-public sealed class Controller : RuntimeSubsystem
+[RuntimeModule("fixture.controller", dependencies = ["inno.runtime.input"])]
+public sealed class Controller : RuntimeModule
 {
     private InputDeviceConnection? m_connection;
 
-    protected override void OnActivate() => Console.WriteLine("Controller fixture activated.");
+    protected override void OnStart(RuntimeContext context) => Console.WriteLine("Controller fixture activated.");
 
-    protected override void OnUpdate(RuntimeFrame frame)
+    protected override void OnUpdate(RuntimeContext context)
     {
         if (m_connection is not null) return;
         m_connection = Input.ConnectDevice("fixture.two-knob");
@@ -51,7 +51,7 @@ public sealed class Controller : RuntimeSubsystem
         Console.WriteLine("Controller fixture playback complete.");
     }
 
-    protected override void OnStop() => m_connection?.Dispose();
+    protected override void OnStop(RuntimeContext context) => m_connection?.Dispose();
 }
 
 [AudioMixerExtension("fixture.mixer")]

@@ -26,9 +26,8 @@ public sealed record ScriptExecutionSceneSet(
     private const int STATE_LENGTH_OFFSET = 1 + ID_SIZE + sizeof(int);
     private const int SEED_FLAG_OFFSET = STATE_LENGTH_OFFSET + sizeof(int);
     private const int SEED_OFFSET = SEED_FLAG_OFFSET + 1;
-    private const int WIDTH_OFFSET = SEED_OFFSET + sizeof(int);
-    private const int HEIGHT_OFFSET = WIDTH_OFFSET + sizeof(int);
-    private const int BASE_OFFSET = HEIGHT_OFFSET + sizeof(int);
+    private const int VIEWPORTS_OFFSET = SEED_OFFSET + sizeof(int);
+    private const int BASE_OFFSET = VIEWPORTS_OFFSET + ScriptExecutionViewports.SIZE;
     private const int REVISION_OFFSET = BASE_OFFSET + ID_SIZE;
     private const int ANIMATION_OFFSET = REVISION_OFFSET + ID_SIZE;
     private const int INPUT_OFFSET = ANIMATION_OFFSET + sizeof(int);
@@ -77,10 +76,10 @@ public sealed record ScriptExecutionSceneSet(
     public ReadOnlyMemory<byte> inputState { get; init; }
 
     /// <summary>
-    /// Gets the native viewport extent the candidate must present before acknowledging restoration.
-    /// Hidden and offscreen worlds leave this unset.
+    /// Gets the interactive viewports requested before the candidate acknowledges restoration.
+    /// Hidden and offscreen worlds leave these unset.
     /// </summary>
-    public (int width, int height)? outputSize { get; init; }
+    public ScriptExecutionViewports viewports { get; init; }
 
     /// <summary>
     /// Restores an independent full scene set without retaining a checkpoint.
@@ -167,8 +166,7 @@ public sealed record ScriptExecutionSceneSet(
         int inputLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(INPUT_OFFSET));
         byte hasSeed = header[SEED_FLAG_OFFSET];
         int seed = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SEED_OFFSET));
-        int width = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(WIDTH_OFFSET));
-        int height = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(HEIGHT_OFFSET));
+        ScriptExecutionViewports viewports = ScriptExecutionViewports.Read(header.AsSpan(VIEWPORTS_OFFSET));
         var active = new Guid(header.AsSpan(1, ID_SIZE));
         var basis = new Guid(header.AsSpan(BASE_OFFSET, ID_SIZE));
         var revision = new Guid(header.AsSpan(REVISION_OFFSET, ID_SIZE));
@@ -181,7 +179,6 @@ public sealed record ScriptExecutionSceneSet(
             || revision != Guid.Empty && journal is null
             || count == 0 && active != Guid.Empty
             || hasSeed > 1 || hasSeed == 0 && seed != 0 || hasSeed == 1 && stateLength != 0
-            || (width != 0 || height != 0) && ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
         }
@@ -244,7 +241,7 @@ public sealed record ScriptExecutionSceneSet(
         return new ScriptExecutionSceneSet(active == Guid.Empty ? null : active, scenes)
         {
             randomSeed = hasSeed == 1 ? seed : null,
-            outputSize = width == 0 ? null : (width, height),
+            viewports = viewports,
             simulationState = header.AsMemory(dataEnd, stateLength),
             animationState = header.AsMemory(dataEnd + stateLength, animationLength),
             inputState = header.AsMemory(dataEnd + stateLength + animationLength, inputLength)
@@ -283,7 +280,7 @@ public sealed record ScriptExecutionSceneSet(
             || simulationState.IsEmpty && (!animationState.IsEmpty || !inputState.IsEmpty)
             || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
             || randomSeed.HasValue && !simulationState.IsEmpty
-            || outputSize is { } output && ScriptExecutionRenderedFrame.GetPixelSize(output.width, output.height) == 0
+            || !viewports.isValid
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
         }
@@ -308,11 +305,7 @@ public sealed record ScriptExecutionSceneSet(
         _ = (activeSceneID ?? Guid.Empty).TryWriteBytes(header.AsSpan(1, ID_SIZE));
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + ID_SIZE), scenes.Count);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(STATE_LENGTH_OFFSET), simulationState.Length);
-        if (outputSize is { } extent)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(WIDTH_OFFSET), extent.width);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(HEIGHT_OFFSET), extent.height);
-        }
+        viewports.Write(header.AsSpan(VIEWPORTS_OFFSET));
         if (randomSeed is int seed)
         {
             header[SEED_FLAG_OFFSET] = 1;

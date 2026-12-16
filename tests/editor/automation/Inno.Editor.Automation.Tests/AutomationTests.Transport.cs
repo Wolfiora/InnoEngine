@@ -128,6 +128,10 @@ public sealed partial class AutomationTests
         while ((running.status == "NotFound" || running.data?.GetProperty("requestState").GetString() != "Deferred")
                && !outcome.IsCompleted);
         Assert.Equal("Deferred", running.data?.GetProperty("requestState").GetString());
+        EditorAutomationResponse pending = await ReadReceiptAsync(0);
+        Assert.Equal("Running", pending.status);
+        Assert.Equal("Deferred", pending.data?.GetProperty("requestState").GetString());
+        Assert.False(outcome.IsCompleted);
         EditorActionArtifact payload = EditorActionArtifact.FromOwnedBytes("image/png", [1, 2, 3]);
         AutomationDeferredCompletionAction.Complete(
             EditorActionResult.SuccessWithArtifact(
@@ -142,7 +146,29 @@ public sealed partial class AutomationTests
         Assert.True(payload.bytes.IsEmpty);
         Assert.Equal("Indeterminate", (await owner.SendAsync(deferred, budget.Token)).status);
         Assert.Equal("Indeterminate", (await observer.SendAsync(ResultRequest(session, deferred.requestID), budget.Token)).status);
+        EditorAutomationResponse retained = await ReadReceiptAsync(1);
+        Assert.Equal(terminal.status, retained.status);
+        Assert.Equal(terminal.message, retained.message);
         Assert.Equal("Succeeded", (await owner.SendAsync(SessionRequest(session, "actions"), budget.Token)).status);
+
+        async Task<EditorAutomationResponse> ReadReceiptAsync(int expectedExitCode)
+        {
+            EditorAutomationRequest request = ResultRequest(session, deferred.requestID);
+            using var input = new StringReader(Encoding.UTF8.GetString(m_editorAutomationProtocol.WriteRequest(request)) + "\n");
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            int exitCode = await m_editorCliApplication.RunAsync(
+                ["attach", "--session", session.sessionID.ToString("D"), "--discovery", discovery, "--stdio"],
+                input,
+                output,
+                error,
+                budget.Token
+            );
+            Assert.Equal(expectedExitCode, exitCode);
+            EditorAutomationResponse response = m_editorAutomationProtocol.ReadResponse(Encoding.UTF8.GetBytes(output.ToString()));
+            Assert.Equal(request.requestID, response.requestID);
+            return response;
+        }
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Execution;
@@ -20,7 +21,7 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
-    private readonly List<RuntimeSubsystemPipeline> m_hostPipelines = [];
+    private readonly List<RuntimeModulePipeline> m_hostPipelines = [];
     private RetirementBarrier? m_retirement;
     private List<Exception>? m_retirementFailures;
     private bool m_disposed;
@@ -40,7 +41,15 @@ public sealed class EngineHost : IDisposable
         {
             this.modules = new ModuleHost(new ModuleHostOptions
             {
-                catalogSource = moduleSource
+                catalogSource = moduleSource,
+                reportUnloadFailure = failure => diagnostics.Set(
+                    new DiagnosticSource("inno.plugins.unload", "Plugin retirement"),
+                    [new Diagnostic(
+                        "plugin.assembly.unload",
+                        $"Plugin assembly did not unload: {failure.Message}",
+                        DiagnosticSeverity.Error
+                    )]
+                )
             });
             this.types = new TypeCatalog(modules, typeSource);
             this.serialization = new SerializationRegistry(types, serializationMetadata);
@@ -128,10 +137,10 @@ public sealed class EngineHost : IDisposable
     }
 
     /// <summary>
-    /// Creates host-owned subsystems that outlive individual Edit, Play or Player sessions.
+    /// Creates host-owned modules that outlive individual Edit, Play or Player sessions.
     /// </summary>
-    /// <param name="bindings">
-    /// The complete host binding set; session-lifetime bindings are rejected.
+    /// <param name="backends">
+    /// The fixed platform objects supplied to this pipeline.
     /// </param>
     /// <returns>
     /// A pipeline owned by this EngineHost and borrowed by the application's Shell.
@@ -139,9 +148,8 @@ public sealed class EngineHost : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// The engine host is disposed.
     /// </exception>
-    public RuntimeSubsystemPipeline CreateHostPipeline(IReadOnlyList<RuntimeSubsystemBinding> bindings)
+    public RuntimeModulePipeline CreateHostPipeline(IReadOnlyList<object>? backends = null)
     {
-        ArgumentNullException.ThrowIfNull(bindings);
         lock (m_sync)
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -149,20 +157,20 @@ public sealed class EngineHost : IDisposable
             {
                 throw new InvalidOperationException("The engine host is retiring and cannot acquire new owners.");
             }
-            generations.EnsureReady("create a host subsystem pipeline");
-            var context = new RuntimeSubsystemContext(
+            generations.EnsureReady("create a host module pipeline");
+            var context = new RuntimeContext(
                 new EventDispatcher(),
                 diagnostics,
                 new IdentityAllocator(),
                 types,
                 new LifetimeScope(),
-                RuntimeSubsystemLifetime.Host
+                RuntimeModuleLifetime.Host
             );
-            var pipeline = new RuntimeSubsystemPipeline(context, retirementTimeout, generations);
+            var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations);
             m_hostPipelines.Add(pipeline);
             try
             {
-                pipeline.Start(bindings);
+                pipeline.Start(backends ?? []);
             }
             catch (Exception failure)
             {
@@ -189,7 +197,7 @@ public sealed class EngineHost : IDisposable
         generations.EnsureRetirementSafe();
         try
         {
-            // Metadata-only hosts are thread-neutral; attached subsystems enforce their own control thread.
+            // Metadata-only hosts are thread-neutral; attached modules enforce their own control thread.
             m_retirement ??= new RetirementBarrier("EngineHost", retirementTimeout);
             if (!m_retirement.TryComplete(DisposeCore))
             {
@@ -213,6 +221,8 @@ public sealed class EngineHost : IDisposable
     }
 
     internal TimeSpan retirementTimeout { get; }
+
+    internal IEnumerable<RuntimeModuleInfo> DescribeHostModules() => m_hostPipelines.SelectMany(pipeline => pipeline.Describe());
 
     internal void Release(RuntimeSession session)
     {

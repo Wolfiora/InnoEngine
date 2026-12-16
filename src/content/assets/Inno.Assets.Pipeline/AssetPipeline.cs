@@ -41,9 +41,9 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     private readonly TypeCatalog m_types;
     private readonly IdentityAllocator m_identities;
     private readonly GenerationCoordinator m_generations;
-    private Action<AssetChangeSet>? m_changed;
-    private Action<AssetObject>? m_assetReloaded;
-    private Action? m_sourceMountsChanged;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<AssetChangeSet>> m_changed = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<AssetObject>> m_assetReloaded = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_sourceMountsChanged = new();
     private AssetLoader? m_loader;
     private AssetFileSystem? m_fileSystem;
     private IDisposable? m_catalogParticipantRegistration;
@@ -239,8 +239,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     /// </summary>
     public event Action<AssetChangeSet>? changed
     {
-        add => Subscribe(ref m_changed, value);
-        remove => Unsubscribe(ref m_changed, value);
+        add => Subscribe(m_changed, value);
+        remove => Unsubscribe(m_changed, value);
     }
 
     /// <summary>
@@ -248,8 +248,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     /// </summary>
     public event Action<AssetObject>? assetReloaded
     {
-        add => Subscribe(ref m_assetReloaded, value);
-        remove => Unsubscribe(ref m_assetReloaded, value);
+        add => Subscribe(m_assetReloaded, value);
+        remove => Unsubscribe(m_assetReloaded, value);
     }
 
     /// <summary>
@@ -258,8 +258,8 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     [ScriptingApiIgnore]
     public event Action? sourceMountsChanged
     {
-        add => Subscribe(ref m_sourceMountsChanged, value);
-        remove => Unsubscribe(ref m_sourceMountsChanged, value);
+        add => Subscribe(m_sourceMountsChanged, value);
+        remove => Unsubscribe(m_sourceMountsChanged, value);
     }
 
     /// <summary>
@@ -390,25 +390,25 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     internal IAuthoringImportSource? authoringSource => m_loader?.importerRegistry.authoring.active.source;
 
     private void Subscribe<THandler>(
-        ref THandler? observers,
+        Inno.Core.Execution.CollectibleObservers<THandler> observers,
         THandler? observer
     ) where THandler : Delegate
     {
         lock (m_lifecycleLock)
         {
             ObjectDisposedException.ThrowIf(m_shutdown is not null, this);
-            observers = (THandler?)Delegate.Combine(observers, observer);
+            observers.Add(observer);
         }
     }
 
     private void Unsubscribe<THandler>(
-        ref THandler? observers,
+        Inno.Core.Execution.CollectibleObservers<THandler> observers,
         THandler? observer
     ) where THandler : Delegate
     {
         lock (m_lifecycleLock)
         {
-            observers = (THandler?)Delegate.Remove(observers, observer);
+            observers.Remove(observer);
         }
     }
 

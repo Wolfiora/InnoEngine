@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Native.Sdl3;
 using Inno.Platform;
@@ -17,6 +18,7 @@ namespace Inno.Adapter.Platform.Sdl3;
 /// </summary>
 public sealed unsafe partial class Sdl3PlatformApplication
 {
+    private readonly CollectibleObservers<Action<uint>> m_redrawRequested = new();
     private readonly Sdl3NativeModule m_module;
     private readonly SDLContext m_api;
     private readonly ISdl3HostIntegration m_hostIntegration;
@@ -195,7 +197,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
         m_windows.Clear();
         RetireGamepads();
         m_api.QuitSubSystem(SDLInitFlags.Video | SDLInitFlags.Events | SDLInitFlags.Gamepad);
-        redrawRequested = null;
+        m_redrawRequested.Clear();
         m_disposed = true;
         m_module.Dispose();
         extensionFailure?.Throw();
@@ -351,7 +353,7 @@ public sealed unsafe partial class Sdl3PlatformApplication
             {
                 registration.extension?.PrepareLiveResizeWindow(this, windowID);
             }
-            redrawRequested?.Invoke(windowID);
+            m_redrawRequested.snapshot?.Invoke(windowID);
         }
         finally
         {

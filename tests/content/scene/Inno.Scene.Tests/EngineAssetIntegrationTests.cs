@@ -285,6 +285,7 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     {
         var sourceScene = new GameScene("Source");
         GameObject sourceRoot = sourceScene.CreateObject("Root");
+        sourceRoot.AddComponent<EngineObjectReferenceComponent>().value = 10;
         sourceScene.CreateObject("Child").transform.SetParent(sourceRoot.transform);
         PrefabAsset captured = PrefabAsset.Capture(sourceRoot, m_fixture.serialization, m_assets);
         const string RELATIVE_PATH = "Prefabs/missing.iprefab";
@@ -292,7 +293,16 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         Assert.True(m_assets.Save(assetPath, captured));
         PrefabAsset prefab = m_assets.Load<PrefabAsset>(assetPath);
         var targetScene = new GameScene("Target");
-        _ = prefab.Instantiate(targetScene, m_fixture.serialization, m_assets);
+        GameObject instance = prefab.Instantiate(targetScene, m_fixture.serialization, m_assets);
+        EngineObjectReferenceComponent component = instance.GetComponent<EngineObjectReferenceComponent>();
+        component.value = 42;
+        Assert.True(targetScene.DestroyObject(Assert.Single(instance.transform.children).gameObject));
+        GameObject addedChild = targetScene.CreateObject("Replacement Child");
+        addedChild.transform.SetParent(instance.transform);
+        Guid rootID = instance.identity.persistentID;
+        Guid componentID = component.identity.persistentID;
+        Guid childID = addedChild.identity.persistentID;
+        Guid prefabID = prefab.identity.persistentID;
         byte[] sceneBytes = m_fixture.serialization.Serialize(targetScene, m_assetSerializationContext);
         string sourcePath = Path.Combine(m_root, "Assets", RELATIVE_PATH);
         string metaPath = sourcePath + ".imeta";
@@ -308,6 +318,10 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameObject missingRoot = missingScene.GetObjects()
             .Single(static gameObject => gameObject.prefabInstance?.isRoot == true);
         Assert.True(missingRoot.prefabInstance!.isMissing);
+        Assert.Equal(prefabID, missingRoot.prefabInstance.sourceAssetID);
+        Assert.Equal(rootID, missingRoot.identity.persistentID);
+        int overrideCount = missingRoot.prefabInstance.overrideCount;
+        Assert.True(overrideCount >= 2);
         byte[] preservedBytes = m_fixture.serialization.Serialize(missingScene, m_assetSerializationContext);
 
         Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
@@ -320,6 +334,15 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameObject recoveredRoot = recoveredScene.GetObjects()
             .Single(static gameObject => gameObject.prefabInstance?.isRoot == true);
         Assert.False(recoveredRoot.prefabInstance!.isMissing);
+        Assert.Equal(prefabID, recoveredRoot.prefabInstance.sourceAssetID);
+        Assert.Equal(rootID, recoveredRoot.identity.persistentID);
+        Assert.Equal(overrideCount, recoveredRoot.prefabInstance.overrideCount);
+        EngineObjectReferenceComponent recoveredComponent = recoveredRoot.GetComponent<EngineObjectReferenceComponent>();
+        Assert.Equal(componentID, recoveredComponent.identity.persistentID);
+        Assert.Equal(42, recoveredComponent.value);
+        GameObject recoveredChild = Assert.Single(recoveredRoot.transform.children).gameObject;
+        Assert.Equal(childID, recoveredChild.identity.persistentID);
+        Assert.Equal("Replacement Child", recoveredChild.name);
 
         DestroyScene(sourceScene);
         DestroyScene(recoveredScene);

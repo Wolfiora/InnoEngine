@@ -12,6 +12,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(InspectorNameAttribute), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(RangeAttribute), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(InspectorReadOnlyAttribute), ScriptingApiScope.Authoring)]
+[assembly: ScriptingApiExport(typeof(PlayEditableAttribute), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(InspectorCondition), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(ShowIfAttribute), ScriptingApiScope.Authoring)]
 [assembly: ScriptingApiExport(typeof(HideIfAttribute), ScriptingApiScope.Authoring)]

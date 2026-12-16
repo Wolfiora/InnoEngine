@@ -17,18 +17,17 @@ using Inno.Scripting.Reload;
 
 namespace Inno.Editor.ProjectTests;
 
-[EditorModule("project-tests", order: 230)]
-internal sealed class EditorTestModule(
-    TypeCatalog types,
-    IEditorSceneWorkspace scenes,
-    IEditorInteractionHost interactions,
-    AssetPipeline assets,
-    SerializationRegistry serialization,
-    ScriptAuthoringSession authoring
-) : EditorModule
+[EditorModule("project-tests", order = 230)]
+internal sealed class EditorTestModule : EditorModule
 {
     private readonly AssetSerializationContext m_serializationContext = new();
     private readonly AssetExecutionContext m_assetExecutionContext = new();
+    private TypeCatalog m_types = null!;
+    private IEditorSceneWorkspace m_scenes = null!;
+    private IEditorInteractionHost m_interactions = null!;
+    private AssetPipeline m_assets = null!;
+    private SerializationRegistry m_serialization = null!;
+    private ScriptAuthoringSession m_authoring = null!;
     private Guid m_generation;
     private long m_version;
     private WeakReference<ScriptCompilationResult>? m_published;
@@ -44,19 +43,30 @@ internal sealed class EditorTestModule(
             bool changed = m_published is null
                            ? published is not null
                            : !m_published.TryGetTarget(out ScriptCompilationResult? previous) || previous != published;
-            if (m_generation == Guid.Empty || m_version != types.current.version || changed)
+            if (m_generation == Guid.Empty || m_version != m_types.current.version || changed)
             {
                 m_generation = Guid.NewGuid();
-                m_version = types.current.version;
+                m_version = m_types.current.version;
                 m_published = published is null ? null : new WeakReference<ScriptCompilationResult>(published);
             }
             return m_generation;
         }
     }
 
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_types = context.services.Get<TypeCatalog>();
+        m_scenes = context.modules.Get<IEditorSceneWorkspace>();
+        m_interactions = context.services.Get<IEditorInteractionHost>();
+        m_assets = context.services.Get<AssetPipeline>();
+        m_serialization = context.services.Get<SerializationRegistry>();
+        m_authoring = context.services.Get<ScriptAuthoringSession>();
+    }
+
     internal EditorTestSnapshot[] Discover()
     {
-        using var session = new ProjectTestSession(authoring.CreateProjectTestClient(), generation, CancellationToken.None);
+        using var session = new ProjectTestSession(m_authoring.CreateProjectTestClient(), generation, CancellationToken.None);
         var local = new ProjectTestCatalog();
         return Discover(session, local).Select(static item => item.test.snapshot).ToArray();
     }
@@ -65,7 +75,7 @@ internal sealed class EditorTestModule(
         string filter,
         CancellationToken cancellationToken
     ) {
-        using var session = new ProjectTestSession(authoring.CreateProjectTestClient(), generation, cancellationToken);
+        using var session = new ProjectTestSession(m_authoring.CreateProjectTestClient(), generation, cancellationToken);
         var local = new ProjectTestCatalog();
         (ProjectTestDescriptor test, bool remote)[] discovered = Discover(session, local);
         List<EditorTestResult> results = [];
@@ -78,7 +88,7 @@ internal sealed class EditorTestModule(
             cancellationToken.ThrowIfCancellationRequested();
             EditorTestResult result = Run(test, remote ? session : null, local, cancellationToken);
             results.Add(result);
-            interactions.eventJournal.Append(
+            m_interactions.eventJournal.Append(
                 "test",
                 test.snapshot.id,
                 result.passed ? "Passed" : "Failed",
@@ -90,13 +100,13 @@ internal sealed class EditorTestModule(
     }
 
     private ScriptCompilationResult? compilation
-        => interactions.TryGetModule(out IEditorLiveCompilation? scripts) ? scripts?.authoringCompilation : null;
+        => m_interactions.TryGetModule(out IEditorLiveCompilation? scripts) ? scripts?.authoringCompilation : null;
 
     private (ProjectTestDescriptor test, bool remote)[] Discover(
         ProjectTestSession session,
         ProjectTestCatalog local
     ) {
-        ProjectTestDescriptor[] builtins = local.Discover(types.current, generation);
+        ProjectTestDescriptor[] builtins = local.Discover(m_types.current, generation);
         ProjectTestDescriptor[] project = compilation is { moduleDeployments.Count: > 0 } published
                                           ? session.Discover(published)
                                           : [];
@@ -128,9 +138,9 @@ internal sealed class EditorTestModule(
             {
                 return Execute(null);
             }
-            GameScene source = scenes.scenes.FirstOrDefault(scene => snapshot.scene.Length == 0 || scene.name == snapshot.scene)
+            GameScene source = m_scenes.scenes.FirstOrDefault(scene => snapshot.scene.Length == 0 || scene.name == snapshot.scene)
                                ?? throw new InvalidOperationException($"No open scene is named '{snapshot.scene}'.");
-            if (!interactions.TryGetModule(out IEditorPlayTestScope? scope) || scope is null)
+            if (!m_interactions.TryGetModule(out IEditorPlayTestScope? scope) || scope is null)
             {
                 throw new InvalidOperationException("This Editor host does not provide scoped Play tests.");
             }
@@ -152,18 +162,18 @@ internal sealed class EditorTestModule(
 
         EditorTestResult Execute(IEditorPlayTestWorld? world)
         {
-            ScopedAssetLookup fixtures = assets.ForScope(AssetDeploymentScope.Tests);
+            ScopedAssetLookup fixtures = m_assets.ForScope(AssetDeploymentScope.Tests);
             var owner = new ProjectTestOwner(
                 snapshot.generation,
                 this,
-                interactions,
-                types,
-                serialization,
+                m_interactions,
+                m_types,
+                m_serialization,
                 fixtures,
                 world,
                 cancellationToken
             );
-            GameScene[] selected = world is null ? scenes.scenes.ToArray() : [world.scene];
+            GameScene[] selected = world is null ? m_scenes.scenes.ToArray() : [world.scene];
             if (world is null)
             {
                 owner.CaptureTargets(selected);
@@ -174,8 +184,8 @@ internal sealed class EditorTestModule(
                 var request = new ProjectTestInvocation(
                     snapshot.generation,
                     snapshot.id,
-                    selected.Select(scene => serialization.Serialize(scene, context)).ToArray(),
-                    (world?.scene ?? scenes.activeScene)?.identity.persistentID,
+                    selected.Select(scene => m_serialization.Serialize(scene, context)).ToArray(),
+                    (world?.scene ?? m_scenes.activeScene)?.identity.persistentID,
                     world?.outputGeneration ?? 0
                 );
                 return session.Run(request, owner);

@@ -52,7 +52,7 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         fixture.Write("ProjectIcons.editor.cs", """
             using InnoEditor.Authoring;
 
-            public sealed class ProjectIcons : IAuthoringModule
+            internal sealed class ProjectIcons : IAuthoringModule
             {
                 public string id => "fixture.project.icons";
                 public AuthoringIcon? icon => null;
@@ -78,6 +78,9 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
         Assert.Contains((MODULE, "QuestIcons", false, PLUGIN), declarations);
         Assert.Contains(("fixture.project.icons", "ProjectIcons", false, null), declarations);
         Assert.Contains(("assets.module-configuration", nameof(EditorModuleConfiguration), true, null), declarations);
+        IReadOnlyList<EditorModuleInfo> rows = runtime.interactions.DescribeModules();
+        Assert.Contains(rows, row => row.id == MODULE && row.source == PLUGIN && row.name == "QuestIcons");
+        Assert.Contains(rows, row => row.typeName == "ProjectIcons" && row.source == "Project");
         Assert.Equal(ICON, ReadPanelIcon(runtime));
         Assert.DoesNotContain(configuration.Inspect(MODULE), value => value.field.name == "hidden");
         Assert.False(configuration.Inspect(MODULE).Single(value => value.field.name == "version").field.canWrite);

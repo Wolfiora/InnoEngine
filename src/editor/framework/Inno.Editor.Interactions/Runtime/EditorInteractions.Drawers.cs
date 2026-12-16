@@ -7,32 +7,11 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorInteractions
 {
-    /// <summary>
-    /// Builds the registered Inspector controls for a visible and editable property on the Editor owner thread.
-    /// </summary>
-    /// <param name="target">
-    /// The exact target reference captured by the Inspector.
-    /// </param>
-    /// <param name="property">
-    /// The serialized property key.
-    /// </param>
-    /// <param name="valueJson">
-    /// The captured property value in the shared Editor value format.
-    /// </param>
-    /// <returns>
-    /// The visible interval's controls, or null when no applicable drawer is active.
-    /// </returns>
-    /// <remarks>
-    /// The presentation owns closing the returned content when it stops displaying the field.
-    /// </remarks>
-    [ScriptingApiIgnore]
-    public EditorPanelContent? OpenPropertyDrawer(
-        EditorObjectReference target,
-        string property,
-        string valueJson
-    ) {
+    /// <inheritdoc/>
+    public Type? ResolveDeclaredType(Guid typeID)
+    {
         using ActionInvocation invocation = EnterActionScope();
-        return m_catalog?.OpenPropertyDrawer(target, property, valueJson);
+        return m_catalog?.ResolveDeclaredType(typeID);
     }
 
     /// <inheritdoc/>

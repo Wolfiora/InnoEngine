@@ -36,6 +36,9 @@
     <ProjectReference Include="../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" PrivateAssets="compile" InnoEditorRole="true" />
     <ProjectReference Include="../../src/services/rendering/Inno.Rendering/Inno.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../src/adapters/input/Inno.Adapter.Input/Inno.Adapter.Input.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/adapters/audio/Inno.Adapter.Audio/Inno.Adapter.Audio.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/composition/adapters/Inno.Adapter.Default/Inno.Adapter.Default.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../src/composition/default/Inno.Engine.Default/Inno.Engine.Default.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../backends/RmlUi/runtime/Inno.Adapter.UI.RmlUi/Inno.Adapter.UI.RmlUi.csproj" PrivateAssets="compile" />
   </ItemGroup>

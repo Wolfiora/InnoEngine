@@ -3,9 +3,11 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -16,7 +18,9 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Build;
 using Inno.Core.IO;
+using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
@@ -37,14 +41,60 @@ namespace Inno.Scripting.Reload.Integration.Tests;
 public sealed class ScriptExecutionGenerationTests
 {
     [Fact]
-    public void FrameInputEncodingRejectsDeviceConnectionsAndOverBudgetData()
+    public void PlayContentPackIncludesTargetArtifactsAndReusesUnchangedPack()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoPlayTargetContent").FullName;
+        try
+        {
+            using EngineHost host = ScriptExecutionTestHost.CreateHost();
+            var compiler = new PlayTargetCompiler();
+            using EditorProject authoring = EditorProject.Open(
+                project,
+                host,
+                ScriptExecutionTestHost.CreateLaunch().FileName,
+                null,
+                new ScriptWorkerBudget(),
+                (
+                    _,
+                    _
+                ) => compiler,
+                CancellationToken.None
+            );
+            string first = ReadOnAssetOwnerThread(authoring);
+            string second = ReadOnAssetOwnerThread(authoring);
+            Assert.Equal(first, second);
+            Assert.Equal(1, compiler.compilations);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+
+        static string ReadOnAssetOwnerThread(EditorProject project)
+            => project.UseRuntimeContentPackAsync(ReadPackAsync).GetAwaiter().GetResult();
+
+        static Task<string> ReadPackAsync(
+            string path,
+            CancellationToken cancellationToken
+        ) {
+            cancellationToken.ThrowIfCancellationRequested();
+            using ZipArchive pack = ZipFile.OpenRead(path);
+            ZipArchiveEntry artifact = Assert.Single(pack.Entries, entry => entry.FullName == PlayTargetCompiler.ARTIFACT);
+            using var reader = new StreamReader(artifact.Open());
+            Assert.Equal("compiled", reader.ReadToEnd());
+            return Task.FromResult(path);
+        }
+    }
+
+    [Fact]
+    public void FrameInputEncodingRejectsInvalidDeviceSlotsAndOverBudgetData()
     {
         var oversizedText = new InputSnapshot(0, textInput: [new string('a', ScriptExecutionFrame.INPUT_BYTES_LIMIT)]);
         var oversizedChanges = new InputSnapshot(0, changes: new InputChange[1025]);
         InputSnapshot deviceChange = InputSnapshot.empty.WithDevices([], [default]);
         Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedText));
         Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(oversizedChanges));
-        Assert.Throws<NotSupportedException>(() => new EditorExecutionInput().Encode(deviceChange));
+        Assert.Throws<InvalidDataException>(() => new EditorExecutionInput().Encode(deviceChange));
     }
 
     [Fact]
@@ -142,7 +192,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.HasAuthority(first));
             // This worker has no presentation device. It must reject a visible checkpoint before publication.
             await Assert.ThrowsAsync<InvalidDataException>(
-                () => StageAsync(second, sceneSet with { outputSize = (640, 360) })
+                () => StageAsync(second, sceneSet with { viewports = new ScriptExecutionViewports((640, 360), null) })
             );
             Assert.False(supervisor.TryPublish(second, first));
             Assert.True(supervisor.HasAuthority(first));
@@ -383,7 +433,7 @@ public sealed class ScriptExecutionGenerationTests
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
             ScriptExecutionWorldState initial = Assert.IsType<ScriptExecutionWorldState>(await supervisor.ReadWorldStateAsync(first));
             Assert.Equal(0, initial.frameCount);
-            Assert.False(initial.isPaused);
+            Assert.True(initial.isPaused);
             Assert.Equal(Assert.Single(initial.sceneIDs), initial.activeSceneID);
             Assert.True(await supervisor.AdvanceFrameAsync(first, 0.02f));
             Assert.Equal("1", File.ReadAllText(trace));
@@ -510,13 +560,270 @@ public sealed class ScriptExecutionGenerationTests
         }
     }
 
+    [Fact]
+    public async Task PausedEditAfterCandidatePreparationRefreshesTheHandoffWithoutTicking()
+    {
+        string project = Directory.CreateTempSubdirectory("InnoPausedHandoff").FullName;
+        try
+        {
+            await using var supervisor = new ScriptExecutionSupervisor(
+                ScriptExecutionTestHost.buildID,
+                () => ScriptExecutionTestHost.CreateLaunch("--load-closure", project)
+            );
+            await VerifyHandoffAsync(supervisor);
+        }
+        finally
+        {
+            Directory.Delete(project, recursive: true);
+        }
+
+        Task VerifyHandoffAsync(ScriptExecutionSupervisor supervisor)
+        {
+            using EngineHost source = ScriptExecutionTestHost.CreateHost();
+            using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
+            using var world = new ScriptExecutionSession(authoring, supervisor);
+            string attempts = Path.Combine(project, "interrupted-edit.txt");
+            ScriptCompilationResult initial = Compile(1);
+            ScriptExecutionSceneSet sceneSet = CreateCompiledScene(initial, source, out Guid probe);
+            world.Prepare(initial, sceneSet);
+            Assert.True(SpinWaitForPublication());
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            world.Pause();
+            using var inputIdentities = new IdentityAllocator();
+            var pad = new InputDeviceState(
+                new RuntimeIdentity(inputIdentities.domainID, 1),
+                Gamepad.TYPE_ID,
+                new Dictionary<string, double> { [nameof(GamepadControl.South)] = 1 }
+            );
+            var pressed = new InputSnapshot(0, keysDown: [KeyCode.A], keysPressed: [KeyCode.A]);
+            world.Step(1, new EditorExecutionInput().Encode(pressed.WithDevices([pad], [])), default);
+            Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
+            Assert.Equal("1", world.ReadProperty(probe, "gamepadPresses"));
+            Assert.Equal("1", world.ReadProperty(probe, "keyPresses"));
+            ScriptExecutionIdentity first = Assert.IsType<ScriptExecutionIdentity>(world.active);
+            ScriptExecutionHierarchy before = Assert.IsType<ScriptExecutionHierarchy>(
+                world.ReadHierarchyAsync(first, timeout.Token).GetAwaiter().GetResult()
+            );
+            world.PumpHierarchy();
+            ScriptExecutionHierarchyObject target = Assert.Single(Assert.Single(before.scenes).objects);
+            long frame = world.ReadState().frameCount;
+            ulong editVersion = world.sceneEditVersion;
+            string deployments = Path.Combine(project, "Library", "Artifacts", "ScriptExecution");
+            string activeDeployment = Assert.Single(Directory.EnumerateDirectories(deployments));
+
+            world.Prepare(Compile(2, rejectCheckpoint: true));
+            InvalidDataException failure = Assert.Throws<InvalidDataException>(() => SpinWaitForPublication());
+            Assert.Equal("The script execution worker did not restore the scene set.", failure.Message);
+            string diagnostics = File.ReadAllText(Path.Combine(project, "worker-failure.log"));
+            Match rejectedCandidate = Regex.Match(diagnostics, @"Cannot restore the checkpoint\. Worker PID: ([0-9]+)\.");
+            Assert.True(int.TryParse(rejectedCandidate.Groups[1].Value, out int failedPID), diagnostics);
+            Assert.False(ScriptExecutionTestHost.IsRunning(failedPID));
+            Assert.Equal(first, world.active);
+            ScriptExecutionWorldState retained = world.ReadState();
+            Assert.True(retained.isPaused);
+            Assert.Equal(frame, retained.frameCount);
+            Assert.Equal("1", world.ReadProperty(probe, "gamepadPresses"));
+            Assert.Equal(activeDeployment, Assert.Single(Directory.EnumerateDirectories(deployments)));
+            Assert.True(world.canSubmitSceneEdit);
+
+            world.Prepare(Compile(3, exceedBudget: true));
+            InvalidDataException projection = Assert.Throws<InvalidDataException>(() => SpinWaitForPublication());
+            Assert.Contains("project its hierarchy within the budget", projection.Message, StringComparison.Ordinal);
+            Assert.Equal(first, world.active);
+            Assert.Equal(frame, world.ReadState().frameCount);
+            Assert.True(world.canSubmitSceneEdit);
+            Assert.Equal(activeDeployment, Assert.Single(Directory.EnumerateDirectories(deployments)));
+
+            world.Prepare(Compile(4));
+            world.WaitForPreparation(CancellationToken.None);
+            using var handoff = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            Assert.True(world.canSubmitSceneEdit);
+            var edit = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(1),
+                1,
+                ScriptExecutionSceneEditOperation.SetMetadata,
+                [],
+                [],
+                metadata: [new ScriptExecutionSceneMetadataEdit(
+                    target.target,
+                    new ScriptExecutionSceneMetadataChange(null, null, null, null, target.name, "Edited after checkpoint")
+                )]
+            );
+            Task<ScriptExecutionSceneEditReceipt> admitted = world.ExchangeSceneEditAsync(first, edit, handoff.Token).AsTask();
+            Assert.False(world.TryPublish());
+            Assert.Equal(first, world.active);
+            Assert.False(world.canSubmitSceneEdit);
+            Assert.Equal(ScriptExecutionSceneEditState.Applied, admitted.GetAwaiter().GetResult().state);
+            ScriptExecutionSceneEdit late = edit with { requestID = ScriptExecutionSceneEdit.CreateRequestID(2), sequence = 2 };
+            Assert.Equal(
+                ScriptExecutionSceneEditState.Rejected,
+                world.ExchangeSceneEditAsync(first, late, handoff.Token).GetAwaiter().GetResult().state
+            );
+            Assert.True(SpinWaitForPublication());
+
+            ScriptExecutionIdentity second = Assert.IsType<ScriptExecutionIdentity>(world.active);
+            Assert.True(second.generation > first.generation);
+            Assert.Equal(editVersion + 1, world.sceneEditVersion);
+            Assert.True(world.canSubmitSceneEdit);
+            ScriptExecutionHierarchy inherited = Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy);
+            Assert.Equal(second, inherited.identity);
+            ScriptExecutionWorldState state = world.ReadState();
+            Assert.True(state.isPaused);
+            Assert.Equal(frame, state.frameCount);
+            ScriptExecutionHierarchyObject renamed = Assert.Single(Assert.Single(inherited.scenes).objects);
+            Assert.Equal(target.target.persistentID, renamed.target.persistentID);
+            Assert.Equal("Edited after checkpoint", renamed.name);
+            Assert.Equal(
+                ScriptExecutionSceneEditState.TargetUnavailable,
+                world.ExchangeSceneEditAsync(first, edit, handoff.Token).GetAwaiter().GetResult().state
+            );
+
+            world.Resume();
+            Assert.True(SpinWait.SpinUntil(() => world.ReadState().frameCount > frame, TimeSpan.FromSeconds(5)));
+            world.Pause();
+            Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
+            Assert.Equal("1", world.ReadProperty(probe, "gamepadPresses"));
+            Assert.Equal("1", world.ReadProperty(probe, "keyPresses"));
+            var codec = new EditorExecutionInput();
+            world.Step(1, codec.Encode(InputSnapshot.empty), default);
+            Assert.Equal("false", world.ReadProperty(probe, "gamepadSouthDown"));
+            var reconnected = new InputDeviceState(
+                new RuntimeIdentity(inputIdentities.domainID, 2),
+                Gamepad.TYPE_ID,
+                pad.controls
+            );
+            world.Step(1, codec.Encode(InputSnapshot.empty.WithDevices([reconnected], [])), default);
+            Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
+            Assert.Equal("2", world.ReadProperty(probe, "gamepadPresses"));
+            world.retirement.GetAwaiter().GetResult();
+            Assert.True(supervisor.RetireSessionAsync(second.sessionID).AsTask().GetAwaiter().GetResult());
+            Assert.True(world.RecoverIfFailed());
+            ScriptExecutionIdentity recovered = Assert.IsType<ScriptExecutionIdentity>(world.active);
+            Assert.True(recovered.generation > second.generation);
+            Assert.False(world.PreservesCheckpoint(second.sessionID, second.generation));
+            ScriptExecutionHierarchy restored = Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy);
+            Assert.Equal(recovered, restored.identity);
+            ScriptExecutionHierarchyObject restoredObject = Assert.Single(Assert.Single(restored.scenes).objects);
+            Assert.Equal("Edited after checkpoint", restoredObject.name);
+            Assert.True(world.ReadState().isPaused);
+
+            ScriptExecutionSceneTarget component = restoredObject.components.Single(item => item.target.persistentID == probe).target;
+            ScriptExecutionInspection inspection = Assert.IsType<ScriptExecutionInspection>(
+                world.ReadSceneInspection(recovered, component)
+            );
+            ScriptExecutionProperty presses = inspection.properties.Single(item => item.name == "gamepadPresses");
+            var interrupted = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(1),
+                1,
+                ScriptExecutionSceneEditOperation.SetProperties,
+                [],
+                [],
+                properties: [new ScriptExecutionScenePropertyEdit(
+                    component,
+                    new ScriptExecutionPropertyChange(presses.name, presses.contracts[0].contract, presses.json!, "-1")
+                )]
+            );
+            using var delivery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            ScriptExecutionSceneEditReceipt unknown = world.ExchangeSceneEditAsync(recovered, interrupted, delivery.Token)
+                .GetAwaiter()
+                .GetResult();
+            Assert.Equal(interrupted.requestID, unknown.requestID);
+            Assert.Equal(ScriptExecutionSceneEditState.OutcomeUnknown, unknown.state);
+            Assert.False(supervisor.HasAuthority(recovered));
+            var lookup = new ScriptExecutionSceneEdit(interrupted.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
+            Assert.Equal(
+                ScriptExecutionSceneEditState.OutcomeUnknown,
+                world.ExchangeSceneEditAsync(recovered, lookup, delivery.Token).GetAwaiter().GetResult().state
+            );
+            Assert.Equal("x", File.ReadAllText(attempts));
+            InvalidOperationException missing = Assert.Throws<InvalidOperationException>(() => world.RecoverIfFailed());
+            Assert.Equal("No committed checkpoint is available.", missing.Message);
+            return world.retirement;
+
+            bool SpinWaitForPublication() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
+
+            ScriptCompilationResult Compile(
+                int revision,
+                bool rejectCheckpoint = false,
+                bool exceedBudget = false
+            ) {
+                string attemptPath = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(attempts, quote: true);
+                string oversizedName = exceedBudget ? "gameObject.name = new string('x', 5 * 1024 * 1024);" : string.Empty;
+                string restoreGuard = rejectCheckpoint
+                    ? """
+                        if (value == 1)
+                            throw new System.InvalidOperationException($"Cannot restore the checkpoint. Worker PID: {System.Environment.ProcessId}.");
+                        """
+                    : string.Empty;
+                File.WriteAllText(Path.Combine(project, "Assets", "CheckpointBehavior.cs"), $$"""
+                    using System.Linq;
+                    using InnoEditor.Annotations;
+                    using InnoEngine.Input;
+                    using InnoEngine.Reflection;
+                    using InnoEngine.Scene;
+                    using InnoEngine.Serialization;
+
+                    [StableTypeID("bb636cb1-0401-43ec-8772-a8b86948667e")]
+                    public sealed class CheckpointBehavior : GameBehavior
+                    {
+                        [SerializableProperty]
+                        public bool gamepadSouthDown { get; set; }
+
+                        [SerializableProperty, PlayEditable]
+                        public int gamepadPresses
+                        {
+                            get => field;
+                            set
+                            {
+                                {{restoreGuard}}
+                                {{oversizedName}}
+                                field = value;
+                                if (value == -1 && System.Environment.ProcessId != {{Environment.ProcessId}})
+                                {
+                                    System.IO.File.AppendAllText({{attemptPath}}, "x");
+                                    System.Environment.Exit(1);
+                                }
+                            }
+                        }
+
+                        [SerializableProperty]
+                        public int keyPresses { get; set; }
+
+                        public int revision => {{revision}};
+
+                        protected override void Update()
+                        {
+                            gamepadSouthDown = Input.snapshot.devices.Any(device =>
+                                device.typeID == Gamepad.TYPE_ID
+                                && device.controls.TryGetValue(nameof(GamepadControl.South), out double value)
+                                && value == 1);
+                            gamepadPresses += Input.snapshot.deviceChanges.Count(change =>
+                                change.typeID == Gamepad.TYPE_ID
+                                && change.kind == InputDeviceChangeKind.ValueChanged
+                                && change.controlID == nameof(GamepadControl.South)
+                                && change.value == 1);
+                            if (Input.snapshot.WasKeyPressed(KeyCode.A))
+                            {
+                                keyPresses++;
+                            }
+                        }
+                    }
+                    """);
+                authoring.assets.Rescan();
+                ScriptCompilationResult compilation = authoring.compiler.CompileAuthoringGenerationAsync().GetAwaiter().GetResult();
+                Assert.True(compilation.success, string.Join(Environment.NewLine, compilation.diagnostics));
+                return compilation;
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ScriptExecutionSceneSet CreateCompiledScene(
         ScriptCompilationResult compilation,
         EngineHost source,
         out Guid componentID
     ) {
-        ScriptModuleDeployment module = Assert.Single(
+        ScriptCodeDeployment module = Assert.Single(
             compilation.moduleDeployments,
             static candidate => candidate.scope == AssemblyScope.Runtime
         );
@@ -664,6 +971,25 @@ public sealed class ScriptExecutionGenerationTests
             new Dictionary<string, string> { [DLL] = digest },
             [new ScriptExecutionModule("Plugin.Probe", DLL, true, false, [], [], new Dictionary<string, bool>(), [])]
         );
+    }
+
+    private sealed class PlayTargetCompiler : IGameContentCompiler
+    {
+        internal const string ARTIFACT = "TargetArtifacts/Shaders/test.shader";
+
+        public BuildTargetID target { get; } = new("test");
+
+        public async ValueTask CompileAsync(
+            GameBuildContentContext context,
+            CancellationToken cancellationToken
+        ) {
+            compilations++;
+            string artifact = Path.Combine(context.outputDirectory, ARTIFACT);
+            Directory.CreateDirectory(Path.GetDirectoryName(artifact)!);
+            await File.WriteAllTextAsync(artifact, "compiled", cancellationToken);
+        }
+
+        internal int compilations { get; private set; }
     }
 
     private sealed class Pulse : IAudioClipSource

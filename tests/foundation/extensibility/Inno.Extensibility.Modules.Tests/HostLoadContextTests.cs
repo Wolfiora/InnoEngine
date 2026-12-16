@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Core.Execution;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
@@ -110,6 +111,11 @@ public sealed class HostLoadContextTests
     {
         protected override Assembly? Load(AssemblyName assemblyName)
         {
+            Assembly execution = typeof(LifetimeScope).Assembly;
+            if (AssemblyName.ReferenceMatchesDefinition(assemblyName, execution.GetName()))
+            {
+                return execution;
+            }
             if (!(assemblyName.Name ?? string.Empty).StartsWith("Inno.", StringComparison.Ordinal))
             {
                 return null;

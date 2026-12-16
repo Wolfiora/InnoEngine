@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Inno.Core.Serialization;
@@ -74,5 +75,38 @@ public sealed class GameRuntimePlugin : ISerializable
         ) {
             throw new InvalidDataException($"Runtime Plugin '{id}' has an invalid setting contribution.");
         }
+    }
+
+    internal static void ValidateContributions(GameRuntimePlugin[] plugins)
+    {
+        var accepted = new HashSet<string>(StringComparer.Ordinal);
+        foreach (GameRuntimePlugin plugin in plugins)
+        {
+            if (plugin is null)
+            {
+                throw new InvalidDataException("Game Plugin contributions cannot contain null entries.");
+            }
+            plugin.Validate();
+            if (!accepted.Add(plugin.id))
+            {
+                throw new InvalidDataException($"Game Plugin '{plugin.id}' is declared more than once.");
+            }
+            string? missing = plugin.dependencies.FirstOrDefault(dependency => !accepted.Contains(dependency));
+            if (missing is not null)
+            {
+                throw new InvalidDataException($"Game Plugin '{plugin.id}' appears before dependency '{missing}'.");
+            }
+        }
+    }
+
+    internal static IReadOnlyList<ProjectSettingsContributor> CreateSettingContributors(GameRuntimePlugin[] plugins)
+    {
+        ValidateContributions(plugins);
+        return plugins.Select(static plugin => new ProjectSettingsContributor(
+            plugin.id,
+            plugin.dependencies,
+            plugin.overrides,
+            plugin.settings
+        )).ToArray();
     }
 }

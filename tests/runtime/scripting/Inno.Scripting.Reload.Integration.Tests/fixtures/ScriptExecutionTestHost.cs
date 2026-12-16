@@ -39,6 +39,19 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         return launch;
     }
 
+    internal static bool IsRunning(int pid)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     internal static int Main(string[] arguments) => new ScriptExecutionTestHost(arguments).Run();
 
     private int Run()

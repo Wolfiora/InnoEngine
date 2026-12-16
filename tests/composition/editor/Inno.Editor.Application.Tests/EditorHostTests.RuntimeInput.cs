@@ -8,9 +8,11 @@ using Inno.Core.Input;
 using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Editor.Scene;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Scene;
+using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -27,16 +29,16 @@ public sealed partial class EditorHostTests
             () => gameInput.textInputRequest,
             () => gameInput.connectedGamepads
         );
-        var play = new EditorPlayModeLoop();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(),
+            CreateOptions(withExecutionWorker: true),
             (
                 product,
                 resources
             ) => [
                 routing,
                 PreviewComposition(routing: routing),
-                .. PlayServices(product, resources, gameInput, play)
+                play = CreatePlayLoop(product, gameInput, routing)
             ]
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
@@ -71,6 +73,8 @@ public sealed partial class EditorHostTests
         Assert.False(firstSystem.keyDown);
         owner.Dispose();
         other.Dispose();
+        Assert.True(source.RemoveSystem(Assert.Single(source.GetSystems())));
+        _ = source.AddSystem<PlayCounterSystem>();
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
         const ulong INITIAL_PLAY_GENERATION = 19;
@@ -79,14 +83,36 @@ public sealed partial class EditorHostTests
         EditorPlayModeSnapshot playing = QueryPlayMode(host);
         Assert.Equal(INITIAL_PLAY_GENERATION, playing.outputGeneration);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
-        GameScene playScene = Assert.IsType<GameScene>(
-            host.interactions.TryResolveIdentity(Assert.Single(playing.scenes).runtimeIdentity, out var resolved) ? resolved : null
-        );
-        PreviewCounterSystem playSystem = Assert.IsType<PreviewCounterSystem>(Assert.Single(playScene.GetSystems()));
+        EditorObjectReference playScene = WaitForPlayScene(host, play);
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        EditorObjectReference playSystem = Assert.Single(queries!.GetSystems(playScene)).reference;
         using EditorActionClient playOwner = host.interactions.CreateClient();
         using EditorActionClient playOther = host.interactions.CreateClient();
+        void StepPlay()
+        {
+            EditorActionResult result = host.interactions.Execute(new EditorActionRequest("play-mode/step"));
+            Assert.True(result.succeeded, QueryPlayMode(host).failure ?? result.message);
+        }
         EditorActionRequest PlayInput(EditorRuntimeInput input)
-            => host.interactions.CreateRequest("runtime/input", input, playing.scenes);
+            => host.interactions.CreateRequest("runtime/input", input, [playScene]);
+        void AssertPlayInput(
+            string property,
+            bool expected
+        ) {
+            EditorActionRequest read = host.interactions.CreateRequest(
+                "runtime/run-until",
+                new EditorRunUntil
+                {
+                    property = property,
+                    value = expected ? "true" : "false",
+                    maxFrames = 1
+                },
+                [playSystem]
+            );
+            EditorActionResult result = host.interactions.Execute(read);
+            Assert.True(result.succeeded, result.message);
+            Assert.Equal("0", result.values["frames"]);
+        }
         Assert.True(
             playOwner.Execute(
                 host.interactions.CreateRequest(
@@ -96,7 +122,7 @@ public sealed partial class EditorHostTests
                         kind = EditorRuntimeInputKind.FocusAcquire,
                         outputGeneration = INITIAL_PLAY_GENERATION
                     },
-                    playing.scenes
+                    [playScene]
                 )
             ).succeeded
         );
@@ -150,12 +176,14 @@ public sealed partial class EditorHostTests
             })
         );
         Assert.True(injected.succeeded, injected.message);
-        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
-        Assert.True(playSystem.keyDown);
+        StepPlay();
+        AssertPlayInput(nameof(PlayCounterSystem.keyDown), true);
+        AssertPlayInput(nameof(PlayCounterSystem.gamepadSouthDown), true);
         playOwner.Dispose();
         Assert.Empty(gameInput.connectedGamepads);
-        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
-        Assert.False(playSystem.keyDown);
+        StepPlay();
+        AssertPlayInput(nameof(PlayCounterSystem.keyDown), false);
+        AssertPlayInput(nameof(PlayCounterSystem.gamepadSouthDown), false);
         routing.ReportOutput(EditorViewportInputs.GAME_VIEW, RESIZED_PLAY_GENERATION, 640, 360);
         EditorPlayModeSnapshot resized = QueryPlayMode(host);
         Assert.Equal(RESIZED_PLAY_GENERATION, resized.outputGeneration);
@@ -252,17 +280,17 @@ public sealed partial class EditorHostTests
                 })
             ).succeeded
         );
-        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/step")).succeeded);
-        Assert.True(playSystem.keyDown);
+        StepPlay();
+        AssertPlayInput(nameof(PlayCounterSystem.keyDown), true);
+        AssertPlayInput(nameof(PlayCounterSystem.gamepadSouthDown), true);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
         Assert.Empty(gameInput.connectedGamepads);
-        using var freshInput = new InputRuntime(
+        using InputRuntime freshInput = ModuleFixture.Start<InputRuntime>(
             gameInput.CreateBackend(),
             new IdentityAllocator(),
             new EventDispatcher()
         );
-        freshInput.Attach();
         freshInput.BeginFrame(default);
         Assert.Empty(freshInput.snapshot.devices);
         freshInput.EndFrame(default);
@@ -270,7 +298,7 @@ public sealed partial class EditorHostTests
             () => host.interactions.CreateRequest(
                 "runtime/input",
                 new EditorRuntimeInput { kind = EditorRuntimeInputKind.KeyUp, key = KeyCode.A },
-                playing.scenes
+                [playScene]
             )
         );
     }

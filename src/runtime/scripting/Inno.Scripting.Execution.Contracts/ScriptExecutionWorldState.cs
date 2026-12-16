@@ -13,7 +13,7 @@ namespace Inno.Scripting.Execution;
 /// The seed of the world's current random stream.
 /// </param>
 /// <param name="isPaused">
-/// Whether the runtime clock has paused scaled simulation.
+/// Whether the execution clock is stopped or the runtime has paused scaled simulation.
 /// </param>
 /// <param name="activeSceneID">
 /// The persistent identity of the active scene, if there is one.

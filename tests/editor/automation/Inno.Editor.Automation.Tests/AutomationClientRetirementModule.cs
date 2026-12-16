@@ -5,14 +5,16 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Automation.Tests;
 
 [EditorModule("tests.automation.client-retirement")]
-public sealed class AutomationClientRetirementModule(IEditorInteractionHost interactions) : EditorModule
+public sealed class AutomationClientRetirementModule : EditorModule
 {
+    private IEditorInteractionHost m_interactions = null!;
     private EventHub? m_events;
 
     protected override void OnStart(EditorContext context)
     {
+        m_interactions = context.services.Get<IEditorInteractionHost>();
         _ = context;
-        m_events = interactions.events.CreateHub();
+        m_events = m_interactions.events.CreateHub();
         m_events.Listen<EditorActionClientRetiringEvent>(
             message => AutomationClientRetirementProbe.Retire(message.clientID)
         );

@@ -15,27 +15,34 @@ namespace Inno.Scripting.Execution;
 public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
 {
     internal const byte COMMAND = 26;
-    internal const int HEADER_SIZE = 1 + 16 + 2 * sizeof(long) + 1 + 4 * sizeof(int);
-    private const int RECEIPT_SIZE = 2 * sizeof(long) + 2 * sizeof(int) + 1;
+    private const int REQUEST_VIEWPORTS_OFFSET = 1 + STAMP_SIZE + 1 + sizeof(int);
+    private const int SCENE_NAVIGATION_OFFSET = REQUEST_VIEWPORTS_OFFSET + ScriptExecutionViewports.SIZE;
+    internal const int INPUT_LENGTH_OFFSET = SCENE_NAVIGATION_OFFSET + ScriptExecutionSceneNavigation.SIZE;
+    internal const int HEADER_SIZE = INPUT_LENGTH_OFFSET + sizeof(int);
+    private const int RECEIPT_VIEWPORTS_OFFSET = 2 * sizeof(long);
+    private const int RECEIPT_FLAGS_OFFSET = RECEIPT_VIEWPORTS_OFFSET + ScriptExecutionViewports.SIZE;
+    private const int RECEIPT_SIZE = RECEIPT_FLAGS_OFFSET + 1;
+    private const byte CHANGED = 1;
+    private const byte PRESENTATION_PENDING = 2;
 
     internal const int STAMP_SIZE = 16 + 2 * sizeof(long);
 
     private long m_sequence;
 
     /// <summary>
-    /// Admits the next Inspector request and returns its payload only after checking generation and operation identity.
+    /// Checks that a scene edit addresses the next operation on this generation before exposing its payload.
     /// </summary>
     /// <param name="message">
-    /// The stamped inspection received from the private connection.
+    /// The generation-stamped request read from the private connection.
     /// </param>
     /// <returns>
-    /// The persistent target and any serialized changes.
+    /// The detached scene edit payload.
     /// </returns>
-    public ReadOnlyMemory<byte> AdmitInspection(ReadOnlyMemory<byte> message)
+    public ReadOnlyMemory<byte> AdmitSceneEdit(ReadOnlyMemory<byte> message)
     {
-        if (message.Length < STAMP_SIZE + 16 || !Matches(message.Span))
+        if (message.Length <= STAMP_SIZE || !Matches(message.Span))
         {
-            throw new InvalidDataException("Stale or duplicated inspection request.");
+            throw new InvalidDataException("The scene edit does not address the next operation in this generation.");
         }
         m_sequence++;
         return message[STAMP_SIZE..];
@@ -56,8 +63,11 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
     /// <param name="input">
     /// The snapshot for the next frame only.
     /// </param>
-    /// <param name="size">
-    /// Requested surface dimensions or zero for a hidden viewport.
+    /// <param name="viewports">
+    /// Requested viewport dimensions; hidden viewports are absent.
+    /// </param>
+    /// <param name="sceneNavigation">
+    /// Output-local camera input for a visible Scene viewport, independent of simulation input.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the connection on interruption.
@@ -70,19 +80,20 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         ScriptExecutionOperation operation,
         int frames,
         ReadOnlyMemory<byte> input,
-        (int width, int height) size,
+        ScriptExecutionViewports viewports,
+        ScriptExecutionSceneNavigation sceneNavigation,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        Validate(operation, frames, size, input.Length);
+        Validate(operation, frames, viewports, input.Length, sceneNavigation);
         var message = new byte[HEADER_SIZE];
         message[0] = COMMAND;
         Issue(message.AsSpan(1));
         message[33] = (byte)operation;
         BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(34), frames);
-        BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(38), size.width);
-        BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(42), size.height);
-        BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(46), input.Length);
+        viewports.Write(message.AsSpan(REQUEST_VIEWPORTS_OFFSET));
+        sceneNavigation.Write(message.AsSpan(SCENE_NAVIGATION_OFFSET));
+        BinaryPrimitives.WriteInt32LittleEndian(message.AsSpan(INPUT_LENGTH_OFFSET), input.Length);
         await channel.WriteAsync(message, cancellationToken).ConfigureAwait(false);
         if (!input.IsEmpty)
         {
@@ -91,22 +102,23 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         byte[]? response = await channel.ReadAsync(RECEIPT_SIZE + ScriptExecutionTextInput.SIZE, cancellationToken)
             .ConfigureAwait(false);
         if (response is null || response.Length < RECEIPT_SIZE || BinaryPrimitives.ReadInt64LittleEndian(response) != m_sequence
-            || response[24] > 1
         ) {
             throw new InvalidDataException("The Play barrier acknowledgement is missing or out of order.");
         }
+        byte flags = response[RECEIPT_FLAGS_OFFSET];
+        bool presentationPending = (flags & PRESENTATION_PENDING) != 0;
         long frame = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(8));
-        int width = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(16));
-        int height = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(20));
-        if (frame < 0 || (width != 0 || height != 0) && ScriptExecutionRenderedFrame.GetPixelSize(width, height) == 0)
-        {
+        if (frame < 0 || (flags & ~(CHANGED | PRESENTATION_PENDING)) != 0
+            || presentationPending && (operation != ScriptExecutionOperation.Present || viewports == default)
+        ) {
             throw new InvalidDataException("The worker acknowledged an invalid frame or surface.");
         }
         return new ScriptExecutionReceipt(
             frame,
-            response[24] != 0,
-            width == 0 ? null : (width, height),
-            ScriptExecutionTextInput.Read(response.AsSpan(RECEIPT_SIZE))
+            (flags & CHANGED) != 0,
+            ScriptExecutionViewports.Read(response.AsSpan(RECEIPT_VIEWPORTS_OFFSET)),
+            ScriptExecutionTextInput.Read(response.AsSpan(RECEIPT_SIZE)),
+            presentationPending
         );
     }
 
@@ -126,7 +138,8 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         ScriptExecutionOperation operation,
         int frames,
         ReadOnlyMemory<byte> input,
-        (int width, int height) size
+        ScriptExecutionViewports viewports,
+        ScriptExecutionSceneNavigation sceneNavigation
     ) Admit(ReadOnlyMemory<byte> message)
     {
         ReadOnlySpan<byte> bytes = message.Span;
@@ -136,15 +149,15 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         }
         ScriptExecutionOperation operation = (ScriptExecutionOperation)bytes[33];
         int frames = BinaryPrimitives.ReadInt32LittleEndian(bytes[34..]);
-        int width = BinaryPrimitives.ReadInt32LittleEndian(bytes[38..]);
-        int height = BinaryPrimitives.ReadInt32LittleEndian(bytes[42..]);
-        if (BinaryPrimitives.ReadInt32LittleEndian(bytes[46..]) != bytes.Length - HEADER_SIZE)
+        ScriptExecutionViewports viewports = ScriptExecutionViewports.Read(bytes[REQUEST_VIEWPORTS_OFFSET..]);
+        ScriptExecutionSceneNavigation sceneNavigation = ScriptExecutionSceneNavigation.Read(bytes[SCENE_NAVIGATION_OFFSET..]);
+        if (BinaryPrimitives.ReadInt32LittleEndian(bytes[INPUT_LENGTH_OFFSET..]) != bytes.Length - HEADER_SIZE)
         {
             throw new InvalidDataException("The Play barrier input does not match its declared size.");
         }
-        Validate(operation, frames, (width, height), bytes.Length - HEADER_SIZE);
+        Validate(operation, frames, viewports, bytes.Length - HEADER_SIZE, sceneNavigation);
         m_sequence++;
-        return (operation, frames, message[HEADER_SIZE..], (width, height));
+        return (operation, frames, message[HEADER_SIZE..], viewports, sceneNavigation);
     }
 
     /// <summary>
@@ -171,12 +184,10 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         var response = new byte[RECEIPT_SIZE + (receipt.textInput is null ? 0 : ScriptExecutionTextInput.SIZE)];
         BinaryPrimitives.WriteInt64LittleEndian(response, m_sequence);
         BinaryPrimitives.WriteInt64LittleEndian(response.AsSpan(8), receipt.frame);
-        if (receipt.presentedSize is { } size)
-        {
-            BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(16), size.width);
-            BinaryPrimitives.WriteInt32LittleEndian(response.AsSpan(20), size.height);
-        }
-        response[24] = receipt.changed ? (byte)1 : (byte)0;
+        receipt.presentedViewports.Write(response.AsSpan(RECEIPT_VIEWPORTS_OFFSET));
+        response[RECEIPT_FLAGS_OFFSET] = (byte)(
+            (receipt.changed ? CHANGED : 0) | (receipt.presentationPending ? PRESENTATION_PENDING : 0)
+        );
         receipt.textInput?.Write(response.AsSpan(RECEIPT_SIZE));
         return channel.WriteAsync(response, cancellationToken);
     }
@@ -198,14 +209,19 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
     private void Validate(
         ScriptExecutionOperation operation,
         int frames,
-        (int width, int height) size,
-        int length
+        ScriptExecutionViewports viewports,
+        int length,
+        ScriptExecutionSceneNavigation sceneNavigation
     ) {
         if (!Enum.IsDefined(operation)
             || (operation == ScriptExecutionOperation.Step ? frames is < 1 or > 100_000 : frames != 0)
             || length > ScriptExecutionFrame.INPUT_BYTES_LIMIT
-            || size != default && ScriptExecutionRenderedFrame.GetPixelSize(size.width, size.height) == 0
-            || operation is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause && (length != 0 || size != default)
+            || !viewports.isValid
+            || !sceneNavigation.isValid
+            || sceneNavigation != default && (viewports.scene is null
+                                              || operation is not (ScriptExecutionOperation.Sample or ScriptExecutionOperation.Present))
+            || operation is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause && (length != 0 || viewports != default)
+            || operation == ScriptExecutionOperation.Present && length != 0
         ) {
             throw new InvalidDataException("Invalid Play barrier request.");
         }
@@ -232,5 +248,9 @@ public enum ScriptExecutionOperation : byte
     /// <summary>
     /// Advances an exact number of fixed frames while paused.
     /// </summary>
-    Step
+    Step,
+    /// <summary>
+    /// Renders the visible viewports without advancing the paused world.
+    /// </summary>
+    Present
 }

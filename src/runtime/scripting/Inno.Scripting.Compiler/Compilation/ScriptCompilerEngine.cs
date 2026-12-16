@@ -465,7 +465,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         }
 
         progress.Begin("Preparing the script reload...");
-        IReadOnlyList<ScriptModuleDeployment> requests = CreateModuleDeployments(outputDirectory, sources);
+        IReadOnlyList<ScriptCodeDeployment> requests = CreateModuleDeployments(outputDirectory, sources);
         progress.Complete("Script reload prepared.");
         return new ScriptCompilationResult(
             true,
@@ -799,7 +799,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         progress.Measure($"Generating {assemblyName} registration and serialization metadata...");
         GeneratorDriver registration = CSharpGeneratorDriver.Create(
             [
-                new RuntimeModuleCatalogGenerator().AsSourceGenerator(),
+                new RuntimeCodeCatalogGenerator().AsSourceGenerator(),
                 new SerializationConverterGenerator().AsSourceGenerator(),
                 new SerializationMetadataGenerator().AsSourceGenerator()
             ],
@@ -1122,7 +1122,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
             AppendHash(hash, referenceFingerprint);
         }
         AppendHash(hash, typeof(ScriptCompilerEngine).Module.ModuleVersionId.ToString("N"));
-        AppendHash(hash, typeof(RuntimeModuleCatalogGenerator).Module.ModuleVersionId.ToString("N"));
+        AppendHash(hash, typeof(RuntimeCodeCatalogGenerator).Module.ModuleVersionId.ToString("N"));
         AppendHash(hash, typeof(SerializationConverterGenerator).Module.ModuleVersionId.ToString("N"));
         AppendHash(hash, typeof(SerializationMetadataGenerator).Module.ModuleVersionId.ToString("N"));
         AppendHash(hash, typeof(Compilation).Module.ModuleVersionId.ToString("N"));
@@ -1308,7 +1308,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
             """;
     }
 
-    private static IReadOnlyList<ScriptModuleDeployment> CreateModuleDeployments(
+    private static IReadOnlyList<ScriptCodeDeployment> CreateModuleDeployments(
         string outputDirectory,
         ScriptSourceSet sources
     ) {
@@ -1324,7 +1324,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
             static assembly => assembly.name,
             StringComparer.OrdinalIgnoreCase
         );
-        List<ScriptModuleDeployment> requests = [];
+        List<ScriptCodeDeployment> requests = [];
         foreach (IGrouping<string, ScriptAssemblyInput> group in pluginAssemblies
             .GroupBy(static assembly => assembly.ownerPluginID, StringComparer.Ordinal)
             .OrderBy(static group => group.Key, StringComparer.Ordinal)
@@ -1347,7 +1347,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
                 .Select(owner => pluginModules[owner])
                 .ToArray();
             requests.Add(
-                new ScriptModuleDeployment(
+                new ScriptCodeDeployment(
                     pluginModules[group.Key],
                     AssemblyPath(main.name),
                     AssemblyDomain.InnoPlugin,
@@ -1383,7 +1383,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
             .ToArray();
         string[] runtimeDependencies = GetManagedDependencyScopes(runtimeAssemblies).Keys.ToArray();
         requests.Add(
-            new ScriptModuleDeployment(
+            new ScriptCodeDeployment(
                 RUNTIME_MODULE_NAME,
                 AssemblyPath(GAME_ASSEMBLY_NAME),
                 AssemblyDomain.InnoScripting,
@@ -1401,7 +1401,7 @@ internal sealed class ScriptCompilerEngine(bool concurrentBuild = false)
         {
             string[] editorDependencies = GetManagedDependencyScopes(editorAssemblies).Keys.ToArray();
             requests.Add(
-                new ScriptModuleDeployment(
+                new ScriptCodeDeployment(
                     EDITOR_MODULE_NAME,
                     AssemblyPath(EDITOR_ASSEMBLY_NAME),
                     AssemblyDomain.InnoScripting,

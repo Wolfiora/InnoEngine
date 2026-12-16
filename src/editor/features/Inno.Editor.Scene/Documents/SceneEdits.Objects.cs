@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -9,6 +12,7 @@ using Inno.Extensibility.Types;
 using Inno.Scene;
 using Inno.Scene.Components;
 using Inno.Scene.Layers;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.Scene;
 
@@ -17,49 +21,234 @@ public sealed partial class SceneEdits
     private readonly SceneSubtreeSerialization m_sceneSubtreeSerialization = new();
 
     /// <summary>
-    /// Creates a GameObject, optionally parents it, and records only the new subtree state.
+    /// Creates a root in the captured scene or a child under the captured object.
     /// </summary>
-    /// <param name="scene">
-    /// The loaded scene that will own the object.
+    /// <param name="destination">
+    /// The scene or parent snapshot, including its captured hierarchy revision.
     /// </param>
-    /// <param name="parent">
-    /// The optional parent transform.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
     /// </param>
     /// <returns>
-    /// The newly created GameObject.
+    /// The result with the exact reference of the new object on success.
     /// </returns>
-    public GameObject CreateGameObject(
-        GameScene scene,
-        Transform? parent = null,
-        string historyName = "Create GameObject"
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
+    public ValueTask<SceneEditResult> CreateGameObjectAsync(
+        SceneObjectSnapshot destination,
+        CancellationToken cancellationToken = default
+    ) => SubmitAsync(CreateObjectBatch(destination), cancellationToken);
+
+    /// <summary>
+    /// Creates an object with its initial name and local position in one edit and one History entry.
+    /// </summary>
+    /// <param name="destination">
+    /// The exact scene or parent snapshot and its captured hierarchy revision.
+    /// </param>
+    /// <param name="name">
+    /// The nonblank initial display name.
+    /// </param>
+    /// <param name="localPosition">
+    /// The finite position relative to the destination parent.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The authoritative outcome with the exact new object reference on success.
+    /// </returns>
+    /// <remarks>
+    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// </remarks>
+    public ValueTask<SceneEditResult> CreateGameObjectAsync(
+        SceneObjectSnapshot destination,
+        string name,
+        Vector3 localPosition,
+        CancellationToken cancellationToken = default
     ) {
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
+        var batch = new SceneEditBatch(destination);
+        SceneObjectDraft draft = batch.CreateGameObject();
+        draft.name = name;
+        draft.localPosition = localPosition;
+        return SubmitAsync(batch, cancellationToken);
+    }
+
+    /// <summary>
+    /// Instantiates a prefab in the captured authoring scene or under the captured parent object.
+    /// </summary>
+    /// <param name="prefabID">
+    /// The persistent identity of the prefab in the asset catalog.
+    /// </param>
+    /// <param name="destination">
+    /// The authoring scene or parent snapshot returned by SceneQueries.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
+    /// </param>
+    /// <returns>
+    /// The result with the exact new root reference after the subtree is recorded in History.
+    /// </returns>
+    public ValueTask<SceneEditResult> InstantiatePrefabAsync(
+        Guid prefabID,
+        SceneObjectSnapshot destination,
+        CancellationToken cancellationToken = default
+    ) {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return ValueTask.FromResult(Canceled());
+        }
+        if (CheckInstantiatePrefab(destination) is { } failure)
+        {
+            return ValueTask.FromResult(failure);
+        }
+        if (prefabID == Guid.Empty
+            || !m_workspace.pipeline.TryLoad(prefabID, out PrefabAsset? prefab)
+            || prefab is null
+            || prefab.isMissing
+        ) {
+            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "The prefab asset is unavailable."));
+        }
+        SceneWorld world = m_workspace.world;
+        GameScene scene = ResolveLocalTarget<GameScene>(world, destination.scene);
+        Transform? parent = destination.kind == SceneObjectKind.Object
+                            ? ResolveLocalTarget<GameObject>(world, destination.reference).transform
+                            : null;
+        GameObject instance = InstantiateLocalPrefab(prefab, scene, parent);
+        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied)
+        {
+            createdObjects = Array.AsReadOnly(new[] { EditorObjectReference.Capture(instance) })
+        });
+    }
+
+    internal SceneEditResult? CheckCreateGameObject(SceneObjectSnapshot destination)
+        => Query(CreateObjectBatch(destination)).refusal;
+
+    internal SceneEditResult? CheckInstantiatePrefab(SceneObjectSnapshot destination)
+        => destination.kind is SceneObjectKind.Scene or SceneObjectKind.Object
+           ? CheckAuthoringStructure(destination)
+           : new SceneEditResult(SceneEditStatus.Rejected, "Choose an editable authoring scene or object as the destination.");
+
+    private SceneEditResult? CheckCreationDestination(SceneObjectSnapshot destination)
+    {
+        if (destination.kind is not (SceneObjectKind.Scene or SceneObjectKind.Object))
+        {
+            return new(SceneEditStatus.Rejected, "Choose an editable scene or object as the destination.");
+        }
+        if (PlayOwnerFor(destination.reference) is not { } remote)
+        {
+            return CheckAuthoringStructure(destination);
+        }
+        if (remote.Find(destination.reference) is not { isEditable: true } current)
+        {
+            return new(SceneEditStatus.TargetUnavailable, "The Play destination has retired.");
+        }
+        return current.scene != destination.scene || current.hierarchyRevision != destination.hierarchyRevision
+               ? HierarchyConflict()
+               : CheckOwnerAdmission(destination.reference);
+    }
+
+    private ValueTask<SceneEditResult> CreateGameObjectCoreAsync(
+        SceneObjectSnapshot destination,
+        ScriptExecutionSceneObjectCreation creation,
+        CancellationToken cancellationToken
+    ) {
+        if (PlayOwnerFor(destination.reference) is { } remote)
+        {
+            ScriptExecutionSceneTarget sceneAddress = ToWorkerTarget(destination.scene);
+            long sequence = remote.NextEditSequence();
+            var request = new ScriptExecutionSceneEdit(
+                ScriptExecutionSceneEdit.CreateRequestID(sequence),
+                sequence,
+                ScriptExecutionSceneEditOperation.CreateObject,
+                [],
+                [new ScriptExecutionSceneRevision(sceneAddress, destination.hierarchyRevision)],
+                destination: sceneAddress,
+                parent: destination.kind == SceneObjectKind.Object ? ToWorkerTarget(destination.reference) : null,
+                creation: creation
+            );
+            return SubmitPlayEditAsync(remote, request, "Create GameObject", cancellationToken);
+        }
+
+        GameScene scene = ResolveLocalTarget<GameScene>(m_workspace.world, destination.scene);
+        Transform? parent = destination.kind == SceneObjectKind.Object
+                            ? ResolveLocalTarget<GameObject>(m_workspace.world, destination.reference).transform
+                            : null;
+        GameObject created = CreateLocalGameObject(scene, parent, creation);
+        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied)
+        {
+            createdObjects = Array.AsReadOnly(new[] { EditorObjectReference.Capture(created) })
+        });
+    }
+
+    private SceneEditResult? CheckAuthoringStructure(SceneObjectSnapshot target)
+    {
+        if (m_queries.FindHierarchyTarget(target.reference) is not { } current || current.kind != target.kind)
+        {
+            return new(SceneEditStatus.TargetUnavailable, "The structural edit target has retired.");
+        }
+        if (current.scene != target.scene || current.hierarchyRevision != target.hierarchyRevision)
+        {
+            return HierarchyConflict();
+        }
+        if (!m_workspace.canPersist || !current.isEditable)
+        {
+            return new(SceneEditStatus.Rejected, "This structural edit requires an editable authoring scene.");
+        }
+        return null;
+    }
+
+    private SceneEditResult? CheckAuthoringTargets(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        SceneObjectKind kind
+    ) {
+        if (targets.Count == 0)
+        {
+            return new(SceneEditStatus.Rejected, "Select at least one target.");
+        }
+        var seen = new HashSet<EditorObjectReference>();
+        foreach (SceneObjectSnapshot target in targets)
+        {
+            ArgumentNullException.ThrowIfNull(target);
+            if (target.kind != kind || !seen.Add(target.reference))
+            {
+                return new(SceneEditStatus.Rejected, "Select distinct targets of the required kind.");
+            }
+            if (CheckAuthoringStructure(target) is { } failure)
+            {
+                return failure;
+            }
+        }
+        return null;
+    }
+
+    private GameObject CreateLocalGameObject(
+        GameScene scene,
+        Transform? parent,
+        ScriptExecutionSceneObjectCreation creation
+    ) {
+        const string HISTORY_NAME = "Create GameObject";
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
-        if (parent is not null && !ReferenceEquals(parent.gameObject.scene, scene))
-        {
-            throw new ArgumentException("The parent belongs to another scene.", nameof(parent));
-        }
         Guid? selectedBefore = GetSelectionID();
-        GameObject gameObject = scene.CreateObject();
+        GameObject gameObject = scene.CreateObject(
+            creation.name,
+            new Vector3(creation.x, creation.y, creation.z),
+            parent,
+            creation.tag,
+            new GameLayer(creation.layer)
+        );
         RecordWithRollback(
             () =>
             {
-                if (parent is not null)
-                {
-                    gameObject.transform.SetParent(parent);
-                }
                 byte[] subtree = m_sceneSubtreeSerialization.Capture(
                     gameObject,
                     m_workspace.serialization,
                     m_workspace.assets
                 );
                 RecordSubtree(
-                    historyName,
+                    HISTORY_NAME,
                     gameObject,
                     existsBefore: false,
                     existsAfter: true,
@@ -80,43 +269,14 @@ public sealed partial class SceneEdits
         return gameObject;
     }
 
-    /// <summary>
-    /// Instantiates a prefab into a loaded scene and records the created subtree as one reversible edit.
-    /// </summary>
-    /// <param name="prefab">
-    /// The imported prefab asset to instantiate.
-    /// </param>
-    /// <param name="scene">
-    /// The loaded scene that will own the instance.
-    /// </param>
-    /// <param name="parent">
-    /// The optional parent transform for the instantiated root.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// The instantiated prefab root.
-    /// </returns>
-    public GameObject InstantiatePrefab(
+    private GameObject InstantiateLocalPrefab(
         PrefabAsset prefab,
         GameScene scene,
-        Transform? parent = null,
-        string historyName = "Instantiate Prefab"
+        Transform? parent
     ) {
-        ArgumentNullException.ThrowIfNull(prefab);
-        ArgumentNullException.ThrowIfNull(scene);
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
+        const string HISTORY_NAME = "Instantiate Prefab";
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
-        if (!scene.isLoaded)
-        {
-            throw new InvalidOperationException("A prefab can only be instantiated into a loaded scene.");
-        }
-        if (parent is not null && !ReferenceEquals(parent.gameObject.scene, scene))
-        {
-            throw new ArgumentException("The parent belongs to another scene.", nameof(parent));
-        }
 
         Guid? selectedBefore = GetSelectionID();
         GameObject instance = prefab.Instantiate(scene, m_workspace.serialization, m_workspace.assets, parent);
@@ -129,7 +289,7 @@ public sealed partial class SceneEdits
                     m_workspace.assets
                 );
                 RecordSubtree(
-                    historyName,
+                    HISTORY_NAME,
                     instance,
                     existsBefore: false,
                     existsAfter: true,
@@ -150,24 +310,9 @@ public sealed partial class SceneEdits
         return instance;
     }
 
-    /// <summary>
-    /// Deletes a GameObject subtree and records only that subtree plus incoming serialized references.
-    /// </summary>
-    /// <param name="gameObject">
-    /// The live subtree root to delete.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the subtree was deleted and recorded.
-    /// </returns>
-    public bool DeleteGameObject(
-        GameObject gameObject,
-        string historyName = "Delete GameObject"
-    ) {
-        ArgumentNullException.ThrowIfNull(gameObject);
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
+    private bool DeleteLocalGameObject(GameObject gameObject)
+    {
+        const string HISTORY_NAME = "Delete GameObject";
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(gameObject.scene);
         if (!gameObject.isRuntimeValid)
@@ -199,7 +344,7 @@ public sealed partial class SceneEdits
                 selectedBefore,
                 selectedAfter: null
             );
-            Record(historyName, SceneHistoryKinds.SUBTREE, data.Encode());
+            Record(HISTORY_NAME, SceneHistoryKinds.SUBTREE, data.Encode());
         }
         catch (Exception exception)
         {
@@ -225,4 +370,20 @@ public sealed partial class SceneEdits
         }
         return true;
     }
+
+    private static SceneEditBatch CreateObjectBatch(SceneObjectSnapshot destination)
+    {
+        var batch = new SceneEditBatch(destination);
+        batch.CreateGameObject();
+        return batch;
+    }
+
+    private static TObject ResolveLocalTarget<TObject>(
+        SceneWorld world,
+        EditorObjectReference reference
+    ) where TObject : EngineObject
+        => world.FindCommitted<TObject>(reference.runtimeIdentity) is TObject target
+           && target.identity.persistentID == reference.persistentID
+           ? target
+           : throw new InvalidOperationException("The edit target is no longer available in the addressed world.");
 }

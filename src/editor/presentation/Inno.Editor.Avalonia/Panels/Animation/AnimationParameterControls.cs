@@ -5,29 +5,32 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Inno.Animation;
+using Inno.Editor.Animation;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AnimationParameterControls(IReadOnlySet<AnimationParameter> parameters)
+internal sealed class AnimationParameterControls(IReadOnlyCollection<AnimationParameter> parameters)
 {
-    internal (Control content, Func<HashSet<AnimationParameter>> read, Action<IAnimationPlaybackParameters?> update) CreateEditor(
+    internal (Control content, Func<HashSet<AnimationParameter>> read, Action<AnimationPlaybackView?, bool> update) CreateEditor(
         bool canEdit,
         Func<string, InspectorCollectionOrder> order,
         Action<AnimationParameter>? changeLive = null
     ) {
         var staged = new IReadOnlyList<AnimationParameter>[2];
-        var updates = new Dictionary<Guid, Action<IAnimationPlaybackParameters?>>();
+        var updates = new Dictionary<Guid, Action<AnimationPlaybackView?, bool>>();
         var maps = new StackPanel { Spacing = 4, Children = { CreateMap(false), CreateMap(true) } };
         Control section = AvaloniaInspectorControls.CreateInspectorSection("Parameters", maps);
         return (section, Read, Update);
 
         HashSet<AnimationParameter> Read() => staged.SelectMany(static group => group).ToHashSet();
 
-        void Update(IAnimationPlaybackParameters? player)
-        {
-            foreach (Action<IAnimationPlaybackParameters?> update in updates.Values)
+        void Update(
+            AnimationPlaybackView? playback,
+            bool writable
+        ) {
+            foreach (Action<AnimationPlaybackView?, bool> update in updates.Values)
             {
-                update(player);
+                update(playback, writable);
             }
         }
 
@@ -129,7 +132,7 @@ internal sealed class AnimationParameterControls(IReadOnlySet<AnimationParameter
     private static Control ValueField(
         AnimationParameter parameter,
         Action<AnimationParameter> change,
-        Action<Action<IAnimationPlaybackParameters?>>? observe = null
+        Action<Action<AnimationPlaybackView?, bool>>? observe = null
     ) {
         bool updating = false;
         if (parameter.isFloat)
@@ -152,11 +155,15 @@ internal sealed class AnimationParameterControls(IReadOnlySet<AnimationParameter
                     change(parameter with { defaultFloat = (float)value });
                 }
             };
-            observe?.Invoke(player =>
+            observe?.Invoke((
+                playback,
+                writable
+            ) =>
             {
                 float value = 0f;
-                number.IsEnabled = player?.TryGetFloat(parameter.id, out value) == true;
-                if (number.IsEnabled && !number.IsKeyboardFocusWithin)
+                bool available = playback?.TryGetFloat(parameter.id, out value) == true;
+                number.IsEnabled = available && writable;
+                if (available && !number.IsKeyboardFocusWithin)
                 {
                     updating = true;
                     number.SetCurrentValue(NumericUpDown.ValueProperty, DisplayNumber(value));
@@ -177,11 +184,15 @@ internal sealed class AnimationParameterControls(IReadOnlySet<AnimationParameter
                 change(parameter with { defaultBool = toggle.IsChecked == true });
             }
         };
-        observe?.Invoke(player =>
+        observe?.Invoke((
+            playback,
+            writable
+        ) =>
         {
             bool value = false;
-            toggle.IsEnabled = player?.TryGetBool(parameter.id, out value) == true;
-            if (toggle.IsEnabled)
+            bool available = playback?.TryGetBool(parameter.id, out value) == true;
+            toggle.IsEnabled = available && writable;
+            if (available)
             {
                 updating = true;
                 toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, value);

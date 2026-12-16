@@ -23,6 +23,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
 
     private EditorHistoryContext? m_context;
     private IsolationState? m_isolation;
+    private IndependentChange? m_independentChange;
     private bool m_isTransitioning;
     private bool m_isFaulted;
     private string? m_faultReason;
@@ -61,15 +62,20 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
     /// </summary>
     public int capacity { get; }
 
+    /// <inheritdoc/>
+    public bool canRecordIndependentChange
+        => !m_isDisposed && !m_isFaulted && !m_isTransitioning
+           && m_transactions.Count == 0 && m_independentChange is null;
+
     /// <summary>
     /// Gets whether a previous operation is currently available and permits Undo.
     /// </summary>
-    public bool canUndo => !m_isFaulted && !m_isTransitioning && m_transactions.Count == 0 && m_undo.Count > 0 && m_undo[^1].canUndo;
+    public bool canUndo => canRecordIndependentChange && m_undo.Count > 0 && m_undo[^1].canUndo;
 
     /// <summary>
     /// Gets whether a reverted operation is currently available and permits Redo.
     /// </summary>
-    public bool canRedo => !m_isFaulted && !m_isTransitioning && m_transactions.Count == 0 && m_redo.Count > 0 && m_redo[^1].canRedo;
+    public bool canRedo => canRecordIndependentChange && m_redo.Count > 0 && m_redo[^1].canRedo;
 
     /// <summary>
     /// Gets whether a failed compensation left the domain state indeterminate.
@@ -126,6 +132,17 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
                   static operation => operation.estimatedDiskSize
               ) + Sum(isolation.redo, static operation => operation.estimatedDiskSize)
               : 0L);
+
+    /// <inheritdoc/>
+    public IDisposable ReserveIndependentChange()
+    {
+        EnsureMutable();
+        if (m_transactions.Count != 0)
+        {
+            throw new InvalidOperationException("An independent history change cannot join a transaction.");
+        }
+        return m_independentChange = new IndependentChange(this);
+    }
 
     /// <summary>
     /// Begins an atomic group whose child operations appear as one Undo entry.
@@ -234,6 +251,11 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         ArgumentNullException.ThrowIfNull(change);
         try
         {
+            if (m_transactions.Count != 0 && TryGetHandler(change.kind, out EditorHistoryHandler? handler)
+                && handler is { requiresAsyncInternal: true }
+            ) {
+                throw new InvalidOperationException("An asynchronous history entry cannot join a synchronous transaction.");
+            }
             Record(new DataOperation(this, name, change));
         }
         finally
@@ -267,6 +289,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         {
             return;
         }
+        RetirePendingTransition();
         Clear();
         m_handlers = new Dictionary<string, EditorHistoryHandler>(StringComparer.Ordinal);
         m_blobStore.Dispose();
@@ -390,6 +413,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         {
             throw new InvalidOperationException("Editor history already owns an isolated branch.");
         }
+        ReleaseAvailability();
         var isolation = new IsolationState(m_undo, m_redo, m_isFaulted, m_faultReason);
         m_isolation = isolation;
         m_undo = [];
@@ -412,6 +436,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         {
             throw new InvalidOperationException("Editor history cannot be cleared during Undo or Redo.");
         }
+        ReleaseAvailability();
         DisposeAll(m_undo);
         DisposeAll(m_redo);
         if (m_isolation is IsolationState isolation)
@@ -498,6 +523,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
             return;
         }
 
+        ReleaseAvailability();
         DisposeAll(m_redo);
         if (m_undo.Count > 0 && m_undo[^1].TryMergeInternal(operation))
         {

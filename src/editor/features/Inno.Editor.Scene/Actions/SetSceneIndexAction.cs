@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -10,20 +9,18 @@ namespace Inno.Editor.Scene;
 )]
 internal sealed class SetSceneIndexAction(
     SceneEdits edits,
-    IEditorSceneWorkspace workspace
-) : EditorAction<GameScene, int>
+    SceneQueries queries
+) : SceneEditAction<int>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameScene, int> context)
-        => context.targets.Count == 1 && context.target.isLoaded
-           && context.argument >= 0 && context.argument < workspace.scenes.Count
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one loaded scene and an index within the loaded scenes.");
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, int> context)
+        => FindTargets(context.targets) is [SceneObjectSnapshot target]
+           ? Availability(edits.CheckIndex(target, SceneObjectKind.Scene, context.argument))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose one current scene.");
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameScene, int> context)
-    {
-        edits.SetSceneIndex(context.target, context.argument);
-        return EditorActionResult.Success(EditorObjectReference.Capture(context.target));
-    }
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, int> context)
+        => FindTargets(context.targets) is [SceneObjectSnapshot target]
+           ? Complete(edits.SetSceneIndexAsync(target, context.argument, context.cancellationToken), [target.reference])
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "Choose one current scene.");
 }

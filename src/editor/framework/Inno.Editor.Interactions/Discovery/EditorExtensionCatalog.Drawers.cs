@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using Inno.Core.Execution;
-using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
 using Inno.Scripting.Api;
@@ -13,27 +12,18 @@ namespace Inno.Editor.Interactions;
 
 internal sealed partial class EditorExtensionCatalog
 {
-    internal EditorPanelContent? OpenPropertyDrawer(
-        EditorObjectReference target,
-        string property,
-        string valueJson
-    ) => ResolveDrawerTarget(target) is { } resolved
-         ? OpenPropertyDrawer(
-             resolved.GetType(),
-             new EditorInspectorTarget(reference: target),
-             property,
-             valueJson,
-             null,
-             () => ResolveDrawerTarget(target) is not null
-         )
-         : null;
+    internal Type? ResolveDeclaredType(Guid typeID)
+        => extensions.typeSnapshot.TryGetTarget(out TypeCacheSnapshot? types)
+           && new TypeRef(typeID).TryResolve(types, out Type? type)
+           ? type
+           : null;
 
     internal EditorPanelContent? OpenPropertyDrawer(
         Type targetType,
         EditorInspectorTarget target,
         string property,
         string valueJson,
-        Action<string>? setValue,
+        Action<string> setValue,
         Func<bool> isCurrent
     ) {
         Snapshot snapshot = extensions;
@@ -49,7 +39,7 @@ internal sealed partial class EditorExtensionCatalog
                 content,
                 target,
                 valueJson,
-                setValue is null ? null : value =>
+                value =>
                 {
                     if (ReferenceEquals(m_active, snapshot) && snapshot.openDrawers.ContainsKey(content) && isCurrent())
                     {
@@ -145,10 +135,6 @@ internal sealed partial class EditorExtensionCatalog
         owner = snapshot.hostModules.Select(item => item.module).OfType<IEditorDataInspector>().SingleOrDefault();
         return owner is not null && m_dataInspectors.TryGetValue(owner.GetDataType(assetID), out fields);
     }
-
-    private IdentityObject? ResolveDrawerTarget(EditorObjectReference target)
-        => m_interactions.TryResolveIdentity(target.runtimeIdentity, out IdentityObject? resolved)
-           && resolved?.identity.persistentID == target.persistentID ? resolved : null;
 
     private EditorPanelContent? OpenInspectorContent(
         Snapshot snapshot,

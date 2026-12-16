@@ -17,8 +17,8 @@ namespace Inno.Rendering.Runtime;
 /// <summary>
 /// Owns the sole graphics frame boundary and executes model-neutral render requests.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.rendering", order = 1000, lifetime = RuntimeSubsystemLifetime.Host)]
-public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink, IViewContentCollector
+[RuntimeModule("inno.runtime.rendering", order = 1000, lifetime = RuntimeModuleLifetime.Host, backend = typeof(RenderBackend))]
+public sealed partial class RenderRuntime : RuntimeModule, IRenderRequestSink, IViewContentCollector
 {
     private const int MAX_QUEUED_REQUESTS = 4096;
 
@@ -30,18 +30,6 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly GraphicsSettingsExecutionContext m_graphicsSettingsExecutionContext = new();
     private readonly object m_requestLock = new();
     private readonly object m_contributorLock = new();
-    private readonly IRenderDevice m_device;
-    private readonly IDiagnosticReporter m_diagnostics;
-    private readonly Func<ContentReadScope>? m_contentScopeProvider;
-    private readonly Func<InputSnapshot>? m_inputSnapshotProvider;
-    private readonly Func<RenderPresentationSize?>? m_primaryInputSurfaceSizeProvider;
-    private readonly Func<RenderPresentationSize, RenderViewport>? m_primaryPresentationViewportProvider;
-    private readonly RenderTexture? m_modelOutputTarget;
-    private readonly RenderResourceService m_resourceService;
-    private readonly RenderFrameUploadService m_uploads;
-    private readonly RenderLayerCompositor m_compositor;
-    private readonly RenderExtensionRegistry m_extensions;
-    private readonly GraphicsSettingsState m_graphicsSettings;
     private readonly Dictionary<RenderPipelineAsset, GenerationCacheEntry> m_generations = [];
     private readonly List<RenderPipelineAsset> m_retiredAssets = [];
     private readonly List<RenderRequest> m_pendingRequests = [];
@@ -52,6 +40,18 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private readonly RenderFrameScratch m_scratch = new();
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_previousFrameIssues = [];
     private readonly Dictionary<FrameIssueKey, Diagnostic> m_currentFrameIssues = [];
+    private IRenderDevice m_device = null!;
+    private IDiagnosticReporter m_diagnostics = null!;
+    private Func<ContentReadScope>? m_contentScopeProvider;
+    private Func<InputSnapshot>? m_inputSnapshotProvider;
+    private Func<RenderPresentationSize?>? m_primaryInputSurfaceSizeProvider;
+    private Func<RenderPresentationSize, RenderViewport>? m_primaryPresentationViewportProvider;
+    private RenderTexture? m_modelOutputTarget;
+    private RenderResourceService m_resourceService = null!;
+    private RenderFrameUploadService m_uploads = null!;
+    private RenderLayerCompositor m_compositor = null!;
+    private RenderExtensionRegistry m_extensions = null!;
+    private GraphicsSettingsState m_graphicsSettings = null!;
     private RenderContributorSnapshot m_contributorSnapshot = RenderContributorSnapshot.EMPTY;
     private RenderContributorSnapshot m_frameContributors = RenderContributorSnapshot.EMPTY;
     private long m_prunedTypeCacheVersion = -1;
@@ -70,101 +70,9 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
     private InputSnapshot m_frameInput = InputSnapshot.empty;
 
     /// <summary>
-    /// Creates a render runtime without installing any concrete pipeline.
-    /// </summary>
-    /// <param name="types">
-    /// The type catalog that owns render extension generations.
-    /// </param>
-    /// <param name="device">
-    /// Active backend-neutral device.
-    /// </param>
-    /// <param name="diagnostics">
-    /// Owner-bound structured diagnostic producer.
-    /// </param>
-    /// <param name="contributors">
-    /// Optional frame-final contributors.
-    /// </param>
-    /// <param name="targetArtifacts">
-    /// Provider of immutable target artifacts. Editor hosts may provide an asynchronous authoring-backed
-    /// implementation, while Player hosts provide a source-free deployment implementation.
-    /// </param>
-    /// <param name="contentScopeProvider">
-    /// Optional host callback that supplies explicit current-frame content without coupling Rendering to Scene or documents.
-    /// </param>
-    /// <param name="primaryPresentationViewportProvider">
-    /// Optional host callback that selects the content region within the primary presentation surface.
-    /// The complete surface is used when omitted.
-    /// </param>
-    /// <param name="resourceLimits">
-    /// Finite native cache and asynchronous readback limits; omitted values use the engine defaults.
-    /// </param>
-    /// <param name="inputSnapshotProvider">
-    /// Optional host callback that reads the completed session input snapshot when output is collected.
-    /// </param>
-    /// <param name="primaryInputSurfaceSizeProvider">
-    /// Optional logical input extent used for pointer scaling; returns null while input has no surface.
-    /// </param>
-    /// <param name="compositionProgramProvider">
-    /// Backend-specific program provider used when the host composites multiple render layers.
-    /// </param>
-    /// <param name="modelOutputTarget">
-    /// Optional persistent color target for the host's model output. The host controls its extent at frame boundaries.
-    /// When omitted, models use the device's primary presentation surface.
-    /// </param>
-    /// <exception cref="ArgumentException">
-    /// The contributor sequence contains a null entry or the same contributor more than once.
-    /// No rendering generation is registered in this case.
-    /// </exception>
-    public RenderRuntime(
-        TypeCatalog types,
-        IRenderDevice device,
-        IDiagnosticReporter diagnostics,
-        IEnumerable<IRenderFrameGraphContributor>? contributors = null,
-        IRenderTargetArtifactProvider? targetArtifacts = null,
-        Func<ContentReadScope>? contentScopeProvider = null,
-        Func<RenderPresentationSize, RenderViewport>? primaryPresentationViewportProvider = null,
-        RenderResourceLimits? resourceLimits = null,
-        Func<InputSnapshot>? inputSnapshotProvider = null,
-        Func<RenderPresentationSize?>? primaryInputSurfaceSizeProvider = null,
-        IRenderLayerCompositionProgramProvider? compositionProgramProvider = null,
-        RenderTexture? modelOutputTarget = null
-    ) {
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(diagnostics);
-        resourceLimits ??= new RenderResourceLimits();
-        resourceLimits.Validate();
-        m_device = device;
-        m_diagnostics = diagnostics;
-        if (contributors is not null)
-        {
-            foreach (IRenderFrameGraphContributor contributor in contributors)
-            {
-                if (contributor is null || m_contributors.Contains(contributor))
-                {
-                    throw new ArgumentException("Initial contributors must contain unique non-null instances.", nameof(contributors));
-                }
-                m_contributors.Add(contributor);
-            }
-        }
-        m_contributorSnapshot = new RenderContributorSnapshot(m_contributors);
-        m_contentScopeProvider = contentScopeProvider;
-        m_inputSnapshotProvider = inputSnapshotProvider;
-        m_primaryInputSurfaceSizeProvider = primaryInputSurfaceSizeProvider;
-        m_primaryPresentationViewportProvider = primaryPresentationViewportProvider;
-        m_modelOutputTarget = modelOutputTarget;
-        m_extensions = new RenderExtensionRegistry(types);
-        m_graphicsSettings = new GraphicsSettingsState(m_device.capabilities);
-        m_resourceService = new RenderResourceService(m_device, m_diagnostics, targetArtifacts, resourceLimits);
-        m_uploads = new RenderFrameUploadService(m_device, resourceLimits);
-        m_compositor = new RenderLayerCompositor(m_device, compositionProgramProvider);
-        this.targets = new RenderTargetStore(device, resourceLimits.targets);
-    }
-
-    /// <summary>
     /// Gets persistent offscreen target services for viewport presentation.
     /// </summary>
-    public RenderTargetStore targets { get; }
+    public RenderTargetStore targets { get; private set; } = null!;
 
     /// <summary>
     /// Gets backend-neutral persistent resource resolution for host-owned previews and rendering integrations.
@@ -273,16 +181,66 @@ public sealed partial class RenderRuntime : RuntimeSubsystem, IRenderRequestSink
         return m_graphicsSettingsExecutionContext.Enter(m_graphicsSettings);
     }
 
-    /// <summary>
-    /// Attaches this feature to its owning runtime generation.
-    /// </summary>
-    protected override void OnActivate() => EnsureActive();
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        TypeCatalog types = context.types;
+        RenderBackend backend = context.backends.Get<RenderBackend>();
+        IRenderDevice device = backend.device;
+        IDiagnosticReporter diagnostics = backend.diagnostics;
+        IEnumerable<IRenderFrameGraphContributor>? contributors = backend.contributors;
+        IRenderTargetArtifactProvider? targetArtifacts = backend.targetArtifacts;
+        Func<ContentReadScope>? contentScopeProvider = backend.contentScopeProvider;
+        Func<RenderPresentationSize, RenderViewport>? primaryPresentationViewportProvider = backend.primaryPresentationViewportProvider;
+        RenderResourceLimits? resourceLimits = backend.resourceLimits;
+        Func<InputSnapshot>? inputSnapshotProvider = backend.inputSnapshotProvider;
+        Func<RenderPresentationSize?>? primaryInputSurfaceSizeProvider = backend.primaryInputSurfaceSizeProvider;
+        IRenderLayerCompositionProgramProvider? compositionProgramProvider = backend.compositionProgramProvider;
+        RenderTexture? modelOutputTarget = backend.modelOutputTarget;
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        resourceLimits ??= new RenderResourceLimits();
+        resourceLimits.Validate();
+        m_device = device;
+        m_diagnostics = diagnostics;
+        if (contributors is not null)
+        {
+            foreach (IRenderFrameGraphContributor contributor in contributors)
+            {
+                if (contributor is null || m_contributors.Contains(contributor))
+                {
+                    throw new ArgumentException("Initial contributors must contain unique non-null instances.", nameof(contributors));
+                }
+                m_contributors.Add(contributor);
+            }
+        }
+        m_contributorSnapshot = new RenderContributorSnapshot(m_contributors);
+        m_contentScopeProvider = contentScopeProvider;
+        m_inputSnapshotProvider = inputSnapshotProvider;
+        m_primaryInputSurfaceSizeProvider = primaryInputSurfaceSizeProvider;
+        m_primaryPresentationViewportProvider = primaryPresentationViewportProvider;
+        m_modelOutputTarget = modelOutputTarget;
+        m_extensions = new RenderExtensionRegistry(types);
+        m_graphicsSettings = new GraphicsSettingsState(m_device.capabilities);
+        m_resourceService = new RenderResourceService(m_device, m_diagnostics, targetArtifacts, resourceLimits);
+        m_uploads = new RenderFrameUploadService(m_device, resourceLimits);
+        m_compositor = new RenderLayerCompositor(m_device, compositionProgramProvider);
+        targets = new RenderTargetStore(device, resourceLimits.targets);
+        EnsureActive();
+    }
 
     /// <summary>
     /// Releases every runtime rendering generation, persistent target, upload, and GPU resource
     /// owned by this instance.
     /// </summary>
-    protected override void OnStop() => ReleaseRendering();
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    protected override void OnStop(RuntimeContext context) => ReleaseRendering();
 
     private void EnsureActive()
     {

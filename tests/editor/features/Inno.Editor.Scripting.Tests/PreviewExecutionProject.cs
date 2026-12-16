@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
+using Inno.Runtime;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scripting.Tests;
@@ -32,7 +34,11 @@ internal sealed class PreviewExecutionProject : IScriptExecutionProject, IDispos
         string directory = Path.Combine(projectDirectory, "Library", "Preview", Guid.NewGuid().ToString("N"));
         string raw = Path.Combine(directory, "Raw");
         string packed = Path.Combine(directory, "Packed");
+        byte[] settings = m_fixture.CaptureProjectSettings();
+        byte[] plugins = generation.Encode(writer => new RuntimeProjectSettings().WritePlayContributors(writer, []));
         await m_fixture.assets.ExportRuntimeArtifactsIfChangedAsync(raw, null, cancellationToken);
+        File.WriteAllBytes(Path.Combine(raw, SettingsFileNames.PROJECT), settings);
+        File.WriteAllBytes(Path.Combine(raw, RuntimeProjectSettings.PLUGIN_SETTINGS_KEY), plugins);
         (string pack, _) = await new ContentPackWriter().WriteAsync(raw, packed, generation, cancellationToken);
         return await consume(pack, cancellationToken);
     }

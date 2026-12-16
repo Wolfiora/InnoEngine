@@ -250,33 +250,16 @@ internal sealed partial class AvaloniaHierarchy : TreeView
                 return;
             }
 
-            var targets = new List<IdentityObject>(selected.Length);
-            IdentityObject? anchorTarget = null;
-            IdentityObject? primaryTarget = null;
-            foreach (EditorObjectReference reference in selected)
+            if (selected.Any(reference => !m_items.ContainsKey(reference)))
             {
-                if (!m_items.ContainsKey(reference)
-                    || !m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
-                    || target?.identity.persistentID != reference.persistentID
-                ) {
-                    return;
-                }
-                targets.Add(target);
-                if (reference == anchor)
-                {
-                    anchorTarget = target;
-                }
-                if (reference == primary)
-                {
-                    primaryTarget = target;
-                }
+                return;
             }
-            if (primaryTarget is not null)
+            if (primary is { } target && Array.IndexOf(selected, target) is int index && index >= 0)
             {
-                _ = targets.Remove(primaryTarget);
-                targets.Add(primaryTarget);
+                Array.Copy(selected, index + 1, selected, index, selected.Length - index - 1);
+                selected[^1] = target;
             }
-            m_interactions.SetSelection(targets, anchorTarget);
+            _ = m_interactions.TrySetSelection(selected, anchor);
         });
     }
 
@@ -289,10 +272,13 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         item ??= pointer ? null : SelectedItem as TreeViewItem;
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         AddCreation("New Scene", new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
-        AddCreation(
-            "Create Object",
-            new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, item?.Tag is SceneObjectSnapshot target ? [target.scene] : null)
-        );
+        if (item?.Tag is SceneObjectSnapshot { kind: SceneObjectKind.Scene or SceneObjectKind.Object } destination)
+        {
+            AddCreation(
+                destination.kind == SceneObjectKind.Scene ? "Create Object" : "Create Child Object",
+                new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [destination.reference])
+            );
+        }
         AvaloniaItemActions.Selection actions = ItemActions(item);
         if (item is not null && (actions.rename is not null || actions.delete is not null))
         {

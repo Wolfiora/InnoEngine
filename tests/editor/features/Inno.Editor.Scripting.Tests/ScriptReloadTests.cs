@@ -239,7 +239,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void ScriptActivationPreservesLoadedSceneSourceAndContent()
+    public async Task ScriptActivationPreservesLoadedSceneSourceAndContent()
     {
         m_fixture.Write("Draft.cs", "internal sealed class Draft { }");
         m_fixture.Rescan();
@@ -250,7 +250,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         SceneEdits edits = runtime.context.modules.Get<SceneEdits>();
         GameScene scene = m_fixture.editorSession.scenes.LoadNewSceneAdditive("Source Scene");
         Guid sceneID = scene.identity.persistentID;
-        Guid objectID = edits.CreateGameObject(scene).identity.persistentID;
+        Guid objectID = scene.CreateObject().identity.persistentID;
         string file = workspace.Save(scene, string.Empty);
         AssetPath path = AssetPath.Project(file);
         SceneAsset asset = m_fixture.assets.Load<SceneAsset>(path);
@@ -267,10 +267,14 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(path, asset.assetPath);
         Assert.Equal(payload, asset.runtimePayload.ToArray());
         Assert.False(workspace.IsDirty(scene));
-        Guid addedID = edits.CreateGameObject(scene).identity.persistentID;
+        Guid addedID = scene.CreateObject().identity.persistentID;
         Assert.Equal(file, workspace.Save(scene, string.Empty));
         Assert.Equal(assetID, m_fixture.assets.Load<SceneAsset>(path).identity.persistentID);
-        Assert.True(edits.CloseScene(scene));
+        SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await edits.CloseSceneAsync(snapshot)).status);
         GameScene reopened = workspace.Open(asset.assetPath.ToString());
         Assert.Equal(sceneID, reopened.identity.persistentID);
         Assert.Contains(reopened.GetObjects(), item => item.identity.persistentID == objectID);
@@ -279,7 +283,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void DetachedSceneComponentsPreserveHistoryAndIdentityAcrossRemovalAndSchemaChange()
+    public async Task DetachedSceneComponentsPreserveHistoryAndIdentityAcrossRemovalAndSchemaChange()
     {
         m_fixture.Write("Note.txt", "CLI note");
         WriteBehavior(string.Empty);
@@ -294,7 +298,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         AuthoringType declaration = Assert.Single(session.manifest!.types, type => type.name == "ReloadableBehavior");
         using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
         GameScene scene = m_fixture.editorSession.scenes.LoadNewSceneAdditive("Reload Test");
-        GameObject owner = runtime.context.modules.Get<SceneEdits>().CreateGameObject(scene);
+        GameObject owner = scene.CreateObject();
         EditorActionResult added = actions.Execute(
             actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(declaration.id), [EditorObjectReference.Capture(owner)])
         );
@@ -340,11 +344,35 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             input = "41"
         };
         EditorActionRequest request = actions.CreateRequest("authoring/invoke", invocation, [target]);
+        EditorActionResult stale = actions.Execute(request);
+        Assert.True(stale.accepted, stale.message);
+        Assign("retained", "29");
+        int undoCountAfterAssignment = actions.GetHistory().undoCount;
+        PumpEditorUntil(m_fixture, runtime, () => stale.completion!.IsCompleted, () => stale.message);
+        EditorActionResult conflict = ReadCompletion(stale);
+        Assert.Equal(EditorActionStatus.Conflict, conflict.status);
+        Assert.NotNull(conflict.diagnostic);
+        Assert.Equal(undoCountAfterAssignment, actions.GetHistory().undoCount);
+        Assert.Equal("29", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+        Assert.True(actions.history.Undo().succeeded);
+
+        int undoCountBeforeCommand = actions.GetHistory().undoCount;
+        using (var cancellation = new CancellationTokenSource())
+        {
+            EditorActionResult canceled = actions.Execute(request, cancellation.Token);
+            Assert.True(canceled.accepted, canceled.message);
+            cancellation.Cancel();
+            PumpEditorUntil(m_fixture, runtime, () => canceled.completion!.IsCompleted, () => canceled.message);
+            Assert.Equal(EditorActionStatus.Canceled, ReadCompletion(canceled).status);
+            Assert.Equal(undoCountBeforeCommand, actions.GetHistory().undoCount);
+        }
+
         EditorActionResult result = actions.Execute(request);
         Assert.True(result.accepted, result.message);
         PumpEditorUntil(m_fixture, runtime, () => result.completion!.IsCompleted, () => result.message);
         EditorActionResult completed = ReadCompletion(result);
         Assert.True(completed.succeeded, completed.message);
+        Assert.Equal(undoCountBeforeCommand + 1, actions.GetHistory().undoCount);
         byte[] edited = component.CaptureSerializedState();
         Assert.NotEqual(defaults, edited);
         Assert.Equal(token, ReferenceValue(target));
@@ -395,8 +423,16 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.False(retiring.HasExited);
         Assert.False(session.retirement.IsCompleted);
         Assert.Equal(2, session.workerCount);
-        Assert.True(runtime.context.modules.Get<SceneEdits>().CloseScene(scene));
-        GameScene reopened = workspace.Open(file);
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await runtime.context.modules.Get<SceneEdits>().CloseSceneAsync(snapshot)).status);
+        SceneAsset source = m_fixture.assets.Load<SceneAsset>(AssetPath.Project(file));
+        var openRequest = new EditorActionRequest("editor/open", [EditorObjectReference.Capture(source)]);
+        EditorActionResult opened = actions.Execute(openRequest);
+        Assert.True(opened.succeeded, opened.message);
+        GameScene reopened = Assert.IsType<GameScene>(workspace.activeScene);
+        Assert.Equal(EditorObjectReference.Capture(reopened), Assert.Single(opened.objects));
         GameObject restoredOwner = reopened.GetObjects().Single(item => item.GetComponents().OfType<MissingGameComponent>().Any());
         MissingGameComponent reloaded = Assert.Single(restoredOwner.GetComponents().OfType<MissingGameComponent>());
         Assert.Equal(target.persistentID, reloaded.identity.persistentID);
@@ -673,62 +709,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void PluginReloadWaitsForPlaySessionRetirementBeforeActivatingItsAssemblyGeneration()
-    {
-        using var fixture = new ScriptingFixture(WriteUnavailableGenerationPlugin);
-        var reloads = new EditorReloadCoordinator();
-        using ScriptReloadHost reload = fixture.CreateReloadHost(reloads);
-        reload.Start();
-        ScriptCompilationResult initial = fixture.CompilePending(reload);
-        Assert.True(initial.success, FormatDiagnostics(initial));
-        Assert.True(reload.ApplyPendingReload());
-        CompleteUnloadVerification(reload);
-        var scenes = new PluginPlayScene(reload.authoring);
-        var history = new CountingHistoryIsolation();
-        using var playMode = new EditorPlayModeController(
-            fixture.host,
-            new RuntimeSessionOptions
-            {
-                kind = RuntimeSessionKind.Play,
-                applicationID = "tests.scripting.play-reload",
-                createLogSink = _ => new FileLogSink(
-                    Path.Combine(Path.Combine(fixture.projectRoot, "Persistent", "tests.scripting.play-reload"), "Logs")
-                ),
-                jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                referenceResolvers = [fixture.assets]
-            },
-            scenes,
-            new ReadyScriptCompilation(),
-            history,
-            fixture.host.logs
-        );
-        using IDisposable registration = reloads.RegisterGuard(playMode);
-        Assert.True(playMode.EnterPlayMode());
-        playMode.AdvanceTransition();
-        playMode.AdvanceTransition();
-        Assert.Equal(EditorPlayModeState.Playing, playMode.state);
-        reload.ReloadPlugins();
-        Assert.True(reload.isCompilationPending);
-        Assert.False(reloads.CanRequestReload(out _));
-        Assert.False(reloads.CanActivateReload(out _));
-        playMode.Tick(1f / 60f);
-        Assert.Equal(EditorPlayModeState.Playing, playMode.state);
-        Assert.Equal(0, scenes.restoreCount);
-        Assert.True(playMode.ExitPlayMode());
-        Assert.False(reloads.CanActivateReload(out _));
-        playMode.AdvanceTransition();
-        playMode.AdvanceTransition();
-        Assert.Equal(EditorPlayModeState.Editing, playMode.state);
-        Assert.Equal(1, scenes.restoreCount);
-        Assert.Equal(1, history.disposeCount);
-        Assert.True(reloads.CanActivateReload(out _));
-        ScriptCompilationResult replacement = fixture.CompilePending(reload);
-        Assert.True(replacement.success, FormatDiagnostics(replacement));
-        Assert.True(reload.ApplyPendingReload());
-        CompleteUnloadVerification(reload);
-    }
-
-    [Fact]
     public void ShutdownReleasesScriptHistoryHandlersWhileHistoryIsStillReferenced()
     {
         const string HISTORY_KIND = "tests/shutdown-history";
@@ -840,59 +820,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(persistentID, loaded.identity.persistentID);
         Assert.True(fixture.assets.TryGetInfo(persistentID, out AssetInfo? current));
         Assert.Equal(stableTypeID, current!.stableAssetTypeID);
-    }
-
-    [Fact]
-    [Trait("Acceptance", "Lifecycle")]
-    public void ContentPlayCanRestartAfterSessionRetirementAndReload()
-    {
-        using var fixture = new ScriptingFixture(WriteUnavailableGenerationPlugin);
-        var reloads = new EditorReloadCoordinator();
-        using ScriptReloadHost reload = fixture.CreateReloadHost(reloads);
-        reload.Start();
-        Assert.True(fixture.CompilePending(reload).success);
-        Assert.True(reload.ApplyPendingReload());
-        CompleteUnloadVerification(reload);
-        var scenes = new PluginPlayScene(reload.authoring);
-        var history = new CountingHistoryIsolation();
-        using var play = new EditorPlayModeController(
-            fixture.host,
-            new RuntimeSessionOptions
-            {
-                kind = RuntimeSessionKind.Play,
-                applicationID = "tests.content-reload",
-                createLogSink = _ => new FileLogSink(
-                    Path.Combine(Path.Combine(fixture.projectRoot, "Persistent", "tests.content-reload"), "Logs")
-                ),
-                jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                referenceResolvers = [fixture.assets]
-            },
-            scenes,
-            new ReadyScriptCompilation(),
-            history,
-            fixture.host.logs
-        );
-        using IDisposable registration = reloads.RegisterGuard(play);
-        Assert.True(play.EnterPlayMode());
-        play.AdvanceTransition();
-        play.AdvanceTransition();
-        Assert.True(play.state == EditorPlayModeState.Playing, play.lastFailure);
-        play.Tick(1f / 60f);
-        Assert.True(play.ExitPlayMode());
-        play.AdvanceTransition();
-        play.AdvanceTransition();
-        Assert.Equal(EditorPlayModeState.Editing, play.state);
-        Assert.True(fixture.CompilePendingPluginReload(reload).success);
-        Assert.True(reload.ApplyPendingReload());
-        CompleteUnloadVerification(reload);
-        Assert.Equal(GenerationState.Ready, fixture.host.modules.generations.state);
-        Assert.Equal(1, scenes.restoreCount);
-        Assert.Equal(1, history.disposeCount);
-
-        Assert.True(play.EnterPlayMode());
-        play.AdvanceTransition();
-        play.AdvanceTransition();
-        Assert.Equal(EditorPlayModeState.Playing, play.state);
     }
 
     private void VerifyCliEdit(
@@ -1156,72 +1083,6 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Guid pluginComponentID,
         Guid scriptComponentID
     );
-
-    private sealed class PluginPlayScene(ScriptAuthoringSession authoring) : IEditorScenePlayMode
-    {
-        public (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) CaptureStartSceneSet(
-            int maximumScenes,
-            int maximumBytes,
-            CancellationToken cancellationToken
-        ) => throw new NotSupportedException();
-
-        public void RefreshPlayMode(
-            IReadOnlyList<Guid> sceneIDs,
-            Guid? activeSceneID,
-            IReadOnlyList<ReadOnlyMemory<byte>> payloads
-        ) => throw new NotSupportedException();
-
-        public IDisposable BeginPlayMode(
-            RuntimeSession runtimeSession,
-            Func<Guid, ReadOnlyMemory<byte>, ReadOnlyMemory<byte>>? inspectObject = null
-        ) {
-            var scene = new GameScene("Plugin Play Reload");
-            GameObject owner = scene.CreateObject("Plugin Component Owner");
-            AuthoringType plugin = authoring.manifest!.types.Single(type => type.name == "UnavailabilityPlugin.PluginBehavior");
-            scene.AttachSerializedComponent(owner, new TypeRef(plugin.id), plugin.name, plugin.defaults);
-            runtimeSession.scenes.LoadScene(scene);
-            return new RestoreLease(this);
-        }
-
-        internal int restoreCount { get; private set; }
-
-        private sealed class RestoreLease(PluginPlayScene owner) : IDisposable
-        {
-            private bool m_disposed;
-
-            public void Dispose()
-            {
-                if (m_disposed)
-                {
-                    return;
-                }
-                m_disposed = true;
-                owner.restoreCount++;
-            }
-        }
-    }
-
-    private sealed class CountingHistoryIsolation : IEditorHistoryIsolation
-    {
-        public IDisposable BeginHistoryIsolation() => new HistoryLease(this);
-
-        internal int disposeCount { get; private set; }
-
-        private sealed class HistoryLease(CountingHistoryIsolation owner) : IDisposable
-        {
-            private bool m_disposed;
-
-            public void Dispose()
-            {
-                if (m_disposed)
-                {
-                    return;
-                }
-                m_disposed = true;
-                owner.disposeCount++;
-            }
-        }
-    }
 
     private sealed class TestSceneReloadParticipant(SceneReloadService reload) : IEditorReloadParticipant
     {

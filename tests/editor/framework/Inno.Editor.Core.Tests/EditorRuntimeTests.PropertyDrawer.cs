@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Xunit;
 using Inno.Assets;
+using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 
@@ -125,11 +126,28 @@ public sealed partial class EditorRuntimeTests
     public void PropertyDrawerUsesSharedHistoryAndRetiresOldControls()
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
-        var target = new SelectionQueueTarget();
-        Assert.True(m_identities.Register(target));
-        EditorObjectReference reference = EditorObjectReference.Capture(target);
-        Assert.Null(interactions.OpenPropertyDrawer(reference, "other", "0"));
-        EditorPanelContent first = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "0"));
+        var reference = new EditorObjectReference(new RuntimeIdentity(m_identities.domainID, int.MaxValue), Guid.NewGuid());
+        Assert.False(interactions.TryResolveIdentity(reference.runtimeIdentity, out _));
+        var target = new EditorInspectorTarget(reference: reference);
+        Guid typeID = m_types.GetTypeRef(typeof(SelectionQueueTarget)).stableID;
+        Assert.Null(interactions.ResolveDeclaredType(Guid.NewGuid()));
+        bool current = true;
+        EditorPanelContent? Open(
+            string property,
+            string value
+        ) {
+            Type type = Assert.IsAssignableFrom<Type>(interactions.ResolveDeclaredType(typeID));
+            return interactions.OpenPropertyDrawer(
+                type,
+                target,
+                property,
+                value,
+                _ => interactions.Execute(new EditorActionRequest("tests/owned-history")),
+                () => current
+            );
+        }
+        Assert.Null(Open("other", "0"));
+        EditorPanelContent first = Assert.IsType<EditorPanelContent>(Open("value", "0"));
         Action firstClick = ObserveClick(first);
         firstClick();
         Assert.Equal(0, interactions.GetHistory().undoCount);
@@ -142,7 +160,7 @@ public sealed partial class EditorRuntimeTests
         Assert.False(interactions.AdvancePropertyDrawer(first));
         Assert.Equal(1, interactions.GetHistory().undoCount);
 
-        EditorPanelContent second = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "1"));
+        EditorPanelContent second = Assert.IsType<EditorPanelContent>(Open("value", "1"));
         Action secondClick = ObserveClick(second);
         secondClick();
         m_types.Rebuild();
@@ -150,10 +168,10 @@ public sealed partial class EditorRuntimeTests
         Assert.False(interactions.AdvancePropertyDrawer(second));
         Assert.Equal(1, interactions.GetHistory().undoCount);
 
-        EditorPanelContent third = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "1"));
+        EditorPanelContent third = Assert.IsType<EditorPanelContent>(Open("value", "1"));
         Assert.NotSame(second, third);
         ObserveClick(third)();
-        Assert.True(m_identities.Unregister(target));
+        current = false;
         Assert.False(interactions.AdvancePropertyDrawer(third));
         Assert.Equal(1, interactions.GetHistory().undoCount);
     }
@@ -188,32 +206,41 @@ public sealed partial class EditorRuntimeTests
     public void FailingDrawerRetiresAllItsOpenControlsAndStopsReopening()
     {
         IEditorInteractionHost interactions = m_runtime.interactions;
-        var target = new SelectionQueueTarget();
-        Assert.True(m_identities.Register(target));
-        EditorObjectReference reference = EditorObjectReference.Capture(target);
-        EditorPanelContent open = Assert.IsType<EditorPanelContent>(interactions.OpenPropertyDrawer(reference, "value", "0"));
+        var target = new EditorInspectorTarget(moduleID: "test.module");
+        EditorPanelContent? Open(string value)
+            => interactions.OpenPropertyDrawer(
+                typeof(SelectionQueueTarget),
+                target,
+                "value",
+                value,
+                _ => interactions.Execute(new EditorActionRequest("tests/owned-history")),
+                () => true
+            );
+        EditorPanelContent open = Assert.IsType<EditorPanelContent>(Open("0"));
         Action click = ObserveClick(open);
         click();
-        Assert.Null(interactions.OpenPropertyDrawer(reference, "value", "failure"));
+        Assert.Null(Open("failure"));
         click();
         Assert.False(interactions.AdvancePropertyDrawer(open));
         Assert.Equal(0, interactions.GetHistory().undoCount);
-        Assert.Null(interactions.OpenPropertyDrawer(reference, "value", "0"));
+        Assert.Null(Open("0"));
     }
 
     [EditorPropertyDrawer(typeof(SelectionQueueTarget), "value")]
-    private sealed class HistoryDrawer(IEditorInteractionHost interactions) : EditorPropertyDrawer
+    private sealed class HistoryDrawer : EditorPropertyDrawer
     {
-        protected override void BuildContent(
+        protected override bool BuildContent(
             EditorPanelContent content,
-            EditorObjectReference target,
-            string valueJson
+            EditorInspectorTarget target,
+            string valueJson,
+            Action<string> setValue
         ) {
             if (valueJson == "failure")
             {
                 throw new InvalidOperationException("Drawer failed while building.");
             }
-            content.AddButton("Click", () => interactions.Execute(new EditorActionRequest("tests/owned-history")));
+            content.AddButton("Click", () => setValue("1"));
+            return true;
         }
     }
 

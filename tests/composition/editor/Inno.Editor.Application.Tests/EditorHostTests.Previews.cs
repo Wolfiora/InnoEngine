@@ -73,14 +73,14 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenPreviews(
             new EditorPreviewOptions
             {
-                createSubsystems = (
+                createBackends = (
                     session,
                     resources,
                     viewportID
                 ) =>
                 {
                     resources.Track(pending.Task);
-                    return composition.createSubsystems(session, resources, viewportID);
+                    return composition.createBackends(session, resources, viewportID);
                 }
             }
         );
@@ -264,23 +264,19 @@ public sealed partial class EditorHostTests
     ) => new()
     {
         inputs = routing,
-        createSubsystems = (
+        createBackends = (
             session,
             resources,
             viewportID
         ) =>
+    {
+        EventInputSource input = resources.Own(new EventInputSource(0));
+        if (routing is not null)
         {
-            EventInputSource input = resources.Own(new EventInputSource(0));
-            if (routing is not null)
-            {
-                resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-            }
-            created?.Invoke(input);
-            return
-            [
-                RuntimeSubsystemBinding.For<InputRuntime>(_ => new InputRuntime(input.CreateBackend(), session.identities, session.events)),
-                RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
-            ];
+            resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
         }
+        created?.Invoke(input);
+        return [input.CreateBackend(), new TransientApplicationStorage()];
+    }
     };
 }

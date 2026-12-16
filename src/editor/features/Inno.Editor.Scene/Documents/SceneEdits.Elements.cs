@@ -17,49 +17,19 @@ public sealed partial class SceneEdits
 {
     private readonly SceneElementSerialization m_sceneElementSerialization = new();
 
-    /// <summary>
-    /// Adds one component and records its identity, stable type, index, and persistent properties.
-    /// </summary>
-    /// <param name="owner">
-    /// The live GameObject receiving the component.
-    /// </param>
-    /// <param name="componentType">
-    /// The concrete component type to create.
-    /// </param>
-    /// <param name="historyName">
-    /// An optional user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// The newly attached component.
-    /// </returns>
-    public GameComponent AddComponent(
+    private GameComponent AddComponent(
         GameObject owner,
-        Type componentType,
-        string? historyName = null
+        Type componentType
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(componentType);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(owner.scene);
-        return RecordNewComponent(owner, owner.AddComponent(componentType), historyName ?? $"Add {componentType.Name}");
+        return RecordNewComponent(owner, owner.AddComponent(componentType), $"Add {componentType.Name}");
     }
 
-    /// <summary>
-    /// Removes the component from its scene owner and records a reversible serialized history change.
-    /// </summary>
-    /// <param name="component">
-    /// The attached non-Transform component to remove.
-    /// </param>
-    /// <param name="historyName">
-    /// An optional user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the component was removed and recorded.
-    /// </returns>
-    public bool RemoveComponent(
-        GameComponent component,
-        string? historyName = null
-    ) {
+    private bool RemoveComponent(GameComponent component)
+    {
         ArgumentNullException.ThrowIfNull(component);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         if (component.isDestroyed)
@@ -82,7 +52,7 @@ public sealed partial class SceneEdits
                 return false;
             }
             RecordElement(
-                historyName ?? $"Remove {componentType.Name}",
+                $"Remove {componentType.Name}",
                 new SceneElementHistoryData(
                     SceneElementKind.Component,
                     scene.identity.persistentID,
@@ -134,7 +104,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// An optional user-facing history entry name.
     /// </param>
-    public void ResetComponent(
+    private bool ResetComponent(
         GameComponent component,
         string? historyName = null
     ) {
@@ -157,7 +127,7 @@ public sealed partial class SceneEdits
 
         if (before.AsSpan().SequenceEqual(after))
         {
-            return;
+            return false;
         }
         int index = owner.GetComponentIndex(component);
         RecordWithRollback(
@@ -180,6 +150,7 @@ public sealed partial class SceneEdits
             ),
             () => RequireElementRestore(component, before)
         );
+        return true;
     }
 
     /// <summary>
@@ -194,7 +165,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// The user-facing history entry name.
     /// </param>
-    public void SetComponentIndex(
+    private void SetLocalComponentIndex(
         GameComponent component,
         int componentIndex,
         string historyName = "Move Component"
@@ -243,49 +214,19 @@ public sealed partial class SceneEdits
         );
     }
 
-    /// <summary>
-    /// Adds one scene system and records its identity, stable type, index, and persistent properties.
-    /// </summary>
-    /// <param name="scene">
-    /// The loaded scene receiving the system.
-    /// </param>
-    /// <param name="systemType">
-    /// The concrete system type to create.
-    /// </param>
-    /// <param name="historyName">
-    /// An optional user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// The newly registered system.
-    /// </returns>
-    public GameSystem AddSystem(
+    private GameSystem AddSystem(
         GameScene scene,
-        Type systemType,
-        string? historyName = null
+        Type systemType
     ) {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(systemType);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
-        return RecordNewSystem(scene, scene.AddSystem(systemType), historyName ?? $"Add {systemType.Name}");
+        return RecordNewSystem(scene, scene.AddSystem(systemType), $"Add {systemType.Name}");
     }
 
-    /// <summary>
-    /// Removes the system from its scene and records a reversible serialized history change.
-    /// </summary>
-    /// <param name="system">
-    /// The registered system to remove.
-    /// </param>
-    /// <param name="historyName">
-    /// An optional user-facing history entry name.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the system was removed and recorded.
-    /// </returns>
-    public bool RemoveSystem(
-        GameSystem system,
-        string? historyName = null
-    ) {
+    private bool RemoveSystem(GameSystem system)
+    {
         ArgumentNullException.ThrowIfNull(system);
         if (system.isDestroyed)
         {
@@ -311,7 +252,7 @@ public sealed partial class SceneEdits
                 return false;
             }
             RecordElement(
-                historyName ?? $"Remove {systemType.Name}",
+                $"Remove {systemType.Name}",
                 new SceneElementHistoryData(
                     SceneElementKind.System,
                     scene.identity.persistentID,
@@ -363,7 +304,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// An optional user-facing history entry name.
     /// </param>
-    public void ResetSystem(
+    private bool ResetSystem(
         GameSystem system,
         string? historyName = null
     ) {
@@ -386,7 +327,7 @@ public sealed partial class SceneEdits
 
         if (before.AsSpan().SequenceEqual(after))
         {
-            return;
+            return false;
         }
         int index = scene.GetSystemIndex(system);
         RecordWithRollback(
@@ -409,6 +350,7 @@ public sealed partial class SceneEdits
             ),
             () => RequireElementRestore(system, before)
         );
+        return true;
     }
 
     /// <summary>
@@ -426,7 +368,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// The user-facing history entry name.
     /// </param>
-    public void SetSystemIndex(
+    private void SetLocalSystemIndex(
         GameScene scene,
         GameSystem system,
         int systemIndex,
@@ -476,7 +418,7 @@ public sealed partial class SceneEdits
         );
     }
 
-    internal GameComponent AddSerializedComponent(
+    private GameComponent AddSerializedComponent(
         GameObject owner,
         AuthoringType declaration
     ) {
@@ -491,7 +433,7 @@ public sealed partial class SceneEdits
         return RecordNewComponent(owner, component, $"Add {declaration.name}");
     }
 
-    internal GameSystem AddSerializedSystem(
+    private GameSystem AddSerializedSystem(
         GameScene scene,
         AuthoringType declaration
     ) {
@@ -505,7 +447,7 @@ public sealed partial class SceneEdits
         return RecordNewSystem(scene, system, $"Add {declaration.name}");
     }
 
-    internal void ApplySerializedProperties(
+    private bool ApplySerializedProperties(
         EngineObject target,
         AuthoringElement candidate
     ) {
@@ -514,10 +456,10 @@ public sealed partial class SceneEdits
         {
             throw new InvalidOperationException("The prepared edit targets a different scene declaration.");
         }
-        ApplySerializedProperties(target, type, candidate.properties);
+        return ApplySerializedProperties(target, type, candidate.properties);
     }
 
-    private void ApplySerializedProperties(
+    private bool ApplySerializedProperties(
         EngineObject target,
         TypeRef type,
         byte[] properties
@@ -548,7 +490,7 @@ public sealed partial class SceneEdits
         }
         if (before.AsSpan().SequenceEqual(after))
         {
-            return;
+            return false;
         }
         RecordWithRollback(
             () => RecordElement(
@@ -570,6 +512,7 @@ public sealed partial class SceneEdits
             ),
             () => RequireElementRestore(target, before)
         );
+        return true;
     }
 
     private GameComponent RecordNewComponent(

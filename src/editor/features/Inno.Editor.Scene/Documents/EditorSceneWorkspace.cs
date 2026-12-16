@@ -27,7 +27,7 @@ namespace Inno.Editor.Scene;
 /// <summary>
 /// Tracks editor scene documents, their source paths, and serialized dirty state.
 /// </summary>
-[EditorModule("scene-workspace", order: 200)]
+[EditorModule("scene-workspace", order = 200)]
 internal sealed partial class EditorSceneWorkspace :
     EditorModule,
     IEditorGameScenePresentation,
@@ -40,19 +40,19 @@ internal sealed partial class EditorSceneWorkspace :
     private const string PREFAB_EXTENSION = ".iprefab";
     private readonly SceneContentSource m_sceneContentSource = new();
 
-    private readonly Dictionary<Guid, SceneDocument> m_documents = [];
     private readonly ConcurrentQueue<AssetChange> m_sourceChanges = new();
-    private readonly AssetPipeline m_assets;
     private readonly EditorSceneDiagnosticPublisher m_diagnostics = new();
-    private readonly EditorReloadCoordinator m_reloads;
-    private readonly Logger m_log;
-    private readonly RuntimeSession m_runtimeSession;
     private readonly SceneStateDiagnosticPublisher m_statePublisher = new();
-    private readonly SceneStateDiagnosticTracker m_sceneStateDiagnostics;
-    private readonly SerializationRegistry m_serialization;
-    private readonly IProjectSettingsLookup m_settings;
-    private readonly IEditorSelectionCoordinator? m_selection;
-    private readonly TypeCatalog m_types;
+    private SceneDocumentStore m_store = new();
+    private AssetPipeline m_assets = default!;
+    private EditorReloadCoordinator m_reloads = default!;
+    private Logger m_log = default!;
+    private RuntimeSession m_runtimeSession = default!;
+    private SceneStateDiagnosticTracker m_sceneStateDiagnostics = default!;
+    private SerializationRegistry m_serialization = default!;
+    private IProjectSettingsLookup m_settings = default!;
+    private IEditorSelectionCoordinator? m_selection = default!;
+    private TypeCatalog m_types = default!;
 
     private bool m_isAttached;
     private bool m_retired;
@@ -66,72 +66,14 @@ internal sealed partial class EditorSceneWorkspace :
     private long m_waitingTypeCatalogVersion = -1;
 
     /// <summary>
-    /// Creates a scene workspace and optionally enables editor selection coordination.
-    /// </summary>
-    /// <param name="runtimeSession">
-    /// The Edit session whose runtime-owned coroutines are retired during script generation changes.
-    /// </param>
-    /// <param name="assets">
-    /// The authoring asset pipeline that owns scene and prefab documents.
-    /// </param>
-    /// <param name="settings">
-    /// The read-only effective project settings whose current project identity scopes asset discovery.
-    /// </param>
-    /// <param name="types">
-    /// The host-owned type catalog that resolves scene element generations.
-    /// </param>
-    /// <param name="serialization">
-    /// The serialization registry used for scene snapshots and history state.
-    /// </param>
-    /// <param name="reloads">
-    /// The host-owned coordinator for atomic editor generation transitions.
-    /// </param>
-    /// <param name="logs">
-    /// The application log router used for scene workspace diagnostics.
-    /// </param>
-    /// <param name="selection">
-    /// The active editor selection coordinator, or <see langword="null"/> when selection is not hosted.
-    /// </param>
-    internal EditorSceneWorkspace(
-        RuntimeSession runtimeSession,
-        AssetPipeline assets,
-        IProjectSettingsLookup settings,
-        TypeCatalog types,
-        SerializationRegistry serialization,
-        EditorReloadCoordinator reloads,
-        LogRouter logs,
-        IEditorSelectionCoordinator? selection = null
-    ) {
-        ArgumentNullException.ThrowIfNull(runtimeSession);
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(reloads);
-        this.references = new SceneReferenceIndex(this);
-        this.compensation = new SceneHistoryCompensation(this);
-        m_runtimeSession = runtimeSession;
-        m_assets = assets;
-        m_types = types;
-        m_serialization = serialization;
-        m_settings = settings;
-        _ = projectID;
-        m_reloads = reloads;
-        ArgumentNullException.ThrowIfNull(logs);
-        m_log = logs.CreateLogger<EditorSceneWorkspace>();
-        m_selection = selection;
-        m_sceneStateDiagnostics = new SceneStateDiagnosticTracker(runtimeSession.scenes, types, m_statePublisher);
-    }
-
-    /// <summary>
     /// Gets all scenes currently available to editor features.
     /// </summary>
-    public IReadOnlyList<GameScene> scenes => world.loadedScenes;
+    public IReadOnlyList<GameScene> scenes => localWorld?.loadedScenes ?? [];
 
     /// <summary>
     /// Gets the active scene, or <see langword="null"/> when the workspace contains no scenes.
     /// </summary>
-    public GameScene? activeScene => world.activeScene;
+    public GameScene? activeScene => localWorld?.activeScene;
 
     /// <summary>
     /// Gets whether the loaded scenes represent editable documents that may be persisted.
@@ -145,27 +87,17 @@ internal sealed partial class EditorSceneWorkspace :
     /// The scene consumed by can edit; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
     /// <returns>
-    /// <see langword="true"/> for a Project scene or a transient scene in the current Edit or
-    /// isolated Play world. Play changes remain in the runtime copy and are discarded on stop.
+    /// <see langword="true"/> for a Project scene or a transient scene in the current authoring world.
     /// </returns>
     public bool CanEdit(GameScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
         if (m_retired || m_isPreparingPlayMode || scene.isDestroyed || !scene.isLoaded
-            || !world.loadedScenes.Any(candidate => ReferenceEquals(candidate, scene))
+            || !scenes.Any(candidate => ReferenceEquals(candidate, scene))
         ) {
             return false;
         }
-        if (m_playModeSession is PlayModeLease playModeSession)
-        {
-            if (!playModeSession.TryGetSnapshot(scene.identity.persistentID, out SceneDocumentSnapshot snapshot))
-            {
-                return true;
-            }
-            return string.IsNullOrEmpty(snapshot.sourcePath)
-                   || AssetPath.Parse(snapshot.sourcePath).source == AssetSourceID.project;
-        }
-        return !m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
+        return !m_store.documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
                || string.IsNullOrEmpty(document.sourcePath)
                || AssetPath.Parse(document.sourcePath).source == AssetSourceID.project;
     }
@@ -174,16 +106,14 @@ internal sealed partial class EditorSceneWorkspace :
     /// Captures the scene set that represents the game for the current Editor frame.
     /// </summary>
     /// <returns>
-    /// A coherent snapshot of the Edit world before Play commits, the isolated Play world while it is
-    /// active, or the Edit world again after the Play lease has been released.
+    /// A scope for the presented in-process world, or an empty scope while a worker owns Play.
     /// </returns>
     public ContentReadScope Capture()
     {
-        SceneWorld presentedWorld = world;
-        GameScene[] scenes = presentedWorld.loadedScenes
+        GameScene[] scenes = this.scenes
             .Where(static scene => !scene.isDestroyed)
             .ToArray();
-        GameScene? activeScene = presentedWorld.activeScene;
+        GameScene? activeScene = this.activeScene;
         if (activeScene is { isDestroyed: true }
             || activeScene is not null && !scenes.Contains(activeScene)
         ) {
@@ -222,16 +152,22 @@ internal sealed partial class EditorSceneWorkspace :
 
     void IEditorReloadParticipant.RefreshDiagnostics() => m_sceneStateDiagnostics.Reconcile(force: true);
 
-    internal SceneReferenceIndex references { get; }
+    internal SceneReferenceIndex references { get; private set; } = null!;
 
-    internal SceneHistoryCompensation compensation { get; }
+    internal SceneHistoryCompensation compensation { get; private set; } = null!;
 
     internal SceneWorld world
+        => localWorld
+           ?? throw new InvalidOperationException("The Play worker is the only owner of the runtime scene world.");
+
+    internal RuntimeSession authoringSession => m_runtimeSession;
+
+    internal SceneWorld? localWorld
     {
         get
         {
             EnsureAvailable();
-            return m_playModeSession?.runtimeWorld ?? m_runtimeSession.scenes;
+            return m_playModeSession is null ? m_runtimeSession.scenes : null;
         }
     }
 
@@ -262,6 +198,16 @@ internal sealed partial class EditorSceneWorkspace :
     /// </param>
     protected override void OnStart(EditorContext context)
     {
+        RuntimeSession runtimeSession = context.services.Get<RuntimeSession>();
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        IProjectSettingsLookup settings = context.services.Get<IProjectSettingsLookup>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        context.services.TryGet(out IEditorSelectionCoordinator? selection);
+        Initialize(runtimeSession, assets, settings, types, serialization, reloads, logs, selection);
+        m_store = context.services.Get<SceneDocumentStore>();
         m_retired = false;
         var integration = new SceneReloadIntegration(m_runtimeSession, m_serialization, m_assets, m_statePublisher);
         m_reloadIntegration = m_reloads.Register(integration);
@@ -274,6 +220,7 @@ internal sealed partial class EditorSceneWorkspace :
                 m_statePublisher.authoring = scripting!.authoring;
             }
             m_sceneStateDiagnostics.Reconcile(force: true);
+            m_store.attachments++;
             m_isAttached = true;
         }
         catch
@@ -291,8 +238,9 @@ internal sealed partial class EditorSceneWorkspace :
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
-        if (m_playModeSession is not null)
+        if (m_playModeSession is { } play)
         {
+            play.PumpProjection();
             m_sceneStateDiagnostics.Reconcile();
             return;
         }
@@ -319,7 +267,12 @@ internal sealed partial class EditorSceneWorkspace :
         finally
         {
             Detach();
-            m_runtimeSession.scenes.UnloadAllScenes();
+            m_store.attachments--;
+            if (m_store.attachments == 0)
+            {
+                Clear();
+                m_runtimeSession.scenes.UnloadAllScenes();
+            }
         }
     }
 
@@ -335,12 +288,16 @@ internal sealed partial class EditorSceneWorkspace :
     internal IDisposable EnterSceneExecutionScope()
     {
         EnsureAvailable();
-        return (m_playModeSession?.runtimeSession ?? m_runtimeSession).EnterExecutionScope();
+        if (m_playModeSession is not null)
+        {
+            throw new InvalidOperationException("Play has no local scene execution scope.");
+        }
+        return m_runtimeSession.EnterExecutionScope();
     }
 
     internal TSceneObject? Find<TSceneObject>(Guid persistentID)
         where TSceneObject : IdentityObject
-            => world.Find<TSceneObject>(persistentID);
+            => localWorld?.Find<TSceneObject>(persistentID);
 
     internal void DisposeUnattached()
     {
@@ -361,7 +318,7 @@ internal sealed partial class EditorSceneWorkspace :
         GameScene scene = world.LoadNewSceneAdditive(name);
         if (canPersist)
         {
-            m_documents.Add(scene.identity.persistentID, new SceneDocument(scene, string.Empty, Guid.Empty, []));
+            m_store.documents.Add(scene.identity.persistentID, new SceneDocument(scene, string.Empty, Guid.Empty, []));
         }
         return scene;
     }
@@ -376,7 +333,7 @@ internal sealed partial class EditorSceneWorkspace :
         ApplyPendingSourceChanges();
 
         var synchronizedScenes = new HashSet<Guid>();
-        foreach (SceneDocument document in m_documents.Values)
+        foreach (SceneDocument document in m_store.documents.Values)
         {
             if (document.scene.isDestroyed)
             {
@@ -422,7 +379,7 @@ internal sealed partial class EditorSceneWorkspace :
         bool closed = world.UnloadScene(scene);
         if (closed && canPersist)
         {
-            m_documents.Remove(sceneID);
+            m_store.documents.Remove(sceneID);
             m_diagnostics.ResolveSynchronization(sceneID);
             m_diagnostics.ResolveDirtyCheck(sceneID);
         }
@@ -434,7 +391,7 @@ internal sealed partial class EditorSceneWorkspace :
     /// </summary>
     internal void Clear()
     {
-        m_documents.Clear();
+        m_store.documents.Clear();
         m_diagnostics.RetainSynchronizationTargets(new HashSet<Guid>());
         while (m_sourceChanges.TryDequeue(out _))
         {
@@ -451,6 +408,30 @@ internal sealed partial class EditorSceneWorkspace :
         }
     }
 
+    internal void Initialize(
+        RuntimeSession runtimeSession,
+        AssetPipeline assets,
+        IProjectSettingsLookup settings,
+        TypeCatalog types,
+        SerializationRegistry serialization,
+        EditorReloadCoordinator reloads,
+        LogRouter logs,
+        IEditorSelectionCoordinator? selection = null
+    ) {
+        references = new SceneReferenceIndex(this);
+        compensation = new SceneHistoryCompensation(this);
+        m_runtimeSession = runtimeSession;
+        m_assets = assets;
+        m_types = types;
+        m_serialization = serialization;
+        m_settings = settings;
+        _ = projectID;
+        m_reloads = reloads;
+        m_log = logs.CreateLogger<EditorSceneWorkspace>();
+        m_selection = selection;
+        m_sceneStateDiagnostics = new SceneStateDiagnosticTracker(runtimeSession.scenes, types, m_statePublisher);
+    }
+
     private void Detach()
     {
         m_isAttached = false;
@@ -462,23 +443,19 @@ internal sealed partial class EditorSceneWorkspace :
         m_reloadIntegration = null;
         m_statePublisher.authoring = null;
         m_statePublisher.ClearAll();
-        Clear();
     }
 
     private void EnsureAvailable() => ObjectDisposedException.ThrowIf(m_retired, this);
 
-    private void EnsurePresentedScene(GameScene scene)
+    private void EnsureAuthoringScene(GameScene scene)
     {
-        IReadOnlyList<GameScene> presentedScenes = world.loadedScenes;
-        for (int i = 0; i < presentedScenes.Count; i++)
+        foreach (GameScene loaded in m_runtimeSession.scenes.loadedScenes)
         {
-            if (ReferenceEquals(presentedScenes[i], scene))
+            if (ReferenceEquals(loaded, scene))
             {
                 return;
             }
         }
-        throw new InvalidOperationException(
-            "The scene is not owned by the Editor's active Edit or Play presentation session."
-        );
+        throw new InvalidOperationException("The scene is not owned by the Editor's authoring world.");
     }
 }

@@ -1,271 +1,221 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.Mathematics;
-using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 using Inno.Scene.Components;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
     /// <summary>
-    /// Deletes selected subtrees atomically, omitting descendants already covered by a selected ancestor.
+    /// Deletes selected subtrees in one History entry.
     /// </summary>
     /// <param name="targets">
-    /// Live objects to delete; every owner is validated before the first mutation.
+    /// Distinct object snapshots; every owner is validated before the first mutation.
     /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// An owner is unavailable, read-only, or rollback fails.
-    /// </exception>
-    public void DeleteGameObjects(IReadOnlyList<GameObject> targets)
-    {
-        ArgumentNullException.ThrowIfNull(targets);
-        GameObject[] unique = targets.Distinct().ToArray();
-        foreach (GameObject target in unique)
-        {
-            ArgumentNullException.ThrowIfNull(target);
-            m_workspace.EnsureEditable(target.scene);
-            if (!target.isRuntimeValid)
-            {
-                throw new InvalidOperationException("A selected GameObject is no longer available.");
-            }
-        }
-
-        HashSet<Guid> selected = unique.Select(value => value.identity.persistentID).ToHashSet();
-        GameObject[] roots = unique.Where(value => !HasSelectedAncestor(value, selected)).ToArray();
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Delete GameObjects");
-        foreach (GameObject target in roots)
-        {
-            _ = DeleteGameObject(target);
-        }
-        transaction.Commit();
-    }
-
-    /// <summary>
-    /// Applies one primary property edit to a selection using owner-resolved serialized values and one atomic History transaction.
-    /// </summary>
-    /// <param name="targets">
-    /// Ordered compatible scene objects; the first object supplies the edited value.
-    /// </param>
-    /// <param name="propertyName">
-    /// The common root serialized property.
-    /// </param>
-    /// <param name="mutation">
-    /// Changes the primary value synchronously; no callback is retained.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing batch edit name.
-    /// </param>
-    /// <param name="mergeKey">
-    /// An optional active gesture identity; null keeps discrete edits separate.
-    /// </param>
-    /// <param name="componentName">
-    /// An optional public scalar value component; Euler axes use euler.x, euler.y or euler.z.
+    /// <param name="cancellationToken">
+    /// Cancels before the owner admits the edit.
     /// </param>
     /// <returns>
-    /// True when at least one object changed; false when all values already matched.
+    /// The deletion outcome. An unavailable or stale target prevents every deletion.
     /// </returns>
-    /// <exception cref="ArgumentException">
-    /// The selection is empty or a required common property is absent.
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// An owner is unavailable, read-only, or rollback fails.
-    /// </exception>
-    public bool ChangeProperties(
-        IReadOnlyList<EngineObject> targets,
-        string propertyName,
-        Action mutation,
-        string historyName,
-        string? mergeKey = null,
-        string? componentName = null
-    ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
-        ArgumentNullException.ThrowIfNull(mutation);
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
+    /// <remarks>
+    /// Submit on the Editor owner thread. A paused Play selection must contain nonoverlapping roots in one scene.
+    /// In Edit Mode, descendants covered by a selected ancestor are omitted.
+    /// </remarks>
+    public ValueTask<SceneEditResult> DeleteGameObjectsAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        CancellationToken cancellationToken = default
+    ) => SubmitAsync(new SceneEditBatch.Deletion(targets), cancellationToken);
+
+    internal SceneEditResult? CheckDeleteGameObjects(IReadOnlyList<SceneObjectSnapshot> targets)
+    {
         if (targets.Count == 0)
         {
-            throw new ArgumentException("A property edit requires at least one target.", nameof(targets));
+            return new(SceneEditStatus.Rejected, "Select at least one object to delete.");
         }
-        foreach (EngineObject target in targets)
+        if (PlayOwnerFor(targets[0].reference) is { } remote)
         {
-            ArgumentNullException.ThrowIfNull(target);
-            m_workspace.EnsureEditable(ResolveOwnerScene(target));
-            if (!m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets)
-                .Any(value => value.name == propertyName)
-            ) {
-                throw new ArgumentException($"Selected target has no serialized property '{propertyName}'.", nameof(targets));
+            return CheckPlaySubtree(remote, targets);
+        }
+        var seen = new HashSet<EditorObjectReference>();
+        foreach (SceneObjectSnapshot target in targets)
+        {
+            if (target.kind != SceneObjectKind.Object || !seen.Add(target.reference))
+            {
+                return new(SceneEditStatus.Rejected, "Select distinct game objects to delete.");
+            }
+            if (CheckAuthoringStructure(target) is { } failure)
+            {
+                return failure;
             }
         }
-
-        if (componentName is not null)
-        {
-            foreach (EngineObject target in targets)
-            {
-                ValidateComponent(GetSelectionProperty(target, propertyName).propertyType, componentName);
-            }
-        }
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(historyName);
-        bool changed = ChangeProperty(targets[0], propertyName, mutation, historyName, mergeKey);
-        SerializationPropertySnapshot snapshot = m_scenePropertySerialization.CapturePropertySnapshots(
-            targets[0],
-            m_workspace.serialization,
-            m_workspace.assets
-        ).Single(value => value.name == propertyName);
-        byte[] value = m_workspace.serialization.EncodePropertySnapshots([snapshot]);
-        for (int index = 1; index < targets.Count; index++)
-        {
-            EngineObject target = targets[index];
-            changed |= ChangeProperty(target, propertyName, () =>
-            {
-                if (componentName is null)
-                {
-                    RequirePropertyRestore(target, value);
-                }
-                else
-                {
-                    SerializedProperty property = GetSelectionProperty(target, propertyName);
-                    object primary = GetSelectionProperty(targets[0], propertyName).GetValue()!;
-                    object current = property.GetValue()
-                        ?? Activator.CreateInstance(Nullable.GetUnderlyingType(property.propertyType) ?? property.propertyType)!;
-                    property.SetValue(CopyComponent(primary, current, componentName));
-                }
-            }, historyName, mergeKey);
-        }
-
-        transaction.Commit();
-        return changed;
+        return null;
     }
 
-    /// <summary>
-    /// Compares common serialized property values using the complete owner serialization context.
-    /// </summary>
-    /// <param name="targets">
-    /// Live compatible scene objects to compare.
-    /// </param>
-    /// <param name="propertyName">
-    /// The required common serialized member.
-    /// </param>
-    /// <returns>
-    /// True when every encoded value matches, including an empty selection.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// A selected object does not expose the requested property.
-    /// </exception>
-    public bool HaveSamePropertyValues(
-        IReadOnlyList<EngineObject> targets,
-        string propertyName
+    private ValueTask<SceneEditResult> ApplyDeletionAsync(
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(targets);
-        ArgumentException.ThrowIfNullOrWhiteSpace(propertyName);
-        SerializationPropertySnapshot? first = null;
-        foreach (EngineObject target in targets)
+        if (CheckDeleteGameObjects(targets) is { } failure)
         {
-            SerializationPropertySnapshot current = m_scenePropertySerialization.CapturePropertySnapshots(
-                target,
-                m_workspace.serialization,
-                m_workspace.assets
-            ).Single(value => value.name == propertyName);
-            if (first is not null && !first.data.Span.SequenceEqual(current.data.Span))
-            {
-                return false;
-            }
-            first = current;
+            return ValueTask.FromResult(failure);
         }
 
-        return true;
-    }
-
-    /// <summary>
-    /// Moves minimal selected roots together, preserving descendants and recording only affected placements.
-    /// </summary>
-    /// <param name="targets">
-    /// Selected live objects in their required relative order.
-    /// </param>
-    /// <param name="destination">
-    /// The loaded editable destination scene.
-    /// </param>
-    /// <param name="parent">
-    /// The new parent, or null for scene roots.
-    /// </param>
-    /// <param name="insertionIndex">
-    /// The insertion index after removing the selected roots; the default appends them.
-    /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// An owner is read-only, unavailable, or the move would form a cycle.
-    /// </exception>
-    /// <exception cref="ArgumentException">
-    /// The parent belongs to a different scene.
-    /// </exception>
-    public void MoveGameObjects(
-        IReadOnlyList<GameObject> targets,
-        GameScene destination,
-        GameObject? parent = null,
-        int insertionIndex = int.MaxValue
-    ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(destination);
-        m_workspace.EnsureEditable(destination);
-        if (parent is not null && !ReferenceEquals(parent.scene, destination))
+        const string HISTORY_NAME = "Delete GameObjects";
+        if (PlayOwnerFor(targets[0].reference) is { } remote)
         {
-            throw new ArgumentException("The parent must belong to the destination scene.", nameof(parent));
+            return SubmitPlaySubtreeAsync(
+                remote,
+                targets,
+                ScriptExecutionSceneEditOperation.RemoveSubtree,
+                HISTORY_NAME,
+                cancellationToken
+            );
         }
-        GameObject[] unique = targets.Distinct().ToArray();
-        foreach (GameObject target in unique)
-        {
-            ArgumentNullException.ThrowIfNull(target);
-            m_workspace.EnsureEditable(target.scene);
-            if (!target.isRuntimeValid)
-            {
-                throw new InvalidOperationException("A selected GameObject is no longer available.");
-            }
-        }
-
+        SceneWorld world = m_workspace.world;
+        GameObject[] unique = targets.Select(target => ResolveLocalTarget<GameObject>(world, target.reference)).ToArray();
         HashSet<Guid> selected = unique.Select(value => value.identity.persistentID).ToHashSet();
         GameObject[] roots = unique.Where(value => !HasSelectedAncestor(value, selected)).ToArray();
-        if (roots.Length == 0)
+        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(HISTORY_NAME);
+        foreach (GameObject target in roots)
         {
-            return;
-        }
-        for (Transform? ancestor = parent?.transform; ancestor is not null; ancestor = ancestor.parent)
-        {
-            if (selected.Contains(ancestor.gameObject.identity.persistentID))
+            if (!DeleteLocalGameObject(target))
             {
-                throw new InvalidOperationException("A selection cannot be moved beneath itself.");
+                return ValueTask.FromResult(
+                    new SceneEditResult(SceneEditStatus.TargetUnavailable, "A selected object retired during deletion.")
+                );
             }
         }
-        _ = ChangeHierarchy(roots[0], hierarchy =>
-        {
-            foreach (GameObject target in roots)
-            {
-                if (!ReferenceEquals(target.scene, destination))
-                {
-                    hierarchy.MoveToScene(target, destination);
-                }
-                target.transform.SetParent(parent?.transform);
-                target.transform.SetSiblingIndex(int.MaxValue);
-            }
-
-            int available = parent is null
-                            ? destination.GetObjects().Count(value => value.transform.parent is null) - roots.Length
-                            : parent.transform.children.Count - roots.Length;
-            int start = Math.Clamp(insertionIndex, 0, available);
-            // Place from the end so intermediate sibling shifts cannot reverse the selection.
-            for (int index = roots.Length - 1; index >= 0; index--)
-            {
-                roots[index].transform.SetSiblingIndex(start);
-            }
-        }, "Move GameObjects", roots);
+        transaction.Commit();
+        return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Applied));
     }
 
-    private SerializedProperty GetSelectionProperty(
-        EngineObject target,
-        string propertyName
-    ) => m_workspace.serialization.GetProperties((ISerializable)target).Single(value => value.name == propertyName);
+    private SceneEditResult? CheckPlaySubtree(
+        PlaySceneHierarchy remote,
+        IReadOnlyList<SceneObjectSnapshot> targets
+    ) {
+        if (targets.Count is 0 or > ScriptExecutionSceneEdit.TARGET_LIMIT)
+        {
+            return new(SceneEditStatus.Rejected, "Select a bounded, nonempty group of Play objects.");
+        }
+        EditorObjectReference scene = targets[0].scene;
+        var seen = new HashSet<EditorObjectReference>();
+        foreach (SceneObjectSnapshot source in targets)
+        {
+            if (source.kind != SceneObjectKind.Object || source.siblingIndex is null || !seen.Add(source.reference))
+            {
+                return new(SceneEditStatus.Rejected, "Select distinct Play game objects.");
+            }
+            if (remote.Find(source.reference) is not { kind: SceneObjectKind.Object } current)
+            {
+                return new(SceneEditStatus.TargetUnavailable, "An exact Play object has retired.");
+            }
+            if (!current.isEditable || source.scene != scene)
+            {
+                return new(SceneEditStatus.Rejected, "Select editable Play objects from one scene.");
+            }
+            if (current.scene != source.scene || current.hierarchyRevision != source.hierarchyRevision
+                || current.parent != source.parent || current.siblingIndex != source.siblingIndex
+            ) {
+                return HierarchyConflict();
+            }
+        }
+        foreach (SceneObjectSnapshot source in targets)
+        {
+            for (EditorObjectReference? parent = source.parent; parent is { } owner && owner != scene;
+                 parent = remote.Find(owner)?.parent
+            ) {
+                if (seen.Contains(owner))
+                {
+                    return new(SceneEditStatus.Rejected, "Select nonoverlapping Play subtrees.");
+                }
+            }
+        }
+        return CheckOwnerAdmission(targets[0].reference);
+    }
+
+    private ValueTask<SceneEditResult> SubmitPlaySubtreeAsync(
+        PlaySceneHierarchy remote,
+        IReadOnlyList<SceneObjectSnapshot> targets,
+        ScriptExecutionSceneEditOperation operation,
+        string historyName,
+        CancellationToken cancellationToken
+    ) {
+        SceneObjectSnapshot first = targets[0];
+        ScriptExecutionSceneTarget scene = ToWorkerTarget(first.scene);
+        ImmutableArray<ScriptExecutionScenePlacement> sourcePlacements = targets.Select(source => new ScriptExecutionScenePlacement(
+            scene,
+            source.parent is { } parent && parent != source.scene ? ToWorkerTarget(parent) : null,
+            source.siblingIndex!.Value
+        )).ToImmutableArray();
+        bool duplicate = operation == ScriptExecutionSceneEditOperation.DuplicateSubtree;
+        ImmutableArray<ScriptExecutionScenePlacement> placements = duplicate
+            ? sourcePlacements.Select(source => source with
+            {
+                index = source.index + 1 + sourcePlacements.Count(other => other.parent == source.parent && other.index < source.index)
+            }).ToImmutableArray()
+            : sourcePlacements;
+        long sequence = remote.NextEditSequence();
+        var request = new ScriptExecutionSceneEdit(
+            ScriptExecutionSceneEdit.CreateRequestID(sequence),
+            sequence,
+            operation,
+            targets.Select(static source => ToWorkerTarget(source.reference)).ToImmutableArray(),
+            [new ScriptExecutionSceneRevision(scene, first.hierarchyRevision)],
+            destination: scene,
+            subtreePlacements: placements,
+            sourcePlacements: duplicate ? sourcePlacements : default
+        );
+        return SubmitPlayEditAsync(remote, request, historyName, cancellationToken);
+    }
+
+    private bool MoveLocalGameObjects(
+        IReadOnlyList<EditorObjectReference> targets,
+        EditorObjectReference destination,
+        EditorObjectReference? parent,
+        int insertionIndex
+    ) {
+        ArgumentNullException.ThrowIfNull(targets);
+        using IDisposable scope = m_workspace.EnterSceneExecutionScope();
+        SceneWorld world = m_workspace.world;
+        m_workspace.EnsureEditable(ResolveLocalTarget<GameScene>(world, destination));
+        foreach (EditorObjectReference target in targets)
+        {
+            m_workspace.EnsureEditable(ResolveLocalTarget<GameObject>(world, target).scene);
+        }
+        if (parent is EditorObjectReference parentReference)
+        {
+            _ = ResolveLocalTarget<GameObject>(world, parentReference);
+        }
+        IReadOnlyList<SceneObjectPlacementChange> changes = world.MoveGameObjects(
+            targets.Select(static target => target.runtimeIdentity).ToArray(),
+            destination.runtimeIdentity,
+            parent?.runtimeIdentity,
+            insertionIndex
+        );
+        if (changes.Count == 0)
+        {
+            return false;
+        }
+        SceneObjectPlacement[] before = changes.Select(static change => change.before).ToArray();
+        SceneObjectPlacement[] after = changes.Select(static change => change.after).ToArray();
+        var data = new SceneHierarchyHistoryData(before, after, before[0].objectID);
+        RecordWithRollback(
+            () => Record("Move GameObjects", SceneHistoryKinds.HIERARCHY, data.Encode()),
+            () => RestorePlacements(before)
+        );
+        return true;
+    }
 
     private static void ValidateComponent(
         Type type,

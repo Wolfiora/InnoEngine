@@ -20,16 +20,8 @@ namespace Inno.Editor.Assets;
 public sealed class AssetFallbackInspection : EditorModule
 {
     private readonly EditorValueCodec m_editorValueCodec = new();
-    private readonly AssetPipeline m_pipeline;
-    private readonly SerializationRegistry m_serialization;
-
-    internal AssetFallbackInspection(
-        AssetPipeline pipeline,
-        SerializationRegistry serialization
-    ) {
-        m_pipeline = pipeline;
-        m_serialization = serialization;
-    }
+    private AssetPipeline m_pipeline = default!;
+    private SerializationRegistry m_serialization = default!;
 
     /// <summary>
     /// Reads detached display rows from the asset catalog, mounted source and visible serialization metadata.
@@ -93,6 +85,15 @@ public sealed class AssetFallbackInspection : EditorModule
             }
         }
         return (kind, rows.AsReadOnly(), info?.diagnostics.ToArray() ?? []);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline pipeline = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_pipeline = pipeline;
+        m_serialization = serialization;
     }
 
     private void AddSourceDetails(

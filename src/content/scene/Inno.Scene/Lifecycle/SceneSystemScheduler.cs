@@ -86,27 +86,20 @@ internal sealed class SceneSystemScheduler
         return system;
     }
 
+    internal bool Contains(GameSystem system) => TryGetEntry(system, out _);
+
     internal bool Remove(GameSystem system)
     {
         if (!TryGetEntry(system, out SystemEntry? entry))
         {
             return false;
         }
+        m_scene.EnsureIdentityDomain();
         m_systems.Remove(entry!);
         m_displayOrder.Remove(entry!);
         RefreshDisplayIndices();
         InvalidateSnapshots();
-        try
-        {
-            m_sceneLifecycle.Destroy(system);
-        }
-        finally
-        {
-            if (!system.isDestroyed)
-            {
-                system.Detach();
-            }
-        }
+        DestroyAndDetach(system);
         return true;
     }
 
@@ -257,7 +250,7 @@ internal sealed class SceneSystemScheduler
 
     internal void NotifyGameSystemActivationChanged(GameSystem system)
     {
-        if (TryGetEntry(system, out _))
+        if (m_scene.canDispatch && TryGetEntry(system, out _))
         {
             _ = m_sceneLifecycle.Prepare(system, m_scene);
         }
@@ -281,7 +274,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (m_sceneLifecycle.Prepare(system, m_scene) && system.isActiveAndEnabled)
+            if (m_sceneLifecycle.Prepare(system, m_scene) && ((ISceneLifecycleObject)system).lifecycleIsActive)
             {
                 system.DispatchFixedUpdate();
             }
@@ -300,7 +293,7 @@ internal sealed class SceneSystemScheduler
             {
                 break;
             }
-            if (!m_sceneLifecycle.Prepare(system, m_scene) || !system.isActiveAndEnabled)
+            if (!m_sceneLifecycle.Prepare(system, m_scene) || !((ISceneLifecycleObject)system).lifecycleIsActive)
             {
                 continue;
             }
@@ -330,7 +323,7 @@ internal sealed class SceneSystemScheduler
                 break;
             }
             if (m_sceneLifecycle.Prepare(system, m_scene)
-                && system.isActiveAndEnabled
+                && ((ISceneLifecycleObject)system).lifecycleIsActive
                 && system.lifecycleStartCalled
             ) {
                 system.DispatchLateUpdate();
@@ -340,24 +333,25 @@ internal sealed class SceneSystemScheduler
 
     internal void Clear()
     {
-        GameSystem[] systems = [.. GetSystems()];
+        IReadOnlyList<GameSystem> systems = GetSystems();
         m_displayOrder.Clear();
         m_systems.RemoveAll();
         InvalidateSnapshots();
-        for (int i = 0; i < systems.Length; i++)
+        Exception? firstException = null;
+        for (int i = 0; i < systems.Count; i++)
         {
-            GameSystem system = systems[i];
             try
             {
-                m_sceneLifecycle.Destroy(system);
+                DestroyAndDetach(systems[i]);
             }
-            finally
+            catch (Exception exception)
             {
-                if (!system.isDestroyed)
-                {
-                    system.Detach();
-                }
+                firstException ??= exception;
             }
+        }
+        if (firstException is not null)
+        {
+            throw new InvalidOperationException("One or more systems failed while unloading.", firstException);
         }
     }
 
@@ -367,6 +361,7 @@ internal sealed class SceneSystemScheduler
         Guid? persistentID,
         bool invokeReset
     ) {
+        m_scene.EnsureCanRegisterMember();
         if (TryGetEntry(system, out _))
         {
             throw new InvalidOperationException(
@@ -461,6 +456,21 @@ internal sealed class SceneSystemScheduler
         revision++;
         m_displayView = null;
         m_executionSnapshot = null;
+    }
+
+    private void DestroyAndDetach(GameSystem system)
+    {
+        try
+        {
+            m_sceneLifecycle.Destroy(system);
+        }
+        finally
+        {
+            if (!system.isDestroyed)
+            {
+                system.Detach();
+            }
+        }
     }
 
     private bool IsExecutionOrderValid(SystemEntry[] entries)

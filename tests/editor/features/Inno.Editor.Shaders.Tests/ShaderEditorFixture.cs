@@ -175,6 +175,17 @@ public abstract class ShaderEditorFixture : IDisposable
                 new EditorReloadCoordinator(),
                 new EditorShaderCompilation(m_artifacts, capabilities),
                 new EmptyPreviews()
+            ],
+            moduleIDs: [
+                "tests.shader-workflow",
+                "assets.import-settings-edits",
+                "graph.documents",
+                "rendering.pipeline-documents",
+                "rendering.material-documents",
+                "rendering.shader-definitions",
+                "rendering.shader-preview-providers",
+                "rendering.shader-documents",
+                "rendering.shader-function-documents"
             ]
         );
         runtime.Start();
@@ -230,15 +241,16 @@ public abstract class ShaderEditorFixture : IDisposable
         public void Receive(LogEntry entry) => messages.Enqueue(entry.message);
     }
 
-    [EditorModule("tests.shader-workflow", order: 160)]
+    [EditorModule("tests.shader-workflow", order = 160)]
     public sealed unsafe class WorkflowProbe : EditorModule
     {
-        public WorkflowProbe(
-            GraphEditorModule graphs,
-            MaterialDocuments materials,
-            PipelineDocuments pipelines,
-            WorkflowSink sink
-        ) {
+        /// <inheritdoc/>
+        protected override void OnStart(EditorContext context)
+        {
+            GraphEditorModule graphs = context.modules.Get<GraphEditorModule>();
+            MaterialDocuments materials = context.modules.Get<MaterialDocuments>();
+            PipelineDocuments pipelines = context.modules.Get<PipelineDocuments>();
+            WorkflowSink sink = context.services.Get<WorkflowSink>();
             sink.graphs = graphs;
             sink.materials = materials;
             sink.pipelines = pipelines;

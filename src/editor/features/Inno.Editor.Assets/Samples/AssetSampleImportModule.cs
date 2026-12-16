@@ -18,15 +18,15 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Owns sample import validation, publication and rollback independently of its progress window.
 /// </summary>
-[EditorModule("asset-sample-import", order: 110)]
+[EditorModule("asset-sample-import", order = 110)]
 public sealed class AssetSampleImportModule : EditorModule
 {
     private readonly AssetSourceArchive m_assetSourceArchive = new();
     private readonly object m_progressLock = new();
-    private readonly AssetEditingModule m_assets;
-    private readonly ScriptCompiler m_compiler;
-    private readonly IEditorScriptCompilation m_scripting;
-    private readonly Logger m_log;
+    private AssetEditingModule m_assets = default!;
+    private ScriptCompiler m_compiler = default!;
+    private IEditorScriptCompilation m_scripting = default!;
+    private Logger m_log = default!;
     private AssetSampleImportTransaction? m_import;
     private EditorHistoryPayload? m_historyPayload;
     private Exception? m_failure;
@@ -36,18 +36,6 @@ public sealed class AssetSampleImportModule : EditorModule
     private AssetSampleImportProgress m_progress = new(0, 0f, string.Empty, false);
     private long m_operation;
     private bool m_acceptProgress;
-
-    internal AssetSampleImportModule(
-        AssetEditingModule assets,
-        ScriptCompiler compiler,
-        IEditorScriptCompilation scripting,
-        LogRouter logs
-    ) {
-        m_assets = assets;
-        m_compiler = compiler;
-        m_scripting = scripting;
-        m_log = logs.CreateLogger<AssetSampleImportModule>();
-    }
 
     /// <summary>
     /// Defers later modules while the import pins their generation or requires a Host restart.
@@ -238,6 +226,19 @@ public sealed class AssetSampleImportModule : EditorModule
     /// Retries retirement without releasing dependencies still used by background work.
     /// </summary>
     protected override void OnDispose() => RetireImport();
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetEditingModule assets = context.modules.Get<AssetEditingModule>();
+        ScriptCompiler compiler = context.services.Get<ScriptCompiler>();
+        IEditorScriptCompilation scripting = context.modules.Get<IEditorScriptCompilation>();
+        LogRouter logs = context.services.Get<LogRouter>();
+        m_assets = assets;
+        m_compiler = compiler;
+        m_scripting = scripting;
+        m_log = logs.CreateLogger<AssetSampleImportModule>();
+    }
 
     /// <summary>
     /// Requests cancellation without releasing work that has not retired.

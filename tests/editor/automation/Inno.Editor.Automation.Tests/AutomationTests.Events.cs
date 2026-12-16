@@ -91,11 +91,14 @@ public sealed partial class AutomationTests
         long failedCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult failed = BeginDeferredAction(host);
         AutomationDeferredCompletionAction.Complete(
-            EditorActionResult.Failure(EditorActionStatus.Failed, "Deferred failure.")
+            EditorActionResult.Failure(EditorActionStatus.Conflict, "A newer edit changed the value.")
         );
-        Assert.Equal(EditorActionStatus.Failed, failed.completion!.GetAwaiter().GetResult().status);
+        EditorActionResult conflict = failed.completion!.GetAwaiter().GetResult();
+        Assert.Equal(EditorActionStatus.Conflict, conflict.status);
+        Assert.NotNull(conflict.diagnostic);
         host.Update(default);
         host.Flush();
+        Assert.Contains(host.interactions.GetDiagnostics(), entry => entry.diagnostic.id == conflict.diagnostic.id);
         Assert.Empty(host.interactions.eventJournal.Read(failedCursor, [EditorEventKinds.ACTION], 10).events);
 
         long canceledCursor = host.interactions.eventJournal.latestCursor;
@@ -112,9 +115,13 @@ public sealed partial class AutomationTests
         long faultedCursor = host.interactions.eventJournal.latestCursor;
         EditorActionResult faulted = BeginDeferredAction(host);
         AutomationDeferredCompletionAction.Fail(new InvalidOperationException("Deferred task failure."));
+        EditorActionResult fault = faulted.completion!.GetAwaiter().GetResult();
+        Assert.Equal(EditorActionStatus.Failed, fault.status);
+        Assert.Equal("Deferred task failure.", fault.message);
         host.Update(default);
         host.Flush();
-        Assert.True(faulted.completion!.IsFaulted);
+        Assert.NotNull(fault.diagnostic);
+        Assert.Contains(host.interactions.GetDiagnostics(), entry => entry.diagnostic.id == fault.diagnostic.id);
         Assert.Empty(host.interactions.eventJournal.Read(faultedCursor, [EditorEventKinds.ACTION], 10).events);
         Assert.Equal(1, observed);
     }

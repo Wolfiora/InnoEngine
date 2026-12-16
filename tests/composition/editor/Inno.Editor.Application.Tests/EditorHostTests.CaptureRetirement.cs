@@ -25,6 +25,7 @@ using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
+using Inno.Testing.Runtime;
 
 namespace Inno.Editor.Application.Tests;
 
@@ -142,11 +143,13 @@ public sealed partial class EditorHostTests
                 );
                 EditorViewportInputs inputs = viewportInputs;
                 IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
-                var renderRuntime = new RenderRuntime(
+                RenderRuntime renderRuntime = ModuleFixture.Start<RenderRuntime>(
                     composition.engine.types,
-                    composition.resources.Own(device),
-                    diagnostics,
-                    targetArtifacts: runtimeArtifacts
+                    new Inno.Rendering.Runtime.RenderBackend(
+                        composition.resources.Own(device),
+                        diagnostics,
+                        targetArtifacts: runtimeArtifacts
+                    )
                 );
                 RenderRuntime rendering = composition.resources.Own(renderRuntime);
                 runtime = rendering;
@@ -167,7 +170,8 @@ public sealed partial class EditorHostTests
             (
                 _,
                 _
-            ) => [viewportInputs, PreviewComposition(routing: viewportInputs)]
+            ) => [viewportInputs, PreviewComposition(routing: viewportInputs)],
+            withRendering: true
         );
         registerHost(host);
 
@@ -176,7 +180,6 @@ public sealed partial class EditorHostTests
             RenderRuntime rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
             if (!rendering.isStarted)
             {
-                rendering.Attach();
             }
             var frame = new RuntimeFrame(frameIndex++, 0f, 0f, 0f, 0f, 1f, false);
             rendering.BeginFrame(frame);

@@ -10,34 +10,42 @@ using Inno.Rendering.Assets;
 namespace Inno.Editor.Avalonia;
 
 [EditorModule("avalonia.shader-compilation")]
-internal sealed class AvaloniaShaderCompilation(
-    EditorShaderCompilation compiler,
-    ShaderPreviewProviders providers,
-    IEditorPreviewService previews
-) : EditorModule
+internal sealed class AvaloniaShaderCompilation : EditorModule
 {
+    private EditorShaderCompilation m_compiler = null!;
+    private ShaderPreviewProviders m_providers = null!;
+    private IEditorPreviewService m_previews = null!;
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        m_compiler = context.services.Get<EditorShaderCompilation>();
+        m_providers = context.modules.Get<ShaderPreviewProviders>();
+        m_previews = context.services.Get<IEditorPreviewService>();
+    }
+
     internal EditorShaderDraftCompilationSnapshot Check(
         Guid owner,
         GraphDocument draft,
         ulong revision
-    ) => compiler.RequestDraft(owner, draft, revision, RenderShaderVariant.empty);
+    ) => m_compiler.RequestDraft(owner, draft, revision, RenderShaderVariant.empty);
 
-    internal GraphDocument PrepareDraft(GraphDocument draft) => providers.PrepareDraft(draft);
+    internal GraphDocument PrepareDraft(GraphDocument draft) => m_providers.PrepareDraft(draft);
 
-    internal ShaderDefinition ReadDefinition(RenderShaderArtifact artifact) => compiler.ReadDefinition(artifact);
+    internal ShaderDefinition ReadDefinition(RenderShaderArtifact artifact) => m_compiler.ReadDefinition(artifact);
 
     internal bool TryRender(
         ShaderPreviewContext context,
         out EditorPreviewHandle handle,
         out string? reason
-    ) => providers.TryRender(context, previews, out handle, out reason);
+    ) => m_providers.TryRender(context, m_previews, out handle, out reason);
 
     internal void Draw(
         EditorPreviewHandle handle,
         Vector2 size
-    ) => previews.Draw(handle, size);
+    ) => m_previews.Draw(handle, size);
 
-    internal void ReleasePreview(string id) => previews.ReleaseRendered(id);
+    internal void ReleasePreview(string id) => m_previews.ReleaseRendered(id);
 
-    internal void Release(Guid owner) => compiler.ReleaseDraft(owner);
+    internal void Release(Guid owner) => m_compiler.ReleaseDraft(owner);
 }

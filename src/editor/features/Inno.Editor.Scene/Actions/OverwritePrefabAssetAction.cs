@@ -1,6 +1,4 @@
-using System.Collections.Generic;
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -8,24 +6,24 @@ namespace Inno.Editor.Scene;
     SceneActionIDs.OVERWRITE_PREFAB_ASSET,
     description = "Overwrites an existing prefab asset with the target game object while keeping the asset identity."
 )]
-internal sealed class OverwritePrefabAssetAction(IEditorSceneWorkspace workspace) : EditorAction<GameObject, string>
+internal sealed class OverwritePrefabAssetAction(
+    SceneQueries queries,
+    SceneEdits edits
+) : SceneEditAction<string>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameObject, string> context)
-    {
-        if (!workspace.canPersist || context.targets.Count != 1 || !context.target.isRuntimeValid)
-        {
-            return EditorActionAvailability.Unavailable("Select exactly one object in a scene that can be persisted.");
-        }
-        return workspace.CanOverwritePrefab(context.argument)
-               ? EditorActionAvailability.available
-               : EditorActionAvailability.Unavailable("The destination must be an existing writable prefab asset.");
-    }
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, string> context)
+        => Availability(
+            edits.CheckSaveAsset(
+                context.targets.Count == 1 ? Find(context.target) : null,
+                SceneObjectKind.Object,
+                context.argument
+            )
+        );
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameObject, string> context)
-    {
-        string path = workspace.OverwritePrefab(context.target, context.argument);
-        return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { [SceneActionIDs.PATH_VALUE] = path });
-    }
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, string> context)
+        => Find(context.target) is { } target
+           ? Complete(edits.SavePrefabAssetAsync(target, context.argument, overwrite: true, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The prefab root has retired.");
 }

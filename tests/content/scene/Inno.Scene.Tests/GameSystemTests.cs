@@ -10,13 +10,15 @@ public sealed class GameSystemTests : IDisposable
 {
     private readonly SerializationRegistry m_serialization;
     private readonly SerializationContext m_serializationContext;
+    private readonly SceneWorld m_world;
     private readonly IDisposable m_sceneScope;
 
     public GameSystemTests(SceneTestsFixture fixture)
     {
         m_serialization = fixture.serialization;
         m_serializationContext = fixture.serializationContext;
-        m_sceneScope = fixture.world.EnterScope();
+        m_world = fixture.world;
+        m_sceneScope = m_world.EnterScope();
     }
 
     public void Dispose()
@@ -71,6 +73,38 @@ public sealed class GameSystemTests : IDisposable
         Assert.Equal(1, runtimeSystem.disableCount);
         Assert.True(runtimeScene.RemoveSystem(runtimeSystem));
         Assert.Equal(1, runtimeSystem.destroyCount);
+    }
+
+    [Fact]
+    public void SystemActivationStateIsVisibleWhileLifecycleCallbacksAreDeferred()
+    {
+        var scene = new GameScene("Prepared");
+        LifecycleSystem system = scene.AddSystem<LifecycleSystem>();
+
+        using (m_world.SuspendLifecycle())
+        {
+            SceneManager.LoadScene(scene);
+            Assert.True(system.isActiveAndEnabled);
+            system.enabled = false;
+            Assert.False(system.isActiveAndEnabled);
+            system.enabled = true;
+            SceneManager.Update(0.016f);
+            Assert.Equal(0, system.awakeCount);
+            Assert.Equal(0, system.enableCount);
+            Assert.Equal(0, system.updateCount);
+        }
+
+        SceneManager.Update(0.016f);
+        Assert.Equal(1, system.enableCount);
+
+        using (m_world.SuspendLifecycle())
+        {
+            system.enabled = false;
+            Assert.Equal(0, system.disableCount);
+        }
+
+        SceneManager.Update(0.016f);
+        Assert.Equal(1, system.disableCount);
     }
 
     [Fact]

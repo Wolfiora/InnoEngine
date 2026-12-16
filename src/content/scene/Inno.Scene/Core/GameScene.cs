@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
+using Inno.Core.Identity;
+using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene.Components;
@@ -13,6 +15,11 @@ namespace Inno.Scene;
 /// <summary>
 /// Owns a runtime scene, including its objects, components, hierarchy, and systems.
 /// </summary>
+/// <remarks>
+/// Create and remove members within the owning session's execution scope. Scene-wide object and component
+/// queries expose committed additions after the current scene lifecycle stage. References to removed members
+/// become unavailable immediately. The returned members expose live values on the owner thread.
+/// </remarks>
 [RequiresSerializationConverter]
 public sealed class GameScene : EngineObject, ISerializable
 {
@@ -85,12 +92,18 @@ public sealed class GameScene : EngineObject, ISerializable
     public ulong hierarchyRevision => m_hierarchy.revision;
 
     /// <summary>
+    /// Gets the scene-local revision of object and component registrations and system membership.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public ulong elementRevision => unchecked((ulong)structureRevision + m_systems.revision);
+
+    /// <summary>
     /// Gets the scene-local revision of the hierarchy, object metadata, components and systems.
     /// Compare only within this scene instance. Ordinary component property writes use separate inspection.
     /// </summary>
     [ScriptingApiIgnore]
     public ulong presentationRevision
-        => unchecked(hierarchyRevision + (ulong)structureRevision + m_metadataRevision + m_systems.revision);
+        => unchecked(hierarchyRevision + elementRevision + m_metadataRevision);
 
     /// <summary>
     /// Creates a game object with a mandatory transform component.
@@ -98,11 +111,57 @@ public sealed class GameScene : EngineObject, ISerializable
     /// <param name="name">
     /// Initial game object name.
     /// </param>
+    /// <param name="parent">
+    /// An optional parent in this scene. The new object keeps its initial local transform.
+    /// </param>
     /// <returns>
     /// The created game object.
     /// </returns>
-    public GameObject CreateObject(string name = "GameObject")
-        => CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true);
+    public GameObject CreateObject(
+        string name = "GameObject",
+        Transform? parent = null
+    ) => CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent);
+
+    /// <summary>
+    /// Creates an object with validated metadata and a local position before it enters the committed object store.
+    /// </summary>
+    /// <param name="name">
+    /// The initial object name.
+    /// </param>
+    /// <param name="localPosition">
+    /// The finite position relative to the destination parent.
+    /// </param>
+    /// <param name="parent">
+    /// An optional parent in this scene.
+    /// </param>
+    /// <param name="tag">
+    /// The nonblank initial tag.
+    /// </param>
+    /// <param name="layer">
+    /// The initial object layer.
+    /// </param>
+    /// <returns>
+    /// The initialized object.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The name or tag is blank or a position coordinate is not finite.
+    /// </exception>
+    [ScriptingApiIgnore]
+    public GameObject CreateObject(
+        string name,
+        Vector3 localPosition,
+        Transform? parent = null,
+        string tag = GameObject.DEFAULT_TAG,
+        GameLayer layer = default
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        if (!float.IsFinite(localPosition.x) || !float.IsFinite(localPosition.y) || !float.IsFinite(localPosition.z))
+        {
+            throw new ArgumentException("An initial position must be finite.", nameof(localPosition));
+        }
+        return CreateObject(name, persistentID: null, transformPersistentID: null, invokeReset: true, parent, localPosition, tag, layer);
+    }
 
     /// <summary>
     /// Creates a connected instance of an imported prefab in this loaded scene.
@@ -144,6 +203,7 @@ public sealed class GameScene : EngineObject, ISerializable
         {
             return false;
         }
+        EnsureIdentityDomain();
         Guid persistentID = gameObject.identity.persistentID;
         Exception? firstException = null;
 
@@ -176,12 +236,16 @@ public sealed class GameScene : EngineObject, ISerializable
             {
                 firstException ??= exception;
             }
-            finally
+            try
             {
                 if (!component.isDestroyed)
                 {
                     component.Detach();
                 }
+            }
+            catch (Exception exception)
+            {
+                firstException ??= exception;
             }
         }
         m_systems.NotifyGameBehaviorStructureChanged();
@@ -486,8 +550,10 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal SceneTypeCatalog typeCatalog => m_types;
     internal long structureRevision => m_store.structureRevision;
+    internal int rootCount => m_hierarchy.rootCount;
 
-    internal bool canDispatch => m_isLoaded && !m_isUnloading && !isDestroyed && m_ownerWorld is { canDispatchLifecycle: true };
+    internal bool isActive => m_isLoaded && !m_isUnloading && !isDestroyed;
+    internal bool canDispatch => isActive && m_ownerWorld is { canDispatchLifecycle: true };
 
     internal GameSystem AddSystem(
         Type systemType,
@@ -505,6 +571,8 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal bool Contains(GameObject gameObject) => !isDestroyed && m_store.Contains(gameObject);
 
+    internal bool Contains(GameSystem system) => m_systems.Contains(system);
+
     internal void NotifyObjectMetadataChanged(GameObject gameObject)
     {
         EnsureOwned(gameObject);
@@ -519,6 +587,7 @@ public sealed class GameScene : EngineObject, ISerializable
         bool invokeReset
     ) {
         EnsureOwned(owner);
+        EnsureCanRegisterMember();
         ArgumentNullException.ThrowIfNull(componentType);
         if (componentType == typeof(MissingGameComponent))
         {
@@ -596,6 +665,7 @@ public sealed class GameScene : EngineObject, ISerializable
         GameComponent component
     ) {
         EnsureOwned(owner);
+        EnsureIdentityDomain();
         if (!ReferenceEquals(component.ownerOrNull, owner))
         {
             return false;
@@ -637,6 +707,7 @@ public sealed class GameScene : EngineObject, ISerializable
         IReadOnlyList<AssetDependency>? dependencies = null
     ) {
         EnsureOwned(owner);
+        EnsureCanRegisterMember();
         var component = new MissingGameComponent(missingType, missingTypeName, serializedState, dependencies);
         component.Attach(owner);
         bool addedToStore = false;
@@ -754,6 +825,12 @@ public sealed class GameScene : EngineObject, ISerializable
             );
 
     internal IDisposable BeginExecutionPhase() => m_store.BeginExecutionPhase();
+
+    internal bool CanLoadFrom(SceneTypeCatalog types) => !isDestroyed && !m_isUnloading && ReferenceEquals(m_types, types);
+
+    internal bool ContainsCommitted(GameObject gameObject) => m_store.ContainsCommitted(gameObject);
+
+    internal bool ContainsCommitted(GameComponent component) => m_store.ContainsCommitted(component);
 
     internal SceneStructureSnapshot CaptureStructure() => m_store.CaptureStructure();
 
@@ -1053,15 +1130,34 @@ public sealed class GameScene : EngineObject, ISerializable
         string name,
         Guid? persistentID,
         Guid? transformPersistentID,
-        bool invokeReset
+        bool invokeReset,
+        Transform? parent = null,
+        Vector3? localPosition = null,
+        string tag = GameObject.DEFAULT_TAG,
+        GameLayer layer = default
     ) {
-        EnsureNotDestroyed();
+        EnsureCanRegisterMember();
+        if (parent is not null)
+        {
+            EnsureOwned(parent.gameObject);
+        }
+        using IDisposable? publication = localPosition.HasValue ? BeginExecutionPhase() : null;
         var gameObject = new GameObject(this, name);
         gameObject.RegisterIdentity(persistentID);
         try
         {
             m_store.AddObject(gameObject);
             AddComponent(gameObject, typeof(Transform), transformPersistentID, invokeReset);
+            if (localPosition is { } position)
+            {
+                gameObject.tag = tag;
+                gameObject.layer = layer;
+                gameObject.transform.localPosition = position;
+            }
+            if (parent is not null)
+            {
+                SetParent(gameObject.transform, parent, worldPositionStays: false);
+            }
             return gameObject;
         }
         catch
@@ -1098,6 +1194,7 @@ public sealed class GameScene : EngineObject, ISerializable
             return;
         }
 
+        EnsureIdentityDomain();
         m_isUnloading = true;
         m_isLoaded = false;
         m_ownerWorld = null;
@@ -1118,7 +1215,14 @@ public sealed class GameScene : EngineObject, ISerializable
             }
         }
 
-        m_systems.Clear();
+        try
+        {
+            m_systems.Clear();
+        }
+        catch (Exception exception)
+        {
+            firstException ??= exception;
+        }
         m_hierarchy.Clear();
         m_store.Clear();
         m_sourceAsset = null;
@@ -1150,6 +1254,24 @@ public sealed class GameScene : EngineObject, ISerializable
         if (canDispatch)
         {
             m_systems.LateUpdate();
+        }
+    }
+
+    internal void EnsureIdentityDomain()
+    {
+        if (!IdentityAllocator.hasCurrent || identity.runtimeIdentity?.domainID != IdentityAllocator.current.domainID)
+        {
+            throw new InvalidOperationException($"Changing identity registrations for scene '{m_name}' requires its owning session.");
+        }
+    }
+
+    internal void EnsureCanRegisterMember()
+    {
+        EnsureNotDestroyed();
+        EnsureIdentityDomain();
+        if (m_isUnloading)
+        {
+            throw new InvalidOperationException($"Cannot register members while scene '{m_name}' is unloading.");
         }
     }
 

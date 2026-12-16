@@ -56,9 +56,9 @@ public sealed class EditorPreviewMiniAudioTests
         using RuntimeSession edit = engine.CreateSession(CreateOptions(audio, root, RuntimeSessionKind.Edit, "edit"));
         using RuntimeSession preview = engine.CreateSession(CreateOptions(audio, root, RuntimeSessionKind.Preview, "preview"));
         Assert.Equal(2, devices.Count);
-        Assert.NotSame(edit.subsystems, preview.subsystems);
-        Assert.True(edit.subsystems.TryGetSubsystem(out AudioRuntime? editAudio));
-        Assert.True(preview.subsystems.TryGetSubsystem(out AudioRuntime? previewAudio));
+        Assert.NotSame(edit.modules, preview.modules);
+        Assert.True(edit.modules.TryGet(out AudioRuntime? editAudio));
+        Assert.True(preview.modules.TryGet(out AudioRuntime? previewAudio));
         Assert.NotSame(editAudio, previewAudio);
         Assert.Equal(AudioDeviceState.Offline, editAudio!.deviceState);
         Assert.Equal(AudioDeviceState.Offline, previewAudio!.deviceState);
@@ -110,7 +110,7 @@ public sealed class EditorPreviewMiniAudioTests
         applicationID = "tests.preview.audio." + name,
         createLogSink = _ => new FileLogSink(Path.Combine(root, name, "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createSubsystems = session => [audio.BindRuntimeSubsystem(session)]
+        createBackends = session => [audio.CreateBackend(session), audio.CreateContent(session)]
     };
 
     private static AudioClipAsset CreateClip(

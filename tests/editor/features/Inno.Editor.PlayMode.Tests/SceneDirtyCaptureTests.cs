@@ -1,10 +1,13 @@
 using System;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Assets;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
+using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 using Inno.Scene;
 using Inno.Testing.Editor.Native;
 
@@ -15,7 +18,7 @@ public sealed class SceneDirtyCaptureTests
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     [Fact]
-    public void OwnedRevisionCaptureKeepsDirtyStateExactAcrossHistoryRestoreAndDirectWrites()
+    public async Task OwnedRevisionCaptureKeepsDirtyStateExactAcrossHistoryRestoreAndDirectWrites()
     {
         using var host = new NativeProjectPanelHost(typeof(SceneDirtyCaptureTests).Assembly);
         GameScene scene = host.CreateScene();
@@ -23,7 +26,13 @@ public sealed class SceneDirtyCaptureTests
         host.workspace.Save(scene, string.Empty);
         byte[] saved = Hash(host, scene);
         Check(false);
-        host.edits.RenameGameObject(value, "Changed");
+        Assert.True(host.runtime.interactions.TryGetModule(out SceneQueries? queries));
+        Assert.True(
+            (await host.edits.RenameGameObjectAsync(
+                queries!.FindHierarchyTarget(EditorObjectReference.Capture(value))!,
+                "Changed"
+            )).succeeded
+        );
         Check(true);
         Assert.True(host.runtime.interactions.history.Undo().succeeded);
         Check(false);
@@ -32,12 +41,10 @@ public sealed class SceneDirtyCaptureTests
         Assert.True(host.runtime.interactions.history.Undo().succeeded);
         Check(false);
         Assert.True(
-            host.edits.ChangeProperty(
-                value.transform,
-                "localPosition",
-                () => value.transform.localPosition = new Vector3(3, 4, 5),
-                "Move"
-            )
+            (await host.edits.SetTransformAsync(
+                queries.FindHierarchyTarget(EditorObjectReference.Capture(value.transform))!,
+                new SceneTransformAssignment { position = new Vector3(3, 4, 5) }
+            )).succeeded
         );
         Check(true);
         Assert.True(host.runtime.interactions.history.Undo().succeeded);

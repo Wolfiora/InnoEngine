@@ -11,60 +11,50 @@ namespace Inno.Input.Runtime;
 /// <summary>
 /// Captures one immutable input snapshot and binds it for the complete runtime frame.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.input", order = -1000)]
-public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInputDeviceSource
+[RuntimeModule("inno.runtime.input", order = -1000, backend = typeof(IInputBackend))]
+public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputDeviceSource
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
-    private readonly IInputBackend m_backend;
+    private IInputBackend m_backend = null!;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
-
-    /// <summary>
-    /// Creates a feature whose backend ownership transfers to this instance.
-    /// </summary>
-    /// <param name="backend">
-    /// The platform backend captured at frame boundaries.
-    /// </param>
-    /// <param name="identities">
-    /// The session allocator for live device connections.
-    /// </param>
-    /// <param name="events">
-    /// The dispatcher receiving committed transitions in this session.
-    /// </param>
-    public InputRuntime(
-        IInputBackend backend,
-        IdentityAllocator identities,
-        EventDispatcher events
-    ) {
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(identities);
-        ArgumentNullException.ThrowIfNull(events);
-        m_backend = backend;
-        m_identities = identities;
-        m_events = events;
-    }
 
     /// <summary>
     /// Gets the immutable input state captured at the beginning of the current frame.
     /// </summary>
     public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
     /// <inheritdoc/>
-    protected override void OnActivate() => m_backend.AttachDevices(this);
+    protected override void OnStart(RuntimeContext context)
+    {
+        IInputBackend backend = context.backends.Get<IInputBackend>();
+        IdentityAllocator identities = context.identities;
+        EventDispatcher events = context.events;
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(identities);
+        ArgumentNullException.ThrowIfNull(events);
+        m_backend = backend;
+        m_identities = identities;
+        m_events = events;
+        m_backend.AttachDevices(this);
+    }
 
     /// <summary>
     /// Captures pending backend input and binds the resulting snapshot to the runtime frame.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The immutable frame state whose index labels the captured snapshot.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame)
+    protected override void OnBeginFrame(RuntimeContext context)
     {
         m_capturingBackend = true;
         try
         {
-            snapshot = m_backend.Capture(frame.frameIndex);
+            snapshot = m_backend.Capture(context.frame.frameIndex);
         }
         finally
         {
@@ -81,7 +71,10 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
     /// <summary>
     /// Releases the input backend after its frame scope and owned work have quiesced.
     /// </summary>
-    protected override void OnStop()
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    protected override void OnStop(RuntimeContext context)
     {
         m_accepting = false;
         List<Exception>? failures = null;
@@ -106,7 +99,7 @@ public sealed partial class InputRuntime : RuntimeSubsystem, IInputService, IInp
         }
         try
         {
-            m_backend.Dispose();
+            m_backend?.Dispose();
         }
         catch (Exception exception)
         {

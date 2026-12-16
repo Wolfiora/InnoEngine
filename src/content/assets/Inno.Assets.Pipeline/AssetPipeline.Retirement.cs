@@ -40,50 +40,6 @@ public sealed partial class AssetPipeline
     /// </returns>
     public int UnloadUnusedAssets() => GetLoader().UnloadUnusedAssets();
 
-    private void PruneRetiredObservers()
-    {
-        RemoveRetiredObservers(m_changed, observer => changed -= observer);
-        RemoveRetiredObservers(m_assetReloaded, observer => assetReloaded -= observer);
-        RemoveRetiredObservers(m_sourceMountsChanged, observer => sourceMountsChanged -= observer);
-    }
-
-    private void RemoveRetiredObservers<THandler>(
-        THandler? handlers,
-        Action<THandler> remove
-    ) where THandler : Delegate
-    {
-        if (handlers is null)
-        {
-            return;
-        }
-        foreach (Delegate observer in handlers.GetInvocationList())
-        {
-            if (!IsRetiredCollectibleObserver(observer))
-            {
-                continue;
-            }
-            remove((THandler)observer);
-        }
-    }
-
-    private bool IsRetiredCollectibleObserver(Delegate observer)
-    {
-        Type? declaringType = observer.Method.DeclaringType;
-        Type? targetType = observer.Target?.GetType();
-        return IsRetiredCollectibleType(declaringType)
-               || IsRetiredCollectibleType(targetType);
-    }
-
-    private bool IsRetiredCollectibleType(Type? type)
-    {
-        if (type is null
-            || !type.Assembly.IsCollectible
-        ) {
-            return false;
-        }
-        return !m_types.TryGetTypeRef(type, out _);
-    }
-
     private void ShutdownLocked()
     {
         m_generations.EnsureRetirementSafe();
@@ -93,9 +49,9 @@ public sealed partial class AssetPipeline
         {
             m_shutdownBarrier = new RetirementBarrier("Asset Pipeline shutdown");
             m_shutdown = new LifetimeScope();
-            m_changed = null;
-            m_assetReloaded = null;
-            m_sourceMountsChanged = null;
+            m_changed.Clear();
+            m_assetReloaded.Clear();
+            m_sourceMountsChanged.Clear();
             if (m_loader is not null)
             {
                 m_loader.assetReloaded -= OnAssetReloaded;

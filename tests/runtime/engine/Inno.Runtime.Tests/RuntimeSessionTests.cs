@@ -170,6 +170,45 @@ public sealed class RuntimeSessionTests : IDisposable
     }
 
     [Fact]
+    public void SceneLoadingRejectsForeignCandidatesBeforeChangingEitherSession()
+    {
+        using EngineHost host = CreateHost("SceneOwnership");
+        using RuntimeSession first = host.CreateSession(CreateOptions("first", RuntimeSessionKind.Play));
+        using RuntimeSession second = host.CreateSession(CreateOptions("second", RuntimeSessionKind.Play));
+        GameScene firstScene;
+        GameScene foreign;
+        GameObject firstObject;
+        using (first.EnterExecutionScope())
+        {
+            firstScene = SceneManager.LoadNewScene("First");
+            firstObject = firstScene.CreateObject("First object");
+            foreign = new GameScene("Detached foreign scene");
+        }
+
+        using (second.EnterExecutionScope())
+        {
+            GameScene secondScene = SceneManager.LoadNewScene("Second");
+            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(firstScene));
+            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(foreign));
+            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadSceneAdditive(foreign));
+            Assert.Throws<InvalidOperationException>(() => firstScene.CreateObject());
+            Assert.Throws<InvalidOperationException>(() => firstScene.DestroyObject(firstObject));
+            Assert.Same(secondScene, Assert.Single(SceneManager.loadedScenes));
+            Assert.Throws<InvalidOperationException>(
+                () => second.scenes.MoveGameObjectToScene(secondScene.CreateObject(), firstScene)
+            );
+        }
+
+        using (first.EnterExecutionScope())
+        {
+            SceneManager.LoadSceneAdditive(foreign, makeActive: false);
+            Assert.Equal([firstScene, foreign], SceneManager.loadedScenes);
+            Assert.Same(firstScene, SceneManager.activeScene);
+            Assert.Same(firstObject, Assert.Single(firstScene.GetObjects()));
+        }
+    }
+
+    [Fact]
     public void DetachedSceneSetRestoresOrderAndActiveIdentityAfterPartialFailure()
     {
         using EngineHost sourceHost = CreateHost("Source");
@@ -318,15 +357,10 @@ public sealed class RuntimeSessionTests : IDisposable
     }
 
     [Fact]
-    public void RuntimeSubsystemsFollowDependenciesAndReleaseInReverseOrder()
+    public void RuntimeModulesFollowDependenciesAndReleaseInReverseOrder()
     {
         using EngineHost host = CreateHost("Features");
         List<string> events = [];
-        var first = new RuntimeSubsystemBinding(new RuntimeSubsystemAttribute("tests.first"), _ => new ProbeFeature("tests.first", events));
-        var second = new RuntimeSubsystemBinding(
-            new RuntimeSubsystemAttribute("tests.second") { dependencies = ["tests.first"] },
-            _ => new ProbeFeature("tests.second", events)
-        );
         RuntimeSessionOptions baseline = CreateOptions("features", RuntimeSessionKind.Play);
         var options = new RuntimeSessionOptions
         {
@@ -335,7 +369,7 @@ public sealed class RuntimeSessionTests : IDisposable
             createLogSink = baseline.createLogSink,
             fixedDeltaTime = baseline.fixedDeltaTime,
             jobExecutionMode = baseline.jobExecutionMode,
-            createSubsystems = owner => [second, first]
+            createBackends = _ => [events]
         };
         RuntimeSession session = host.CreateSession(options);
 
@@ -356,10 +390,10 @@ public sealed class RuntimeSessionTests : IDisposable
                 "before-render:tests.second",
                 "render:tests.first",
                 "render:tests.second",
-                "after-render:tests.second",
                 "after-render:tests.first",
-                "end:tests.second",
+                "after-render:tests.second",
                 "end:tests.first",
+                "end:tests.second",
                 "detach:tests.second",
                 "dispose:tests.second",
                 "detach:tests.first",
@@ -448,31 +482,40 @@ public sealed class RuntimeSessionTests : IDisposable
         public void Dispose() => disposed = true;
     }
 
-    private sealed class ProbeFeature(
-        string id,
-        List<string> events
-    ) : RuntimeSubsystem
+    [RuntimeModule("tests.first", backend = typeof(List<string>))]
+    private sealed class FirstProbe() : ProbeFeature("tests.first");
+
+    [RuntimeModule("tests.second", backend = typeof(List<string>), order = -1, dependencies = ["tests.first"])]
+    private sealed class SecondProbe() : ProbeFeature("tests.second");
+
+    private abstract class ProbeFeature(string id) : RuntimeModule
     {
-        protected override void OnActivate() => events.Add($"attach:{id}");
+        private List<string> m_events = null!;
 
-        protected override void OnBeginFrame(RuntimeFrame frame) => events.Add($"begin:{id}");
-
-        protected override void OnUpdate(RuntimeFrame frame) => events.Add($"update:{id}");
-
-        protected override void OnLateUpdate(RuntimeFrame frame) => events.Add($"late:{id}");
-
-        protected override void OnPrepareOutput(RuntimeFrame frame) => events.Add($"before-render:{id}");
-
-        protected override void OnProduceOutput(RuntimeFrame frame) => events.Add($"render:{id}");
-
-        protected override void OnCompleteOutput(RuntimeFrame frame) => events.Add($"after-render:{id}");
-
-        protected override void OnEndFrame(RuntimeFrame frame) => events.Add($"end:{id}");
-
-        protected override void OnStop()
+        protected override void OnStart(RuntimeContext context)
         {
-            events.Add($"detach:{id}");
-            events.Add($"dispose:{id}");
+            m_events = context.backends.Get<List<string>>();
+            m_events.Add($"attach:{id}");
+        }
+
+        protected override void OnBeginFrame(RuntimeContext context) => m_events.Add($"begin:{id}");
+
+        protected override void OnUpdate(RuntimeContext context) => m_events.Add($"update:{id}");
+
+        protected override void OnLateUpdate(RuntimeContext context) => m_events.Add($"late:{id}");
+
+        protected override void OnPrepareOutput(RuntimeContext context) => m_events.Add($"before-render:{id}");
+
+        protected override void OnProduceOutput(RuntimeContext context) => m_events.Add($"render:{id}");
+
+        protected override void OnCompleteOutput(RuntimeContext context) => m_events.Add($"after-render:{id}");
+
+        protected override void OnEndFrame(RuntimeContext context) => m_events.Add($"end:{id}");
+
+        protected override void OnStop(RuntimeContext context)
+        {
+            m_events.Add($"detach:{id}");
+            m_events.Add($"dispose:{id}");
         }
     }
 

@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Core.Input;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.References;
@@ -28,6 +29,9 @@ internal sealed partial class AvaloniaViewport
     private string? m_sceneToolID;
     private bool m_sceneSelectorsReady;
     private ulong m_sceneOutputGeneration;
+    private IDisposable? m_scenePlaySubscription;
+    private (Guid sessionID, long generation) m_playSceneInput;
+    private Point m_playDragPosition;
     private EditorSceneCommand[] m_commands = [];
     private StackPanel? m_commandBar;
 
@@ -116,7 +120,24 @@ internal sealed partial class AvaloniaViewport
     {
         m_pressedSceneKeys.Clear();
         m_scene?.Cancel(reason);
+        CancelPick();
         ReleasePointer();
+    }
+
+    private void OnSceneWindowDeactivated(
+        object? sender,
+        EventArgs args
+    ) {
+        SetPlaySceneInput(default);
+        CancelInteraction();
+    }
+
+    private void OnScenePlayStateChanged(EditorPlayModeState state)
+    {
+        if (state != EditorPlayModeState.Playing)
+        {
+            SetPlaySceneInput(default);
+        }
     }
 
     private void UpdateSceneMode(
@@ -216,7 +237,19 @@ internal sealed partial class AvaloniaViewport
         EngineVector2 wheel = default
     ) {
         m_pointer = args.GetPosition(this);
-        if (args.Handled || m_scene is null)
+        if (args.Handled)
+        {
+            return;
+        }
+        if (m_playSceneInput != default)
+        {
+            if (GetPlaySceneSession() is { } session)
+            {
+                DispatchPlayScenePointer(args, phase, wheel, session);
+            }
+            return;
+        }
+        if (m_scene is null)
         {
             return;
         }
@@ -267,7 +300,40 @@ internal sealed partial class AvaloniaViewport
         KeyEventArgs args,
         EditorSceneInputPhase phase
     ) {
-        if (args.Handled || m_scene is null || !IsFocused)
+        if (args.Handled || !IsFocused)
+        {
+            return;
+        }
+        if (m_playSceneInput != default)
+        {
+            if (phase == EditorSceneInputPhase.KeyDown && args.KeyModifiers == KeyModifiers.None
+                && GetPlaySceneSession() is { } session
+            ) {
+                if (args.PhysicalKey == PhysicalKey.Escape)
+                {
+                    CancelInteraction();
+                    args.Handled = true;
+                    return;
+                }
+                const float PAN_STEP = 0.05f;
+                Vector pan = args.PhysicalKey switch
+                {
+                    PhysicalKey.ArrowLeft => new Vector(PAN_STEP, 0),
+                    PhysicalKey.ArrowRight => new Vector(-PAN_STEP, 0),
+                    PhysicalKey.ArrowUp => new Vector(0, PAN_STEP),
+                    PhysicalKey.ArrowDown => new Vector(0, -PAN_STEP),
+                    _ => default
+                };
+                if (pan != default)
+                {
+                    CancelPick();
+                    session.NavigateScene((float)pan.X, (float)pan.Y, 0f);
+                    args.Handled = true;
+                }
+            }
+            return;
+        }
+        if (m_scene is null)
         {
             return;
         }
@@ -303,6 +369,131 @@ internal sealed partial class AvaloniaViewport
         if (pointer?.Captured == this)
         {
             pointer.Capture(null);
+        }
+    }
+
+    private AvaloniaViewportSession? GetPlaySceneSession()
+    {
+        if (m_sceneWindow is { IsActive: true } && m_interactions.TryGetModule(out AvaloniaViewportSession? session)
+            && session is { playing: true } && (session.sessionID, session.generation) == m_playSceneInput
+        ) {
+            return session;
+        }
+        SetPlaySceneInput(default);
+        return null;
+    }
+
+    private void SetPlaySceneInput((Guid sessionID, long generation) identity)
+    {
+        if (m_playSceneInput == identity)
+        {
+            if (identity != default)
+            {
+                UpdatePick();
+            }
+            return;
+        }
+        CancelPick();
+        ClearHandleInterest();
+        m_playSceneInput = identity;
+        ReleasePointer();
+    }
+
+    private void DispatchPlayScenePointer(
+        PointerEventArgs args,
+        EditorSceneInputPhase phase,
+        EngineVector2 wheel,
+        AvaloniaViewportSession session
+    ) {
+        PointerPointProperties buttons = args.GetCurrentPoint(this).Properties;
+        if (phase == EditorSceneInputPhase.Down && imageRegion.Contains(m_pointer))
+        {
+            Focus();
+            CancelPick();
+            if (buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+            {
+                if (m_presentation.GetPresentedFrame(id) is { } frame && imageRegion.Width > 0 && imageRegion.Height > 0
+                    && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
+                ) {
+                    if (session.paused && m_scenePointer is null)
+                    {
+                        m_scenePointer = args.Pointer;
+                        args.Pointer.Capture(this);
+                        m_handleDown = ReferenceEquals(args.Pointer.Captured, this);
+                        if (!m_handleDown)
+                        {
+                            ReleasePointer();
+                        }
+                        m_handleStart = m_pointer;
+                        m_handleRegion = imageRegion;
+                        m_handleEpoch = frame.resourceEpoch;
+                    }
+                    m_pickSelectionVersion = m_interactions.selection.version;
+                    m_pick = queries.PickSceneAsync(
+                        frame.output.sessionID,
+                        frame.workerGeneration,
+                        frame.output.viewportID,
+                        frame.resourceEpoch,
+                        frame.sequence,
+                        (float)((m_pointer.X - imageRegion.X) / imageRegion.Width),
+                        (float)((m_pointer.Y - imageRegion.Y) / imageRegion.Height)
+                    ).AsTask();
+                }
+            }
+            else if (buttons.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed)
+            {
+                m_scenePointer = args.Pointer;
+                args.Pointer.Capture(this);
+                if (ReferenceEquals(args.Pointer.Captured, this))
+                {
+                    m_playDragPosition = m_pointer;
+                }
+                else
+                {
+                    ReleasePointer();
+                }
+            }
+            args.Handled = true;
+        }
+        else if (m_handleDown && ReferenceEquals(args.Pointer, m_scenePointer))
+        {
+            if (phase == EditorSceneInputPhase.Up && buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased)
+            {
+                FinishHandle(session);
+            }
+            else if (!IsFocused || !session.paused)
+            {
+                CancelInteraction();
+            }
+            // A captured move can report the released button before the matching Up event.
+            else if (buttons.IsLeftButtonPressed && m_handle is not null)
+            {
+                m_sceneOverlay?.ShowDrag(m_handleStart, m_pointer);
+            }
+            args.Handled = true;
+        }
+        else if (phase == EditorSceneInputPhase.Move && ReferenceEquals(args.Pointer, m_scenePointer))
+        {
+            if (!buttons.IsMiddleButtonPressed || !IsFocused || imageRegion.Height <= 0)
+            {
+                ReleasePointer();
+                return;
+            }
+            Vector delta = m_pointer - m_playDragPosition;
+            m_playDragPosition = m_pointer;
+            session.NavigateScene((float)(delta.X / imageRegion.Height), (float)(delta.Y / imageRegion.Height), 0f);
+            args.Handled = true;
+        }
+        else if (phase == EditorSceneInputPhase.Up && ReferenceEquals(args.Pointer, m_scenePointer) && !buttons.IsMiddleButtonPressed)
+        {
+            ReleasePointer();
+            args.Handled = true;
+        }
+        else if (phase == EditorSceneInputPhase.Wheel && imageRegion.Contains(m_pointer))
+        {
+            CancelPick();
+            session.NavigateScene(0f, 0f, wheel.y);
+            args.Handled = true;
         }
     }
 
@@ -425,10 +616,17 @@ internal sealed partial class AvaloniaViewport
     private sealed class SceneOverlay : Control
     {
         private IReadOnlyList<EditorSceneOverlayLine> m_lines = [];
+        private (Point start, Point end)? m_drag;
 
         /// <inheritdoc/>
         public override void Render(DrawingContext context)
         {
+            if (m_drag is { } drag)
+            {
+                var pen = new Pen(Brushes.Gold, 2);
+                context.DrawLine(pen, drag.start, drag.end);
+                context.DrawEllipse(null, pen, drag.end, 5, 5);
+            }
             foreach (EditorSceneOverlayLine line in m_lines)
             {
                 Color color = Color.FromArgb(
@@ -443,6 +641,14 @@ internal sealed partial class AvaloniaViewport
                     new Point(line.to.x, line.to.y)
                 );
             }
+        }
+
+        internal void ShowDrag(
+            Point start,
+            Point end
+        ) {
+            m_drag = start == end ? null : (start, end);
+            InvalidateVisual();
         }
 
         internal void SetLines(IReadOnlyList<EditorSceneOverlayLine> lines)

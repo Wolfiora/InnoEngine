@@ -64,6 +64,11 @@ public sealed class EditorPanelExtension
     public bool isClosing => m_panel.isClosing;
 
     /// <summary>
+    /// Gets why the current editor mode does not open interactive content, or null when the mode is supported.
+    /// </summary>
+    public string? modeUnavailableReason => m_panel.modeUnavailableReason;
+
+    /// <summary>
     /// Determines whether the panel implements the selected presentation contract.
     /// </summary>
     /// <typeparam name="TPanel">

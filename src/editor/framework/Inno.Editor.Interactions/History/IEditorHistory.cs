@@ -1,3 +1,6 @@
+using System;
+using System.Threading.Tasks;
+
 namespace Inno.Editor.Interactions;
 
 /// <summary>
@@ -5,6 +8,11 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public interface IEditorHistory
 {
+    /// <summary>
+    /// Gets whether a separately admitted edit can record an independent entry rather than join a local transaction.
+    /// </summary>
+    bool canRecordIndependentChange { get; }
+
     /// <summary>
     /// Gets whether an Undo transition is currently available.
     /// </summary>
@@ -54,6 +62,17 @@ public interface IEditorHistory
     /// Gets the temporary disk payload bytes retained by committed entries.
     /// </summary>
     long diskBytes { get; }
+
+    /// <summary>
+    /// Reserves the history branch while an already validated independent edit awaits its owner.
+    /// </summary>
+    /// <returns>
+    /// A lease to release on the owner thread before recording the result.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The branch cannot accept an independent change.
+    /// </exception>
+    IDisposable ReserveIndependentChange();
 
     /// <summary>
     /// Begins an atomic group of neutral history operations.
@@ -112,4 +131,20 @@ public interface IEditorHistory
     /// The transition result. A state-preserving failure remains available for retry.
     /// </returns>
     EditorHistoryResult Redo();
+
+    /// <summary>
+    /// Attempts Undo on the history owner thread, allowing the addressed world to reply asynchronously.
+    /// </summary>
+    /// <returns>
+    /// The transition result after the owner has processed the outcome.
+    /// </returns>
+    ValueTask<EditorHistoryResult> UndoAsync();
+
+    /// <summary>
+    /// Attempts Redo on the history owner thread, allowing the addressed world to reply asynchronously.
+    /// </summary>
+    /// <returns>
+    /// The transition result after the owner has processed the outcome.
+    /// </returns>
+    ValueTask<EditorHistoryResult> RedoAsync();
 }

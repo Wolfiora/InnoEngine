@@ -238,12 +238,12 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         fixture.Write("InputConsumer.cs", """
             using InnoEngine.Input;
             using InnoEngine.Runtime;
-            [RuntimeSubsystem("fixture.consumer", dependencies = ["fixture.controller"])]
-            public sealed class Consumer : RuntimeSubsystem
+            [RuntimeModule("fixture.consumer", dependencies = ["fixture.controller"])]
+            public sealed class Consumer : RuntimeModule
             {
                 private InputDeviceConnection? m_device;
-                protected override void OnUpdate(RuntimeFrame frame) => m_device ??= Input.ConnectDevice("fixture.consumer");
-                protected override void OnStop() => m_device?.Dispose();
+                protected override void OnUpdate(RuntimeContext context) => m_device ??= Input.ConnectDevice("fixture.consumer");
+                protected override void OnStop(RuntimeContext context) => m_device?.Dispose();
             }
             """);
         using ScriptReloadHost reload = fixture.CreateReloadHost();
@@ -269,6 +269,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Equal(0.75, execution.ReadControl());
 
         string workingSource = source;
+        source = workingSource.Replace("fixture.controller\"", "inno.runtime.input\"", StringComparison.Ordinal)
+            .Replace(", dependencies = [\"inno.runtime.input\"]", string.Empty, StringComparison.Ordinal);
+        Install(fixture.projectRoot, fixture.host.serialization);
+        Assert.True(fixture.RefreshPlugins());
+        ScriptCompilationResult conflict = fixture.CompilePendingPluginReload(reload);
+        Assert.True(conflict.success, FormatDiagnostics(conflict));
+        execution.Reject(conflict, "Runtime module ID 'inno.runtime.input' is duplicated");
+        fixture.RejectPluginCandidate();
+        CompleteUnloadVerification(reload);
+        Assert.Equal(0.75, execution.ReadControl());
+        source = workingSource;
         source = source.Replace("dependencies = [", "requiresRestart = true, dependencies = [", StringComparison.Ordinal);
         Install(fixture.projectRoot, fixture.host.serialization);
         Assert.True(fixture.RefreshPlugins());
@@ -307,6 +318,93 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Empty(reload.authoring.manifest!.importers);
         reload.Dispose();
         CompleteUnloadVerification(reload);
+    }
+
+    [Fact]
+    public void InstalledScenePluginBindsCommittedMembersThroughTheProjectedSdk()
+    {
+        const string RUNTIME_SOURCE = """
+            using InnoEngine.Scene;
+            using InnoEngine.Serialization;
+
+            public sealed class FixtureSceneComponent : GameComponent
+            {
+                [SerializableProperty]
+                public int value { get; set; }
+            }
+
+            public sealed class FixtureSceneSystem : GameSystem
+            {
+                protected override void OnUpdate()
+                {
+                    foreach (FixtureSceneComponent component in GetComponents<FixtureSceneComponent>())
+                    {
+                        if (component.identity.runtimeIdentity is { } live &&
+                            ReferenceEquals(component, SceneManager.FindCommitted<FixtureSceneComponent>(live)) &&
+                            ReferenceEquals(component.gameObject,
+                                SceneManager.FindCommitted<GameObject>(component.gameObject.identity.persistentID)))
+                        {
+                            component.value++;
+                        }
+                    }
+                }
+            }
+            """;
+        const string EDITOR_SOURCE = """
+            using InnoEditor.Scene;
+
+            public sealed class FixtureScenePlacement
+            {
+                public SceneEditBatch CreateChild(SceneObjectSnapshot parent)
+                {
+                    var batch = new SceneEditBatch(parent);
+                    SceneObjectDraft child = batch.CreateGameObject();
+                    child.name = "Child";
+                    child.tag = "Lamp";
+                    child.layer = new InnoEngine.Scene.GameLayer(3);
+                    return batch;
+                }
+
+                public SceneObjectMove PlaceUnder(SceneObjectSnapshot child, SceneObjectSnapshot parent)
+                {
+                    return new SceneObjectMove
+                    {
+                        placement = ScenePlacement.Inside,
+                        expectedHierarchyRevision = parent.hierarchyRevision,
+                        expectedSources = new[] { new SceneMoveSource
+                        {
+                            sceneID = child.scene.persistentID,
+                            hierarchyRevision = child.hierarchyRevision
+                        } }
+                    };
+                }
+            }
+            """;
+        using var fixture = new ScriptingFixture(Install);
+        using ScriptReloadHost reload = fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult compiled = fixture.CompilePending(reload);
+        Assert.True(compiled.success, FormatDiagnostics(compiled));
+        Assert.True(reload.ApplyPendingReload());
+        using var execution = new PluginExecutionFixture(fixture);
+        execution.Publish(compiled, "scene");
+
+        static void Install(
+            string root,
+            SerializationRegistry serialization
+        ) => WritePluginPackage(
+            root,
+            "scene-contract.iplugin",
+            serialization,
+            new PluginManifest { pluginId = "fixture.scene-contract", displayName = "Scene contract" },
+            new Dictionary<string, byte[]>
+            {
+                ["Assets/SceneContract.cs"] = Encoding.UTF8.GetBytes(RUNTIME_SOURCE),
+                ["Assets/SceneContract.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
+                ["Assets/SceneContract.editor.cs"] = Encoding.UTF8.GetBytes(EDITOR_SOURCE),
+                ["Assets/SceneContract.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
+            }
+        );
     }
 
     [Theory]

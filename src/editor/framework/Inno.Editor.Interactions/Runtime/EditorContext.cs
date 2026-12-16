@@ -12,6 +12,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public sealed class EditorContext
 {
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<EditorModule>> m_moduleStoppedObservers = new();
+
     /// <summary>
     /// Creates a passive editor context for one project.
     /// </summary>
@@ -58,6 +60,16 @@ public sealed class EditorContext
     /// Gets the normalized project root directory.
     /// </summary>
     public string projectDirectory { get; }
+
+    /// <summary>
+    /// Gets the fixed host services composed for this editor workspace.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A runtime has not attached host services to this context.
+    /// </exception>
+    public IEditorServices services
+        => serviceLookup
+           ?? throw new InvalidOperationException("The editor context has no attached host services.");
 
     /// <summary>
     /// Gets the active editor's module lookup.
@@ -139,7 +151,11 @@ public sealed class EditorContext
     /// Host registries can retire contributions scoped to that instance.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action<EditorModule>? moduleStopped;
+    public event Action<EditorModule>? moduleStopped
+    {
+        add => m_moduleStoppedObservers.Add(value);
+        remove => m_moduleStoppedObservers.Remove(value);
+    }
 
     /// <summary>
     /// Gets layout section names matching an ordinal prefix.
@@ -253,9 +269,11 @@ public sealed class EditorContext
 
     internal IEditorModules? moduleLookup { get; set; }
 
+    internal IEditorServices? serviceLookup { get; set; }
+
     internal EditorInteractions? interactionHost { get; set; }
 
-    internal void NotifyModuleStopped(EditorModule module) => moduleStopped?.Invoke(module);
+    internal void NotifyModuleStopped(EditorModule module) => m_moduleStoppedObservers.snapshot?.Invoke(module);
 
     internal EditorInteractions RequireInteractions()
         => interactionHost

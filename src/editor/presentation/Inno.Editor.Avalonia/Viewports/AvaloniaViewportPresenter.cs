@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Avalonia;
 using Avalonia.Rendering.Composition;
 using Inno.Adapter.Presentation;
 using Inno.Rendering;
@@ -50,13 +49,10 @@ internal sealed class AvaloniaViewportPresenter(
             {
                 return;
             }
-            m_views.Add(viewport, view = new View(viewport, root.Compositor));
+            m_views.Add(viewport, view = new View(viewport, root));
         }
         view.registration = registration;
         view.requestedSource = texture;
-        Rect region = viewport.imageRegion;
-        view.visual.Offset = new(region.X, region.Y, 0);
-        view.visual.Size = new Vector(region.Width, region.Height);
     }
 
     internal void ClearDrawRequests()
@@ -83,7 +79,15 @@ internal sealed class AvaloniaViewportPresenter(
         m_retirements.RemoveAll(static retirement => retirement.IsCompletedSuccessfully);
         foreach ((AvaloniaViewport viewport, View view) in m_views)
         {
-            view.visual.Opacity = view.requestedSource.isValid ? 1f : 0f;
+            AvaloniaViewportComposition composition = view.composition;
+            if (!view.requestedSource.isValid)
+            {
+                composition.Hide();
+            }
+            else
+            {
+                composition.Show(viewport.imageRegion);
+            }
             if (view.requestedSource.isValid && view.source != view.requestedSource)
             {
                 RenderTextureDescriptor descriptor = describe(view.requestedSource);
@@ -105,12 +109,12 @@ internal sealed class AvaloniaViewportPresenter(
                 }
             }
 
-            if (!view.requestedSource.isValid || view.presentation is { IsCompleted: false } || !view.interop.IsCompleted)
+            if (!view.requestedSource.isValid || composition.transfer is { IsCompleted: false } || !composition.interop.IsCompleted)
             {
                 continue;
             }
-            view.presentation?.GetAwaiter().GetResult();
-            ICompositionGpuInterop interop = view.interop.GetAwaiter().GetResult()
+            composition.transfer?.GetAwaiter().GetResult();
+            ICompositionGpuInterop interop = composition.interop.GetAwaiter().GetResult()
                                              ?? throw new NotSupportedException("GPU composition is unavailable for this Editor window.");
             Slot? latest = view.slots.Where(slot => slot.ready).MaxBy(slot => slot.sequence);
             if (latest is not null)
@@ -119,8 +123,7 @@ internal sealed class AvaloniaViewportPresenter(
                 {
                     slot.ready = false;
                 }
-                latest.presentation = latest.image.PresentAsync(interop, view.surface);
-                view.presentation = latest.presentation;
+                latest.presentation = composition.TransferAsync(surface => latest.image.PresentAsync(interop, surface));
                 viewport.RevealImage();
             }
         }
@@ -133,8 +136,8 @@ internal sealed class AvaloniaViewportPresenter(
         foreach (View view in m_views.Values)
         {
             if (!view.requestedSource.isValid || view.source != view.requestedSource
-                || view.descriptor is not { } descriptor || !view.interop.IsCompletedSuccessfully
-                || view.interop.Result is null
+                || view.descriptor is not { } descriptor || !view.composition.interop.IsCompletedSuccessfully
+                || view.composition.interop.Result is null
             ) {
                 continue;
             }
@@ -182,13 +185,8 @@ internal sealed class AvaloniaViewportPresenter(
     {
         if (m_views.Remove(viewport, out View? view))
         {
-            if (ElementComposition.GetElementVisual(viewport.imageHost) is not null)
-            {
-                ElementComposition.SetElementChildVisual(viewport.imageHost, null);
-            }
-            view.visual.Surface = null;
             RetireSlots(view);
-            m_retirements.Add(RetireSurfaceAsync(view.surface, view.presentation));
+            m_retirements.Add(view.composition.RetireAsync());
         }
     }
 
@@ -224,50 +222,26 @@ internal sealed class AvaloniaViewportPresenter(
         view.slots.Clear();
     }
 
-    private static async Task RetireSurfaceAsync(
-        CompositionDrawingSurface surface,
-        Task? presentation
-    ) {
-        try
-        {
-            if (presentation is not null)
-            {
-                await presentation;
-            }
-        }
-        finally
-        {
-            surface.Dispose();
-        }
-    }
-
     private sealed class View
     {
         internal readonly string sourceName;
         internal readonly string sharedImageName;
         internal readonly string copyPassName;
-        internal readonly CompositionDrawingSurface surface;
-        internal readonly CompositionSurfaceVisual visual;
-        internal readonly Task<ICompositionGpuInterop?> interop;
+        internal readonly AvaloniaViewportComposition composition;
         internal readonly List<Slot> slots = [];
         internal PresentationTextureHandle registration;
         internal PersistentTextureHandle requestedSource;
         internal PersistentTextureHandle source;
         internal RenderTextureDescriptor? descriptor;
-        internal Task? presentation;
 
         internal View(
             AvaloniaViewport viewport,
-            Compositor compositor
+            CompositionVisual root
         ) {
             this.sourceName = $"{viewport.id} source";
             this.sharedImageName = $"{viewport.id} shared image";
             this.copyPassName = $"Copy {viewport.id} to Avalonia";
-            this.surface = compositor.CreateDrawingSurface();
-            this.visual = compositor.CreateSurfaceVisual();
-            visual.Surface = surface;
-            ElementComposition.SetElementChildVisual(viewport.imageHost, visual);
-            this.interop = compositor.TryGetCompositionGpuInterop().AsTask();
+            this.composition = new AvaloniaViewportComposition(viewport.imageHost, root);
         }
     }
 

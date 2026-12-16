@@ -39,6 +39,23 @@ public sealed class ScriptExecutionChannelTests
     }
 
     [Fact]
+    public async Task PresentationOffersReachTheHostBeforeTheReply()
+    {
+        using var wire = new MemoryStream();
+        var worker = new ScriptExecutionChannel(Stream.Null, wire);
+        await worker.WritePresentationAsync(new byte[] { 1, 2 });
+        await worker.WriteAsync(new byte[] { 3 });
+        wire.Position = 0;
+
+        var host = new ScriptExecutionChannel(wire, Stream.Null);
+        byte[]? received = null;
+        host.ReceivePresentation(payload => received = payload.ToArray());
+
+        Assert.Equal(new byte[] { 3 }, await host.ReadAsync());
+        Assert.Equal(new byte[] { 1, 2 }, received);
+    }
+
+    [Fact]
     public async Task PartialFrameIsRejectedAsTruncated()
     {
         byte[] bytes = [2, 0, 0, 0, 42];

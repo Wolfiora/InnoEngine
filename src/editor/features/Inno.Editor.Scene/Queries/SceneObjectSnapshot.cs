@@ -22,7 +22,9 @@ public sealed class SceneObjectSnapshot
         bool? isEnabled,
         string? tag,
         int? layerIndex,
-        int? siblingIndex
+        int? index,
+        ulong hierarchyRevision,
+        ulong? elementRevision = null
     ) {
         this.reference = reference;
         this.scene = scene;
@@ -37,7 +39,10 @@ public sealed class SceneObjectSnapshot
         this.isEnabled = isEnabled;
         this.tag = tag;
         this.layerIndex = layerIndex;
-        this.siblingIndex = siblingIndex;
+        this.siblingIndex = kind == SceneObjectKind.Object ? index : null;
+        this.collectionIndex = kind == SceneObjectKind.Object ? null : index;
+        this.hierarchyRevision = hierarchyRevision;
+        this.elementRevision = elementRevision;
     }
 
     /// <summary>
@@ -108,8 +113,20 @@ public sealed class SceneObjectSnapshot
     public int? layerIndex { get; }
 
     /// <summary>
-    /// Gets the zero-based position of a game object among roots or children of the same parent.
-    /// Null indicates that the member is not a game object.
+    /// Gets the zero-based position of a game object among its siblings, or null for other members.
     /// </summary>
     public int? siblingIndex { get; }
+
+    /// <summary>
+    /// Gets the zero-based position of a scene, component or system in its owning collection, or null
+    /// if the projection does not publish that order or the member is a game object.
+    /// </summary>
+    public int? collectionIndex { get; }
+
+    /// <summary>
+    /// Gets the owning scene's hierarchy revision when this view was captured.
+    /// </summary>
+    public ulong hierarchyRevision { get; }
+
+    internal ulong? elementRevision { get; }
 }

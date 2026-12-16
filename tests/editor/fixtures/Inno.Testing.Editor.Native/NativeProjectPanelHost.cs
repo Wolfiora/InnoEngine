@@ -110,6 +110,11 @@ public sealed class NativeProjectPanelHost : IDisposable
                 m_settings,
                 reloads,
                 m_console
+            ],
+            moduleIDs: [
+                "scene-workspace", "scene-queries", "scene-edits",
+                "tests.native-project-panels",
+                "graph.documents"
             ]
         );
         runtime.Start();

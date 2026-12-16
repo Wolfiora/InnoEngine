@@ -14,9 +14,9 @@ public sealed class DiagnosticHub : IDisposable
     private readonly Dictionary<string, long> m_producerEpochs = new(StringComparer.Ordinal);
     private readonly List<IDiagnosticSink> m_sinks = [];
     private readonly object m_sync = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Exception>> m_sinkFailed = new();
     private long m_nextProducerEpoch;
     private volatile bool m_disposed;
-    private Action<Exception>? m_sinkFailed;
 
     /// <summary>
     /// Occurs when a diagnostic presentation sink fails and is quarantined.
@@ -33,14 +33,14 @@ public sealed class DiagnosticHub : IDisposable
             lock (m_sync)
             {
                 ObjectDisposedException.ThrowIf(m_disposed, this);
-                m_sinkFailed += value;
+                m_sinkFailed.Add(value);
             }
         }
         remove
         {
             lock (m_sync)
             {
-                m_sinkFailed -= value;
+                m_sinkFailed.Remove(value);
             }
         }
     }
@@ -245,7 +245,7 @@ public sealed class DiagnosticHub : IDisposable
             if (m_disposed) return;
 
             m_disposed = true;
-            m_sinkFailed = null;
+            m_sinkFailed.Clear();
             m_sinks.Clear();
             m_producerEpochs.Clear();
             m_reports.Clear();
@@ -335,7 +335,7 @@ public sealed class DiagnosticHub : IDisposable
             catch (Exception exception)
             {
                 m_sinks.Remove(sinks[index]);
-                Action<Exception>? observer = m_sinkFailed;
+                Action<Exception>? observer = m_sinkFailed.snapshot;
                 if (observer is null)
                 {
                     Console.Error.WriteLine($"Diagnostic sink failed and was quarantined: {exception}");

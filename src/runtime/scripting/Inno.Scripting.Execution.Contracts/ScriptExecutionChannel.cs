@@ -13,9 +13,11 @@ namespace Inno.Scripting.Execution;
 public sealed class ScriptExecutionChannel
 {
     internal const int FRAME_LIMIT = 4 * 1024 * 1024;
+    private const int PRESENTATION_LIMIT = 128;
 
     private readonly Stream m_input;
     private readonly Stream m_output;
+    private Action<ReadOnlyMemory<byte>>? m_receivePresentation;
 
     /// <summary>
     /// Wraps caller-owned streams for a connection with one reader and one writer.
@@ -65,11 +67,43 @@ public sealed class ScriptExecutionChannel
         CancellationToken cancellationToken = default
     ) {
         ValidateLength(payload.Length, FRAME_LIMIT);
-        var header = new byte[sizeof(int)];
-        BinaryPrimitives.WriteInt32LittleEndian(header, payload.Length);
-        await m_output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        await m_output.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-        await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await WriteFrameAsync(payload.Length, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a platform-owned presentation offer ahead of a regular reply on the authenticated worker channel.
+    /// </summary>
+    /// <param name="payload">
+    /// The bounded platform metadata. It does not include pixels.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the pending write and invalidates the channel on interruption.
+    /// </param>
+    /// <returns>
+    /// The completion of the offer write.
+    /// </returns>
+    public ValueTask WritePresentationAsync(
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken = default
+    ) {
+        ValidateLength(payload.Length, PRESENTATION_LIMIT);
+        return WriteFrameAsync(-payload.Length, payload, cancellationToken);
+    }
+
+    /// <summary>
+    /// Installs the host presentation consumer after authentication, before reading any worker replies.
+    /// </summary>
+    /// <param name="receive">
+    /// Consumes offer bytes on the existing reader before the following reply is delivered.
+    /// </param>
+    public void ReceivePresentation(Action<ReadOnlyMemory<byte>> receive)
+    {
+        ArgumentNullException.ThrowIfNull(receive);
+        if (m_receivePresentation is not null)
+        {
+            throw new InvalidOperationException("The execution channel already has a presentation consumer.");
+        }
+        m_receivePresentation = receive;
     }
 
     internal async ValueTask<byte[]?> ReadAsync(
@@ -103,18 +137,40 @@ public sealed class ScriptExecutionChannel
         await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
     }
 
+    private async ValueTask WriteFrameAsync(
+        int length,
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken
+    ) {
+        var header = new byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(header, length);
+        await m_output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await m_output.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private async ValueTask<int> ReadFrameLengthAsync(CancellationToken cancellationToken)
     {
         var header = new byte[sizeof(int)];
-        int first = await m_input.ReadAsync(header, cancellationToken).ConfigureAwait(false);
-        if (first == 0)
+        while (true)
         {
-            return 0;
+            int first = await m_input.ReadAsync(header, cancellationToken).ConfigureAwait(false);
+            if (first == 0)
+            {
+                return 0;
+            }
+            await m_input.ReadExactlyAsync(header.AsMemory(first), cancellationToken).ConfigureAwait(false);
+            int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+            if (length is >= -PRESENTATION_LIMIT and < 0 && m_receivePresentation is { } receive)
+            {
+                var presentation = new byte[-length];
+                await m_input.ReadExactlyAsync(presentation, cancellationToken).ConfigureAwait(false);
+                receive(presentation);
+                continue;
+            }
+            ValidateLength(length, FRAME_LIMIT);
+            return length;
         }
-        await m_input.ReadExactlyAsync(header.AsMemory(first), cancellationToken).ConfigureAwait(false);
-        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        ValidateLength(length, FRAME_LIMIT);
-        return length;
     }
 
     private static void ValidateLength(

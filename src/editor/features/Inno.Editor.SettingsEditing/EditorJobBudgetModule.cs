@@ -7,14 +7,13 @@ using Inno.Editor.Settings;
 
 namespace Inno.Editor.SettingsEditing;
 
-[EditorModule("editor-job-budget", order: 20)]
-internal sealed class EditorJobBudgetModule(
-    EditorSettings settings,
-    IEditorPlayMode playMode
-) : EditorModule
+[EditorModule("editor-job-budget", order = 20)]
+internal sealed class EditorJobBudgetModule : EditorModule
 {
     private readonly JobBudgetSetting m_budget = new();
     private readonly JobResourceManager m_jobs = JobResourceManager.instance;
+    private EditorSettings m_settings = null!;
+    private IEditorPlayMode m_playMode = null!;
     private IDisposable? m_settingsSubscription;
     private IDisposable? m_playSubscription;
     private JobComputeStatistics? m_previous;
@@ -22,10 +21,12 @@ internal sealed class EditorJobBudgetModule(
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
     {
+        m_settings = context.modules.Get<EditorSettings>();
+        m_playMode = context.modules.TryGet(out IEditorPlayMode? mode) ? mode : context.services.Get<IEditorPlayMode>();
         m_previous = m_jobs.GetComputeStatistics();
-        m_settingsSubscription = settings.ListenChanges(Apply);
-        m_playSubscription = playMode.ListenStateChanges(_ => Apply(settings));
-        Apply(settings);
+        m_settingsSubscription = m_settings.ListenChanges(Apply);
+        m_playSubscription = m_playMode.ListenStateChanges(_ => Apply(m_settings));
+        Apply(m_settings);
     }
 
     /// <inheritdoc/>
@@ -41,7 +42,7 @@ internal sealed class EditorJobBudgetModule(
             m_jobs.automaticComputeCapacity,
             m_jobs.maximumComputeCapacity
         );
-        m_jobs.ConfigureCompute(capacity, playMode.isPlaying);
+        m_jobs.ConfigureCompute(capacity, m_playMode.isPlaying);
     }
 
     private void Release()

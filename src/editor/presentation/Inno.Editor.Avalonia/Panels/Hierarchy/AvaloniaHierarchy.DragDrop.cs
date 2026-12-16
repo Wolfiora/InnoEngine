@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,7 +6,6 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
-using Inno.Core.Identity;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
@@ -17,13 +15,12 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaHierarchy
 {
     private const double DRAG_DISTANCE = 4;
-    private const string HIERARCHY_DROP_AREA = "Hierarchy";
     private const string DROP_INTO_CLASS = "drop-into";
     private const string DROP_BEFORE_CLASS = "drop-before";
     private const string DROP_AFTER_CLASS = "drop-after";
     private static readonly DataFormat<string> HIERARCHY_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
-    private (PointerPressedEventArgs args, TreeViewItem row, Point origin, EditorObjectReference[] targets)? m_hierarchyPress;
-    private (string token, RuntimeIdentity identity, EditorPlayModeState playState)? m_hierarchyDrag;
+    private (PointerPressedEventArgs args, TreeViewItem row, Point origin, SceneObjectSnapshot[] targets)? m_hierarchyPress;
+    private (string token, SceneObjectSnapshot[] targets, EditorPlayModeState playState)? m_hierarchyDrag;
     private (TreeViewItem row, string style)? m_hierarchyDropTarget;
     private bool m_hierarchyDropQueued;
 
@@ -89,7 +86,7 @@ internal sealed partial class AvaloniaHierarchy
                                           : [snapshot];
         if (selection.All(item => item.kind == SceneObjectKind.Object && item.isEditable))
         {
-            m_hierarchyPress = (args, row, args.GetPosition(this), selection.Select(item => item.reference).ToArray());
+            m_hierarchyPress = (args, row, args.GetPosition(this), selection);
         }
     }
 
@@ -115,19 +112,12 @@ internal sealed partial class AvaloniaHierarchy
 
         args.Handled = true;
         m_hierarchyPress = null;
-        if (press.row.Tag is not SceneObjectSnapshot snapshot
-            || ResolveHierarchyDropTarget(snapshot.reference) is not { } source
-        ) {
-            return;
-        }
         string token = Guid.NewGuid().ToString("N");
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(HIERARCHY_DRAG_FORMAT, token));
-        EditorInteraction gesture = m_interactions.For(HIERARCHY_DROP_AREA);
         try
         {
-            RuntimeIdentity identity = gesture.BeginDrag(new EditorDragData(source, snapshot.name, press.targets));
-            m_hierarchyDrag = (token, identity, playState);
+            m_hierarchyDrag = (token, press.targets, playState);
             _ = await DragDrop.DoDragDropAsync(press.args, transfer, DragDropEffects.Move);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException)
@@ -136,9 +126,8 @@ internal sealed partial class AvaloniaHierarchy
         }
         finally
         {
-            if (!m_hierarchyDropQueued && m_hierarchyDrag is { } drag)
+            if (!m_hierarchyDropQueued)
             {
-                gesture.EndDrag(drag.identity);
                 m_hierarchyDrag = null;
             }
             SetHierarchyDropTarget(null);
@@ -191,20 +180,15 @@ internal sealed partial class AvaloniaHierarchy
             m_hierarchyDropQueued = true;
             m_enqueue(() =>
             {
-                EditorInteraction gesture = m_interactions.For(
-                    HIERARCHY_DROP_AREA,
-                    ResolveHierarchyDropTarget(accepted.destination)
-                );
                 try
                 {
                     if (IsEnabled && playState == drag.playState)
                     {
-                        _ = gesture.Drop(drag.identity, accepted.placement);
+                        m_execute(accepted.request, true);
                     }
                 }
                 finally
                 {
-                    gesture.EndDrag(drag.identity);
                     m_hierarchyDropQueued = false;
                     m_hierarchyDrag = null;
                 }
@@ -219,35 +203,43 @@ internal sealed partial class AvaloniaHierarchy
             || playState != drag.playState
             || FindHierarchyRow(args.Source as Visual) is not { } hit
             || hit.row.Tag is not SceneObjectSnapshot { isEditable: true } destination
-            || ResolveHierarchyDropTarget(destination.reference) is not { } target
             || args.DataTransfer.TryGetValue(HIERARCHY_DRAG_FORMAT) != drag.token
         ) {
             return null;
         }
 
-        EditorDropPlacement placement = EditorDropPlacement.Into;
+        ScenePlacement placement = ScenePlacement.Inside;
         if (destination.kind == SceneObjectKind.Object)
         {
             double y = args.GetPosition(hit.header).Y;
             double edge = hit.header.Bounds.Height / 4;
             if (y < edge || y > hit.header.Bounds.Height - edge)
             {
-                placement = y < edge ? EditorDropPlacement.Before : EditorDropPlacement.After;
+                placement = y < edge ? ScenePlacement.Before : ScenePlacement.After;
             }
         }
-        EditorDropStatus status = m_interactions.For(HIERARCHY_DROP_AREA, target).QueryDrop(drag.identity, placement);
-        string style = status.visual switch
+        EditorActionRequest request = m_interactions.CreateRequest(
+            SceneActionIDs.MOVE_GAME_OBJECTS,
+            new SceneObjectMove
+            {
+                placement = placement,
+                expectedHierarchyRevision = destination.hierarchyRevision,
+                expectedSources = drag.targets.Select(static item => new SceneMoveSource
+                {
+                    sceneID = item.scene.persistentID,
+                    hierarchyRevision = item.hierarchyRevision
+                }).ToArray()
+            },
+            [.. drag.targets.Select(static item => item.reference), destination.reference]
+        );
+        string style = placement switch
         {
-            EditorDropVisual.InsertBefore => DROP_BEFORE_CLASS,
-            EditorDropVisual.InsertAfter => DROP_AFTER_CLASS,
+            ScenePlacement.Before => DROP_BEFORE_CLASS,
+            ScenePlacement.After => DROP_AFTER_CLASS,
             _ => DROP_INTO_CLASS
         };
-        return status.canDrop ? new HierarchyDropHit(destination.reference, placement, (hit.row, style)) : null;
+        return m_interactions.Query(request).canExecute ? new HierarchyDropHit(request, (hit.row, style)) : null;
     }
-
-    private IdentityObject? ResolveHierarchyDropTarget(EditorObjectReference reference)
-        => m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
-           && target?.identity.persistentID == reference.persistentID ? target : null;
 
     private (TreeViewItem row, Border header)? FindHierarchyRow(Visual? source)
     {
@@ -276,8 +268,7 @@ internal sealed partial class AvaloniaHierarchy
     }
 
     private readonly record struct HierarchyDropHit(
-        EditorObjectReference destination,
-        EditorDropPlacement placement,
+        EditorActionRequest request,
         (TreeViewItem row, string style) target
     );
 }

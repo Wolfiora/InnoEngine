@@ -14,15 +14,15 @@ namespace Inno.Editor.Scene;
 [EditorSceneMode("inno.editor.scene.3d", "3D")]
 internal sealed class EditorScene3DMode(
     EditorRenderingModule rendering,
-    SceneEdits edits
+    SceneQueries queries
 ) : IEditorSceneMode
 {
     /// <inheritdoc/>
-    public IEditorSceneModeSession Open(EditorSceneModeContext context) => new Session(rendering, edits, context);
+    public IEditorSceneModeSession Open(EditorSceneModeContext context) => new Session(rendering, queries, context);
 
     private sealed class Session(
         EditorRenderingModule rendering,
-        SceneEdits edits,
+        SceneQueries queries,
         EditorSceneModeContext context
     ) : IEditorSceneModeSession
     {
@@ -208,7 +208,7 @@ internal sealed class EditorScene3DMode(
                 GameComponent component when !component.isDestroyed => component.transform,
                 _ => null
             };
-            return transform is not null && edits.CanEdit(transform)
+            return transform is not null && queries.FindHierarchyTarget(EditorObjectReference.Capture(transform)) is not null
                    ? new EditorViewportFocusBounds(transform.worldPosition, 0.5f)
                    : null;
         }

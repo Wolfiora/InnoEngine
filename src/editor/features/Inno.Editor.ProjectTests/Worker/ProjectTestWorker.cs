@@ -150,11 +150,17 @@ public sealed class ProjectTestWorker
             randomSeed = test.seed,
             assetLookup = assets,
             referenceResolvers = [assets],
-            createSubsystems = owner => audio is null ? [] : CreatePreviewSubsystems(owner, assets, audio)
+            createBackends = owner => (
+                audio is null ? [] : [
+                    audio.CreateBackend(owner),
+                    audio.CreateContent(owner),
+                    .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [m_createInput(), m_createUI()]
+                ]
+            )
         });
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable? audioScope = audio?.EnterExecutionScope(session);
-        using IDisposable? uiScope = session.subsystems.TryGetSubsystem(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
+        using IDisposable? uiScope = session.modules.TryGet(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         SerializationContext context = m_serializationContext.Create(assets);
         foreach (byte[] bytes in invocation.scenes)
@@ -173,22 +179,5 @@ public sealed class ProjectTestWorker
         }
         var edit = new EditorTestContext(invocation.generation, session.scenes.loadedScenes, channel.Send);
         return catalog.Execute(invocation.id, edit, null);
-    }
-
-    private RuntimeSubsystemBinding[] CreatePreviewSubsystems(
-        RuntimeSession owner,
-        ProjectTestAssets assets,
-        EditorAudioHost audio
-    ) {
-        RuntimeSubsystemBinding binding = audio.BindRuntimeSubsystem(owner);
-        if (m_createInput is null || m_createUI is null)
-        {
-            return [binding];
-        }
-        return [
-            RuntimeSubsystemBinding.For(context => new InputRuntime(m_createInput(), context.identities, context.events)),
-            RuntimeSubsystemBinding.For(_ => new UIRuntime(m_createUI(), assets)),
-            binding
-        ];
     }
 }

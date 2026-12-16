@@ -16,52 +16,29 @@ namespace Inno.Editor.Rendering;
 /// <summary>
 /// Edits Pipeline sources and typed extension settings without changing canonical rendering assets before Save.
 /// </summary>
-[EditorModule("rendering.pipeline-documents", order: 170)]
+[EditorModule("rendering.pipeline-documents", order = 170)]
 public sealed partial class PipelineDocuments : EditorModule
 {
     internal const string HISTORY = "inno.pipeline/draft";
-    private readonly TypeCatalog m_types;
-
-    internal PipelineDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        TypeCatalog types,
-        IEditorInteractionHost interactions
-    ) {
-        this.assets = assets;
-        this.serialization = serialization;
-        m_types = types;
-        AssetSourceStore sources = assets.CreateSourceStore();
-        this.drafts = new(
-            assets,
-            serialization,
-            interactions,
-            "inno.pipeline",
-            HISTORY,
-            ".irenderpipeline",
-            "Pipeline",
-            bytes => sources.Decode<RenderPipelineAsset>(bytes),
-            sources.Encode
-        );
-    }
+    private TypeCatalog m_types = default!;
 
     /// <summary>
     /// Gets the authoritative asset pipeline used by source inspectors.
     /// </summary>
     [ScriptingApiIgnore]
-    public AssetPipeline assets { get; }
+    public AssetPipeline assets { get; private set; } = default!;
 
     /// <summary>
     /// Gets the current owner serialization registry.
     /// </summary>
     [ScriptingApiIgnore]
-    public SerializationRegistry serialization { get; }
+    public SerializationRegistry serialization { get; private set; } = default!;
 
     /// <summary>
     /// Gets the source draft owner shared by Pipeline inspectors.
     /// </summary>
     [ScriptingApiIgnore]
-    public AssetDraftDocuments<RenderPipelineAsset> drafts { get; }
+    public AssetDraftDocuments<RenderPipelineAsset> drafts { get; private set; } = default!;
 
     /// <summary>
     /// Opens a native Pipeline source in the shared document service, including failed imports.
@@ -116,7 +93,29 @@ public sealed partial class PipelineDocuments : EditorModule
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnStart(EditorContext context) => drafts.Start();
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        this.assets = assets;
+        this.serialization = serialization;
+        m_types = types;
+        AssetSourceStore sources = assets.CreateSourceStore();
+        drafts = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.pipeline",
+            HISTORY,
+            ".irenderpipeline",
+            "Pipeline",
+            bytes => sources.Decode<RenderPipelineAsset>(bytes),
+            sources.Encode
+        );
+        drafts.Start();
+    }
 
     /// <summary>
     /// Advances this feature using the current runtime state.

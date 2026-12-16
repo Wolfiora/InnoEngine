@@ -156,6 +156,7 @@ internal sealed partial class EditorActionRouter(
             }
             else if (result.status == EditorActionStatus.Running && result.completion is Task<EditorActionResult> completion)
             {
+                completion = CompleteAsync(action, TargetID(context), completion);
                 m_pendingCompletions.Add(new PendingCompletion(action, context.area, context.isPresentation, completion));
                 return EditorActionResult.Pending(completion);
             }
@@ -175,7 +176,7 @@ internal sealed partial class EditorActionRouter(
     internal void Clear()
     {
         m_pending.Clear();
-        ClearPendingCompletions();
+        m_pendingCompletions.Clear();
         m_queryFailures.Clear();
         foreach (string group in m_executionDiagnostics)
         {
@@ -188,7 +189,7 @@ internal sealed partial class EditorActionRouter(
     internal void ResetTransientState()
     {
         m_pending.Clear();
-        ClearPendingCompletions();
+        m_pendingCompletions.Clear();
         m_queryFailures.Clear();
         InvalidateDiscovery();
     }
@@ -409,6 +410,13 @@ internal sealed partial class EditorActionRouter(
 
     private bool TargetsAreLive(EditorActionContext context)
     {
+        foreach (EditorObjectReference target in context.targets.OfType<EditorObjectReference>())
+        {
+            if (interactions.ResolveReference(target) is null)
+            {
+                return false;
+            }
+        }
         foreach (IdentityObject target in context.targets.OfType<IdentityObject>())
         {
             if (target.identity.runtimeIdentity is not RuntimeIdentity identity
@@ -464,41 +472,16 @@ internal sealed partial class EditorActionRouter(
                 continue;
             }
             m_pendingCompletions.RemoveAt(index);
-            if (pending.completion.IsFaulted)
+            EditorActionResult result = pending.completion.GetAwaiter().GetResult();
+            if (result.succeeded)
             {
-                _ = pending.completion.Exception;
-                continue;
+                NotifyCompleted(pending.action, pending.area, pending.isPresentation, result);
             }
-            if (pending.completion.IsCompletedSuccessfully)
+            else if (result.diagnostic is { } diagnostic)
             {
-                EditorActionResult result = pending.completion.Result;
-                if (result.succeeded)
-                {
-                    NotifyCompleted(pending.action, pending.area, pending.isPresentation, result);
-                }
+                PublishFailure(pending.action, diagnostic);
             }
         }
-    }
-
-    private void ClearPendingCompletions()
-    {
-        foreach (PendingCompletion pending in m_pendingCompletions)
-        {
-            if (pending.completion.IsFaulted)
-            {
-                _ = pending.completion.Exception;
-            }
-            else if (!pending.completion.IsCompleted)
-            {
-                _ = pending.completion.ContinueWith(
-                    static completed => _ = completed.Exception,
-                    default,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default
-                );
-            }
-        }
-        m_pendingCompletions.Clear();
     }
 
     private EditorActionResult Failure(
@@ -508,11 +491,72 @@ internal sealed partial class EditorActionRouter(
         string message,
         Diagnostic? diagnostic = null
     ) {
+        EditorActionResult result = DescribeFailure(action, TargetID(context), status, message, diagnostic);
+        PublishFailure(action, result.diagnostic!);
+        return result;
+    }
+
+    private void PublishFailure(
+        string action,
+        Diagnostic diagnostic
+    ) {
+        if (index.ContainsKey(action))
+        {
+            interactions.PublishActionDiagnostic(action, diagnostic);
+            m_executionDiagnostics.Add(action);
+        }
+    }
+
+    private static async Task<EditorActionResult> CompleteAsync(
+        string action,
+        Guid? objectID,
+        Task<EditorActionResult> completion
+    ) {
+        try
+        {
+            EditorActionResult result = await completion.ConfigureAwait(false);
+            if (result.status == EditorActionStatus.Running)
+            {
+                return DescribeFailure(
+                    action,
+                    objectID,
+                    EditorActionStatus.Failed,
+                    "The action's completion reported another running result."
+                );
+            }
+            return result.succeeded || result.diagnostic is not null
+                   ? result
+                   : DescribeFailure(action, objectID, result.status, result.message);
+        }
+        catch (OperationCanceledException exception)
+        {
+            return DescribeFailure(action, objectID, EditorActionStatus.Canceled, exception.Message);
+        }
+        catch (Exception exception)
+        {
+            return DescribeFailure(action, objectID, EditorActionStatus.Failed, exception.Message);
+        }
+    }
+
+    private static Guid? TargetID(EditorActionContext context)
+        => context.target switch
+    {
+        EditorObjectReference reference => reference.persistentID,
+        IdentityObject target => target.identity.persistentID,
+        _ => null
+    };
+
+    private static EditorActionResult DescribeFailure(
+        string action,
+        Guid? objectID,
+        EditorActionStatus status,
+        string message,
+        Diagnostic? diagnostic = null
+    ) {
         if (string.IsNullOrWhiteSpace(message))
         {
             message = $"Action '{action}' ended with status {status}.";
         }
-        Guid? objectID = (context.target as IdentityObject)?.identity.persistentID;
         diagnostic ??= new Diagnostic(
             $"EDITOR-ACTION-{status}",
             message,
@@ -520,12 +564,6 @@ internal sealed partial class EditorActionRouter(
             semanticID: action,
             objectID: objectID == Guid.Empty ? null : objectID
         );
-        if (index.ContainsKey(action))
-        {
-            string group = action;
-            interactions.PublishActionDiagnostic(group, diagnostic);
-            m_executionDiagnostics.Add(group);
-        }
         return EditorActionResult.Failure(status, message, diagnostic);
     }
 

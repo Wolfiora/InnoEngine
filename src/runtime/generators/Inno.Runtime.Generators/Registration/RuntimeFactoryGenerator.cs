@@ -44,7 +44,7 @@ public sealed class RuntimeFactoryGenerator : IIncrementalGenerator
         List<(string name, bool host)> catalogs = [];
         foreach (IAssemblySymbol assembly in compilation.SourceModule.ReferencedAssemblySymbols)
         {
-            if (assembly.GetTypeByMetadataName(assembly.Name + ".Generated.RuntimeModuleCatalog") is null)
+            if (assembly.GetTypeByMetadataName(assembly.Name + ".Generated.RuntimeCodeCatalog") is null)
             {
                 continue;
             }
@@ -72,14 +72,14 @@ public sealed class RuntimeFactoryGenerator : IIncrementalGenerator
             .Append("        new global::Inno.Runtime.StaticAssemblyCatalogSource([\n");
         foreach ((string name, bool host) catalog in catalogs.Where(static catalog => catalog.host))
         {
-            code.Append("            global::").Append(catalog.name).Append(".Generated.RuntimeModuleCatalog.assembly,\n");
+            code.Append("            global::").Append(catalog.name).Append(".Generated.RuntimeCodeCatalog.assembly,\n");
         }
         code.Append("        ], [typeof(object).Assembly]);\n\n")
             .Append("    internal static global::Inno.Extensibility.Types.ITypeCatalogSource CreateTypes() =>\n")
             .Append("        new global::Inno.Runtime.StaticTypeCatalogSource([\n");
         foreach ((string name, bool host) catalog in catalogs)
         {
-            code.Append("            global::").Append(catalog.name).Append(".Generated.RuntimeModuleCatalog.Register,\n");
+            code.Append("            global::").Append(catalog.name).Append(".Generated.RuntimeCodeCatalog.Register,\n");
         }
         code.Append("        ]);\n\n")
             .Append("    internal static global::Inno.Core.Serialization.ISerializationMetadataSource CreateSerialization() =>\n")
@@ -100,7 +100,7 @@ public sealed class RuntimeFactoryGenerator : IIncrementalGenerator
             .Append(".Generated.RuntimeSerializationMetadataCatalog.Register,\n")
             .Append("        ]);\n\n")
             .Append("    internal static global::Inno.Player.Runtime.IPlayerModuleActivator CreateActivator() =>\n")
-            .Append("        new global::Inno.Player.Runtime.StaticPlayerModuleActivator(\n");
+            .Append("        new global::Inno.Player.Runtime.StaticPlayerCodeActivator(\n");
         if (deploymentDefinition is null)
         {
             code.Append("            new global::Inno.Runtime.GameCodeDeployment([]),\n")

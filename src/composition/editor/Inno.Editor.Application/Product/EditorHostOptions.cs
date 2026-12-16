@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets.Pipeline;
+using Inno.Build;
 using Inno.Editor.Core;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -13,6 +15,11 @@ namespace Inno.Editor.Application;
 /// </summary>
 public sealed class EditorHostOptions
 {
+    /// <summary>
+    /// Gets the optional compiler factory for runtime target content used by the Play worker.
+    /// </summary>
+    public Func<AssetPipeline, EngineHost, IGameContentCompiler>? createPlayContentCompiler { get; init; }
+
     /// <summary>
     /// Gets the project root for which the host acquires exclusive write ownership.
     /// </summary>
@@ -49,9 +56,9 @@ public sealed class EditorHostOptions
     public EditorExecutionWorkerLaunch? executionWorker { get; init; }
 
     /// <summary>
-    /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
+    /// Creates the fixed platform objects for each local session.
     /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<RuntimeSubsystemBinding>> createSubsystems { get; init; } = static _ => [];
+    public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets a policy transform for the common Edit session before product-owned subsystem bindings are applied.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
 
@@ -42,7 +43,7 @@ internal sealed partial class EditorExtensionCatalog
         var activation = new ActivationState(previous, candidate, existing, handlers);
         m_activation = activation;
         m_staging = candidate;
-        m_interactions.PrepareGenerationTransition();
+        m_interactions.PrepareGenerationTransition(candidate.modules.Select(item => item.module));
         handlers.Activate();
         if (previous is not null)
         {
@@ -51,6 +52,14 @@ internal sealed partial class EditorExtensionCatalog
                 if (existing.Contains(registration.module) && previous.startedModules.Contains(registration.module))
                 {
                     candidate.startedModules.Add(registration.module);
+                }
+            }
+            foreach (ModuleRegistration registration in previous.modules)
+            {
+                if (candidate.startedModules.Contains(registration.module))
+                {
+                    string id = registration.attribute.id;
+                    candidate.moduleGraph.ReplaceDependencies(id, previous.moduleGraph.GetDependencies(id));
                 }
             }
 
@@ -65,19 +74,19 @@ internal sealed partial class EditorExtensionCatalog
 
         if (previous is not null)
         {
-            RetirePrevious(previous, candidate, activation);
+            DetachPrevious(previous, candidate, activation);
         }
+        OrderModules(candidate);
         for (int i = 0; i < candidate.modules.Length; i++)
         {
             ModuleRegistration registration = candidate.modules[i];
-            if (existing.Contains(registration.module))
+            if (existing.Contains(registration.module) || candidate.startedModules.Contains(registration.module))
             {
                 continue;
             }
-            activation.startedModules.Add(registration);
-            RunInGeneration(candidate, () => m_state.RestoreModuleProperties(registration.attribute.id, registration.module));
-            StartModule(candidate, registration);
+            ActivateModule(candidate, registration);
         }
+        OrderModules(candidate);
 
         var retainedPanelIDs = new HashSet<string>(
             candidate.panels
@@ -185,10 +194,25 @@ internal sealed partial class EditorExtensionCatalog
         }
         activation.handlers.Complete();
         m_interactions.CompleteGenerationTransition();
+        List<Exception> failures = [];
+        if (previous is not null)
+        {
+            var retained = new HashSet<object>(currentSnapshot.instances, ReferenceEqualityComparer.Instance);
+            for (int i = previous.modules.Length - 1; i >= 0; i--)
+            {
+                if (!retained.Contains(previous.modules[i].module) && previous.startedModules.Contains(previous.modules[i].module))
+                {
+                    ModuleRegistration item = previous.modules[i];
+                    AttemptCleanup(() => StopModule(previous, item, "generation retirement"), failures);
+                    previous.startedModules.Remove(previous.modules[i].module);
+                }
+            }
+        }
         RetireDrawers(previous);
         NotifyExtensionsChanged();
         m_staging = null;
         m_activation = null;
+        ThrowCleanupFailures(failures);
     }
 
     /// <summary>
@@ -240,7 +264,7 @@ internal sealed partial class EditorExtensionCatalog
         ThrowCleanupFailures(failures);
     }
 
-    private void RetirePrevious(
+    private void DetachPrevious(
         Snapshot previous,
         Snapshot next,
         ActivationState activation
@@ -257,16 +281,6 @@ internal sealed partial class EditorExtensionCatalog
             RunInGeneration(previous, () => DetachPanel(registration, "generation retirement"));
             previous.attachedPanels.Remove(registration.panel);
         }
-
-        for (int i = previous.modules.Length - 1; i >= 0; i--)
-        {
-            if (!retained.Contains(previous.modules[i].module) && previous.startedModules.Contains(previous.modules[i].module))
-            {
-                activation.stoppedPreviousModules.Add(previous.modules[i]);
-                StopModule(previous, previous.modules[i], "generation retirement");
-                previous.startedModules.Remove(previous.modules[i].module);
-            }
-        }
     }
 
     private void RestorePrevious(ActivationState activation)
@@ -277,21 +291,6 @@ internal sealed partial class EditorExtensionCatalog
             return;
         }
         List<Exception> failures = [];
-        for (int i = activation.stoppedPreviousModules.Count - 1; i >= 0; i--)
-        {
-            ModuleRegistration registration = activation.stoppedPreviousModules[i];
-            try
-            {
-                StartModule(previous, registration);
-            }
-            catch (Exception exception)
-            {
-                previous.quarantinedModules.Add(registration.module);
-                failures.Add(exception);
-                LogError("Editor module '{0}' failed while restoring the previous generation: {1}", registration.attribute.id, exception);
-            }
-        }
-
         for (int i = activation.detachedPreviousPanels.Count - 1; i >= 0; i--)
         {
             PanelRegistration registration = activation.detachedPreviousPanels[i];
@@ -353,11 +352,48 @@ internal sealed partial class EditorExtensionCatalog
         }
     }
 
+    private void ActivateModule(
+        Snapshot snapshot,
+        ModuleRegistration registration
+    ) {
+        foreach (string id in snapshot.moduleGraph.GetDependencies(registration.attribute.id))
+        {
+            ModuleRegistration required = snapshot.modules.Single(item => item.attribute.id == id);
+            if (!snapshot.startedModules.Contains(required.module))
+            {
+                ActivateModule(snapshot, required);
+            }
+        }
+        ActivationState? activation = m_activation is { } current && ReferenceEquals(current.candidate, snapshot)
+                                      ? current
+                                      : null;
+        try
+        {
+            RunInGeneration(snapshot, () => m_state.RestoreModuleProperties(registration.attribute.id, registration.module));
+            StartModule(snapshot, registration);
+        }
+        finally
+        {
+            // Completion order lets rollback stop dependents before the dependencies they started.
+            activation?.startedModules.Add(registration);
+        }
+    }
+
     private void StartModule(
         Snapshot snapshot,
         ModuleRegistration registration
     ) {
-        RunInGeneration(snapshot, () => registration.module.Start(m_context));
+        string? parent = snapshot.starting;
+        snapshot.starting = registration.attribute.id;
+        try
+        {
+            RunInGeneration(snapshot, () => registration.module.Start(m_context));
+            CheckCycle(snapshot.moduleGraph);
+        }
+        finally
+        {
+            snapshot.starting = parent;
+        }
         snapshot.startedModules.Add(registration.module);
     }
 
@@ -418,5 +454,54 @@ internal sealed partial class EditorExtensionCatalog
         {
             LogError("Editor extension description invalidation failed: {0}", exception);
         }
+    }
+
+    private static DependencyGraph<string> CreateGraph(ModuleRegistration[] modules)
+    {
+        Dictionary<string, int> orders = modules.ToDictionary(
+            item => item.attribute.id,
+            item => item.attribute.order,
+            StringComparer.Ordinal
+        );
+        Comparer<string> priority = Comparer<string>.Create((
+            left,
+            right
+        ) =>
+        {
+            int result = orders[left].CompareTo(orders[right]);
+            return result != 0 ? result : StringComparer.Ordinal.Compare(left, right);
+        });
+        var graph = new DependencyGraph<string>(StringComparer.Ordinal, priority);
+        foreach (ModuleRegistration item in modules)
+        {
+            graph.AddNode(item.attribute.id);
+            foreach (string id in item.attribute.dependencies)
+            {
+                if (!orders.ContainsKey(id))
+                {
+                    throw new InvalidOperationException($"Editor module '{item.attribute.id}' requires missing module '{id}'.");
+                }
+                graph.AddDependency(item.attribute.id, id);
+            }
+        }
+        return graph;
+    }
+
+    private static void CheckCycle(DependencyGraph<string> graph)
+    {
+        if (graph.TryFindCycle(out IReadOnlyList<string> cycle))
+        {
+            throw new InvalidOperationException($"Editor module dependency cycle: {string.Join(" -> ", cycle)}.");
+        }
+    }
+
+    private static void OrderModules(Snapshot snapshot)
+    {
+        CheckCycle(snapshot.moduleGraph);
+        Dictionary<string, ModuleRegistration> registrations = snapshot.modules.ToDictionary(
+            item => item.attribute.id,
+            StringComparer.Ordinal
+        );
+        snapshot.modules = snapshot.moduleGraph.TopologicalSort().Select(id => registrations[id]).ToArray();
     }
 }

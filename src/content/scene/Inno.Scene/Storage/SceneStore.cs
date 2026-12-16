@@ -34,7 +34,7 @@ internal sealed class SceneStore
     private readonly Dictionary<int, GameComponent[]> m_componentQueryCache = [];
     private readonly Dictionary<int, object> m_typedComponentQueryCache = [];
     private readonly Dictionary<ComponentQueryKey, ReadOnlyCollection<GameObject>> m_objectQueryCache = [];
-    private GameObject[]? m_objectSnapshotCache;
+    private IReadOnlyList<GameObject>? m_objectSnapshotCache;
     private SceneStructureSnapshot? m_structureSnapshotCache;
     private long m_nextObjectOrder;
     private long m_structureRevision;
@@ -281,6 +281,12 @@ internal sealed class SceneStore
 
     internal bool Contains(GameObject gameObject) => gameObject.GetAttachment(this)?.isAlive == true;
 
+    internal bool ContainsCommitted(GameObject gameObject)
+        => gameObject.GetAttachment(this) is { isAlive: true, isCommitted: true };
+
+    internal bool ContainsCommitted(GameComponent component)
+        => TryGetEntry(component, out ComponentEntry? entry) && IsVisible(entry!);
+
     internal IReadOnlyList<GameObject> GetObjects()
     {
         if (m_objectSnapshotCache is not null)
@@ -298,8 +304,7 @@ internal sealed class SceneStore
         {
             result[i] = records[i].gameObject;
         }
-        m_objectSnapshotCache = result;
-        return result;
+        return m_objectSnapshotCache = Array.AsReadOnly(result);
     }
 
     internal GameObject? FindObject(Guid persistentID)

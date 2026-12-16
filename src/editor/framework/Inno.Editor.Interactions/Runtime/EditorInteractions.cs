@@ -56,7 +56,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_queryDiagnostics = diagnostics;
         m_enterExecution = enterExecution;
         this.selection = new EditorSelectionState(this);
-        m_documents = new EditorDocumentService(this);
+        m_documents = new EditorDocumentService(this, editor);
         m_history = new EditorHistory(
             new EditorHistoryOptions { cacheDirectory = Path.Combine(editor.projectDirectory, "Library", "Editor", "History") },
             log
@@ -136,6 +136,9 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         module = null;
         return false;
     }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<EditorModuleInfo> DescribeModules() => m_catalog?.DescribeModules() ?? [];
 
     /// <inheritdoc/>
     public IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
@@ -589,10 +592,12 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
     internal void Update()
     {
         ResolveGenerationTargets();
+        m_history.PumpTransitions();
+        m_history.PumpAvailability();
         actions.Flush(m_actionSerialization);
     }
 
-    internal void PrepareGenerationTransition()
+    internal void PrepareGenerationTransition(IEnumerable<EditorModule> modules)
     {
         if (m_actionInvocations != 0)
         {
@@ -606,12 +611,14 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_previousGenerationAnchor = selection.anchorReference;
         m_previousGenerationFocus = m_focus;
         m_generationTransitionPrepared = true;
+        m_documents.PrepareGeneration(modules);
         actions.ResetTransientState();
         drops.Cancel();
     }
 
     internal void RollbackGenerationTransition()
     {
+        m_documents.RollbackGeneration();
         actions.ResetTransientState();
         if (m_previousGenerationSelection is not null)
         {
@@ -623,6 +630,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
 
     internal void CompleteGenerationTransition()
     {
+        m_documents.CompleteGeneration();
         actions.InvalidateDiscovery();
         m_menus?.InvalidateDiscovery();
         selection.Rebind();
@@ -649,6 +657,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_documents.Shutdown();
         m_history.Dispose();
         m_identityDomains.Clear();
+        m_projectedDomains.Clear();
         m_identityDomainsRetired = true;
     }
 
@@ -850,6 +859,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
             }
             active.EnsureOwnerThread();
             active.m_identityDomains.Remove(domain);
+            active.m_projectedDomains.Remove(domain);
             m_owner = null;
         }
     }

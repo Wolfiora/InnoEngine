@@ -10,10 +10,13 @@ namespace Inno.Editor.Scene;
     description = "Instantiates the target prefab asset into the active scene."
 )]
 internal sealed class InstantiatePrefabAssetCommand(
-    IEditorSceneWorkspace workspace,
+    SceneQueries queries,
+    SceneEdits edits,
     IEditorActions actions
 ) : EditorAction<AssetFileEntry>
 {
+    private readonly SceneEditActionOutcome m_outcome = new();
+
     /// <summary>
     /// Evaluates whether the requested change can be applied to the current generation.
     /// </summary>
@@ -25,8 +28,8 @@ internal sealed class InstantiatePrefabAssetCommand(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext<AssetFileEntry> context)
         => string.Equals(context.target.extension, ".iprefab", StringComparison.OrdinalIgnoreCase)
-           ? workspace.canPersist && workspace.activeScene is { } scene && workspace.CanEdit(scene)
-             ? EditorActionAvailability.available
+           ? queries.FindActiveAuthoringScene() is { } scene
+             ? m_outcome.Availability(edits.CheckInstantiatePrefab(scene))
              : EditorActionAvailability.Unavailable("An editable active scene is required to instantiate a Prefab.")
            : EditorActionAvailability.Unavailable("Only Prefab assets can be instantiated.");
 

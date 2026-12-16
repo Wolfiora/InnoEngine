@@ -55,7 +55,8 @@ public sealed class EditorSceneWorkspaceHost : IDisposable
         LogRouter logs,
         IEditorSelectionCoordinator? selection = null
     ) {
-        m_workspace = new EditorSceneWorkspace(
+        m_workspace = new EditorSceneWorkspace();
+        m_workspace.Initialize(
             runtimeSession,
             assets,
             settings,

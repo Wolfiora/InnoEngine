@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
@@ -9,13 +12,16 @@ using Inno.Build.Toolchains;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Input;
+using Inno.Core.Mathematics;
 using Inno.Editor.Application;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Scene;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scene.Layers;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Application.Tests;
@@ -25,17 +31,81 @@ public sealed partial class EditorHostTests : IDisposable
     private readonly string m_project = Path.Combine(Path.GetTempPath(), "InnoEditorHostTests", Guid.NewGuid().ToString("N"));
 
     [Fact]
-    public void DiscoveredSceneEditsRunWithoutLoadingPresentation()
+    public async Task DiscoveredSceneEditsRunWithoutLoadingPresentation()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene scene = host.scenes.LoadNewSceneAdditive();
-        GameObject created = edits!.CreateGameObject(scene);
-        Guid identity = created.identity.persistentID;
+        SceneObjectSnapshot destination = Assert.Single(queries!.GetScenes());
+        GameObject root = host.CreateObject(scene);
+        SceneEditResult stale = await edits!.CreateGameObjectAsync(destination);
+        Assert.Equal(SceneEditStatus.Conflict, stale.status);
+        EditorObjectReference rootReference = EditorObjectReference.Capture(root);
+        SceneObjectSnapshot parent = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(rootReference));
+        var position = new Vector3(2, 3, 4);
+        var mixed = new SceneEditBatch(parent);
+        mixed.CreateGameObject();
+        mixed.MoveGameObjects([parent], ScenePlacement.Inside);
+        Assert.Equal(SceneEditStatus.Rejected, edits.Query(mixed).refusal?.status);
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(mixed)).status);
+        Assert.Equal(parent.hierarchyRevision, scene.hierarchyRevision);
+        Assert.Single(queries.GetObjects(destination.reference));
+        Assert.Equal(1, host.interactions.GetHistory().undoCount);
+        var batch = new SceneEditBatch(parent);
+        SceneObjectDraft draft = batch.CreateGameObject();
+        draft.name = "Initialized Child";
+        draft.localPosition = position;
+        draft.tag = "  Lamp  ";
+        draft.layer = new GameLayer(3);
+        Assert.True(edits.Query(batch).canSubmit);
+        draft.name = string.Empty;
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(batch)).status);
+        Assert.Equal(1, host.interactions.GetHistory().undoCount);
+        draft.name = "Initialized Child";
+        SceneEditResult created = await edits.SubmitAsync(batch);
+        Assert.Equal(SceneEditStatus.Conflict, edits.Query(batch).refusal?.status);
+        Assert.Equal(SceneEditStatus.Applied, created.status);
+        EditorObjectReference child = Assert.Single(created.createdObjects);
+        SceneObjectSnapshot childSnapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(child));
+        Assert.Equal(rootReference, childSnapshot.parent);
+        Assert.Equal("Initialized Child", childSnapshot.name);
+        var cycle = new SceneEditBatch(childSnapshot);
+        cycle.MoveGameObjects([parent], ScenePlacement.Inside);
+        Assert.Equal(SceneEditStatus.Conflict, (await edits.SubmitAsync(cycle)).status);
+        SceneObjectSnapshot currentParent = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(rootReference));
+        var currentCycle = new SceneEditBatch(childSnapshot);
+        currentCycle.MoveGameObjects([currentParent], ScenePlacement.Inside);
+        Assert.Equal(SceneEditStatus.Rejected, edits.Query(currentCycle).refusal?.status);
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SubmitAsync(currentCycle)).status);
+        Assert.Equal(currentParent.hierarchyRevision, scene.hierarchyRevision);
+        Assert.Equal(2, host.interactions.GetHistory().undoCount);
         Assert.True(host.interactions.history.Undo().succeeded);
-        Assert.Null(host.identities.Get<GameObject>(identity));
+        Assert.Null(host.identities.Get<GameObject>(child.persistentID));
         Assert.True(host.interactions.history.Redo().succeeded);
-        Assert.NotNull(host.identities.Get<GameObject>(identity));
+        GameObject restored = Assert.IsType<GameObject>(host.identities.Get<GameObject>(child.persistentID));
+        Assert.Same(root.transform, restored.transform.parent);
+        Assert.Equal(position, restored.transform.localPosition);
+        Assert.Equal("Lamp", restored.tag);
+        Assert.Equal(3, restored.layer.index);
+        EditorObjectReference restoredReference = EditorObjectReference.Capture(restored);
+        SceneObjectSnapshot beforeRename = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(restoredReference));
+        var rename = new SceneEditBatch(beforeRename);
+        rename.SetMetadata(name: "Renamed");
+        rename.SetEnabled(false);
+        Assert.True(edits.Query(rename).canSubmit);
+        Assert.True((await edits.SubmitAsync(rename)).succeeded);
+        Assert.Equal("Renamed", restored.name);
+        Assert.False(restored.activeSelf);
+        Assert.Equal(SceneEditStatus.Conflict, edits.Query(rename).refusal?.status);
+        var staleActivation = new SceneEditBatch(beforeRename);
+        staleActivation.SetMetadata(tag: "Changed");
+        staleActivation.SetEnabled(false);
+        Assert.Equal(SceneEditStatus.Conflict, (await edits.SubmitAsync(staleActivation)).status);
+        Assert.Equal("Lamp", restored.tag);
+        Assert.True(host.interactions.history.Undo().succeeded);
+        Assert.Equal("Initialized Child", restored.name);
+        Assert.True(restored.activeSelf);
         host.Update(0);
         Assert.DoesNotContain(
             AppDomain.CurrentDomain.GetAssemblies(),
@@ -90,11 +160,19 @@ public sealed partial class EditorHostTests : IDisposable
         Action<EngineHost>? observeEngine = null,
         string? projectDirectory = null,
         Assembly[]? catalogRoots = null,
-        bool deferReloadsToFrameBoundary = false
+        bool deferReloadsToFrameBoundary = false,
+        bool withExecutionWorker = false,
+        string? audioRetirementLog = null
     ) => new()
     {
         projectDirectory = projectDirectory ?? m_project,
         dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
+        executionWorker = withExecutionWorker
+                          ? ProjectWorkerHost.CreateLaunch(
+                              Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet"),
+                              audioRetirementLog
+                          )
+                          : null,
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
         deferReloadsToFrameBoundary = deferReloadsToFrameBoundary,
         composeServices = owner =>
@@ -121,7 +199,9 @@ public sealed partial class EditorHostTests : IDisposable
 
     private static InteractionFixture OpenInteractions(
         EditorHostOptions options,
-        Func<EditorProductSession, LifetimeScope, object[]>? compose = null
+        Func<EditorProductSession, LifetimeScope, object[]>? compose = null,
+        bool withRendering = false,
+        bool withScripting = false
     ) {
         var resources = new LifetimeScope();
         var productResources = new LifetimeScope();
@@ -139,7 +219,45 @@ public sealed partial class EditorHostTests : IDisposable
         {
             // The fixture directly invokes module and scene APIs in the same scope as an Editor frame.
             _ = resources.Own(product.EnterExecutionScope());
-            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(compose?.Invoke(product, resources) ?? []));
+            object[] services = compose?.Invoke(product, resources) ?? [];
+            List<string> modules =
+            [
+                "scene-workspace", "scene-queries", "scene-edits",
+                "project-tests",
+                "assets.editing",
+                "assets.import-settings-edits",
+                "project-settings-editor",
+                "graph.documents",
+                "rendering.shader-definitions",
+                "rendering.shader-preview-providers",
+                "rendering.shader-documents",
+                "rendering.shader-function-documents",
+                "rendering.material-documents",
+                "rendering.pipeline-documents"
+            ];
+            if (withRendering)
+            {
+                modules.Add("rendering.viewports");
+            }
+            if (services.OfType<Build.BuildSettingsStore>().Any())
+            {
+                modules.Add("build-settings");
+            }
+            if (services.OfType<EditorPreviewOptions>().Any()) modules.Add("preview-sessions");
+            bool withPlay = services.OfType<EditorPlayModeLoop>().Any();
+            if (withScripting || withPlay)
+            {
+                modules.AddRange(["editor-scripting", "scripting.csharp-text-language"]);
+            }
+            if (withPlay)
+            {
+                modules.Add("play-mode");
+                if (services.OfType<Diagnostics.IEditorConsole>().Any())
+                {
+                    modules.AddRange(["play-log-retention"]);
+                }
+            }
+            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services, modules));
             runtime.Start();
             return new InteractionFixture(resources, product, runtime);
         }
@@ -167,6 +285,29 @@ public sealed partial class EditorHostTests : IDisposable
         internal IdentityAllocator identities => product.identities;
 
         internal IEditorInteractionHost interactions => runtime.interactions;
+
+        internal TElement AddElement<TElement>(
+            EngineObject owner,
+            string action
+        ) where TElement : EngineObject
+        {
+            EditorActionRequest request = interactions.CreateRequest(
+                action,
+                product.engine.types.GetTypeRef(typeof(TElement)),
+                [EditorObjectReference.Capture(owner)]
+            );
+            EditorActionResult result = interactions.Execute(request);
+            Assert.True(result.succeeded, result.message);
+            return Assert.IsType<TElement>(identities.Get<TElement>(Assert.Single(result.objects).persistentID));
+        }
+
+        internal GameObject CreateObject(EngineObject destination)
+        {
+            var request = new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(destination)]);
+            EditorActionResult result = interactions.Execute(request);
+            Assert.True(result.succeeded, result.message);
+            return Assert.IsType<GameObject>(identities.Get<GameObject>(Assert.Single(result.objects).persistentID));
+        }
 
         internal void PrepareShutdown() => runtime.PrepareShutdown();
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -101,8 +102,8 @@ internal sealed class WorkflowJourney(EditorSession session)
 
     private async Task CheckReferencesAsync()
     {
-        await session.ExecuteAsync("scene/set-object-active", false, m_document.first);
-        await session.ExecuteAsync("scene/set-object-active", true, m_document.first);
+        await session.ExecuteAsync("scene/set-enabled", false, m_document.first);
+        await session.ExecuteAsync("scene/set-enabled", true, m_document.first);
         await session.ExecuteAsync("editor/undo");
         Require((await FirstAsync()).isEnabled == false, "Boolean edits merged.");
         await session.ExecuteAsync("editor/undo");
@@ -182,7 +183,7 @@ internal sealed class WorkflowJourney(EditorSession session)
         await session.BatchAsync("Rejected mutation", [
             number.Assign(m_component, 99),
             new Command("scene/set-component-index", -1, m_duplicate)
-        ], "Unavailable");
+        ], "Rejected");
         await RequireNumberAsync(7);
         await RequireReferenceAsync(true);
     }
@@ -238,7 +239,8 @@ internal sealed class WorkflowJourney(EditorSession session)
         while (playing.frameCount < 60 || playing.scenes.Length == 0);
         await m_document.RebindAsync(playing.scenes.Single(scene => scene.persistentID == edit.persistentID));
         await CheckComponentsAsync();
-        Require(await TicksAsync(m_component) > 0, "Play did not advance the project behavior.");
+        await session.ExecuteAsync("editor/select", null, m_document.first);
+        Require(await TicksAsync(m_component, waitForSample: true) > 0, "Play did not advance the project behavior.");
         await session.ExecuteAsync("play-mode/exit");
         while ((await PlayAsync()).state != 0)
         {
@@ -288,8 +290,20 @@ internal sealed class WorkflowJourney(EditorSession session)
     private async Task<Vector> PositionAsync(Target target)
         => JsonSerializer.Deserialize<Vector>((await ReadAsync(target, "localPosition")).json)!;
 
-    private async Task<int> TicksAsync(Target target)
-        => JsonSerializer.Deserialize<int>((await ReadAsync(target, "ticks")).json);
+    private async Task<int> TicksAsync(
+        Target target,
+        bool waitForSample = false
+    ) {
+        Stopwatch sampling = Stopwatch.StartNew();
+        Property[] properties = await session.QueryAsync<Property[]>("scene/properties", target);
+        while (waitForSample && properties.Length == 0 && sampling.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(25);
+            properties = await session.QueryAsync<Property[]>("scene/properties", target);
+        }
+        Require(properties.Length > 0, "The Inspector did not receive the component sample.");
+        return JsonSerializer.Deserialize<int>(properties.Single(item => item.inspection.name == "ticks").json);
+    }
 
     private async Task RequireNumberAsync(float expected)
     {

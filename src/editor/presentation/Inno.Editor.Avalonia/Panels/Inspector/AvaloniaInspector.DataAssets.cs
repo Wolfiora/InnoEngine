@@ -30,21 +30,7 @@ internal sealed partial class AvaloniaInspector
         TextBlock? valueLabel = null
     ) {
         string original = text ? value?.GetValue<string>() ?? string.Empty : value?.ToJsonString() ?? "null";
-        Action? finishScrub = null;
-        ScrubbableNumberInput? numeric = null;
-        if (numberKind is { } kind)
-        {
-            numeric = new ScrubbableNumberInput(
-                kind,
-                null,
-                null,
-                action => Dispatcher.UIThread.Post(action),
-                (
-                    _,
-                    _
-                ) => finishScrub?.Invoke()
-            );
-        }
+        ScrubbableNumberInput? numeric = numberKind is { } kind ? new ScrubbableNumberInput(kind, null, null) : null;
         TextBox input = numeric ?? new TextBox();
         input.Classes.Add("inspector-input");
         input.Text = original;
@@ -94,7 +80,6 @@ internal sealed partial class AvaloniaInspector
                 SetValidation(invalid.Message);
             }
         }
-        finishScrub = Submit;
         input.TextChanged += (
             _,
             _
@@ -125,6 +110,17 @@ internal sealed partial class AvaloniaInspector
         {
             return field;
         }
+        numeric.finishScrub = cancel =>
+        {
+            if (cancel)
+            {
+                numeric.Text = original;
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(Submit);
+            }
+        };
         if (valueLabel is not null)
         {
             numeric.ConfigureLabel(valueLabel);

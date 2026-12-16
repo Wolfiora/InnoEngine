@@ -6,6 +6,7 @@ using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 
 using SceneTransform = Inno.Scene.Components.Transform;
@@ -104,7 +105,8 @@ internal sealed partial class AvaloniaInspector
                 property,
                 title,
                 rotation,
-                editable && peers.All(peer => !peer.inspection.isReadOnly),
+                (property.requiresPausedPlay ? m_context.modules.Get<IEditorPlayMode>().isPaused : editable)
+                && peers.All(peer => !peer.inspection.isReadOnly && peer.requiresPausedPlay == property.requiresPausedPlay),
                 peers
             );
             rows.Children.Add(CreateInspectorPropertyRow(property, title, field));

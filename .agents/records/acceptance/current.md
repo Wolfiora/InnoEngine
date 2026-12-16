@@ -2,6 +2,148 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Scene/Play authoring boundary
+
+A01 on macOS ARM64 Debug. The typed operations introduced in `efa1f7c95` and the selection dispatcher in `a57d1a41e` now also cover Transform, single properties, component copying and animation parameters. The Edit host verified rename, stale input and Undo. Paused Play retained the captured coordinate space after the caller changed the assignment and rejected the unsupported request in both Query and SubmitAsync. Input array replacement did not redirect a property write. The paired edit still detected stale input after Undo. All 13 reload tests, 68 interaction tests, the focused host test, 302-source validation and selected compiled API validation passed. Mixed operations remain unavailable.
+
+C03 at `76911792e` on macOS ARM64 Debug. The worker exited inside the setter after one write and before acknowledgement. The original request retained its ID. Both delivery and receipt lookup reported OutcomeUnknown, and recovery refused the invalidated checkpoint. The focused integration test and 298-source validation passed after formatting. The preceding full reload run passed 13 tests.
+
+Cross-scene drag at `7e8ac3a1d` passed 67 interaction and three Avalonia tests. A changed source revision rejected the move without Undo. A refreshed move appended at the destination root and Undo restored the source. The host then exposed a missing SDK export. `d3fa199bd` exported SceneMoveSource and `1c9d7d748` removed the unused live SceneHierarchyEdit API. Four host tests, projected plugin compilation, 297-source validation and 24-project compiled API validation passed after removal on macOS ARM64 Debug. Batch-local references remain open.
+
+[62cefa150](https://github.com/Wolfiora/InnoEngine/commit/62cefa150) passed 66 Editor interaction tests, source validation across 296 changed files and compiled API checks for 24 projects on macOS ARM64 Debug. A06 now preserves a newer Transform position during cancellation and retries against the matching preview without creating Undo. The preceding [b696e4416](https://github.com/Wolfiora/InnoEngine/commit/b696e4416) removed the worker viewport protocol from the public Play loop and passed 243 local tests. Full CI, general cross-operation atomicity and warning-free Metal retirement remain open. Windows Scene output remains unsupported.
+
+H02 at `d333d0943`. macOS ARM64 Debug passed reload integration (13/13) and Avalonia (3/3). A paused Play edit paired two Transform replacements in reverse selection order. One Undo restored both distinct positions. Duplicate IDs and a stale second value were rejected before mutation. Seven-file source validation still reports 50 findings. Stock macOS ARM64 Debug at d333d0943 passed native multi-selection with default project settings. Release applied one paired edit at paused frame 186 and one Undo restored both positions. Escape, selection change, watcher replacement and Stop discarded focused drafts. Enter after Stop left authoring History empty and the next worker loaded both original positions. This fixture produced no viewport output. Metal still reported reference counts 1, 1 and 10.
+
+[Draft PR #138](https://github.com/Wolfiora/InnoEngine/pull/138) · [Tracking issue #131](https://github.com/Wolfiora/InnoEngine/issues/131) · [Roadmap](https://docs.google.com/spreadsheets/d/1YZ6k3EMoxJy5tR0L54MsSioiwzU-C3ryv1GCIAmm5to/edit#gid=0)
+
+Checkpoint `8ce57a7121aaf6036e73014fe15808770a49b386`, macOS ARM64, .NET 10.0.402, Debug. The real-worker Editor and Animation tests passed (2/2). In Play, component/system ordering and Reset plus the three authoring save actions are unavailable and reject execution without adding Undo. Save and active scene changes remain blocked. After Stop, both fixture assets are byte-identical and no extra Scene or Prefab exists in the tested Assets directory. The existing worker scenario also checks persistent IDs across Undo/Redo and distinct runtime registrations. The focused Edit ordering and save tests (3/3) and Prefab override/Missing round trips (2/2) passed.
+
+```sh
+export DOTNET_HOST_PATH="$(command -v dotnet)"
+dotnet test tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests -c Debug -m:1 -nr:false \
+  --filter 'FullyQualifiedName~AnimationPlayExecutionTests|FullyQualifiedName~EditorPlayExecutionTests'
+dotnet test tests/composition/editor/Inno.Editor.Application.Tests -c Debug --no-build \
+  --filter 'FullyQualifiedName~ComponentBatchResetRemovalAndAttachmentReorderingUseSharedHistory|FullyQualifiedName~SystemReorderingResolvesItsSceneWithoutAmbientSelection|FullyQualifiedName~SceneOrderingAndHierarchySavesRunWithoutPresentationDropTargets'
+dotnet test tests/content/scene/Inno.Scene.Tests -c Debug -m:1 -nr:false \
+  --filter 'FullyQualifiedName~ConnectedPrefabSceneRoundtripPreservesPropertyAndStructureOverrides|FullyQualifiedName~MissingPrefabSourcePreservesConnectionAndRecoversInPlace'
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll verify "$PWD" \
+  --source-only --dotnet "$DOTNET_HOST_PATH" \
+  --paths-from /tmp/inno-scene-play.gALlGy/full-checkpoint-paths.txt
+```
+
+Source validation did not pass. The 290-entry path list has SHA-256 `e572b72ff12a3825fcd62bb0af02c7bfb0a59b6b03acafb51523e62b8c69e865`. The assembly graph evaluated 265/265 projects; the source log reported 313 diagnostics, starting with M-02 at `MacOSArm64EditorComposition.cs:292`. None landed on added lines. The earlier `Inno.Tooling.Cli.dll verify` attempt failed with `Expected validate, docs or rules select`; only the `InnoEngine.Build.dll` invocation produced source findings. `git diff --check` passed.
+
+This is not complete hosted, Inspector UI, native retirement, Windows Scene, or generic mixed-operation acceptance. The draft is not merged. Keep the broader History and asset/command acceptance rows open until their remaining criteria are met.
+
+### Scene source follow-up
+
+The follow-up on `8ce57a712` clears the Scene editor findings without changing edit admission, worker receipts, or History payloads. `MoveGameObjectsAsync` takes the optional inside index before the cancellation token; the action caller and XML follow the declaration, with no compatibility overload. The same worker filter passed again (2/2); the same Edit filter passed again (3/3) with `-m:1 -nr:false` instead of `--no-build`.
+
+```sh
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/scene-edit-style-final-paths.txt
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll verify "$PWD" \
+  --source-only --dotnet "$DOTNET_HOST_PATH" \
+  --paths-from /tmp/inno-scene-play.gALlGy/scene-edit-style-branch-paths.txt
+```
+
+Style check: 26 Scene editor sources, zero findings. The combined 291-source path list (SHA-256 `19d4af46b70d560fc0d8a8777968da79b99d9734afa8c8216504320498b467ad`) evaluated 265/265 projects and still failed on 225 findings outside `Inno.Editor.Scene`, first M-02 at `MacOSArm64EditorComposition.cs:292`. This is not a complete source or hosted certificate.
+
+### Paused Play scene documents
+
+On `871d3e45a` plus the test source blob `415fad3d7ae7c7bbaac72eb479a9d0fb5441e2ea`, macOS ARM64 Debug with .NET 10.0.402 passed the same real-worker filter above (2/2). Load, open, create, unload, set active and reordering to a different index are unavailable or rejected without adding Undo entries. The authoring scene reference, Play scene order, active Play scene and acknowledged frame remain unchanged. The existing byte and asset-count assertions still pass after Stop.
+
+```sh
+dotnet test tests/composition/editor/Inno.Editor.Application.Tests -c Debug --no-build \
+  --filter 'FullyQualifiedName~SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection'
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/scene-document-commands-paths.txt
+```
+
+The Edit save, close and reopen test passed (1/1) using the previously built, unchanged Edit test assembly. The single-file style check reports 50 existing findings, none on changed lines; the first is A-01 in an existing invocation at line 504. The broader source check was not rerun for this test-only change.
+
+### Global Save scene ownership
+
+On `3bbae7ab7` plus the Save Action, SceneEdits and Edit test blobs `60c994616fff`, `4534f03050db` and `97aa2baf92d4`, macOS ARM64 Debug (.NET 10.0.402) passed the real-worker filter above (2/2) and the following Edit filter (4/4):
+
+```sh
+dotnet test tests/composition/editor/Inno.Editor.Application.Tests -c Debug -m:1 -nr:false \
+  --filter 'FullyQualifiedName~SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection|FullyQualifiedName~SceneAssetOpenRejectsAnEntryRemovedFromTheCurrentCatalog|FullyQualifiedName~ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation'
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/save-paths.txt
+```
+
+Global Save delegates scene persistence to SceneEdits, without changing independent document saving or adding an Undo entry. Paused Play still rejects Save and preserves the authoring asset bytes. The first test compilation used the action-only interface for History; the corrected assertion uses the fixture's public interactions query. All three changed C# files pass the scoped style check; full branch and hosted validation were not established.
+
+The follow-up on `586c858d8` replaces the boolean bulk document path with the global Save Action's use of the existing single-document owner operation. The Action runs dirty documents before scenes, reports both phases' failures and confirmed saves, and does not claim rollback. SceneEdits owns open-scene persistence, stops before the next scene on cancellation, and stops at the first scene failure. Cancellation never reverses a save already completed.
+
+macOS ARM64 Debug passed the two new `GlobalSave` composition tests plus `SharedSceneActionsSaveCloseAndReopenWithoutAPanelOrAmbientSelection` and both `ShaderDocumentsSaveInspectAndReopenWithoutCreatingPresentation` cases (5/5). The failure test confirms the first scene persists, a conflicting second scene reports an error alongside the refused document, the third scene is not written, and History is unchanged. The cancellation test cancels after the first document completes and checks the later dirty document and unsaved scene remain untouched. The separate `PlayActionsKeepTheCurrentGameAcrossCompilerFailureAndRepair` real-worker test passed (1/1), including paused Play refusing persistence and preserving the source assets. Scoped style passed for all five C# files. This is not cross-document atomicity, and the full hosted matrix was not run.
+
+### Selection-bound host Panel content
+
+On `cf7ba6de3` plus Interactions blobs `e31a7e8f85a4`, `cdef2366824d`, `51bb6b5bc024`, and the Panel test blob `1a2bdb5c96e8`, macOS ARM64 Debug passed the Editor Core `FullyQualifiedName~Panel` filter (14/14). The host Panel accepts only `EditorContext` in `BuildContent`. A Panel that opts in to `refreshOnSelectionChange` retains content while the selection version is unchanged, discards a click queued before the selection change and rebuilds against the new detached reference. Controls retained from the old content cannot activate; the replacement receives the new reference. Panels that do not opt in keep the normal open/close lifetime.
+
+The unchanged `PlayActionsKeepTheCurrentGameAcrossCompilerFailureAndRepair` real-worker test passed (1/1), including Edit-only host Panel mode transitions. The four-file style check passed. The validation plan selected 24 checks across 11 owners; this record does not certify the complete plan, native Panel remount/focus or capability-controlled fields.
+
+### History after worker replacement
+
+On `f7a1cc4ee` plus the four-source binary diff (SHA-256 `c70406fef3eb4621249dafcd22d1f5b56ac752194afd1d336a792679e62cb7c2`), macOS ARM64 Debug passed both focused cases and all 13 scripting reload integration cases. Replacing the stable type ID left the original component missing. Renaming the field removed the old key, and reintroducing it as a long changed its contract. Each rejected Undo preserved both stack depths. Continuous handoff supports verified scalar entries only.
+
+A 5 MiB name set during checkpoint restoration exceeded the candidate projection budget. The original Awake fixture did not trigger overflow. The restore setter did, leaving only the active deployment, the same paused frame and an editable worker. After explicit supervisor retirement, recovery published the checkpoint hierarchy with a fresh identity and broke History continuity. The scoped source check failed with 61 findings, none on changed lines. Full branch validation, native retirement and cross-operation transactions remain open.
+
+On `7564172ca` plus the 13-source binary diff (SHA-256 `814fd664f1394b350d1ad11b5eb241700d29a57a890a5465f1b72e5cf0b0b7c1`), macOS ARM64 Debug passed scripting reload integration (13/13) and Editor Core filtered to History or SceneModes (7/7). One earlier full run failed the PlayActions case without a captured cause. The focused repeat and both subsequent full runs passed. The scoped source check still reports 61 findings including one changed test line. No pre-commit hook was installed.
+
+The existing History observes detached inputs for the stack tops. Across continuous handoff a compatible scalar round-tripped through Undo and Redo while paused. Revoked permission, a script write, an int-to-long change and owner deletion blocked Undo without moving either stack. Unsupported operations stay unavailable across generations. Next verify missing fields, owner type replacement, candidate projection failure and recovery baseline publication. Full hosted validation remains open.
+
+On `2ea2cbba9` plus worker-owner blobs `a0c530e2dba3` and `97a805826c31` and integration-test blobs `bf0d1e4c8686` and `6ccb01398868`, the macOS ARM64 Debug scripting-reload integration suite passed (13/13). A running handoff exposes the new hierarchy as soon as the owner observes the new generation. A paused handoff refreshes the candidate after a late edit and publishes the refreshed hierarchy without advancing the frame or requiring another hierarchy read. The first run failed one assertion expecting the old pending-baseline behavior; the replacement assertion checks the new identity and the late edit directly on the published projection. A broken compiler or a failed checkpoint restore still preserves the previous published worker. Hierarchy-budget failure was not exercised. Old Undo/Redo still rejects generation changes; property-contract continuity and History rebinding remain open.
+
+The four-file source check reported 64 findings, none on changed lines. The branch source check on `2ea2cbba9` reported 224 findings across 301 checked sources. These are not passes. The earlier Editor Core, Avalonia and Application regressions on `2ea2cbba9` passed (220/220); they do not replace the worker suite or hosted and native validation for the successor.
+
+On `56072d9c2` plus the integration test blob `223386cef4037705182c7aa68f36694b91012fd4`, the real-worker filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. Both History stacks were nonempty before replacement. Once the successor was paused with its own projection, the public Undo and Redo Actions reported unavailable and refused execution. Replacement and the rejected actions left both stack depths unchanged, and the actions did not advance the acknowledged frame. This verifies rejection, not History rebinding to a new worker. The one-file style check under `--paths-from /tmp/inno-scene-play.gALlGy/scene-document-commands-paths.txt` reports the same 50 existing findings, none on changed lines.
+
+### Scene asset load ownership
+
+On `b69dd6c16` plus Action blob `d7a7217ece7ae7a1afbc45a01d701465e59662fb` and Edit test blob `d4cc79d88beb92d3e056083bdec5882acd621075`, the same Edit and real-worker filters above passed (4/4 and 2/2) on macOS ARM64 Debug with .NET 10.0.402. The Load Scene Action uses the SceneEdits persistence gate. Edit can load a current asset without adding Undo and rejects an asset deleted after discovery. Paused Play still rejects Load without writing History or changing either world. The two changed C# files have zero findings under `style check --paths-from /tmp/inno-scene-play.gALlGy/load-owner-paths.txt`; `git diff --check` passed.
+
+### Prefab overrides through a missing-source round trip
+
+On `2f115341f` plus Scene test blob `c1091eafc6bb87ea88ca98915d92f2a1b35c774b`, the Prefab filter above passed (2/2) on macOS ARM64 Debug with .NET 10.0.402. One connected instance had a property override and a replaced child. With the source asset and metadata absent, the restored scene retained the Missing connection, source asset ID, root ID, and overrides. Saving in this state and restoring after the source returned preserved the persistent root, component and child IDs, the overridden value, and the replacement child. The unchanged Edit ordering and persistence tests passed again (3/3). The one-file style check using `--paths-from /tmp/inno-scene-play.gALlGy/missing-override-paths.txt` reported zero findings.
+
+### Paused Play Inspector drafts
+
+On `cc54ce484` plus Avalonia Inspector blobs `987fd18006fd`, `2e203b25fd2c` and `9298a041a14a`, macOS ARM64 Debug passed the three Avalonia tests and the three-file style check. The first compile exposed remaining numeric-label callers and a missing Play Mode import; the corrected run used the existing data asset submit path and shared the same commit callback between numeric fields and their labels.
+
+```sh
+dotnet test tests/editor/presentation/Inno.Editor.Avalonia.Tests -c Debug -m:1 -nr:false
+dotnet entry/InnoEngine.Build/bin/Debug/net10.0/InnoEngine.Build.dll style check "$PWD" \
+  --paths-from /tmp/inno-scene-play.gALlGy/paused-inspector-paths.txt
+```
+
+Two native Editor journeys loaded the produced Avalonia assembly (SHA-256 `dfe59aa22c71c621e3b3f16b8b21cca8bffd8fd6155b6609ccfaff07c2022954`). An independent CLI read `scene/properties`, `editor/history`, and action events alongside UI input. While the worker was paused at frame 272, typing Transform X from `0` to `123` and scrubbing to `124.18` each remained local until completion, then produced one successful action and one Undo entry. Escape discarded a second draft without a write or history entry; the completed keyboard edit round-tripped through Undo and Redo. An external script fixture exposed a Color property; on another worker paused at frame 225, its green preview and Escape left the worker red and History empty. Enter committed green once, and one Undo restored red. See the [Transform recording](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=ed37aa2e-a96d-48cc-88d9-9e43fba7ad0a) and [Color recording](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=f51f0a2a-79e9-49d7-9ee4-2b3295f8dc71).
+
+These routes submit the existing action with the sampled expected value; Edit still uses its local gesture. The native journeys did not exercise selection, mode or generation changes mid-gesture, multi-selection, the standalone text box path, or a custom Drawer. During the transition between fixtures, Metal shutdown still reported reference counts of 1, 1 and 20. No full hosted or warning-free retirement result is claimed.
+
+On `7470a480a`, the native paused Play Inspector discarded a focused numeric draft when the CLI changed selection. A compatible file-watcher reload failed: the unconfirmed draft produced a successful `scene/set-property` before the swap, created an Undo entry, and replaced X `7` with `456` in the new worker.
+
+The [corrected macOS ARM64 Debug retest](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=01e840ca-aba7-4c5e-93fe-942f95ceaf0a) used `7470a480a` plus Inspector blobs `dae0e4d1e4fa`, `f5950f6cad642`, `e65f3f22b0ee` and `4a35c9ba6d87`. The deployed and loaded Avalonia assembly matched SHA-256 `148ad3719de5906c984ab1bf764994a2a08c13342d64467bea9d035ba19aac21`. At paused frame 165, the same watcher edit replaced worker `45984` with `46146`; Enter after the swap did not submit the old text. The value stayed `7` and the Action journal and History stayed unchanged. Click-away also discarded text; Enter and normal pointer release each submitted one Action and one Undo entry. A second swap with the pointer held canceled the scrub; later release left the committed value at `24.6` with no additional write or Undo entry.
+
+The first corrected build missed the data-asset scrub caller. After adapting it, all three Avalonia contract tests and the four-file style check passed. The native retest did not repeat selection switching or exercise the trusted-host Drawer during replacement. Stop retired the worker, but Metal still reported reference counts `1, 1, 20` on the first replacement and `1, 1, 18` on the second replacement and final Stop.
+
+### Paused Play property Drawer contract
+
+On `12a98863e` plus integration test blob `f243ea35129b3c6cff30e6e20f48493bc4f1b5b0`, macOS ARM64 Debug passed the existing real-worker journey with the added host Drawer. The first build used an unavailable loop property; the corrected test uses the public Play state query.
+
+```sh
+dotnet test tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests -c Debug -m:1 -nr:false \
+  --filter FullyQualifiedName~PlayActionsKeepTheCurrentGameAcrossCompilerFailureAndRepair
+```
+
+The host resolved the projected Transform type ID but could not resolve the Play instance through its identity registry. The registered Drawer queued one `scene/set-property` action; the worker reported the new position, one Undo restored it, and a callback queued before object removal was dropped after retirement. The file style report had the same 50 findings as the baseline, with none on the added lines. This integration test uses the public interaction host and a real worker, not native Avalonia presentation.
+
+The [native macOS ARM64 Drawer journey](https://app.devin.ai/sessions/6036a63b27cd4626aee07eb094437b28?testRecording=262e8b03-c679-470a-bed2-e9c129e562fe) then used `2bfd1e03b` with an external `PositionDrawer` compiled into an isolated copy of the trusted macOS platform assembly (loaded SHA-256 `a8e75d815f4f2e1cc6733be10ecd41befcfebdcdd88658ff69f5cbc5defc6f51`). Normal host discovery registered the Drawer, and Avalonia presented its button. One click at paused frame 180 changed the worker's Transform X from 0 to 3, emitted one successful `scene/set-property`, and created one Undo entry. Undo restored X to 0 without advancing the frame. Resume replaced the button with read-only text; clicking the former button position produced no property write or new History. Stop cleared both outputs and retired the worker; Metal still logged reference counts 1, 1 and 21.
+
+This validates a registered trusted-host Drawer, not project plugin compatibility. The initial `.iplugin` preflight loaded the fixture only in the Authoring worker, not in the Editor's trusted catalog. It displayed the built-in field, so no custom property submission was attempted on that artifact. Neither native run exercised selection or generation changes mid-draft.
+
 ## Process-isolated project scripting
 
 [Implementation plan](../plans/PROCESS_ISOLATED_SCRIPTING.md) · [Draft PR #137](https://github.com/Wolfiora/InnoEngine/pull/137)

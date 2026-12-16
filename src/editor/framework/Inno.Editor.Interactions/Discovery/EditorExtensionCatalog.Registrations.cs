@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Interactions;
 
@@ -25,6 +27,7 @@ internal sealed partial class EditorExtensionCatalog
         (EditorSceneToolAttribute metadata, IEditorSceneTool tool)[] sceneTools,
         StateRegistration[] hostState,
         object[] instances,
+        IReadOnlyDictionary<object, object[]> constructionDependencies,
         IReadOnlyDictionary<Type, EditorShortcutArguments> shortcutArguments
     ) {
         internal Guid generation { get; set; } = Guid.NewGuid();
@@ -45,6 +48,8 @@ internal sealed partial class EditorExtensionCatalog
         internal Dictionary<EditorPanelContent, (object extension, Func<bool> isCurrent)> openDrawers { get; } = [];
         internal HashSet<object> quarantinedInspectors { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModule> startedModules { get; } = new(ReferenceEqualityComparer.Instance);
+        internal DependencyGraph<string> moduleGraph { get; set; } = CreateGraph(hostModules);
+        internal string? starting { get; set; }
         internal HashSet<EditorPanel> attachedPanels { get; } = new(ReferenceEqualityComparer.Instance);
     }
 
@@ -54,7 +59,7 @@ internal sealed partial class EditorExtensionCatalog
         EditorModule module,
         bool isBuiltIn,
         string? pluginID,
-        string? projectName = null
+        AuthoringModule? authoring = null
     );
 
     internal sealed record TextLanguageRegistration(
@@ -156,7 +161,6 @@ internal sealed partial class EditorExtensionCatalog
         internal EditorHistory.HandlerUpdate handlers { get; } = handlers;
         internal List<ModuleRegistration> startedModules { get; } = [];
         internal List<PanelRegistration> attachedPanels { get; } = [];
-        internal List<ModuleRegistration> stoppedPreviousModules { get; } = [];
         internal List<PanelRegistration> detachedPreviousPanels { get; } = [];
     }
 }

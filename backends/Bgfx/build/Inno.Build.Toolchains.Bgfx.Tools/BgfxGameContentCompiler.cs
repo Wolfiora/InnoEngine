@@ -27,6 +27,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
     private readonly TypeCatalog m_types;
     private readonly BgfxShaderTargetProfile m_platform;
     private readonly GraphicsApi[] m_backends;
+    private readonly ShaderCompiler m_shaderCompiler;
     private readonly SerializationRegistry m_serialization;
     private readonly ToolRunner m_tools;
 
@@ -90,6 +91,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         }
         m_platform = platform;
         m_backends = snapshot;
+        m_shaderCompiler = new ShaderCompiler(new BgfxShadercToolchain(m_platform, m_tools));
     }
 
     /// <inheritdoc/>
@@ -126,11 +128,10 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
         ContentSnapshot snapshot = CaptureSnapshot();
         string outputRoot = Path.GetFullPath(context.outputDirectory);
         Directory.CreateDirectory(outputRoot);
-        var shaderCompiler = new ShaderCompiler(new BgfxShadercToolchain(m_platform, m_tools));
         foreach (GraphicsApi backend in m_backends.Order())
         {
             GraphicsCapabilities capabilities = m_platform.Resolve(backend).capabilities;
-            ShaderCompileTarget target = shaderCompiler.CreateTarget(
+            ShaderCompileTarget target = m_shaderCompiler.CreateTarget(
                 capabilities,
                 optimize: true,
                 debugInformation: false
@@ -140,7 +141,7 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
                 foreach (RenderShaderVariant variant in shader.variants.OrderBy(static value => value.value, StringComparer.Ordinal))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    ShaderCompilationResult result = await shaderCompiler
+                    ShaderCompilationResult result = await m_shaderCompiler
                         .CompileGraphAsync(
                             shader.asset,
                             target,

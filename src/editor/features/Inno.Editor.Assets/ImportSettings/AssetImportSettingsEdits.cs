@@ -14,42 +14,23 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Applies importer configuration through the common sidecar pipeline and stable-identity Editor history.
 /// </summary>
-[EditorModule("assets.import-settings-edits", order: 60)]
+[EditorModule("assets.import-settings-edits", order = 60)]
 public sealed partial class AssetImportSettingsEdits : EditorModule
 {
     internal const string HISTORY = "inno.assets/import-settings";
     private readonly AssetSerializationContext m_assetSerializationContext = new();
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly TypeCatalog m_types;
-    private readonly IEditorInteractionHost m_interactions;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private TypeCatalog m_types = default!;
+    private IEditorInteractionHost m_interactions = default!;
 
-    /// <summary>
-    /// Uses the authoring owners responsible for source identity, converter generations and shared undo.
-    /// </summary>
-    /// <param name="assets">
-    /// Authoritative asset pipeline.
-    /// </param>
-    /// <param name="serialization">
-    /// Current owner converter registry.
-    /// </param>
-    /// <param name="types">
-    /// Current type generation owner.
-    /// </param>
-    /// <param name="interactions">
-    /// Shared Editor history owner.
-    /// </param>
-    [ScriptingApiIgnore]
-    public AssetImportSettingsEdits(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        TypeCatalog types,
-        IEditorInteractionHost interactions
-    ) {
-        ArgumentNullException.ThrowIfNull(assets);
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(interactions);
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
         m_assets = assets;
         m_serialization = serialization;
         m_types = types;

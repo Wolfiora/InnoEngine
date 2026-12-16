@@ -6,12 +6,11 @@ using Inno.Platform;
 
 namespace Inno.Editor.SettingsEditing;
 
-[EditorModule("editor-frame-pacing", order: 20)]
-internal sealed class EditorFramePacingModule(
-    EditorSettings settings,
-    FramePacingOptions pacing
-) : EditorModule
+[EditorModule("editor-frame-pacing", order = 20)]
+internal sealed class EditorFramePacingModule : EditorModule
 {
+    private EditorSettings m_settings = null!;
+    private FramePacingOptions m_pacing = null!;
     private IDisposable? m_settingsSubscription;
 
     /// <summary>
@@ -22,8 +21,10 @@ internal sealed class EditorFramePacingModule(
     /// </param>
     protected override void OnStart(EditorContext context)
     {
-        Apply(settings);
-        m_settingsSubscription = settings.ListenChanges(Apply);
+        m_settings = context.modules.Get<EditorSettings>();
+        m_pacing = context.services.Get<FramePacingOptions>();
+        Apply(m_settings);
+        m_settingsSubscription = m_settings.ListenChanges(Apply);
     }
 
     /// <summary>
@@ -36,7 +37,7 @@ internal sealed class EditorFramePacingModule(
 
     private void Apply(EditorSettings current)
     {
-        pacing.verticalSync = VerticalSyncSetting.Get(current.Get(VerticalSyncSetting.PATH));
-        pacing.maximumFrameRate = MaximumFrameRateSetting.Get(current.Get(MaximumFrameRateSetting.PATH));
+        m_pacing.verticalSync = VerticalSyncSetting.Get(current.Get(VerticalSyncSetting.PATH));
+        m_pacing.maximumFrameRate = MaximumFrameRateSetting.Get(current.Get(MaximumFrameRateSetting.PATH));
     }
 }

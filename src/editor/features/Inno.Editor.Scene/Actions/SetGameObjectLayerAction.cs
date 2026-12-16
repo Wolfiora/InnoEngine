@@ -1,7 +1,4 @@
-using System.Linq;
 using Inno.Editor.Interactions;
-using Inno.Scene;
-using Inno.Scene.Layers;
 
 namespace Inno.Editor.Scene;
 
@@ -10,26 +7,20 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Assigns a layer to the target game objects."
 )]
-internal sealed class SetGameObjectLayerAction(SceneEdits edits) : EditorAction<GameObject, int>
+internal sealed class SetGameObjectLayerAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<int>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameObject, int> context)
-        => context.targets.Count > 0
-           && context.targets.All(target => target is GameObject gameObject && edits.CanEdit(gameObject))
-           && (uint)context.argument < GameLayer.MAX_COUNT
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Every target must be an editable object and the layer must be in range.");
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, int> context)
+        => FindTargets(context.targets) is { } targets
+           ? Availability(edits.CheckGameObjectLayers(targets, context.argument))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "A layer target has retired.");
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameObject, int> context)
-    {
-        using EditorHistoryTransaction transaction = context.history.BeginTransaction("Set Selection Layer");
-        foreach (GameObject target in context.targets.Cast<GameObject>())
-        {
-            context.cancellationToken.ThrowIfCancellationRequested();
-            edits.SetGameObjectLayer(target, new GameLayer(context.argument));
-        }
-        transaction.Commit();
-        return EditorActionResult.Success();
-    }
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, int> context)
+        => FindTargets(context.targets) is { } targets
+           ? Complete(edits.SetGameObjectLayersAsync(targets, context.argument, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "A layer target has retired.");
 }

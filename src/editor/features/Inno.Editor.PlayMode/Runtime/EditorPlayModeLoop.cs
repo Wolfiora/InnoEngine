@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using Inno.Editor.Interactions;
 using Inno.Input;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.PlayMode;
 
@@ -8,8 +12,6 @@ namespace Inno.Editor.PlayMode;
 /// </summary>
 public sealed class EditorPlayModeLoop
 {
-    private readonly IDisposable m_emptyScope = new EmptyScope();
-
     private EditorPlayModeController? m_owner;
 
     /// <summary>
@@ -38,40 +40,85 @@ public sealed class EditorPlayModeLoop
     public long acknowledgedFrame => m_owner?.world?.acknowledgedFrame ?? 0;
 
     /// <summary>
-    /// Gets the worker's ready surface extent, or null until a visible frame is ready.
+    /// Describes the active Play worker's modules and backends.
     /// </summary>
-    public (int width, int height)? presentedSize => m_owner?.world?.presentedSize;
+    /// <returns>
+    /// Detached schedule entries, or an empty list when the worker has no published hierarchy.
+    /// </returns>
+    public IReadOnlyList<EditorModuleInfo> DescribeModules()
+        => m_owner?.world?.hierarchy?.modules.Select(static row => new EditorModuleInfo(
+            row.id,
+            row.name,
+            row.typeName,
+            row.assembly,
+            row.source,
+            row.status,
+            row.lifetime,
+            row.position,
+            row.dependencies,
+            row.isModule
+        )).ToArray() ?? [];
+
+    /// <summary>
+    /// Gets the last ready size of a Play viewport in device pixels.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The logical viewport ID used to request output.
+    /// </param>
+    /// <returns>
+    /// The presented width and height, or null when the viewport has no ready output.
+    /// </returns>
+    public (int width, int height)? GetPresentedSize(string viewportID)
+        => viewportID switch
+    {
+        ScriptExecutionViewports.SCENE => m_owner?.world?.presentedViewports.scene,
+        ScriptExecutionViewports.GAME => m_owner?.world?.presentedViewports.game,
+        _ => null
+    };
 
     /// <summary>
     /// Requests a worker surface at the visible viewport size. Zero hides the surface.
     /// </summary>
+    /// <param name="viewportID">
+    /// The logical viewport requesting an output.
+    /// </param>
     /// <param name="width">
     /// Visible width in device pixels.
     /// </param>
     /// <param name="height">
     /// Visible height in device pixels.
     /// </param>
-    public void RequestGameOutput(
+    public void RequestOutput(
+        string viewportID,
         int width,
         int height
-    ) => m_owner?.RequestGameOutput(width, height);
+    ) => m_owner?.RequestOutput(viewportID, width, height);
 
     /// <summary>
-    /// Pumps detached input and presentation receipts, or ticks the local world.
+    /// Queues a gesture for the current worker's Scene camera, not its gameplay input.
+    /// </summary>
+    /// <param name="panX">
+    /// Horizontal drag relative to viewport height.
+    /// </param>
+    /// <param name="panY">
+    /// Vertical drag relative to viewport height.
+    /// </param>
+    /// <param name="zoom">
+    /// Logical wheel steps.
+    /// </param>
+    public void NavigateScene(
+        float panX,
+        float panY,
+        float zoom
+    ) => m_owner?.NavigateScene(panX, panY, zoom);
+
+    /// <summary>
+    /// Pumps detached input and presentation receipts from the Play worker.
     /// </summary>
     /// <param name="deltaTime">
     /// The elapsed frame time in seconds.
     /// </param>
     public void Tick(float deltaTime) => m_owner?.Tick(deltaTime);
-
-    /// <summary>
-    /// Binds editor presentation and interaction work to the isolated Play session while simulation is
-    /// active, or returns an inert scope while the editor is not presenting runtime copies.
-    /// </summary>
-    /// <returns>
-    /// A scope that must be disposed after the current editor presentation phase completes.
-    /// </returns>
-    public IDisposable EnterPresentationScope() => m_owner?.EnterPresentationScope() ?? m_emptyScope;
 
     /// <summary>
     /// Drains the active Play session before the product tears down editor modules, history or presentation.
@@ -96,13 +143,5 @@ public sealed class EditorPlayModeLoop
         {
             m_owner = null;
         }
-    }
-
-    private sealed class EmptyScope : IDisposable
-    {
-        /// <summary>
-        /// Completes the inert presentation scope.
-        /// </summary>
-        public void Dispose() {}
     }
 }

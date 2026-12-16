@@ -30,6 +30,12 @@ internal sealed class AvaloniaTimelineCanvas(
         .ToArray();
 
     private readonly int m_lastFrame = frameCount - 1;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<int>> m_scrubbedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Guid>> m_selectedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Guid, int>> m_moveRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<int, Guid, int>> m_rowMoveRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_deleteRequestedObservers = new();
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_addRequestedObservers = new();
     private IPointer? m_pointer;
     private bool m_showSpans;
     private int m_frame;
@@ -98,13 +104,43 @@ internal sealed class AvaloniaTimelineCanvas(
         }
     }
 
-    internal event Action<int>? scrubbed;
-    internal event Action<Guid>? selected;
-    internal event Action<Guid, int>? moveRequested;
+    internal event Action<int>? scrubbed
+    {
+        add => m_scrubbedObservers.Add(value);
+        remove => m_scrubbedObservers.Remove(value);
+    }
+
+    internal event Action<Guid>? selected
+    {
+        add => m_selectedObservers.Add(value);
+        remove => m_selectedObservers.Remove(value);
+    }
+
+    internal event Action<Guid, int>? moveRequested
+    {
+        add => m_moveRequestedObservers.Add(value);
+        remove => m_moveRequestedObservers.Remove(value);
+    }
+
     internal event Action<int, EditorTimelineKey?>? rowSelected;
-    internal event Action<int, Guid, int>? rowMoveRequested;
-    internal event Action? deleteRequested;
-    internal event Action? addRequested;
+
+    internal event Action<int, Guid, int>? rowMoveRequested
+    {
+        add => m_rowMoveRequestedObservers.Add(value);
+        remove => m_rowMoveRequestedObservers.Remove(value);
+    }
+
+    internal event Action? deleteRequested
+    {
+        add => m_deleteRequestedObservers.Add(value);
+        remove => m_deleteRequestedObservers.Remove(value);
+    }
+
+    internal event Action? addRequested
+    {
+        add => m_addRequestedObservers.Add(value);
+        remove => m_addRequestedObservers.Remove(value);
+    }
 
     /// <inheritdoc/>
     protected override void OnPointerPressed(PointerPressedEventArgs args)
@@ -133,12 +169,12 @@ internal sealed class AvaloniaTimelineCanvas(
             m_dragFrame = chosen.frame;
             if (m_pressedRow == activeRow)
             {
-                selected?.Invoke(chosen.id);
+                m_selectedObservers.snapshot?.Invoke(chosen.id);
             }
         }
         else
         {
-            scrubbed?.Invoke(FrameAt(point.X));
+            m_scrubbedObservers.snapshot?.Invoke(FrameAt(point.X));
         }
         args.Handled = true;
     }
@@ -172,8 +208,8 @@ internal sealed class AvaloniaTimelineCanvas(
             }
             if (commit && key is { } dragged && destination != dragged.frame)
             {
-                moveRequested?.Invoke(dragged.id, destination);
-                rowMoveRequested?.Invoke(row, dragged.id, destination);
+                m_moveRequestedObservers.snapshot?.Invoke(dragged.id, destination);
+                m_rowMoveRequestedObservers.snapshot?.Invoke(row, dragged.id, destination);
             }
             args.Handled = true;
         }
@@ -206,11 +242,11 @@ internal sealed class AvaloniaTimelineCanvas(
         }
         else if (m_pointer is null && args.Key is Key.Delete or Key.Back && m_selectedKey != Guid.Empty)
         {
-            deleteRequested?.Invoke();
+            m_deleteRequestedObservers.snapshot?.Invoke();
         }
         else if (m_pointer is null && args.Key == Key.K)
         {
-            addRequested?.Invoke();
+            m_addRequestedObservers.snapshot?.Invoke();
         }
         else
         {
@@ -317,7 +353,7 @@ internal sealed class AvaloniaTimelineCanvas(
     {
         if (m_dragKey is not { } key)
         {
-            scrubbed?.Invoke(FrameAt(x));
+            m_scrubbedObservers.snapshot?.Invoke(FrameAt(x));
             return;
         }
         if (m_dragging || Math.Abs(x - m_pressX) >= KEY_DRAG_THRESHOLD)

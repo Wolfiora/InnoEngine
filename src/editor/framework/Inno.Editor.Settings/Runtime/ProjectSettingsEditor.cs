@@ -12,45 +12,12 @@ namespace Inno.Editor.Settings;
 /// <summary>
 /// Owns the reloadable Editor presentations and history-aware project override workflow for runtime settings.
 /// </summary>
-[EditorModule("project-settings-editor", order: int.MinValue + 1)]
+[EditorModule("project-settings-editor", order = int.MinValue + 1)]
 public sealed partial class ProjectSettingsEditor : EditorModule
 {
-    private readonly ProjectSettingEditorCatalog m_catalog;
-    private readonly IEditorHistory m_history;
-    private readonly ProjectSettingsStore m_settings;
-
-    /// <summary>
-    /// Creates the project settings Editor service over the shared Editor history.
-    /// </summary>
-    /// <param name="interactions">
-    /// The Editor interaction service that owns Undo and Redo.
-    /// </param>
-    /// <param name="types">
-    /// The host-owned type catalog used to discover setting presentations.
-    /// </param>
-    /// <param name="settings">
-    /// The project settings store edited by this module.
-    /// </param>
-    /// <param name="serialization">
-    /// The serialization registry used to compare staged setting values.
-    /// </param>
-    /// <exception cref="ArgumentNullException">
-    /// Thrown when <paramref name="interactions"/> is <see langword="null"/>.
-    /// </exception>
-    internal ProjectSettingsEditor(
-        IEditorInteractionHost interactions,
-        TypeCatalog types,
-        ProjectSettingsStore settings,
-        SerializationRegistry serialization
-    ) {
-        ArgumentNullException.ThrowIfNull(interactions);
-        ArgumentNullException.ThrowIfNull(types);
-        ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(serialization);
-        m_history = interactions.history;
-        m_settings = settings;
-        m_catalog = new ProjectSettingEditorCatalog(types, serialization);
-    }
+    private ProjectSettingEditorCatalog m_catalog = default!;
+    private IEditorHistory m_history = default!;
+    private ProjectSettingsStore m_settings = default!;
 
     /// <summary>
     /// Gets the active project setting Editor catalog revision.
@@ -121,7 +88,19 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     /// <summary>
     /// Releases resources retained by this feature after it has stopped.
     /// </summary>
-    protected override void OnDispose() => m_catalog.Dispose();
+    protected override void OnDispose() => m_catalog?.Dispose();
+
+    /// <inheritdoc/>
+    protected override void OnStart(EditorContext context)
+    {
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        ProjectSettingsStore settings = context.services.Get<ProjectSettingsStore>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        m_history = interactions.history;
+        m_settings = settings;
+        m_catalog = new ProjectSettingEditorCatalog(types, serialization);
+    }
 
     internal byte[] CaptureDocument() => m_settings.CaptureDocument();
 

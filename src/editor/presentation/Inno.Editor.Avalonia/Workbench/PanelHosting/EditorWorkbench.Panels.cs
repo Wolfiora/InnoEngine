@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Inno.Editor.Annotations;
@@ -14,7 +15,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class EditorWorkbench
 {
-    private readonly Dictionary<EditorPanelExtension, (Control control, object content)> m_panelTabs = [];
+    private readonly Dictionary<EditorPanelExtension, (Control control, object content, AvaloniaDockRegion home)> m_panelTabs = [];
     private readonly HashSet<EditorPanelExtension> m_visiblePanels = [];
     private readonly HashSet<EditorPanelExtension> m_closingPanels = [];
     private readonly List<EditorPanelExtension> m_retiredPanels = [];
@@ -63,10 +64,29 @@ internal sealed partial class EditorWorkbench
             {
                 _ = m_closingPanels.Add(panel);
             }
-            if (!panel.isOpen || panel.isClosing
-                || (!panel.Supports<EditorContentPanel>() && !panel.Supports<AvaloniaEditorPanel>())
-                || !panel.Draw(context)
-            ) {
+            if (!panel.isOpen || (!panel.Supports<EditorContentPanel>() && !panel.Supports<AvaloniaEditorPanel>()))
+            {
+                continue;
+            }
+            if (panel.modeUnavailableReason is { } reason)
+            {
+                AvaloniaDockRegion home = m_panelTabs.TryGetValue(panel, out var previous)
+                                          ? previous.home
+                                          : AvaloniaDockRegion.Right;
+                if (previous.control is Decorator host)
+                {
+                    MoveFocusOutsidePluginPanel(host);
+                }
+                PresentPanel(panel, reason, () => new TextBlock
+                {
+                    Margin = AvaloniaContentControls.PANEL_CONTENT_INSET,
+                    Text = reason,
+                    TextWrapping = TextWrapping.Wrap
+                }, home);
+                continue;
+            }
+            if (panel.isClosing || !panel.Draw(context))
+            {
                 continue;
             }
 
@@ -203,7 +223,7 @@ internal sealed partial class EditorWorkbench
     ) {
         if (!m_panelTabs.TryGetValue(panel, out var mounted) || !ReferenceEquals(mounted.content, content))
         {
-            mounted = (createContent(), content);
+            mounted = (createContent(), content, home);
             m_panelTabs[panel] = mounted;
         }
         _ = m_visiblePanels.Add(panel);

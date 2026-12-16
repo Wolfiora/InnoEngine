@@ -4,6 +4,7 @@ using Inno.Assets;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -163,6 +164,14 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// </remarks>
     bool TryGetModule<TModule>(out TModule? module)
         where TModule : class;
+
+    /// <summary>
+    /// Captures all external modules, public built-in modules, visible dependencies and exposed services.
+    /// </summary>
+    /// <returns>
+    /// Detached descriptions that cannot retain retiring instances.
+    /// </returns>
+    IReadOnlyList<EditorModuleInfo> DescribeModules();
 
     /// <summary>
     /// Lists declarations of started Editor modules.
@@ -413,34 +422,56 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     );
 
     /// <summary>
-    /// Builds the registered Inspector controls for a visible and editable property on the Editor owner thread.
+    /// Registers exact addresses published by a live projection, without registering live objects.
     /// </summary>
-    /// <param name="target">
-    /// The exact target reference captured by the Inspector.
+    /// <param name="domain">
+    /// The domain reserved for the projected generation.
     /// </param>
-    /// <param name="property">
-    /// The serialized property key.
-    /// </param>
-    /// <param name="valueJson">
-    /// The captured property value in the shared Editor value format.
+    /// <param name="contains">
+    /// Tests whether an exact reference still exists in the projection.
     /// </param>
     /// <returns>
-    /// The visible interval's controls, or null when no applicable drawer is active.
+    /// The owner-thread lease that retires routing for this domain.
     /// </returns>
-    /// <remarks>
-    /// The presentation owns closing the returned content when it stops displaying the field.
-    /// </remarks>
-    EditorPanelContent? OpenPropertyDrawer(
-        EditorObjectReference target,
-        string property,
-        string valueJson
+    [ScriptingApiIgnore]
+    IDisposable RegisterProjectedDomain(
+        IdentityDomainID domain,
+        Func<EditorObjectReference, bool> contains
     );
+
+    /// <summary>
+    /// Replaces the selection with an ordered set of exact local or projected references.
+    /// </summary>
+    /// <param name="references">
+    /// The targets in selection order.
+    /// </param>
+    /// <param name="anchor">
+    /// The range anchor, or null to use the first target.
+    /// </param>
+    /// <returns>
+    /// False if any reference retired; the existing selection is unchanged in that case.
+    /// </returns>
+    bool TrySetSelection(
+        IReadOnlyList<EditorObjectReference> references,
+        EditorObjectReference? anchor
+    );
+
+    /// <summary>
+    /// Resolves a stable type declaration in the active Editor catalog without resolving an object.
+    /// </summary>
+    /// <param name="typeID">
+    /// The stable type ID captured by a query.
+    /// </param>
+    /// <returns>
+    /// The active declaration, or null when it is unavailable to the Editor.
+    /// </returns>
+    Type? ResolveDeclaredType(Guid typeID);
 
     /// <summary>
     /// Opens a registered Inspector property field.
     /// </summary>
     /// <param name="targetType">
-    /// The resolved live type for registration lookup.
+    /// The resolved declaration for registration lookup.
     /// </param>
     /// <param name="target">
     /// The selected target's neutral identity.
@@ -473,7 +504,7 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
     /// Opens a registered Inspector body for the supplied active target.
     /// </summary>
     /// <param name="targetType">
-    /// The resolved live type for registration lookup.
+    /// The resolved declaration for registration lookup.
     /// </param>
     /// <param name="target">
     /// The selected target's neutral identity.

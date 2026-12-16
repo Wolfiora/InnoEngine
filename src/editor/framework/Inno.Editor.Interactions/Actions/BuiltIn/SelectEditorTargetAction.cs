@@ -14,6 +14,12 @@ internal sealed class SelectEditorTargetAction : EditorAction<object>
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext<object> context)
     {
+        if (context.target is EditorObjectReference reference)
+        {
+            return context.interactions.TrySetSelection([reference], reference)
+                   ? EditorActionResult.Success()
+                   : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The selected target has retired.");
+        }
         context.interactions.SetSelection(context.target);
         return EditorActionResult.Success();
     }

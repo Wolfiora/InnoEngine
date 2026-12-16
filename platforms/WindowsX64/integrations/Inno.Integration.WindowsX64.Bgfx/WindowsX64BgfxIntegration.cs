@@ -29,31 +29,27 @@ public sealed class WindowsX64BgfxIntegration
     /// <param name="tools">
     /// The borrowed executables and shader includes, retained through every compiler created by this factory.
     /// </param>
+    /// <param name="selectedBackend">
+    /// One explicitly selected API, or null for the publication API set.
+    /// </param>
     /// <returns>
     /// A factory borrowing current authoring services without owning them or the selected tools.
     /// </returns>
     /// <exception cref="ArgumentNullException">
     /// The selected tools are null.
     /// </exception>
-    public GameContentCompilerFactory CreateContentCompilerFactory(ToolRunner tools)
-    {
+    public GameContentCompilerFactory CreateContentCompilerFactory(
+        ToolRunner tools,
+        GraphicsApi? selectedBackend = null
+    ) {
         ArgumentNullException.ThrowIfNull(tools);
+        GraphicsApi[] backends = selectedBackend is { } backend
+                                 ? [backend]
+                                 : [GraphicsApi.direct3D11, GraphicsApi.direct3D12, GraphicsApi.vulkan, GraphicsApi.openGL];
         return (
             assets,
             serialization,
             types
-        ) => new BgfxGameContentCompiler(
-            assets,
-            serialization,
-            types,
-            shaderProfile,
-            [
-                GraphicsApi.direct3D11,
-                GraphicsApi.direct3D12,
-                GraphicsApi.vulkan,
-                GraphicsApi.openGL
-            ],
-            tools
-        );
+        ) => new BgfxGameContentCompiler(assets, serialization, types, shaderProfile, backends, tools);
     }
 }

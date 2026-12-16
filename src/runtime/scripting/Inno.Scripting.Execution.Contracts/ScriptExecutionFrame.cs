@@ -11,7 +11,7 @@ namespace Inno.Scripting.Execution;
 /// <summary>
 /// Exchanges frame and preparation commands over an authenticated execution channel.
 /// </summary>
-public sealed class ScriptExecutionFrame
+public sealed partial class ScriptExecutionFrame
 {
     private const byte ADVANCE = 5;
     private const byte ADVANCED = 6;
@@ -30,8 +30,6 @@ public sealed class ScriptExecutionFrame
     private const byte OPEN_PREVIEW = 19;
     private const byte ADDRESS_PREVIEW = 20;
     private const byte CLOSE_PREVIEW = 21;
-    private const byte INSPECT_OBJECT = 22;
-    private const byte EDIT_OBJECT = 23;
     private const byte ADVANCED_WITH_CHANGES = 24;
     private const byte RENDERED_WITH_CHANGES = 25;
     private const byte RENDER_PREVIEW = 28;
@@ -57,11 +55,6 @@ public sealed class ScriptExecutionFrame
     /// Maximum simultaneous previews sharing one worker generation.
     /// </summary>
     public const int PREVIEW_LIMIT = 8;
-
-    /// <summary>
-    /// Maximum encoded property data for one Inspector operation.
-    /// </summary>
-    public const int PROPERTY_BYTES_LIMIT = ScriptExecutionChannel.FRAME_LIMIT;
 
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
@@ -522,110 +515,6 @@ public sealed class ScriptExecutionFrame
     }
 
     /// <summary>
-    /// Reads a persistent object's properties or applies a nonempty set of serialized changes between Play frames.
-    /// </summary>
-    /// <param name="channel">
-    /// The published worker's connection.
-    /// </param>
-    /// <param name="target">
-    /// Persistent identity in the worker scene.
-    /// </param>
-    /// <param name="changes">
-    /// A single bounded property payload, or empty to read.
-    /// </param>
-    /// <param name="control">
-    /// The ordered operation owner for this worker generation.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels the connection on an interrupted exchange.
-    /// </param>
-    /// <returns>
-    /// Detached snapshots on read, empty memory on successful write, or null for a rejection.
-    /// </returns>
-    public async ValueTask<ReadOnlyMemory<byte>?> InspectObjectAsync(
-        ScriptExecutionChannel channel,
-        Guid target,
-        ReadOnlyMemory<byte> changes,
-        ScriptExecutionControl control,
-        CancellationToken cancellationToken
-    ) {
-        if (target == Guid.Empty || changes.Length > ScriptExecutionChannel.FRAME_LIMIT)
-        {
-            throw new ArgumentException("A live object and a bounded property payload are required.");
-        }
-        ArgumentNullException.ThrowIfNull(control);
-        var request = new byte[1 + ScriptExecutionControl.STAMP_SIZE + GUID_SIZE];
-        request[0] = changes.IsEmpty ? INSPECT_OBJECT : EDIT_OBJECT;
-        control.Issue(request.AsSpan(1));
-        target.TryWriteBytes(request.AsSpan(1 + ScriptExecutionControl.STAMP_SIZE));
-        await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!changes.IsEmpty)
-        {
-            await channel.WriteAsync(changes, cancellationToken).ConfigureAwait(false);
-        }
-        byte[]? response = await channel.ReadAsync(1 + sizeof(long), cancellationToken).ConfigureAwait(false);
-        if (response is not { Length: 1 + sizeof(long) } || BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(1)) != control.sequence)
-        {
-            throw new InvalidDataException("The Inspector receipt is missing or out of order.");
-        }
-        if (response[0] == PROPERTY_UNAVAILABLE)
-        {
-            return null;
-        }
-        if (response[0] != PROPERTY)
-        {
-            throw new InvalidDataException("Invalid object property response.");
-        }
-        if (!changes.IsEmpty)
-        {
-            return ReadOnlyMemory<byte>.Empty;
-        }
-        return await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
-               ?? throw new EndOfStreamException("The worker closed before sending object properties.");
-    }
-
-    /// <summary>
-    /// Replies to an inspection request with a detached snapshot, write receipt or rejection.
-    /// </summary>
-    /// <param name="channel">
-    /// The worker connection that received the request.
-    /// </param>
-    /// <param name="result">
-    /// Property bytes for a read, empty memory for a committed write, or null for rejection.
-    /// </param>
-    /// <param name="control">
-    /// The ordered operation owner for this worker generation.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// Cancels the response.
-    /// </param>
-    /// <returns>
-    /// Completion after writing the receipt and any requested property data.
-    /// </returns>
-    public async ValueTask ReplyToInspectionAsync(
-        ScriptExecutionChannel channel,
-        ReadOnlyMemory<byte>? result,
-        ScriptExecutionControl control,
-        CancellationToken cancellationToken
-    ) {
-        ArgumentNullException.ThrowIfNull(control);
-        var response = new byte[1 + sizeof(long)];
-        BinaryPrimitives.WriteInt64LittleEndian(response.AsSpan(1), control.sequence);
-        if (result is not { } data || data.Length > ScriptExecutionChannel.FRAME_LIMIT)
-        {
-            response[0] = PROPERTY_UNAVAILABLE;
-            await channel.WriteAsync(response, cancellationToken).ConfigureAwait(false);
-            return;
-        }
-        response[0] = PROPERTY;
-        await channel.WriteAsync(response, cancellationToken).ConfigureAwait(false);
-        if (!data.IsEmpty)
-        {
-            await channel.WriteAsync(data, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
     /// Receives the next world command.
     /// </summary>
     /// <param name="channel">
@@ -654,7 +543,7 @@ public sealed class ScriptExecutionFrame
         }
         if (request.Length == ScriptExecutionControl.HEADER_SIZE && request[0] == ScriptExecutionControl.COMMAND)
         {
-            int length = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(46));
+            int length = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(ScriptExecutionControl.INPUT_LENGTH_OFFSET));
             if (length is < 0 or > INPUT_BYTES_LIMIT)
             {
                 throw new InvalidDataException("The Play sample exceeds its input budget.");
@@ -679,27 +568,29 @@ public sealed class ScriptExecutionFrame
         {
             return (ScriptExecutionWorldCommand.ReadState, 0, default, default);
         }
+        if (request.Length == HIERARCHY_REQUEST_SIZE && request[0] == READ_HIERARCHY)
+        {
+            return (ScriptExecutionWorldCommand.ReadHierarchy, 0, request.AsMemory(1), default);
+        }
+        if (request.Length == 1 + PICK_SIZE && request[0] == PICK_SCENE)
+        {
+            return (ScriptExecutionWorldCommand.PickScene, 0, request.AsMemory(1), default);
+        }
+        if (request.Length == INSPECTION_REQUEST_SIZE && request[0] == READ_SCENE_INSPECTION)
+        {
+            return (ScriptExecutionWorldCommand.ReadSceneInspection, 0, request[1..], default);
+        }
         if (request is [READ_PROPERTY, ..])
         {
             return (ScriptExecutionWorldCommand.ReadProperty, 0, request, default);
         }
-        if (request.Length == 1 + ScriptExecutionControl.STAMP_SIZE + GUID_SIZE && request[0] is INSPECT_OBJECT or EDIT_OBJECT)
+        if (request is [SCENE_EDIT, ..])
         {
-            if (new Guid(request.AsSpan(1 + ScriptExecutionControl.STAMP_SIZE)) == Guid.Empty)
+            if (request.Length <= SCENE_EDIT_HEADER_SIZE || request.Length > SCENE_EDIT_HEADER_SIZE + SCENE_EDIT_BYTES_LIMIT)
             {
-                throw new InvalidDataException("An inspection target must have a persistent identity.");
+                throw new InvalidDataException("The scene edit request is outside its payload budget.");
             }
-            ReadOnlyMemory<byte> inspection = request.AsMemory(1);
-            if (request[0] == EDIT_OBJECT)
-            {
-                byte[] changes = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
-                                 ?? throw new EndOfStreamException("Missing object property changes.");
-                var combined = new byte[inspection.Length + changes.Length];
-                inspection.CopyTo(combined);
-                changes.CopyTo(combined, inspection.Length);
-                inspection = combined;
-            }
-            return (ScriptExecutionWorldCommand.InspectObject, 0, inspection, default);
+            return (ScriptExecutionWorldCommand.SceneEdit, 0, request.AsMemory(1), default);
         }
         if (request.Length == 1 + GUID_SIZE && request[0] is OPEN_PREVIEW or ADDRESS_PREVIEW or CLOSE_PREVIEW)
         {

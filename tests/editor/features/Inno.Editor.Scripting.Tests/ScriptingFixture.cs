@@ -133,6 +133,8 @@ internal sealed class ScriptingFixture : IDisposable
     internal RuntimeSession editorSession
         => m_editorSession ?? throw new InvalidOperationException("The Editor runtime session has not been created.");
 
+    internal byte[] CaptureProjectSettings() => m_settings.CaptureDocument();
+
     internal void Write(
         string relativePath,
         string source
@@ -310,7 +312,33 @@ internal sealed class ScriptingFixture : IDisposable
             new EditorContext(projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             host.types,
             host.logs,
-            services.ToArray()
+            services.ToArray(),
+            moduleIDs: [
+                "scene-workspace",
+                "scene-queries",
+                "scene-edits",
+                "editor-scripting",
+                "scripting.csharp-text-language",
+                "assets.editing",
+                "asset-sample-import",
+                "assets.data-documents",
+                "assets.module-configuration",
+                "graph.documents",
+                "type-icons",
+                "editor-settings",
+                "rendering.shader-definitions",
+                "rendering.shader-documents",
+                "tests.scene-reload-probe",
+                "tests.scripting-compilation-probe",
+                ..(previews is null
+                   ? Array.Empty<string>()
+                   : new[]
+                   {
+                       "rendering.viewports",
+                       "play-mode",
+                       "preview-sessions"
+                   })
+            ]
         );
     }
 

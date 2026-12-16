@@ -26,7 +26,7 @@ public sealed partial class SceneEdits
     /// <param name="historyName">
     /// The user-facing history entry name.
     /// </param>
-    public void SetSceneIndex(
+    private void SetLocalSceneIndex(
         GameScene scene,
         int sceneIndex,
         string historyName = "Reorder Scene"
@@ -60,67 +60,6 @@ public sealed partial class SceneEdits
         );
     }
 
-    /// <summary>
-    /// Applies a hierarchy mutation and records only the affected parent and sibling-index tuples.
-    /// </summary>
-    /// <param name="gameObject">
-    /// The primary GameObject being moved.
-    /// </param>
-    /// <param name="mutation">
-    /// The hierarchy mutation to execute through the world-owned operation context.
-    /// </param>
-    /// <param name="historyName">
-    /// The user-facing history entry name.
-    /// </param>
-    /// <param name="relatedObjects">
-    /// Additional objects whose placements the mutation may change, such as promoted children.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when at least one placement changed.
-    /// </returns>
-    public bool ChangeHierarchy(
-        GameObject gameObject,
-        Action<SceneHierarchyEdit> mutation,
-        string historyName = "Move GameObject",
-        IReadOnlyCollection<GameObject>? relatedObjects = null
-    ) {
-        ArgumentNullException.ThrowIfNull(gameObject);
-        ArgumentNullException.ThrowIfNull(mutation);
-        ArgumentException.ThrowIfNullOrWhiteSpace(historyName);
-        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
-        m_workspace.EnsureEditable(gameObject.scene);
-        GameObject[] affected = (relatedObjects ?? [])
-            .Prepend(gameObject)
-            .DistinctBy(static candidate => candidate.identity.persistentID)
-            .ToArray();
-        foreach (GameObject affectedObject in affected)
-        {
-            m_workspace.EnsureEditable(affectedObject.scene);
-        }
-        SceneObjectPlacement[] before = CapturePlacements(affected);
-        SceneObjectPlacement[] after;
-        try
-        {
-            mutation(new SceneHierarchyEdit(m_workspace.world));
-            after = CapturePlacements(affected);
-        }
-        catch (Exception exception)
-        {
-            RollbackAndRethrow(exception, () => RestorePlacements(before));
-            throw;
-        }
-        if (before.SequenceEqual(after))
-        {
-            return false;
-        }
-        var data = new SceneHierarchyHistoryData(before, after, gameObject.identity.persistentID);
-        RecordWithRollback(
-            () => Record(historyName, SceneHistoryKinds.HIERARCHY, data.Encode()),
-            () => RestorePlacements(before)
-        );
-        return true;
-    }
-
     private void RestorePlacements(IReadOnlyList<SceneObjectPlacement> placements)
     {
         for (int i = 0; i < placements.Count; i++)
@@ -140,30 +79,16 @@ public sealed partial class SceneEdits
             SceneObjectPlacement placement = placements[i];
             GameObject gameObject = m_workspace.Find<GameObject>(placement.objectID)!;
             Transform? parent = placement.parentID is Guid parentID
-                                ? m_workspace.Find<GameObject>(parentID)?.transform
+                                ? (m_workspace.Find<GameObject>(parentID)
+                                   ?? throw new InvalidOperationException($"Parent '{parentID}' is unavailable.")).transform
                                 : null;
             gameObject.transform.SetParent(parent);
+            gameObject.transform.SetSiblingIndex(int.MaxValue);
         }
         foreach (SceneObjectPlacement placement in placements.OrderBy(static value => value.siblingIndex))
         {
             m_workspace.Find<GameObject>(placement.objectID)!
                 .transform.SetSiblingIndex(placement.siblingIndex);
         }
-    }
-
-    private static SceneObjectPlacement[] CapturePlacements(IReadOnlyList<GameObject> gameObjects)
-    {
-        var placements = new SceneObjectPlacement[gameObjects.Count];
-        for (int i = 0; i < gameObjects.Count; i++)
-        {
-            GameObject gameObject = gameObjects[i];
-            placements[i] = new SceneObjectPlacement(
-                gameObject.scene.identity.persistentID,
-                gameObject.identity.persistentID,
-                gameObject.transform.parent?.gameObject.identity.persistentID,
-                gameObject.transform.siblingIndex
-            );
-        }
-        return placements;
     }
 }

@@ -7,17 +7,22 @@ using Inno.Editor.PlayMode;
 
 namespace Inno.Editor.Application;
 
-[EditorModule("play-log-retention", order: 221)]
-internal sealed class EditorPlayLogRetention(
-    IEditorPlayMode playMode,
-    IEditorConsole console,
-    LogRouter logs
-) : EditorModule
+[EditorModule("play-log-retention", order = 221)]
+internal sealed class EditorPlayLogRetention : EditorModule
 {
+    private IEditorPlayMode m_playMode = null!;
+    private IEditorConsole m_console = null!;
+    private LogRouter m_logs = null!;
     private IDisposable? m_subscription;
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => m_subscription = playMode.ListenStateChanges(OnPlayStateChanged);
+    protected override void OnStart(EditorContext context)
+    {
+        m_playMode = context.modules.Get<IEditorPlayMode>();
+        m_console = context.services.Get<IEditorConsole>();
+        m_logs = context.services.Get<LogRouter>();
+        m_subscription = m_playMode.ListenStateChanges(OnPlayStateChanged);
+    }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)
@@ -31,10 +36,10 @@ internal sealed class EditorPlayLogRetention(
 
     private void OnPlayStateChanged(EditorPlayModeState state)
     {
-        if (state == EditorPlayModeState.Compiling && console.clearOnPlay)
+        if (state == EditorPlayModeState.Compiling && m_console.clearOnPlay)
         {
-            logs.Flush();
-            console.Clear();
+            m_logs.Flush();
+            m_console.Clear();
         }
     }
 }

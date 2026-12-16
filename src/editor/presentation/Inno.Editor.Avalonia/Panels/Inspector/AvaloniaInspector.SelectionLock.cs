@@ -65,7 +65,7 @@ internal sealed partial class AvaloniaInspector
             {
                 ShaderGraphInspectionTarget shader => new InspectionSelection([], false, shader: shader),
                 AnimationInspectionTarget animation => new InspectionSelection([], false, animation: animation),
-                string module when module.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
+                string module when module.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
                     => new InspectionSelection([], false, module: module),
                 AssetObject or AssetFileEntry => new InspectionSelection(m_interactions.GetSelection().references, false),
                 _ when scenes.Length != 0 => new InspectionSelection(scenes.Select(scene => scene.reference).ToArray(), true),

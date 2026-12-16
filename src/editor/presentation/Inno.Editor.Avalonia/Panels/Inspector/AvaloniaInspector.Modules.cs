@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Inno.Assets;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -12,13 +13,14 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaInspector
 {
+    private readonly AvaloniaEditorModules m_modules;
+
+    internal string? lockedModule => m_selectionLock.target?.module;
+
     private bool TryRefreshModule(object? selected)
     {
-        if (selected is not string selection
-            || !selection.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
-            || !m_interactions.TryGetModule(out EditorModuleConfiguration? configuration)
-            || configuration is null
-        ) {
+        if (selected is not string selection || !selection.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal))
+        {
             return false;
         }
 
@@ -29,20 +31,33 @@ internal sealed partial class AvaloniaInspector
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
 
-        string id = selection[EditorModulesPanel.SELECTION_PREFIX.Length..];
-        if (m_interactions.FindModule(id) is not { } module)
+        IReadOnlyList<EditorModuleInfo> rows = m_modules.Read();
+        if (rows.FirstOrDefault(item => m_modules.KeyFor(item) == selection) is not { } row)
         {
-            m_inspectorHeader.Content = CreateInspectorTitleHeader(
-                EditorIcon.Create(EditorIcon.INSPECTOR),
-                id,
-                "Editor module is unavailable"
-            );
+            ShowEmptyInspector();
             return true;
         }
-        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcon.Create(EditorIcon.INSPECTOR), module.GetType().Name, id);
 
+        string id = row.id;
+        m_inspectorHeader.Content = CreateInspectorTitleHeader(EditorIcon.Create(EditorIcon.INSPECTOR), row.name, id);
         var content = new StackPanel { Classes = { "inspector-fields" } };
         m_inspectorProperties.Children.Add(content);
+        AddField("Type", row.typeName);
+        AddField("Assembly", row.assembly);
+        AddField("Source", row.source);
+        AddField("Status", row.status);
+        AddField("Lifetime", row.lifetime);
+        if (!row.isModule) return true;
+        AddField("Start order", row.position == 0 ? "—" : row.position.ToString());
+        AddLinks("Dependencies", rows.Where(other => other.isModule && row.dependencies.Contains(other.id)));
+        AddLinks("Dependents", rows.Where(other => other.isModule && other.dependencies.Contains(id)));
+        if (m_modules.runtimeView || row.status != "Started"
+            || !m_interactions.TryGetModule(out EditorModuleConfiguration? configuration)
+            || configuration is null || m_interactions.FindModule(id) is not { } module
+        ) {
+            return true;
+        }
+        content.Children.Add(InspectorLabel("Configuration"));
         Type moduleType = module.GetType();
         var target = new EditorInspectorTarget(moduleID: id);
         if (CreateRegisteredInspector(moduleType, target) is { } custom)
@@ -102,6 +117,41 @@ internal sealed partial class AvaloniaInspector
             content.Children.Add(CreateInspectorPropertyRow(title, control));
         }
         return true;
+
+        void AddField(
+            string label,
+            string value
+        ) => content.Children.Add(CreateInspectorPropertyRow(label, new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap }));
+
+        void AddLinks(
+            string label,
+            IEnumerable<EditorModuleInfo> targets
+        ) {
+            var links = new WrapPanel();
+            foreach (EditorModuleInfo targetRow in targets)
+            {
+                string key = m_modules.KeyFor(targetRow);
+                var link = new Button { Content = targetRow.id };
+                link.Click += (
+                    _,
+                    _
+                ) => m_enqueue(() =>
+                {
+                    if (lockedModule is not null) ResetSelectionLock();
+                    m_modules.Navigate(key);
+                    m_requestRefresh();
+                });
+                links.Children.Add(link);
+            }
+            if (links.Children.Count == 0)
+            {
+                AddField(label, "None");
+            }
+            else
+            {
+                content.Children.Add(CreateInspectorPropertyRow(label, links));
+            }
+        }
     }
 
     private IReadOnlyList<AssetReferenceChoice> ReadModuleReferenceChoices(string contract)

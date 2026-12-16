@@ -79,7 +79,14 @@ public sealed class AssetHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_types, m_serialization, m_identities, m_assets, m_plugins]
+            [m_types, m_serialization, m_identities, m_assets, m_plugins],
+            moduleIDs: [
+                "assets.fallback-inspection",
+                "assets.editing",
+                "assets.import-settings-edits",
+                "assets.data-documents",
+                "assets.module-configuration"
+            ]
         );
         m_runtime.Start();
     }

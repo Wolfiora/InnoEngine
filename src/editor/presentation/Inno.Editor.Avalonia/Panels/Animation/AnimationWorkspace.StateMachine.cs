@@ -12,6 +12,7 @@ using Inno.Core.Collections;
 using Inno.Editor.Animation;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
@@ -400,7 +401,7 @@ internal sealed partial class AnimationWorkspace
         var playback = new AnimationPreviewPlayback(asset);
         var previewValues = new Dictionary<Guid, AnimationParameter>();
         Button? parameters = null;
-        IAnimationControllerPlayer? player = null;
+        AnimationPlaybackView? sample = null;
         bool simulating = false;
         Button transport = AnimationPreviewControls.PlaybackToggle(
             () => playback.isPlaying,
@@ -438,7 +439,7 @@ internal sealed partial class AnimationWorkspace
         {
             if (simulating)
             {
-                return player?.TrySampleExtensionSegment(binding, out AnimationExtensionSegment live) == true ? live : default;
+                return sample?.Sample(binding) ?? default;
             }
             return playback.Sample(binding);
         }
@@ -465,16 +466,31 @@ internal sealed partial class AnimationWorkspace
                 {
                     playback.Stop();
                 }
-                player = m_document is { } document ? AnimationDocuments.FindSelectedPlayer(m_context, document.assetID) : null;
-                current = player?.playbackStatus ?? default;
+                sample = null;
+                if (m_document is { } document && m_documents is { } documents
+                    && IsEffectivelyVisible && m_context.modules.TryGet(out SceneQueries? queries)
+                ) {
+                    m_playbackInterest ??= queries.TrackPropertyProjection();
+                    sample = documents.FindSelectedPlayback(m_context, document.assetID, m_playbackInterest);
+                }
+                else
+                {
+                    ReleasePlaybackInterest();
+                }
+                current = sample?.status ?? default;
             }
-            else if (playback.isPlaying)
+            else
             {
-                playback.Advance();
-                current = playback.status;
+                sample = null;
+                ReleasePlaybackInterest();
+                if (playback.isPlaying)
+                {
+                    playback.Advance();
+                    current = playback.status;
+                }
             }
             status.IsVisible = simulating;
-            status.Text = player is null ? "Select an Animator using this asset" : "Tracking selected Animator";
+            status.Text = sample is null ? "Select an Animator using this asset" : "Tracking selected Animator";
             AnimationPreviewControls.UpdatePlaybackToggle(transport, playback.isPlaying);
             graph?.SetPlayback(current.state, current.destinationState, current.transition, current.transitionProgress);
         }

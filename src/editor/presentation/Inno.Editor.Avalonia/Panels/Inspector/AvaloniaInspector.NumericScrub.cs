@@ -10,13 +10,13 @@ internal sealed partial class AvaloniaInspector
     private sealed class ScrubbableNumberInput(
         EditorActionValueKind kind,
         double? lowerBound,
-        double? upperBound,
-        Action<Action> enqueue,
-        Action<TextBox, bool> complete
+        double? upperBound
     ) : TextBox
     {
         /// <inheritdoc/>
         protected override Type StyleKeyOverride => typeof(TextBox);
+
+        internal Action<bool>? finishScrub { get; set; }
 
         internal void ConfigureLabel(TextBlock label)
         {
@@ -51,7 +51,7 @@ internal sealed partial class AvaloniaInspector
                         Text = next;
                     }
                 },
-                () => enqueue(() => complete(this, false))
+                cancel => finishScrub?.Invoke(cancel)
             );
         }
     }

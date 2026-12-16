@@ -12,7 +12,7 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
     private readonly Func<IRenderDevice, Func<PersistentTextureHandle, RenderTextureDescriptor>> m_describe;
     private readonly Func<IRenderDevice, Func<RenderTextureDescriptor, AvaloniaSharedImage>> m_allocate;
     private readonly Action<IRenderDevice> m_flushRetirements;
-    private readonly Func<AvaloniaGameSurface> m_createGameSurface;
+    private readonly Func<string, AvaloniaWorkerOutput?> m_createWorkerOutput;
     private readonly bool m_raiseSettingsDuringAssetDrag;
 
     /// <summary>
@@ -27,8 +27,8 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
     /// <param name="flushRetirements">
     /// Completes pending destruction of shareable textures between frames.
     /// </param>
-    /// <param name="createGameSurface">
-    /// Creates the desktop worker attachment on the presentation thread.
+    /// <param name="createWorkerOutput">
+    /// Creates an adapter for the requested worker viewport on the presentation thread.
     /// </param>
     /// <param name="raiseSettingsDuringAssetDrag">
     /// Whether native asset dragging needs temporary modeless Settings window elevation.
@@ -37,15 +37,15 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
         Func<IRenderDevice, Func<PersistentTextureHandle, RenderTextureDescriptor>> describe,
         Func<IRenderDevice, Func<RenderTextureDescriptor, AvaloniaSharedImage>> allocate,
         Action<IRenderDevice> flushRetirements,
-        Func<AvaloniaGameSurface> createGameSurface,
+        Func<string, AvaloniaWorkerOutput?> createWorkerOutput,
         bool raiseSettingsDuringAssetDrag = false
     ) : base(backendID)
     {
         ArgumentNullException.ThrowIfNull(describe);
         ArgumentNullException.ThrowIfNull(allocate);
         ArgumentNullException.ThrowIfNull(flushRetirements);
-        ArgumentNullException.ThrowIfNull(createGameSurface);
-        m_createGameSurface = createGameSurface;
+        ArgumentNullException.ThrowIfNull(createWorkerOutput);
+        m_createWorkerOutput = createWorkerOutput;
         m_describe = describe;
         m_allocate = allocate;
         m_flushRetirements = flushRetirements;
@@ -73,7 +73,7 @@ public sealed class AvaloniaPresentationProvider : PresentationBackendProvider
                 m_allocate(options.renderDevice),
                 () => m_flushRetirements(options.renderDevice)
             ),
-            m_createGameSurface(),
+            m_createWorkerOutput,
             m_raiseSettingsDuringAssetDrag
         );
     }

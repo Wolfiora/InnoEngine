@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -52,6 +54,10 @@ internal sealed partial class EditorWorkbench : UserControl
     private Point m_titlePressPosition;
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
+    private ulong? m_playHierarchyVersion;
+    private ulong? m_playPropertyVersion;
+    private PendingActionFeedback? m_pendingActionFeedback;
+    private PendingActionSelection? m_pendingActionSelection;
     private (long registrations, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
@@ -90,6 +96,10 @@ internal sealed partial class EditorWorkbench : UserControl
             ) => Execute(request, selectResult: selectResult),
             message => Status.Text = message
         );
+        m_editorModules = new AvaloniaEditorModules(
+            runtime => DescribeModules(context, runtime),
+            key => m_pending.Enqueue(() => SelectModule(key))
+        );
         m_inspector = new AvaloniaInspector(
             context,
             interactions,
@@ -103,9 +113,9 @@ internal sealed partial class EditorWorkbench : UserControl
             () => Status.Text,
             message => Status.Text = message,
             m_fileBrowser.ResolveDraggedAsset,
-            OpenCodeAsset
+            OpenCodeAsset,
+            m_editorModules
         );
-        m_editorModules = new AvaloniaEditorModules(interactions, m_pending.Enqueue);
         this.sceneView = scene;
         this.gameView = game;
         m_dock = new AvaloniaWorkbenchDock(
@@ -210,6 +220,7 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
+        m_inspector.UpdatePropertyProjection(null);
         m_inspector.ResetSelectionLock();
         m_inspector.DisposeAnimationInspector();
         m_inspector.DisposeShaderInspector();
@@ -224,6 +235,8 @@ internal sealed partial class EditorWorkbench : UserControl
         ClearPanels();
         m_projects.Retire();
         m_pending.Clear();
+        m_pendingActionFeedback = null;
+        m_pendingActionSelection = null;
     }
 
     internal void Advance(
@@ -255,7 +268,26 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
+        if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
+        {
+            ulong? hierarchy = sceneQueries!.playHierarchyVersion;
+            ulong? properties = sceneQueries.playPropertyVersion;
+            if (hierarchy != m_playHierarchyVersion || properties != m_playPropertyVersion)
+            {
+                m_playHierarchyVersion = hierarchy;
+                m_playPropertyVersion = properties;
+                m_refreshPending = true;
+            }
+        }
         AdvanceWorkspaceToolbar();
+        string? selected = SelectedModule();
+        string? locked = m_inspector.lockedModule;
+        if (m_editorModules.Refresh(selected, locked is not null) || m_selectionVersion != m_interactions.selection.version)
+        {
+            if (selected is not null && !m_editorModules.Contains(selected)) m_interactions.SetSelection(null);
+            if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
+            if (selected is not null || locked is not null) m_refreshPending = true;
+        }
         m_inspector.AdvancePropertyDrawers(
             m_hierarchy.IsEnabled && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
         );
@@ -268,12 +300,14 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             SyncSelection();
         }
+        AdvanceActionFeedback();
+        AdvanceActionSelection(sceneQueries);
+        m_inspector.UpdatePropertyProjection(sceneQueries);
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
         m_inspector.AdvanceShaderInspector();
         m_inspector.AdvanceAnimationAssetInspector();
-        m_editorModules.Refresh();
         AdvanceMenu();
         if (m_progressWindow is null)
         {
@@ -293,7 +327,7 @@ internal sealed partial class EditorWorkbench : UserControl
                 m_hierarchy.RefreshIcons(icons);
                 m_inspector.RefreshIcons(icons);
                 if (m_interactions.selection.selectedTarget is string target
-                    && target.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
+                    && target.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
                 ) {
                     m_refreshPending = true;
                 }
@@ -308,6 +342,45 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             m_statistics.Advance(context);
         }
+    }
+
+    private string? SelectedModule()
+        => m_interactions.selection.selectedTarget is string key && key.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
+           ? key
+           : null;
+
+    private void SelectModule(string? key)
+    {
+        if (key is null && SelectedModule() is null) return;
+        if (key is not null && !m_editorModules.Read().Any(row => m_editorModules.KeyFor(row) == key))
+        {
+            return;
+        }
+        m_inspector.FinishInspectorEdit();
+        m_interactions.SetSelection(key);
+    }
+
+    private IReadOnlyList<EditorModuleInfo> DescribeModules(
+        EditorContext context,
+        bool runtime
+    ) {
+        if (!runtime) return m_interactions.DescribeModules();
+        if (context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
+        {
+            return loop.DescribeModules();
+        }
+        return context.services.Get<Inno.Runtime.RuntimeSession>().DescribeModules().Select(row => new EditorModuleInfo(
+            row.id,
+            row.name,
+            row.typeName,
+            row.assembly,
+            row.source,
+            row.status,
+            row.lifetime,
+            row.position,
+            row.dependencies,
+            row.isModule
+        )).ToArray();
     }
 
     private void UpdateSidePane(
@@ -382,17 +455,84 @@ internal sealed partial class EditorWorkbench : UserControl
         bool selectResult = false
     ) {
         m_inspector.FinishInspectorEdit();
+        if (selectResult)
+        {
+            m_pendingActionSelection = null;
+        }
         EditorActionResult result = m_interactions.Execute(request);
+        if (result.completion is { } completion)
+        {
+            Status.Text = "Working…";
+            m_pendingActionFeedback = new(
+                request.action,
+                confirmation,
+                selectResult ? m_interactions.selection.version : null,
+                completion
+            );
+            return;
+        }
+        m_pendingActionFeedback = null;
+        PresentActionResult(request.action, result, confirmation, selectResult);
+    }
+
+    private void AdvanceActionFeedback()
+    {
+        if (m_pendingActionFeedback is not { completion.IsCompletedSuccessfully: true } pending)
+        {
+            return;
+        }
+        m_pendingActionFeedback = null;
+        EditorActionResult result = pending.completion.Result;
+        PresentActionResult(pending.action, result, pending.confirmation, selectResult: false);
+        m_menuNeedsRefresh = true;
+        if (pending.selectionVersion is { } version && version == m_interactions.selection.version
+            && result.succeeded && result.objects.Count != 0
+        ) {
+            m_pendingActionSelection = new(result.objects[0], version);
+        }
+    }
+
+    private void AdvanceActionSelection(SceneQueries? queries)
+    {
+        if (m_pendingActionSelection is not { } pending)
+        {
+            return;
+        }
+        if (!m_hierarchy.IsEnabled || pending.selectionVersion != m_interactions.selection.version)
+        {
+            m_pendingActionSelection = null;
+            return;
+        }
+        if (queries?.FindHierarchyTarget(pending.reference) is not null)
+        {
+            m_pendingActionSelection = null;
+            SelectActionResult(pending.reference);
+        }
+        else if (queries?.IsCurrentPlayReference(pending.reference) != true)
+        {
+            m_pendingActionSelection = null;
+        }
+    }
+
+    private void PresentActionResult(
+        string action,
+        EditorActionResult result,
+        string? confirmation,
+        bool selectResult
+    ) {
         Status.Text = result.succeeded ? confirmation : result.message;
-        if (result.succeeded && request.action == AssetActionIDs.OPEN && result.objects.Count == 1)
+        if (result.succeeded && action == AssetActionIDs.OPEN && result.objects.Count == 1)
         {
             OpenShaderGraph(result.objects[0]);
         }
         if (selectResult && result.succeeded && result.objects.Count != 0)
         {
-            _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.SELECT, [result.objects[0]]));
+            SelectActionResult(result.objects[0]);
         }
     }
+
+    private void SelectActionResult(EditorObjectReference reference)
+        => _ = m_interactions.Execute(new EditorActionRequest(AvaloniaHierarchy.SELECT, [reference]));
 
     private void OnTitleToolbarPressed(
         object? sender,
@@ -527,4 +667,16 @@ internal sealed partial class EditorWorkbench : UserControl
         object? sender,
         RoutedEventArgs args
     ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaInspector.REDO)));
+
+    private sealed record PendingActionFeedback(
+        string action,
+        string? confirmation,
+        ulong? selectionVersion,
+        Task<EditorActionResult> completion
+    );
+
+    private readonly record struct PendingActionSelection(
+        EditorObjectReference reference,
+        ulong selectionVersion
+    );
 }

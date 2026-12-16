@@ -12,6 +12,16 @@ namespace Inno.Editor.Application.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
+    public void ModuleInspectionExposesSceneFeaturesAndOmitsDocumentStorage()
+    {
+        using InteractionFixture host = OpenInteractions(CreateOptions());
+        EditorModuleInfo[] rows = [..host.interactions.DescribeModules()];
+        Assert.Contains(rows, row => row.isModule && row.name == nameof(SceneQueries) && row.source == "Built-in");
+        Assert.Contains(rows, row => row.isModule && row.name == nameof(SceneEdits) && row.source == "Built-in");
+        Assert.DoesNotContain(rows, row => row.name is "SceneDocumentStore" or "GraphDocumentStore");
+    }
+
+    [Fact]
     public void NeutralSceneQueriesDiscoverTargetsAndTypesForTheSharedActionPath()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
@@ -83,7 +93,8 @@ public sealed partial class EditorHostTests
         worker.Start();
         worker.Join();
         Assert.IsType<InvalidOperationException>(wrongThread);
-        Assert.True(scene.DestroyObject(owner));
+        Assert.Throws<InvalidOperationException>(() => scene.DestroyObject(owner));
+        Assert.True(first.interactions.Execute(new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [ownerReference])).succeeded);
         Assert.Throws<ArgumentException>(() => queries.GetComponents(ownerReference));
         Assert.Equal("Captured", captured.name);
         other.Dispose();

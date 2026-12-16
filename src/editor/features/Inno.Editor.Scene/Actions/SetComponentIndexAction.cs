@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -8,19 +7,20 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Moves the target component to another position on its game object."
 )]
-internal sealed class SetComponentIndexAction(SceneEdits edits) : EditorAction<GameComponent, int>
+internal sealed class SetComponentIndexAction(
+    SceneEdits edits,
+    SceneQueries queries
+) : SceneEditAction<int>(queries)
 {
     /// <inheritdoc/>
-    protected override EditorActionAvailability Query(EditorActionContext<GameComponent, int> context)
-        => context.targets.Count == 1 && edits.CanEdit(context.target)
-           && context.argument >= 0 && context.argument < context.target.gameObject.GetComponents().Count
-           ? EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("Select exactly one editable component and an index within its object.");
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, int> context)
+        => FindTargets(context.targets) is [SceneObjectSnapshot target]
+           ? Availability(edits.CheckIndex(target, SceneObjectKind.Component, context.argument))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose one current component.");
 
     /// <inheritdoc/>
-    protected override EditorActionResult Execute(EditorActionContext<GameComponent, int> context)
-    {
-        edits.SetComponentIndex(context.target, context.argument);
-        return EditorActionResult.Success();
-    }
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, int> context)
+        => FindTargets(context.targets) is [SceneObjectSnapshot target]
+           ? Complete(edits.SetComponentIndexAsync(target, context.argument, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "Choose one current component.");
 }

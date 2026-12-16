@@ -25,6 +25,11 @@ public sealed class GenerationCoordinator
     private RetirementPendingException? m_retirementFailure;
 
     /// <summary>
+    /// Reports a terminal failure after the last collection attempt.
+    /// </summary>
+    public Action<AssemblyUnloadException>? reportUnloadFailure { get; init; }
+
+    /// <summary>
     /// Gets the gate state shared by reload, Play, Build and Export owners.
     /// </summary>
     public GenerationState state
@@ -437,6 +442,10 @@ public sealed class GenerationCoordinator
         catch (Exception exception)
         {
             Fault(exception);
+            if (exception is AssemblyUnloadException failure)
+            {
+                reportUnloadFailure?.Invoke(failure);
+            }
             throw;
         }
         finally

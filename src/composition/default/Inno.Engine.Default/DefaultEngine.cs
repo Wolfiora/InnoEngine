@@ -1,7 +1,11 @@
+using System;
 using System.Collections.Generic;
 using Inno.Animation.Runtime;
-using Inno.Rendering.Runtime;
+using Inno.Audio;
+using Inno.Audio.Runtime;
+using Inno.Core.Diagnostics;
 using Inno.Runtime.Contracts;
+using Inno.Scene;
 
 namespace Inno.Engine.Default;
 
@@ -10,41 +14,86 @@ namespace Inno.Engine.Default;
 /// </summary>
 public sealed class DefaultEngine
 {
-    private readonly InputSubsystem m_input = new();
-    private readonly StorageSubsystem m_storage = new();
-    private readonly TextSubsystem m_text = new();
-    private readonly UISubsystem m_ui = new();
-    private readonly AudioSubsystem m_audio = new();
-    private readonly RenderingSubsystem m_rendering = new();
-
     /// <summary>
-    /// Creates the complete default session bindings from local subsystem declarations.
+    /// Creates the platform objects consumed by the default session modules.
     /// </summary>
     /// <param name="context">
-    /// The strongly typed composition inputs borrowed during composition.
+    /// The selected platform adapters and session resources.
     /// </param>
     /// <returns>
-    /// The bindings whose instances the receiving session owns.
+    /// The fixed backend set for the session.
     /// </returns>
-    public IReadOnlyList<RuntimeSubsystemBinding> CreateSessionSubsystems(EngineSessionComposition context)
+    public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context)
         => [
-            m_input.Create(context),
-            m_storage.Create(context),
-            m_text.Create(context),
-            m_ui.Create(context),
-            AnimationRuntime.CreateBinding(),
-            m_audio.Create(context)
+            context.inputSource.CreateBackend(),
+            new AnimationRuntimeOptions(),
+            context.createStorage(),
+            context.adapters.text.CreateBackend(context.selection.text),
+            context.adapters.ui.CreateBackend(context.selection.ui),
+            new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes)),
+            context.audioOverride ?? CreateAudioBackend(
+                () => context.adapters.audio.CreateDevice(context.selection.audio),
+                context.audioSettings
+            )
         ];
 
     /// <summary>
-    /// Creates the default host bindings over the product-configured rendering runtime.
+    /// Configures audio with explicit muted fallback when device opening fails.
     /// </summary>
-    /// <param name="context">
-    /// The rendering runtime whose domain resources are owned by this host.
+    /// <param name="createDevice">
+    /// Acquires a device, also used after device loss.
+    /// </param>
+    /// <param name="audioSettings">
+    /// Reads the active project settings.
     /// </param>
     /// <returns>
-    /// The bindings owned by the host pipeline.
+    /// The session audio backend.
     /// </returns>
-    public IReadOnlyList<RuntimeSubsystemBinding> CreateHostSubsystems(RenderRuntime context)
-        => [m_rendering.Create(context)];
+    public static AudioBackend CreateAudioBackend(
+        Func<IAudioDevice> createDevice,
+        Func<AudioProjectSettings> audioSettings
+    ) {
+        AudioProjectSettings settings = audioSettings();
+        return new AudioBackend(
+            Open,
+            createDevice,
+            new AudioRuntimeOptions
+            {
+                maxVoices = settings.maxVoices,
+                decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
+                automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
+            },
+            (
+                runtime,
+                _
+            ) =>
+            {
+                if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
+                    || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume)
+                ) {
+                    throw new InvalidOperationException("The configured audio mixer or volume could not be applied.");
+                }
+            }
+        );
+
+        IAudioDevice Open(IDiagnosticReporter diagnostics)
+        {
+            try
+            {
+                return createDevice();
+            }
+            catch (Exception exception)
+            {
+                diagnostics.Publish(
+                    new Diagnostic(
+                        "AUDIO_DEVICE_INIT_FAILED",
+                        $"Audio output could not start; this session is explicitly muted: {exception.Message}",
+                        DiagnosticSeverity.Warning,
+                        "AudioAdapter"
+                    )
+                );
+                return new MutedAudioDevice();
+            }
+        }
+    }
 }

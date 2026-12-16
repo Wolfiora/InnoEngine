@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets.Pipeline;
@@ -7,13 +8,19 @@ using Inno.Build;
 using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
+using Inno.Core.Settings;
+using Inno.Plugins.Authoring;
+using Inno.Runtime;
 
 namespace Inno.Editor.Project;
 
 internal sealed class EditorExecutionContent(
     string projectDirectory,
     AssetPipeline assets,
-    SerializationRegistry serialization
+    ProjectSettingsStore settings,
+    PluginEnvironment plugins,
+    SerializationRegistry serialization,
+    IGameContentCompiler? targetCompiler
 ) : IDisposable
 {
     private readonly PathBoundary m_paths = new();
@@ -22,6 +29,8 @@ internal sealed class EditorExecutionContent(
     private string? m_directory;
     private string? m_identity;
     private string? m_pack;
+    private byte[]? m_projectSettings;
+    private byte[]? m_pluginSettings;
     private int m_useState;
 
     /// <inheritdoc/>
@@ -55,9 +64,22 @@ internal sealed class EditorExecutionContent(
             // Capture the authoring generation on the caller's owner thread before yielding.
             string directory = m_directory ??= CreateStorage(cancellationToken);
             using SerializationGeneration generation = serialization.CaptureGeneration();
+            byte[] projectSettings = settings.CaptureDocument();
+            GameRuntimePlugin[] contributors = plugins.activePlugins.Select(static plugin => new GameRuntimePlugin
+            {
+                id = plugin.manifest.pluginId,
+                dependencies = plugin.manifest.dependencies.ToArray(),
+                overrides = plugin.manifest.overrides.ToArray(),
+                settings = plugin.manifest.settingContributions.ToArray()
+            }).ToArray();
+            byte[] pluginSettings = generation.Encode(
+                writer => new RuntimeProjectSettings().WritePlayContributors(writer, contributors)
+            );
             string raw = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Raw"));
+            string target = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Target"));
             string packed = m_paths.RequireUnlinkedPath(directory, Path.Combine(directory, "Packed"));
             DeleteRaw(raw);
+            DeleteRaw(target);
             if (Directory.Exists(packed))
             {
                 foreach (string file in m_paths.EnumerateFiles(packed))
@@ -68,13 +90,35 @@ internal sealed class EditorExecutionContent(
                     }
                 }
             }
-            string? retained = File.Exists(m_pack) ? m_identity : null;
+            string? retained = File.Exists(m_pack) && projectSettings.AsSpan().SequenceEqual(m_projectSettings)
+                               && pluginSettings.AsSpan().SequenceEqual(m_pluginSettings)
+                               ? m_identity
+                               : null;
             try
             {
-                string identity = await assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken)
-                    .ConfigureAwait(false);
+                Task<string> export = assets.ExportRuntimeArtifactsIfChangedAsync(raw, retained, cancellationToken);
+                long assetRevision = assets.revision;
+                string identity = await export.ConfigureAwait(false);
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
+                    if (targetCompiler is not null)
+                    {
+                        await StageTargetAsync(raw, target, generation, cancellationToken).ConfigureAwait(false);
+                        if (assetRevision != assets.revision)
+                        {
+                            throw new InvalidOperationException("Assets changed while staging Play target artifacts. Retry Play.");
+                        }
+                    }
+                    await File.WriteAllBytesAsync(
+                        Path.Combine(raw, SettingsFileNames.PROJECT),
+                        projectSettings,
+                        cancellationToken
+                    ).ConfigureAwait(false);
+                    await File.WriteAllBytesAsync(
+                        Path.Combine(raw, RuntimeProjectSettings.PLUGIN_SETTINGS_KEY),
+                        pluginSettings,
+                        cancellationToken
+                    ).ConfigureAwait(false);
                     (string path, _) = await m_writer.WriteAsync(raw, packed, generation, cancellationToken)
                         .ConfigureAwait(false);
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
@@ -83,11 +127,14 @@ internal sealed class EditorExecutionContent(
                     }
                     m_pack = path;
                     m_identity = identity;
+                    m_projectSettings = projectSettings;
+                    m_pluginSettings = pluginSettings;
                 }
             }
             finally
             {
                 DeleteRaw(raw);
+                DeleteRaw(target);
             }
             return await consume(m_pack!, cancellationToken).ConfigureAwait(false);
         }
@@ -100,6 +147,31 @@ internal sealed class EditorExecutionContent(
         finally
         {
             Volatile.Write(ref m_useState, 0);
+        }
+    }
+
+    private async Task StageTargetAsync(
+        string raw,
+        string target,
+        SerializationGeneration generation,
+        CancellationToken cancellationToken
+    ) {
+        IGameContentCompiler compiler = targetCompiler!;
+        var context = new GameBuildContentContext(new BuildProfile { target = compiler.target }, target, generation);
+        try
+        {
+            await context.StageAsync(compiler, raw, Task.CompletedTask, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception failure)
+        {
+            throw new InvalidOperationException(
+                $"Play target artifact staging failed for '{compiler.target}': {failure.Message}",
+                failure
+            );
         }
     }
 

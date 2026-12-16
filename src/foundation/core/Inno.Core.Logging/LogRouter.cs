@@ -29,10 +29,10 @@ public sealed class LogRouter : IDisposable
     private readonly int m_drainBudget;
     private readonly SemaphoreSlim m_signal = new(0);
     private readonly IDedicatedThreadLease? m_worker;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<ILogSink, Exception>> m_sinkFailed = new();
     private volatile bool m_running = true;
     private volatile LogLevel m_minimumLevel = LogLevel.Debug;
     private volatile bool m_disposed;
-    private Action<ILogSink, Exception>? m_sinkFailed;
     private int m_deliveryThreadID;
     private ILogSink[] m_sinkSnapshot = [];
 
@@ -86,14 +86,14 @@ public sealed class LogRouter : IDisposable
             lock (m_sinksLock)
             {
                 ObjectDisposedException.ThrowIf(m_disposed, this);
-                m_sinkFailed += value;
+                m_sinkFailed.Add(value);
             }
         }
         remove
         {
             lock (m_sinksLock)
             {
-                m_sinkFailed -= value;
+                m_sinkFailed.Remove(value);
             }
         }
     }
@@ -386,7 +386,7 @@ public sealed class LogRouter : IDisposable
             sinks = m_sinks.ToArray();
             m_sinks.Clear();
             Volatile.Write(ref m_sinkSnapshot, []);
-            m_sinkFailed = null;
+            m_sinkFailed.Clear();
         }
         List<Exception>? failures = null;
         for (int index = 0; index < sinks.Length; index++)
@@ -513,7 +513,7 @@ public sealed class LogRouter : IDisposable
         ILogSink sink,
         Exception exception
     ) {
-        Action<ILogSink, Exception>? handlers = m_sinkFailed;
+        Action<ILogSink, Exception>? handlers = m_sinkFailed.snapshot;
         if (handlers is null)
         {
             ReportFailureToConsole($"Log sink '{sink.GetType().FullName}' failed and was quarantined: {exception}");

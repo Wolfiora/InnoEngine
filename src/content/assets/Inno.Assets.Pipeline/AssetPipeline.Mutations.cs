@@ -186,7 +186,7 @@ public sealed partial class AssetPipeline
             loader.ApplySourceChanges([change]);
             fileSystem.Refresh();
             AssetChange[] committed = CreateCommittedChanges(loader, [change], previousIDs, requiresFullRescan: false);
-            InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+            InvokeObservers(m_changed.snapshot, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
         }
         catch
         {
@@ -273,7 +273,7 @@ public sealed partial class AssetPipeline
             }
         }
         DeleteTransactionDirectorySafely(transactionRoot);
-        InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+        InvokeObservers(m_changed.snapshot, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
         CollectArtifactsIfDue(loader, force: true);
     }
 
@@ -329,7 +329,7 @@ public sealed partial class AssetPipeline
                 new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase),
                 requiresFullRescan: false
             );
-            InvokeObservers(m_changed, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
+            InvokeObservers(m_changed.snapshot, new AssetChangeSet(Interlocked.Increment(ref m_revision), committed));
         }
         catch
         {

@@ -13,7 +13,7 @@ using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
-using Inno.Scene;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
@@ -35,6 +35,7 @@ internal sealed partial class AvaloniaInspector
     private TextBlock? m_animationHeaderTitle;
     private Button? m_animationApply;
     private Action? m_advanceAnimationAsset;
+    private ScenePropertyProjectionInterest? m_animationPlaybackInterest;
     private AnimationAssetPreview? m_animationAssetPreview;
     private AnimationWorkspace.AnimationInspection? m_animationPresentation;
     private (Guid assetID, Guid revision, AssetPath path, AssetArtifactKey artifact)? m_animationAssetSnapshot;
@@ -44,6 +45,10 @@ internal sealed partial class AvaloniaInspector
         if (m_inspectorProperties.Children.Contains(m_animationAssetInspector) && m_animationAssetInspector.IsEffectivelyVisible)
         {
             m_advanceAnimationAsset?.Invoke();
+        }
+        else
+        {
+            ReleaseAnimationPlaybackInterest();
         }
     }
 
@@ -259,8 +264,9 @@ internal sealed partial class AvaloniaInspector
                 SetInspectorHeaderActions(apply);
             }
 
-            EditorObjectReference? shownPlayer = null;
-            Action<IAnimationPlaybackParameters?>? update = null;
+            (EditorObjectReference reference, Guid playbackID)? shownPlayback = null;
+            AnimationPlaybackView? playback = null;
+            Action<AnimationPlaybackView?, bool>? update = null;
             m_advanceAnimationAsset = Advance;
             Advance();
 
@@ -276,53 +282,62 @@ internal sealed partial class AvaloniaInspector
                 {
                     apply.IsVisible = !play;
                 }
-                IAnimationControllerPlayer? player = play ? AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) : null;
-                preview.Advance(play, player);
+                playback = null;
+                if (play && m_animationAssetInspector.IsEffectivelyVisible
+                    && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
+                ) {
+                    m_animationPlaybackInterest ??= queries.TrackPropertyProjection();
+                    playback = documents.FindSelectedPlayback(m_context, snapshot.assetID, m_animationPlaybackInterest);
+                }
+                else
+                {
+                    ReleaseAnimationPlaybackInterest();
+                }
+                preview.Advance(play, playback);
                 if (!play)
                 {
                     runtime.Content = null;
-                    shownPlayer = null;
+                    shownPlayback = null;
                     update = null;
                     return;
                 }
-                EditorObjectReference? reference = player is GameComponent component ? EditorObjectReference.Capture(component) : null;
-                if (runtime.Content is null || shownPlayer != reference)
+                (EditorObjectReference, Guid)? key = playback is { } sample ? (sample.reference, sample.status.playbackID) : null;
+                if (runtime.Content is null || shownPlayback != key)
                 {
-                    shownPlayer = reference;
-                    if (reference is { } live && player is IAnimationPlaybackParameters && player.controller is { } controller)
+                    shownPlayback = key;
+                    if (playback is { } current)
                     {
-                        var (liveParameters, _, refresh) = new AnimationParameterControls(controller.parameters).CreateEditor(
+                        var (liveParameters, _, refresh) = new AnimationParameterControls(current.parameters).CreateEditor(
                             false,
                             Order,
-                            value => WriteLive(live, value)
+                            WriteParameter
                         );
                         runtime.Content = liveParameters;
                         update = refresh;
                     }
                     else
                     {
-                        string message = reference is null
-                                         ? "Select an Animator using this asset to edit playback values."
-                                         : "This Animator does not expose its current parameter values.";
-                        runtime.Content = InspectorLabel(message);
+                        runtime.Content = InspectorLabel("Select an Animator using this asset to view playback values.");
                         update = null;
                     }
                 }
-                update?.Invoke(player as IAnimationPlaybackParameters);
+                update?.Invoke(playback, mode?.isPaused == true);
             }
 
-            void WriteLive(
-                EditorObjectReference target,
-                AnimationParameter value
-            ) => m_enqueue(() =>
+            void WriteParameter(AnimationParameter value)
             {
-                if (m_animationAssetSnapshot == snapshot
-                    && AnimationDocuments.FindSelectedPlayer(m_context, snapshot.assetID) is GameComponent current
-                    && EditorObjectReference.Capture(current) == target
-                ) {
-                    m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", value, [target]), null);
+                if (playback is not { } sample || sample.CreateEdit(value) is not { } edit)
+                {
+                    return;
                 }
-            });
+                m_enqueue(() =>
+                {
+                    if (m_animationAssetSnapshot == snapshot && shownPlayback == (sample.reference, sample.status.playbackID))
+                    {
+                        m_execute(m_interactions.CreateRequest("animation/set-playback-parameter", edit, [sample.reference]), null);
+                    }
+                });
+            }
         }
         catch (Exception error) when (
             error is IOException or InvalidOperationException or UnauthorizedAccessException or KeyNotFoundException
@@ -355,6 +370,13 @@ internal sealed partial class AvaloniaInspector
         m_animationAssetInspector.Content = null;
         m_animationAssetSnapshot = null;
         m_advanceAnimationAsset = null;
+        ReleaseAnimationPlaybackInterest();
+    }
+
+    private void ReleaseAnimationPlaybackInterest()
+    {
+        m_animationPlaybackInterest?.Dispose();
+        m_animationPlaybackInterest = null;
     }
 
     private void ClearAnimationInspector()

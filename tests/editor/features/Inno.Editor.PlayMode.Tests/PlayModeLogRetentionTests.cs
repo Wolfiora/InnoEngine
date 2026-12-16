@@ -7,7 +7,6 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Input;
 using Inno.Core.Logging;
-using Inno.Editor.Application;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
 using Inno.Editor.Interactions;
@@ -16,9 +15,9 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Editor.PlayMode.Tests;
 
-public sealed class PlayModeLogRetentionTests : IDisposable
+public sealed partial class PlayModeLogRetentionTests : IDisposable
 {
-    private readonly FakePlayMode m_playMode = new();
+    private readonly FakePlayMode m_playMode;
     private readonly DiagnosticHub m_diagnosticHub = new();
     private readonly LogRouter m_logRouter = new();
     private readonly IDisposable m_diagnosticScope;
@@ -38,16 +37,21 @@ public sealed class PlayModeLogRetentionTests : IDisposable
         m_console.Start();
         Directory.CreateDirectory(m_project);
         m_modules = new ModuleHost(
-            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorProductSession).Assembly) }
+            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(PlayModeLogRetentionTests).Assembly) }
         );
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
         m_runtime = new EditorInteractionRuntime(
             new EditorContext(m_project, new EditorKeyboardPolicy(KeyModifier.Control, "Ctrl")),
             m_types,
             m_logRouter,
-            [m_console, m_playMode]
+            [m_console],
+            moduleIDs: [
+                "test.play",
+                "play-log-retention"
+            ]
         );
         m_runtime.Start();
+        m_playMode = m_runtime.context.modules.Get<FakePlayMode>();
     }
 
     public void Dispose()
@@ -212,12 +216,13 @@ public sealed class PlayModeLogRetentionTests : IDisposable
         )
     );
 
-    private sealed class FakePlayMode : IEditorPlayMode
+    [EditorModule("test.play")]
+    private sealed class FakePlayMode : EditorModule, IEditorPlayMode
     {
         private readonly EventDispatcher m_stateDispatcher = new();
         private readonly EventHub m_stateEvents;
 
-        internal FakePlayMode()
+        public FakePlayMode()
         {
             m_stateEvents = m_stateDispatcher.CreateHub();
         }

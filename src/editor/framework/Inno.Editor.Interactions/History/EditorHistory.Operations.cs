@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.Interactions;
 
@@ -173,6 +174,28 @@ internal sealed partial class EditorHistory
             {
                 m_change.Dispose();
             }
+        }
+
+        internal ValueTask<EditorHistoryResult>? StartAsync(EditorHistoryDirection direction)
+        {
+            EditorHistoryAvailability availability = m_owner.Query(m_change, direction);
+            if (!availability.isAvailable)
+            {
+                return ValueTask.FromResult(EditorHistoryResult.Failure(availability.message));
+            }
+            EditorHistoryHandler handler = m_owner.m_handlers[m_change.kind];
+            return handler.requiresAsyncInternal
+                   ? handler.ApplyInternalAsync(m_owner.m_context!, m_change, direction)
+                   : null;
+        }
+
+        internal IDisposable? ObserveAvailability()
+        {
+            if (!m_owner.ValidateProtocol(m_change).isAvailable)
+            {
+                return null;
+            }
+            return m_owner.m_handlers[m_change.kind].ObserveAvailabilityInternal(m_change);
         }
 
         internal override EditorHistoryAvailability ValidateProtocol() => m_owner.ValidateProtocol(m_change);

@@ -145,11 +145,11 @@ internal sealed class AudioMixerOwner : IDisposable
         return true;
     }
 
-    internal void SetSuspended(bool suspended)
+    internal bool TrySetSuspended(bool suspended)
     {
         if (suspended == m_suspended)
         {
-            return;
+            return true;
         }
         var masters = new List<KeyValuePair<AudioBusHandle, bool>>(m_retiredMasterPauses)
         {
@@ -162,14 +162,27 @@ internal sealed class AudioMixerOwner : IDisposable
             {
                 if (!m_device.SetBusPaused(handle, paused || suspended))
                 {
-                    throw new InvalidOperationException("The audio backend rejected application suspension.");
+                    break;
                 }
                 applied++;
             }
         }
         catch (Exception failure)
         {
-            List<Exception> failures = [failure];
+            RollBack(failure);
+            throw;
+        }
+        if (applied != masters.Count)
+        {
+            RollBack(null);
+            return false;
+        }
+        m_suspended = suspended;
+        return true;
+
+        void RollBack(Exception? failure)
+        {
+            List<Exception>? failures = null;
             for (int index = applied - 1; index >= 0; index--)
             {
                 try
@@ -182,18 +195,17 @@ internal sealed class AudioMixerOwner : IDisposable
                 }
                 catch (Exception rollback)
                 {
-                    failures.Add(rollback);
+                    (failures ??= [failure ?? new InvalidOperationException("The audio backend rejected application suspension.")])
+                        .Add(rollback);
                 }
             }
-            if (failures.Count > 1)
+            if (failures is not null)
             {
                 var rollbackFailure = new AggregateException("Audio suspension and rollback failed.", failures);
                 m_retirementFailed(rollbackFailure);
                 throw rollbackFailure;
             }
-            throw;
         }
-        m_suspended = suspended;
     }
 
     internal void Install(

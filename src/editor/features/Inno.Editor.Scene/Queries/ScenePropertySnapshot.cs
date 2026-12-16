@@ -10,18 +10,39 @@ namespace Inno.Editor.Scene;
 public sealed class ScenePropertySnapshot
 {
     internal ScenePropertySnapshot(
+        EditorObjectReference target,
         InspectionPropertyState inspection,
         IReadOnlyList<EditorActionValueContract> contracts,
         string? json,
         string unavailableReason,
-        EditorValueInspection? captured = null
+        EditorValueInspection? captured = null,
+        string readOnlyReason = "",
+        bool requiresPausedPlay = false
     ) {
+        this.target = target;
         this.inspection = inspection;
         this.contracts = contracts;
         this.json = json;
         this.unavailableReason = unavailableReason;
         this.captured = captured;
+        this.readOnlyReason = readOnlyReason;
+        this.requiresPausedPlay = requiresPausedPlay;
     }
+
+    /// <summary>
+    /// Gets the exact owner of the captured value.
+    /// </summary>
+    public EditorObjectReference target { get; }
+
+    /// <summary>
+    /// Gets the declaration's reason for not allowing changes, if applicable.
+    /// </summary>
+    public string readOnlyReason { get; }
+
+    /// <summary>
+    /// Gets whether an otherwise writable value can only be edited while Play is paused.
+    /// </summary>
+    public bool requiresPausedPlay { get; }
 
     /// <summary>
     /// Gets the property key, display metadata, current editability and declared numeric bounds.

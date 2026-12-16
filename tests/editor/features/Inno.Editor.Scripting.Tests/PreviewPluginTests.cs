@@ -21,6 +21,7 @@ using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Rendering;
+using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Types;
 using Inno.Input.Runtime;
@@ -107,7 +108,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createSubsystems = (
+            createBackends = (
                 session,
                 resources,
                 viewportID
@@ -115,13 +116,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-                return
-                [
-                    RuntimeSubsystemBinding.For<InputRuntime>(
-                        _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
-                    ),
-                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage()))
-                ];
+                return [input.CreateBackend(), new TransientApplicationStorage()];
             }
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
         runtime.Start();
@@ -215,7 +210,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                     && !ReferenceEquals(scripting.lastCompilation, previousResult)
                     && scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed
                 ),
-                () => scripting.progress.status
+                () => scripting.progress.status,
+                timeoutMilliseconds: previousResult is null ? 30_000 : 15_000
             );
             return Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         }
@@ -265,10 +261,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.False(completion.IsCompleted);
         Assert.Equal(EditorPreviewCaptureState.Pending, Assert.Single(previews.Capture()).captureState);
         rendering.readiness = RenderTargetArtifactStatus.Ready;
-        for (int frame = 0; frame < 5 && !completion.IsCompleted; frame++)
-        {
-            runtime.Update(new EditorFrame());
-        }
+        PumpEditorUntil(fixture, runtime, () => completion.IsCompleted, () => "Waiting for published capture");
         Assert.True(completion.IsCompletedSuccessfully);
         EditorActionResult completed = completion.Result;
         Assert.True(completed.succeeded, completed.message);
@@ -293,7 +286,9 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         runtime.Update(new EditorFrame());
         VerifyCaptureOutcome(completion, EditorActionStatus.Succeeded);
         Assert.Equal(png, File.ReadAllBytes(path));
+        rendering.readiness = RenderTargetArtifactStatus.Pending;
         VerifyCaptureHandoff(fixture, runtime, client, scene, path, artifact);
+        rendering.readiness = RenderTargetArtifactStatus.Ready;
         return new WeakReference(artifact);
     }
 
@@ -332,7 +327,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             Assert.Equal(EditorActionStatus.Running, other.Execute(Capture(competing)).status);
         }
         cancellation.Cancel();
-        runtime.Update(new EditorFrame());
+        PumpEditorUntil(fixture, runtime, () => pending.completion!.IsCompleted, () => "Waiting for capture cancellation");
         VerifyCaptureOutcome(Assert.IsAssignableFrom<Task<EditorActionResult>>(pending.completion), EditorActionStatus.Canceled);
         Assert.True(Render(client, scene, 320, 200).succeeded);
 
@@ -394,6 +389,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         byte[] previous = [0x2A];
         File.WriteAllBytes(canceledPath, previous);
         var barrier = new TaskCompletionSource();
+        CancellationToken previousReadback = rendering.readbackCancellation;
         rendering.holdReadback = barrier;
         using var cancellation = new CancellationTokenSource();
         EditorActionResult canceledCapture = client.Execute(
@@ -405,17 +401,19 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             cancellation.Token
         );
         Task<EditorActionResult> canceled = Assert.IsAssignableFrom<Task<EditorActionResult>>(canceledCapture.completion);
-        for (int frame = 0; frame < 5; frame++)
-        {
-            runtime.Update(new EditorFrame());
-        }
+        PumpEditorUntil(
+            fixture,
+            runtime,
+            () => rendering.readbackCancellation != previousReadback,
+            () => "Waiting for the held readback to begin"
+        );
         Assert.True(rendering.readbackCancellation.CanBeCanceled);
         Assert.False(canceled.IsCompleted);
         cancellation.Cancel();
         runtime.Update(new EditorFrame());
         Assert.True(rendering.readbackCancellation.IsCancellationRequested);
         barrier.SetResult();
-        runtime.Update(new EditorFrame());
+        PumpEditorUntil(fixture, runtime, () => canceled.IsCompleted, () => "Waiting for canceled capture completion");
         VerifyCaptureOutcome(canceled, EditorActionStatus.Canceled);
         Assert.Equal(previous, File.ReadAllBytes(canceledPath));
         Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(canceledPath)!, "canceled.png*"));
@@ -429,34 +427,28 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
 
         void VerifyRejectedCapture()
         {
-            EditorActionResult rejected = client.Execute(
-                runtime.interactions.CreateRequest(
-                    EditorPreviewActionIDs.CAPTURE,
-                    new EditorPreviewCapture { path = canceledPath },
-                    [scene]
-                )
+            EditorActionRequest request = runtime.interactions.CreateRequest(
+                EditorPreviewActionIDs.CAPTURE,
+                new EditorPreviewCapture { path = canceledPath },
+                [scene]
             );
-            for (int frame = 0;
-                 rejected.completion is null
-                 && rejected.message == "The previous capture candidate is still retiring."
-                 && frame < 20;
-                frame++
-            ) {
-                runtime.Update(new EditorFrame());
-                Thread.Sleep(1);
-                rejected = client.Execute(
-                    runtime.interactions.CreateRequest(
-                        EditorPreviewActionIDs.CAPTURE,
-                        new EditorPreviewCapture { path = canceledPath },
-                        [scene]
-                    )
-                );
-            }
+            EditorActionResult rejected = client.Execute(request);
+            PumpEditorUntil(
+                fixture,
+                runtime,
+                () =>
+                {
+                    if (rejected.completion is not null || rejected.message != "The previous capture candidate is still retiring.")
+                    {
+                        return true;
+                    }
+                    rejected = client.Execute(request);
+                    return false;
+                },
+                () => "Waiting for the previous capture to retire"
+            );
             Task<EditorActionResult> rejectedCompletion = Assert.IsAssignableFrom<Task<EditorActionResult>>(rejected.completion);
-            for (int frame = 0; frame < 5 && !rejectedCompletion.IsCompleted; frame++)
-            {
-                runtime.Update(new EditorFrame());
-            }
+            PumpEditorUntil(fixture, runtime, () => rejectedCompletion.IsCompleted, () => "Waiting for capture rejection");
             VerifyCaptureOutcome(rejectedCompletion, EditorActionStatus.Unavailable);
             Assert.Equal(previous, File.ReadAllBytes(canceledPath));
         }
@@ -480,6 +472,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
     ) {
         string path = Path.Combine(fixture.projectRoot, "Library", "Captures", "retiring-readback.png");
         var barrier = new TaskCompletionSource();
+        CancellationToken previousReadback = rendering.readbackCancellation;
         rendering.holdReadback = barrier;
         EditorActionResult capture = client.Execute(
             runtime.interactions.CreateRequest(
@@ -489,10 +482,12 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             )
         );
         Task<EditorActionResult> completion = Assert.IsAssignableFrom<Task<EditorActionResult>>(capture.completion);
-        for (int frame = 0; frame < 5; frame++)
-        {
-            runtime.Update(new EditorFrame());
-        }
+        PumpEditorUntil(
+            fixture,
+            runtime,
+            () => rendering.readbackCancellation != previousReadback,
+            () => "Waiting for the held readback to begin"
+        );
         Assert.False(completion.IsCompleted);
         Assert.True(rendering.readbackCancellation.CanBeCanceled);
         string retiringViewportID = "inno.editor.preview." + Assert.Single(previews.Capture()).id.ToString("N");
@@ -505,12 +500,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         runtime.Update(new EditorFrame());
         Assert.DoesNotContain(retiringViewportID, rendering.released);
         barrier.SetResult();
-        Thread.Sleep(1);
-        for (int frame = 0; previews.Capture().Count != 0 && frame < 20; frame++)
-        {
-            runtime.Update(new EditorFrame());
-            Thread.Sleep(1);
-        }
+        PumpEditorUntil(fixture, runtime, () => previews.Capture().Count == 0, () => "Waiting for stopped preview retirement");
 
         VerifyCaptureOutcome(completion, EditorActionStatus.TargetUnavailable);
         Assert.Empty(previews.Capture());
@@ -532,6 +522,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorObjectReference running = Start(fixture, runtime, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
+        AssertEditSceneBuild();
         List<(EditorPlayModeState state, int previews)> previewsAtTransition = [];
         using IDisposable transitions = playMode!.ListenStateChanges(
             state => previewsAtTransition.Add((state, previews.Capture().Count))
@@ -565,9 +556,22 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             runtime.Update(new EditorFrame());
         }
         Assert.Equal(EditorPlayModeState.Editing, playMode.state);
+        AssertEditSceneBuild();
         EditorObjectReference restarted = Start(fixture, runtime, client);
         Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [restarted])).succeeded);
+
+        void AssertEditSceneBuild()
+        {
+            Assert.Equal(EditorPlayModeState.Editing, playMode!.state);
+            Assert.True(actions.TryGetModule(out IEditorGameScenePresentation? scenes));
+            Assert.True(actions.TryGetModule(out EditorRenderingModule? renderer));
+            int before = EditSceneContributor.builds;
+            renderer!.SetContentScope("scene-view", scenes!.Capture());
+            Assert.True(renderer.TrySubmit(new EditorViewportKindID("inno.editor.viewport.scene"), "scene-view", 320, 200, out _));
+            Assert.Equal(before + 1, EditSceneContributor.builds);
+            renderer.Release("scene-view");
+        }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

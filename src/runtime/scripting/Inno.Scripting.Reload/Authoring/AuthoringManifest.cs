@@ -112,9 +112,17 @@ public sealed record AuthoringType(
 /// <param name="icon">
 /// Optional font glyph binding.
 /// </param>
+/// <param name="typeName">
+/// Full name of the implementation in the authoring worker.
+/// </param>
+/// <param name="assembly">
+/// Simple name of the implementation assembly.
+/// </param>
 public sealed record AuthoringModule(
     string id,
     string name,
     string? pluginID,
-    AuthoringIcon? icon
+    AuthoringIcon? icon,
+    string typeName,
+    string assembly
 );

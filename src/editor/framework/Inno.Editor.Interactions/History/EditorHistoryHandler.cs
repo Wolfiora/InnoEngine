@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.Interactions;
 
@@ -7,6 +8,13 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 public abstract class EditorHistoryHandler
 {
+    /// <summary>
+    /// Gets whether this protocol owns asynchronous, independent transitions rather than synchronous transaction steps.
+    /// </summary>
+    protected virtual bool requiresAsync => false;
+
+    internal bool requiresAsyncInternal => requiresAsync;
+
     /// <summary>
     /// Validates the payload protocol against this handler generation before any batch step runs.
     /// </summary>
@@ -19,6 +27,20 @@ public abstract class EditorHistoryHandler
     /// Object existence and current editability belong to Query immediately before each step.
     /// </remarks>
     protected abstract void Validate(EditorHistoryChange change);
+
+    /// <summary>
+    /// Subscribes to detached availability inputs while a change is at the top of a history stack.
+    /// </summary>
+    /// <param name="change">
+    /// The borrowed, validated history change. Do not retain it after this call.
+    /// </param>
+    /// <returns>
+    /// An optional owner-thread subscription released when the entry leaves the stack top or the handler retires.
+    /// </returns>
+    /// <remarks>
+    /// Do not wait for results or write domain data. Availability queries can only use inputs already published.
+    /// </remarks>
+    protected virtual IDisposable? ObserveAvailability(EditorHistoryChange change) => null;
 
     /// <summary>
     /// Determines whether a neutral change can currently transition in the requested direction.
@@ -63,6 +85,27 @@ public abstract class EditorHistoryHandler
     );
 
     /// <summary>
+    /// Starts a transition on the history owner thread without awaiting a remote authority on that thread.
+    /// </summary>
+    /// <param name="context">
+    /// The current-generation editor services.
+    /// </param>
+    /// <param name="change">
+    /// Borrowed neutral history data; capture any needed bytes before returning.
+    /// </param>
+    /// <param name="direction">
+    /// The requested transition direction.
+    /// </param>
+    /// <returns>
+    /// The outcome from the addressed authority.
+    /// </returns>
+    protected virtual ValueTask<EditorHistoryResult> ApplyAsync(
+        EditorHistoryContext context,
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) => ValueTask.FromResult(Apply(context, change, direction));
+
+    /// <summary>
     /// Attempts to merge two adjacent changes to the same logical value.
     /// </summary>
     /// <param name="older">
@@ -88,6 +131,8 @@ public abstract class EditorHistoryHandler
 
     internal void ValidateInternal(EditorHistoryChange change) => Validate(change);
 
+    internal IDisposable? ObserveAvailabilityInternal(EditorHistoryChange change) => ObserveAvailability(change);
+
     internal EditorHistoryAvailability QueryInternal(
         EditorHistoryContext context,
         EditorHistoryChange change,
@@ -98,7 +143,15 @@ public abstract class EditorHistoryHandler
         EditorHistoryContext context,
         EditorHistoryChange change,
         EditorHistoryDirection direction
-    ) => Apply(context, change, direction);
+    ) => requiresAsync
+         ? EditorHistoryResult.Failure("This history entry requires an asynchronous Undo or Redo.")
+         : Apply(context, change, direction);
+
+    internal ValueTask<EditorHistoryResult> ApplyInternalAsync(
+        EditorHistoryContext context,
+        EditorHistoryChange change,
+        EditorHistoryDirection direction
+    ) => ApplyAsync(context, change, direction);
 
     internal bool TryMergeInternal(
         EditorHistoryChange older,

@@ -86,7 +86,7 @@ public abstract class EditorPanel
     /// Closing work has not drained; retain the panel and retry.
     /// </exception>
     /// <remarks>
-    /// Opening failures schedule close compensation. Non-pending callback failures propagate to the extension owner.
+    /// Opening and refresh failures schedule close compensation. Non-pending callback failures propagate to the extension owner.
     /// </remarks>
     [ScriptingApiIgnore]
     public void UpdateVisibility(EditorContext context)
@@ -94,11 +94,18 @@ public abstract class EditorPanel
         ArgumentNullException.ThrowIfNull(context);
         if (!m_ready) throw new InvalidOperationException("The panel has not completed attachment.");
         if (m_closing) Close(context);
-        if (!isOpen || m_opened) return;
-        m_opened = true;
+        if (!isOpen || modeUnavailableReason is not null) return;
         try
         {
-            OnOpen(context);
+            if (m_opened)
+            {
+                RefreshVisibleContent(context);
+            }
+            else
+            {
+                m_opened = true;
+                OnOpen(context);
+            }
         }
         catch
         {
@@ -206,8 +213,10 @@ public abstract class EditorPanel
         {
             throw new InvalidOperationException($"Editor panel '{GetType().FullName}' is not attached.");
         }
-        if (isOpen && m_opened && !m_closing) OnDraw(context);
+        if (isOpen && m_opened && !m_closing && modeUnavailableReason is null) OnDraw(context);
     }
+
+    internal string? modeUnavailableReason { get; private set; }
 
     /// <summary>
     /// Draws the complete dockable contents of this panel for the current frame.
@@ -287,6 +296,17 @@ public abstract class EditorPanel
     /// panel is attached and before the panel is allowed to capture replacement state.
     /// </remarks>
     protected virtual void Restore(EditorState state) {}
+
+    internal void SetModeAvailability(string? unavailableReason)
+    {
+        modeUnavailableReason = unavailableReason;
+        if (unavailableReason is not null && m_opened)
+        {
+            m_closing = true;
+        }
+    }
+
+    internal virtual void RefreshVisibleContent(EditorContext context) {}
 
     private void Close(EditorContext context)
     {

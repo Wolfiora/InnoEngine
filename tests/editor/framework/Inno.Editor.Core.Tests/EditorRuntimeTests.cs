@@ -41,6 +41,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorRuntimeTests).Assembly) }
         );
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        TestModule.rebuildDuringStart = false;
         TestModule.startCount = 0;
         TestModule.stopCount = 0;
         TestModule.stateValue = 0;
@@ -86,6 +87,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         ZThrowingDisposeModule.disposeCount = 0;
         ZThrowingDisposeModule.throwOnDispose = false;
         ShutdownOrder.events.Clear();
+        ChainDependentModule.startCycle = false;
         m_runtime = CreateRuntime(new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")));
         m_runtime.Start();
     }
@@ -144,6 +146,52 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
+    public void DiscoveredModulesReplaceInstancesWhenStartupRequestsAnotherGeneration()
+    {
+        TestModule original = m_runtime.context.modules.Get<TestModule>();
+        TestModule.rebuildDuringStart = true;
+        m_types.Rebuild();
+        Assert.NotSame(original, m_runtime.context.modules.Get<TestModule>());
+        Assert.Equal(3, TestModule.startCount);
+        Assert.Equal(2, TestModule.stopCount);
+    }
+
+    [Fact]
+    public void ModuleProjectionSurvivesRetirementWithObservedEdges()
+    {
+        System.Collections.Generic.IReadOnlyList<EditorModuleInfo> rows = m_runtime.interactions.DescribeModules();
+        m_runtime.Dispose();
+        EditorModuleInfo dependent = rows.Single(row => row.name == nameof(ChainDependentModule));
+        EditorModuleInfo dependency = rows.Single(row => row.name == nameof(ChainDependencyModule));
+        Assert.Contains(dependency.id, dependent.dependencies);
+        Assert.True(dependency.position < dependent.position);
+        Assert.Contains(rows, row => !row.isModule && row.name == nameof(TypeCatalog));
+    }
+
+    [Fact]
+    public void ModuleRequestedDuringStartStartsBeforeAndStopsAfterItsDependent()
+    {
+        m_runtime.Dispose();
+
+        string[] chain = ShutdownOrder.events.Where(static value => value.StartsWith("chain-", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(new[] { "chain-b.start", "chain-a.start", "chain-a.stop", "chain-b.stop" }, chain);
+    }
+
+    [Fact]
+    public void ModuleStartupCycleReportsTheCompleteChain()
+    {
+        ChainDependentModule.startCycle = true;
+        using EditorInteractionRuntime runtime = CreateRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+        );
+
+        Exception? failure = Record.Exception(runtime.Start);
+
+        Assert.NotNull(failure);
+        Assert.Contains("tests.chain-a -> tests.cycle-b -> tests.chain-a", failure.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ModuleContextResolvesStartedDependenciesDuringStartupAndShutdown()
     {
         IEditorModules modules = m_runtime.context.modules;
@@ -155,6 +203,27 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.True(consumer.foundDependencyDuringStop);
         Assert.True(consumer.foundSelfDuringStop);
         Assert.False(modules.TryGet<TestModule>(out _));
+    }
+
+    [Fact]
+    public void StartupObserversRetireIndependentlyOfAssemblyUnload()
+    {
+        EditorContext context = m_runtime.context;
+        int hostCalls = 0;
+        context.moduleStopped += _ => hostCalls++;
+        using var original = new StopObserver();
+        using var replacement = new StopObserver();
+        using var failed = new StopObserver { fail = true };
+        original.Start(context);
+        Assert.Throws<InvalidOperationException>(() => failed.Start(context));
+        replacement.Start(context);
+        original.Stop(context);
+        failed.Stop(context);
+        replacement.Stop(context);
+        Assert.Equal(3, hostCalls);
+        Assert.Equal(0, failed.calls);
+        Assert.Equal(0, original.calls);
+        Assert.Equal(2, replacement.calls);
     }
 
     [Fact]
@@ -705,12 +774,39 @@ public sealed partial class EditorRuntimeTests : IDisposable
     private EditorInteractionRuntime CreateRuntime(
         EditorContext context,
         params object[] hostServices
-    ) => new(context, m_types, m_logs, [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices]);
+    ) => new(
+        context,
+        m_types,
+        m_logs,
+        [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices],
+        moduleIDs: [
+            "tests.dispose-observer",
+            "tests.chain-b",
+            "tests.chain-a",
+            "tests.cycle-b",
+            "tests.following-update",
+            "tests.state",
+            "tests.update-barrier",
+            "tests.throwing-dispose"
+        ]
+    );
 
     private TIdentity Register<TIdentity>(TIdentity value)
         where TIdentity : IdentityObject
     {
         Assert.True(m_identities.Register(value));
         return value;
+    }
+
+    private sealed class StopObserver : EditorModule
+    {
+        internal bool fail;
+        internal int calls;
+
+        protected override void OnStart(EditorContext context)
+        {
+            context.moduleStopped += _ => calls++;
+            if (fail) throw new InvalidOperationException();
+        }
     }
 }

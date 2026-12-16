@@ -1,20 +1,33 @@
 using System;
+using System.Collections.Immutable;
 using Inno.Core.Mathematics;
 using Inno.Extensibility.Types;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Runtime;
 
+using ViewportVector = System.Numerics.Vector2;
+
 namespace Inno.Editor.Rendering;
 
 /// <summary>
-/// Resolves project Game contributors inside their execution generation, without exposing Editor documents.
+/// Resolves viewport contributors inside their execution generation, without exposing Editor documents.
 /// </summary>
 public sealed class EditorExecutionViewport : IDisposable
 {
     private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
+    private static readonly EditorViewportKindID SCENE = new("inno.editor.viewport.scene");
 
     private readonly EditorViewportContributorRegistry m_registry;
+    private readonly EditorViewportNavigationState m_game = new();
+    private readonly EditorViewportNavigationState m_scene = new();
+    private readonly EditorViewportNavigation m_sceneNavigation = new();
+
+    private readonly EditorViewportNavigationProfile m_sceneProfile = new(
+        new EditorViewportNavigationProfileID("inno.editor.navigation.execution-scene"),
+        EditorViewportNavigationCapabilities.Planar,
+        EditorViewportNavigationMode.Planar
+    );
 
     /// <summary>
     /// Creates a viewport owner for the execution worker's loaded modules.
@@ -28,15 +41,54 @@ public sealed class EditorExecutionViewport : IDisposable
     }
 
     /// <summary>
-    /// Gets whether the generation declares a Game viewport provider.
+    /// Gets the detached hit regions from the most recent Scene submission.
+    /// A default array means the contributor did not supply a bounded hit sample.
     /// </summary>
-    public bool available => m_registry.contributors.byKind.ContainsKey(GAME);
+    public ImmutableArray<EditorViewportPickRegion> sceneRegions { get; private set; }
+
+    /// <summary>
+    /// Checks whether the generation declares a contributor for the requested viewport.
+    /// </summary>
+    /// <param name="scene">
+    /// Whether the viewport is the Scene view rather than Game.
+    /// </param>
+    /// <returns>
+    /// Whether at least one matching contributor is registered.
+    /// </returns>
+    public bool HasContributors(bool scene) => m_registry.contributors.byKind.ContainsKey(scene ? SCENE : GAME);
+
+    /// <summary>
+    /// Applies a camera gesture to the initialized worker Scene view only.
+    /// </summary>
+    /// <param name="pan">
+    /// Drag relative to viewport height.
+    /// </param>
+    /// <param name="zoom">
+    /// Logical wheel steps centered at the viewport midpoint.
+    /// </param>
+    public void NavigateScene(
+        ViewportVector pan,
+        float zoom
+    ) {
+        if (!m_scene.isInitialized)
+        {
+            return;
+        }
+        if (pan != ViewportVector.Zero)
+        {
+            m_sceneNavigation.Pan(m_scene, pan, 1f);
+        }
+        if (zoom != 0f)
+        {
+            m_sceneNavigation.Zoom(m_scene, m_sceneProfile, zoom, new ViewportVector(0.5f), 1f);
+        }
+    }
 
     /// <inheritdoc/>
     public void Dispose() => m_registry.Dispose();
 
     /// <summary>
-    /// Submits the applicable Game contributor for one isolated world.
+    /// Submits the applicable contributor for one viewport into the isolated world.
     /// </summary>
     /// <param name="runtime">
     /// The execution device's render runtime.
@@ -56,6 +108,9 @@ public sealed class EditorExecutionViewport : IDisposable
     /// <param name="size">
     /// Physical extent in pixels.
     /// </param>
+    /// <param name="scene">
+    /// Whether to build the independent Scene view rather than Game.
+    /// </param>
     /// <returns>
     /// Whether a contributor submitted a frame.
     /// </returns>
@@ -65,19 +120,21 @@ public sealed class EditorExecutionViewport : IDisposable
         ContentReadScope content,
         RenderOutputInput input,
         RenderTarget target,
-        (int width, int height) size
+        (int width, int height) size,
+        bool scene
     ) {
-        if (!m_registry.contributors.byKind.TryGetValue(GAME, out EditorViewportContributorRegistry.Registration[]? entries))
+        EditorViewportKindID kind = scene ? SCENE : GAME;
+        if (!m_registry.contributors.byKind.TryGetValue(kind, out EditorViewportContributorRegistry.Registration[]? entries))
         {
             return false;
         }
         var context = new EditorViewportContext(
             null,
-            GAME,
+            kind,
             viewportID,
             size.width,
             size.height,
-            new EditorViewportNavigationState(),
+            scene ? m_scene : m_game,
             content,
             new EditorViewportPresentation(Color.DARKGRAY),
             runtime.viewContent,
@@ -93,7 +150,7 @@ public sealed class EditorExecutionViewport : IDisposable
             }
             if (selected is not null)
             {
-                throw new InvalidOperationException("Multiple Game contributors require an explicit composition route.");
+                throw new InvalidOperationException($"Multiple contributors for '{viewportID}' require an explicit composition route.");
             }
             selected = entry;
         }
@@ -102,6 +159,11 @@ public sealed class EditorExecutionViewport : IDisposable
             return false;
         }
         EditorViewportContribution contribution = selected.contributor.Build(context);
+        if (scene)
+        {
+            const int REGION_LIMIT = 4096;
+            sceneRegions = contribution.pickRegions is { Count: <= REGION_LIMIT } regions ? [.. regions] : default;
+        }
         runtime.Submit(
             new RenderRequest(
                 viewportID + ":" + selected.attribute.id,

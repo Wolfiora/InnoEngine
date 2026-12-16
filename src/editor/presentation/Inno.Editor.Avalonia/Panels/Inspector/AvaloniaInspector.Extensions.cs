@@ -3,7 +3,6 @@ using System.Linq;
 using Avalonia.Controls;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Core.Identity;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -21,7 +20,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         ScenePropertySnapshot[]? properties = null;
-        Type? ownerType = ResolveSceneInspectorType(target.reference);
+        Type? ownerType = ResolveSceneInspectorType(target);
         return CreateRegisteredInspector(
             ownerType,
             new EditorInspectorTarget(reference: target.reference),
@@ -35,7 +34,7 @@ internal sealed partial class AvaloniaInspector
                     if (property.inspection.name == name)
                     {
                         string title = InspectorPropertyTitle(property, ownerType, isTransform);
-                        return CreateScenePropertyRow(target, property, title, isTransform, allowDrawers: true);
+                        return CreateScenePropertyRow(target, property, title, isTransform, ownerType);
                     }
                 }
                 return null;
@@ -64,7 +63,8 @@ internal sealed partial class AvaloniaInspector
         string valueJson,
         Action<string> submit,
         string title,
-        string tooltip = ""
+        string tooltip = "",
+        Func<bool>? isCurrent = null
     ) {
         if (targetType is null || !IsInspectorVisible())
         {
@@ -77,7 +77,7 @@ internal sealed partial class AvaloniaInspector
             property,
             valueJson,
             submit,
-            TrackInspectorTarget(target)
+            isCurrent ?? TrackInspectorTarget(target)
         );
         if (content is null || CreateRegisteredControls(content, target) is not { } controls)
         {
@@ -128,7 +128,7 @@ internal sealed partial class AvaloniaInspector
     {
         if (target.reference is { } reference)
         {
-            return ResolveSceneInspectorType(reference) is not null;
+            return FindSceneInspectorTarget(reference) is { isMissing: false };
         }
         return target.moduleID is { } module
                ? m_interactions.FindModule(module) is not null
@@ -136,6 +136,11 @@ internal sealed partial class AvaloniaInspector
     }
 
     private Type? ResolveSceneInspectorType(EditorObjectReference reference)
-        => m_interactions.TryResolveIdentity(reference.runtimeIdentity, out IdentityObject? target)
-           && target?.identity.persistentID == reference.persistentID ? target.GetType() : null;
+        => FindSceneInspectorTarget(reference) is { } target ? ResolveSceneInspectorType(target) : null;
+
+    private Type? ResolveSceneInspectorType(SceneObjectSnapshot target)
+        => target.isMissing ? null : m_interactions.ResolveDeclaredType(target.typeID);
+
+    private SceneObjectSnapshot? FindSceneInspectorTarget(EditorObjectReference reference)
+        => m_context.modules.TryGet(out SceneQueries? queries) ? queries.FindHierarchyTarget(reference) : null;
 }

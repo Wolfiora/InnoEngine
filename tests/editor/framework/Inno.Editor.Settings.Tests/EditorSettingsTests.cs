@@ -53,7 +53,13 @@ public sealed class EditorSettingsTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_types, m_serialization, m_diagnostics, m_playMode, m_console]
+            [m_types, m_serialization, m_diagnostics, m_playMode, m_console],
+            moduleIDs: [
+                "diagnostics-logging",
+                "editor-job-budget",
+                "editor-settings",
+                "tests.settings-capture"
+            ]
         );
         m_runtime.Start();
         m_settings = SettingsCaptureModule.current ?? throw new InvalidOperationException("The Settings module was not discovered.");
@@ -364,19 +370,21 @@ public sealed class EditorSettingsTests : IDisposable
         return result.values["changed"] == "true";
     }
 
-    [EditorModule("tests.settings-capture", order: int.MaxValue)]
-    private sealed class SettingsCaptureModule(
-        EditorSettings settings,
-        IEditorConsole editorConsole
-    ) : EditorModule
+    [EditorModule("tests.settings-capture", order = int.MaxValue)]
+    private sealed class SettingsCaptureModule : EditorModule
     {
         internal static EditorSettings? current;
         internal static IEditorConsole? console;
 
+        private EditorSettings m_settings = null!;
+        private IEditorConsole m_editorConsole = null!;
+
         protected override void OnStart(EditorContext context)
         {
-            current = settings;
-            console = editorConsole;
+            m_settings = context.modules.Get<EditorSettings>();
+            m_editorConsole = context.services.Get<IEditorConsole>();
+            current = m_settings;
+            console = m_editorConsole;
         }
     }
 

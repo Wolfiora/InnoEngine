@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Input;
-using Avalonia.Interactivity;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Inno.Editor.Annotations;
@@ -12,186 +12,178 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed class AvaloniaEditorModules : TreeView
+internal sealed class AvaloniaEditorModules : Grid
 {
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly TreeViewItem m_builtIn = CreateFolder("Built-in", expanded: false);
-    private readonly TreeViewItem m_project = CreateFolder("Project");
-    private readonly TreeViewItem m_plugins = CreateFolder("Plugins");
-    private readonly Dictionary<string, TreeViewItem> m_pluginFolders = new(StringComparer.Ordinal);
+    private readonly Func<bool, IReadOnlyList<EditorModuleInfo>> m_read;
+    private readonly Action<string?> m_select;
+    private readonly TreeView m_tree = new();
+    private readonly TextBox m_search = new() { PlaceholderText = "Search modules and services" };
+    private readonly ComboBox m_scope = new() { ItemsSource = new[] { "Editor", "Runtime" }, SelectedIndex = 0 };
     private readonly Dictionary<string, TreeViewItem> m_items = new(StringComparer.Ordinal);
-    private (string id, string name, bool isBuiltIn, string? pluginID)[]? m_modules;
-    private ulong m_selectionVersion;
-    private bool m_refreshing;
+    private IReadOnlyList<EditorModuleInfo> m_rows = [];
+    private string? m_selection;
+    private bool m_updating;
+    private bool m_dirty = true;
+    private long m_nextRead;
 
     internal AvaloniaEditorModules(
-        IEditorInteractionHost interactions,
-        Action<Action> enqueue
+        Func<bool, IReadOnlyList<EditorModuleInfo>> read,
+        Action<string?> select
     ) {
-        m_interactions = interactions;
-        Classes.Add("editor-module-tree");
-        AutomationProperties.SetName(this, "Editor Modules");
-        Items.Add(m_builtIn);
-        Items.Add(m_project);
-        Items.Add(m_plugins);
-        SelectionChanged += (
+        m_read = read;
+        m_select = select;
+        RowDefinitions = new RowDefinitions("Auto,*");
+        AutomationProperties.SetName(this, "Modules");
+        AutomationProperties.SetName(m_scope, "Module scope");
+        AutomationProperties.SetName(m_search, "Search modules and host objects");
+        var toolbar = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            Margin = new Thickness(6, 2),
+            ColumnSpacing = 2
+        };
+        var refresh = new Button { Content = "Refresh", Classes = { "toolbar" } };
+        SetColumn(m_search, 1);
+        SetColumn(refresh, 2);
+        toolbar.Children.AddRange([m_scope, m_search, refresh]);
+        ScrollViewer.SetHorizontalScrollBarVisibility(m_tree, ScrollBarVisibility.Disabled);
+        SetRow(m_tree, 1);
+        Children.AddRange([toolbar, m_tree]);
+        m_scope.SelectionChanged += (
             _,
             _
         ) =>
         {
-            if (!m_refreshing && SelectedItem is TreeViewItem { Tag: string id })
+            m_search.PlaceholderText = runtimeView ? "Search modules and backends" : "Search modules and services";
+            m_search.Clear();
+            m_rows = [];
+            Rebuild();
+            m_dirty = true;
+        };
+        refresh.Click += (
+            _,
+            _
+        ) => m_dirty = true;
+        m_search.TextChanged += (
+            _,
+            _
+        ) => Rebuild();
+        m_tree.SelectionChanged += (
+            _,
+            _
+        ) =>
+        {
+            if (m_updating) return;
+            if (m_tree.SelectedItem is TreeViewItem { Tag: string key })
             {
-                string selection = EditorModulesPanel.SELECTION_PREFIX + id;
-                enqueue(() => m_interactions.SetSelection(selection));
+                m_select(key);
+            }
+            else if (m_selection is not null)
+            {
+                m_select(null);
             }
         };
     }
 
-    /// <summary>
-    /// Updates the selection only when the event targets a module row.
-    /// </summary>
-    /// <param name="container">
-    /// The tree container associated with the event.
-    /// </param>
-    /// <param name="eventArgs">
-    /// The routed input event.
-    /// </param>
-    /// <returns>
-    /// <see langword="true"/> when the tree handles the selection update.
-    /// </returns>
-    public override bool UpdateSelectionFromEvent(
-        Control container,
-        RoutedEventArgs eventArgs
-    ) => container is TreeViewItem { Tag: string } && base.UpdateSelectionFromEvent(container, eventArgs);
+    internal bool runtimeView => m_scope.SelectedIndex == 1;
 
-    /// <inheritdoc/>
-    protected override Type StyleKeyOverride => typeof(TreeView);
+    internal string KeyFor(EditorModuleInfo row)
+        => $"{ModulesPanel.SELECTION_PREFIX}{(runtimeView ? "runtime" : "editor")}/{(row.isModule ? "module" : "host")}/{row.id}";
 
-    /// <inheritdoc/>
-    protected override void OnGotFocus(FocusChangedEventArgs e)
+    internal IReadOnlyList<EditorModuleInfo> Read() => m_read(runtimeView);
+
+    internal bool Contains(string key) => m_rows.Any(row => KeyFor(row) == key);
+
+    internal void Navigate(string key)
     {
-        if (GetContainerFromEventSource(e.Source!) is TreeViewItem { Tag: string })
-        {
-            base.OnGotFocus(e);
-        }
+        if (!Read().Any(row => KeyFor(row) == key)) return;
+        m_search.Clear();
+        Rebuild();
+        m_select(key);
+        if (m_items.TryGetValue(key, out TreeViewItem? item)) item.BringIntoView();
     }
 
-    /// <inheritdoc/>
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        if (SelectedItem is null && e.Key is Key.Up or Key.Down)
+    internal bool Refresh(
+        string? selected,
+        bool locked
+    ) {
+        if (selected != m_selection)
         {
-            IEnumerable<TreeViewItem> rows = VisibleModuleRows(Items.OfType<TreeViewItem>());
-            TreeViewItem? row = e.Key == Key.Down ? rows.FirstOrDefault() : rows.LastOrDefault();
-            e.Handled = row?.Focus(NavigationMethod.Directional) == true;
-            return;
+            m_selection = selected;
+            m_nextRead = 0;
+            SyncSelection();
         }
-        base.OnKeyDown(e);
+        if (selected is null && !locked && (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is null)) return false;
+        if (Environment.TickCount64 < m_nextRead && !m_dirty) return false;
+        m_nextRead = Environment.TickCount64 + 500;
+        IReadOnlyList<EditorModuleInfo> rows = Read();
+        if (!m_dirty
+            && rows.Count == m_rows.Count
+            && rows.Zip(m_rows).All(pair => (
+                pair.First with { dependencies = pair.Second.dependencies } == pair.Second
+                && pair.First.dependencies.SequenceEqual(pair.Second.dependencies)
+            ))
+        ) {
+            return false;
+        }
+        m_rows = rows;
+        m_dirty = false;
+        Rebuild();
+        return true;
     }
 
-    internal void Refresh()
+    private void SyncSelection()
     {
-        if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is null)
-        {
-            return;
-        }
-        (string id, string name, bool isBuiltIn, string? pluginID)[] current = m_interactions.GetModuleDeclarations()
-            .OrderBy(static module => module.pluginID, StringComparer.Ordinal)
-            .ThenBy(static module => module.name, StringComparer.Ordinal)
-            .ThenBy(static module => module.id, StringComparer.Ordinal)
-            .ToArray();
-        bool modulesChanged = m_modules is null || !m_modules.SequenceEqual(current);
-        ulong selectionVersion = m_interactions.selection.version;
-        if (!modulesChanged && m_selectionVersion == selectionVersion)
-        {
-            return;
-        }
-        m_refreshing = true;
-        try
-        {
-            if (modulesChanged)
-            {
-                RebuildRows(current);
-                m_modules = current;
-            }
-            m_selectionVersion = selectionVersion;
-            SelectedItem = m_interactions.selection.selectedTarget is string target
-                           && target.StartsWith(EditorModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
-                           ? m_items.GetValueOrDefault(target[EditorModulesPanel.SELECTION_PREFIX.Length..])
-                           : null;
-        }
-        finally
-        {
-            m_refreshing = false;
-        }
+        m_updating = true;
+        m_tree.SelectedItem = m_selection is null ? null : m_items.GetValueOrDefault(m_selection);
+        m_updating = false;
     }
 
-    private void RebuildRows((string id, string name, bool isBuiltIn, string? pluginID)[] modules)
+    private void Rebuild()
     {
-        var previousFolders = new Dictionary<string, TreeViewItem>(m_pluginFolders, StringComparer.Ordinal);
-        m_pluginFolders.Clear();
-        m_builtIn.Items.Clear();
-        m_project.Items.Clear();
-        m_plugins.Items.Clear();
+        m_updating = true;
+        m_tree.Items.Clear();
         m_items.Clear();
-        foreach ((string id, string name, bool isBuiltIn, string? pluginID) in modules)
+        string filter = m_search.Text?.Trim() ?? string.Empty;
+        foreach (bool modules in new[] { true, false })
         {
-            TreeViewItem group;
-            if (pluginID is not null)
+            var group = new TreeViewItem { Header = modules ? "Modules" : runtimeView ? "Backends" : "Services", IsExpanded = true };
+            m_tree.Items.Add(group);
+            foreach (EditorModuleInfo row in m_rows.Where(row => row.isModule == modules).OrderBy(row => row.name, StringComparer.Ordinal))
             {
-                if (!m_pluginFolders.TryGetValue(pluginID, out group!))
-                {
-                    group = CreateFolder(pluginID);
-                    group.IsExpanded = !previousFolders.TryGetValue(pluginID, out TreeViewItem? previous) || previous.IsExpanded;
-                    ToolTip.SetTip(group, pluginID);
-                    m_pluginFolders.Add(pluginID, group);
-                    m_plugins.Items.Add(group);
-                }
-            }
-            else
-            {
-                group = isBuiltIn ? m_builtIn : m_project;
-            }
-            Grid label = EditorIcon.Label(EditorIcon.Resolve(IconIDs.SETTINGS), name, out TextBlock glyph);
-            glyph.Classes.Add("editor-module-icon");
-            var row = new TreeViewItem { Header = label, Tag = id };
-            string description = $"{name} ({id})";
-            AutomationProperties.SetName(row, description);
-            ToolTip.SetTip(label, description);
-            group.Items.Add(row);
-            m_items.Add(id, row);
-        }
-    }
+                string label = $"{row.name} {row.id} {row.source} {row.status} {row.typeName}";
+                if (!label.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
+                var header = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,2*,Auto,Auto"), ColumnSpacing = 8 };
+                Grid title = EditorIcon.Label(EditorIcon.Resolve(IconIDs.SETTINGS), row.name, out TextBlock glyph);
+                glyph.Classes.Add("editor-module-icon");
+                header.Children.Add(title);
+                AddLabel(row.id, 1, true);
+                AddLabel(row.status, 2, false);
+                AddLabel(row.source, 3, true);
+                string key = KeyFor(row);
+                var item = new TreeViewItem { Header = header, Tag = key };
+                AutomationProperties.SetName(item, label);
+                ToolTip.SetTip(item, label);
+                group.Items.Add(item);
+                m_items[key] = item;
 
-    private static TreeViewItem CreateFolder(
-        string label,
-        bool expanded = true
-    ) => new()
-    {
-        Header = new TextBlock
-        {
-            Text = label,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            VerticalAlignment = VerticalAlignment.Center
-        },
-        IsExpanded = expanded
-    };
-
-    private static IEnumerable<TreeViewItem> VisibleModuleRows(IEnumerable<TreeViewItem> nodes)
-    {
-        foreach (TreeViewItem node in nodes)
-        {
-            if (node.Tag is string)
-            {
-                yield return node;
-            }
-            else if (node.IsExpanded)
-            {
-                foreach (TreeViewItem row in VisibleModuleRows(node.Items.OfType<TreeViewItem>()))
-                {
-                    yield return row;
+                void AddLabel(
+                    string text,
+                    int column,
+                    bool secondary
+                ) {
+                    var value = new TextBlock
+                    {
+                        Text = text,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    if (secondary) value.Classes.Add("secondary");
+                    SetColumn(value, column);
+                    header.Children.Add(value);
                 }
             }
         }
+        SyncSelection();
     }
 }

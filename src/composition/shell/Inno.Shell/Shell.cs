@@ -32,7 +32,7 @@ public abstract class Shell : IDisposable
     private IPlatformWindow? m_primaryWindow;
     private IInputEventSource? m_inputSource;
     private IRenderDevice? m_renderDevice;
-    private RuntimeSubsystemPipeline? m_subsystems;
+    private RuntimeModulePipeline? m_subsystems;
     private bool m_exitRequested;
     private bool m_hasRun;
     private bool m_stoppingNotified;
@@ -262,7 +262,7 @@ public abstract class Shell : IDisposable
     /// <exception cref="InvalidOperationException">
     /// A host pipeline is already configured.
     /// </exception>
-    protected void UseHostPipeline(RuntimeSubsystemPipeline pipeline)
+    protected void UseHostPipeline(RuntimeModulePipeline pipeline)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
         if (m_subsystems is not null)

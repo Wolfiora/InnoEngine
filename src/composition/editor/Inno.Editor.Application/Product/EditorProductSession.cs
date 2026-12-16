@@ -50,7 +50,6 @@ public sealed class EditorProductSession : IDisposable
         ArgumentNullException.ThrowIfNull(resources);
         ArgumentNullException.ThrowIfNull(options.keyboard);
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
-        ArgumentNullException.ThrowIfNull(options.createSubsystems);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
         cancellationToken.ThrowIfCancellationRequested();
@@ -62,6 +61,7 @@ public sealed class EditorProductSession : IDisposable
                 options.dotnetHost,
                 options.presentationCompiler,
                 m_workerBudget,
+                options.createPlayContentCompiler,
                 cancellationToken
             )
         );
@@ -79,7 +79,17 @@ public sealed class EditorProductSession : IDisposable
             execution = new ScriptExecutionSupervisor(
                 worker.productBuildID,
                 () => worker.createStartInfo(project.projectDirectory),
-                m_workerBudget
+                m_workerBudget,
+                worker.receivePresentation is { } receive
+                ? (
+                    identity,
+                    process,
+                    metadata
+                ) => receive(identity.sessionID, identity.generation, process, metadata)
+                : null,
+                worker.retirePresentation is { } retire
+                ? identity => retire(identity.sessionID, identity.generation)
+                : null
             );
             _ = resources.Own(new ExecutionRetirement(execution));
         }
@@ -105,7 +115,7 @@ public sealed class EditorProductSession : IDisposable
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createSubsystems = options.createSubsystems,
+            createBackends = options.createBackends,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
             referenceResolvers = [project.assets]
@@ -115,7 +125,7 @@ public sealed class EditorProductSession : IDisposable
         {
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
-            createSubsystems = options.createSubsystems,
+            createBackends = options.createBackends,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
             referenceResolvers = [project.assets]
@@ -177,11 +187,16 @@ public sealed class EditorProductSession : IDisposable
     /// <param name="presentationServices">
     /// The services owned by the presentation host and available to discovered extensions.
     /// </param>
+    /// <param name="moduleIDs">
+    /// Optional module IDs for a reduced host. Omit to discover all modules.
+    /// </param>
     /// <returns>
     /// The interaction runtime. The caller owns it and must dispose it before this product session.
     /// </returns>
-    public EditorInteractionRuntime CreateInteractionRuntime(IEnumerable<object> presentationServices)
-    {
+    public EditorInteractionRuntime CreateInteractionRuntime(
+        IEnumerable<object> presentationServices,
+        IEnumerable<string>? moduleIDs = null
+    ) {
         ArgumentNullException.ThrowIfNull(presentationServices);
         EnsureOwner();
         EnsureActive();
@@ -225,7 +240,7 @@ public sealed class EditorProductSession : IDisposable
             ArgumentNullException.ThrowIfNull(service);
             services.Add(service);
         }
-        var runtime = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, services, EnterExecutionScope);
+        var runtime = new EditorInteractionRuntime(context, m_engine.types, m_engine.logs, services, EnterExecutionScope, moduleIDs);
         m_interactionRuntimeCreated = true;
         return runtime;
     }
@@ -341,7 +356,7 @@ public sealed class EditorProductSession : IDisposable
     {
         EnsureOwner();
         EnsureActive();
-        return m_session.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope();
+        return m_session.modules.Get<UIRuntime>().EnterExecutionScope();
     }
 
     /// <summary>

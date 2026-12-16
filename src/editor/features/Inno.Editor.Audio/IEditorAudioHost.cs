@@ -1,25 +1,37 @@
 using System;
 using Inno.Audio;
+using Inno.Audio.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
 namespace Inno.Editor.Audio;
 
 /// <summary>
-/// Coordinates isolated audio runtime generations for Edit and Play Mode sessions.
+/// Coordinates audio runtime generations for Edit and local Preview sessions.
 /// </summary>
 public interface IEditorAudioHost : IDisposable
 {
     /// <summary>
-    /// Creates the reusable factory that contributes isolated audio runtimes to Editor sessions.
+    /// Creates the reusable factory that contributes audio runtimes to local Editor sessions.
     /// </summary>
     /// <param name="session">
-    /// The explicit session being composed.
+    /// The Edit or local Preview session being composed.
     /// </param>
     /// <returns>
     /// A factory whose features are owned and released by their runtime sessions.
     /// </returns>
-    RuntimeSubsystemBinding BindRuntimeSubsystem(RuntimeSession session);
+    AudioBackend CreateBackend(RuntimeSession session);
+
+    /// <summary>
+    /// Captures the authoring content source for the supplied session.
+    /// </summary>
+    /// <param name="session">
+    /// The local session whose scenes provide the read scope.
+    /// </param>
+    /// <returns>
+    /// The bounded authoring content source.
+    /// </returns>
+    IRuntimeContent CreateContent(RuntimeSession session);
 
     /// <summary>
     /// Binds the script-facing <see cref="Audio"/> façade to one session's audio runtime.

@@ -1,3 +1,4 @@
+using System;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
@@ -28,31 +29,48 @@ public abstract class EditorContentPanel : EditorPanel
     public virtual bool opensInDocumentArea => false;
 
     /// <summary>
-    /// The current visible interval's content, or null when the panel is closed.
+    /// The current content, or null when the panel is closed.
     /// </summary>
     [ScriptingApiIgnore]
     public EditorPanelContent? content { get; private set; }
 
     /// <summary>
-    /// Describes the content to display when the panel opens.
+    /// Gets whether this panel rebuilds its contents when the Editor selection changes.
     /// </summary>
-    /// <param name="content">
-    /// The builder for this visible interval.
-    /// </param>
+    /// <remarks>
+    /// Return <see langword="true"/> when building controls from <see cref="EditorContext.queries"/>.
+    /// The previous controls and queued callbacks are discarded; keep independent state on the panel.
+    /// By default, contents are built only when the panel opens.
+    /// </remarks>
+    protected virtual bool refreshOnSelectionChange => false;
+
+    /// <summary>
+    /// Gets the panel-owned builder for the current content.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The panel has no visible content interval.
+    /// </exception>
+    protected EditorPanelContent ui => content ?? throw new InvalidOperationException("The panel is not open.");
+
+    /// <summary>
+    /// Describes the content to display when the panel opens or refreshes its selection binding.
+    /// </summary>
     /// <param name="context">
     /// The active Editor context.
     /// </param>
-    protected abstract void BuildContent(
-        EditorPanelContent content,
-        EditorContext context
-    );
+    protected abstract void BuildContent(EditorContext context);
 
     /// <inheritdoc/>
     protected sealed override void OnOpen(EditorContext context)
     {
         var builder = new EditorPanelContent();
+        if (refreshOnSelectionChange)
+        {
+            ulong selectionVersion = context.queries.GetSelection().version;
+            builder.checkCurrentBinding = () => context.queries.GetSelection().version == selectionVersion;
+        }
         content = builder;
-        BuildContent(builder, context);
+        BuildContent(context);
         builder.Complete();
     }
 
@@ -64,5 +82,14 @@ public abstract class EditorContentPanel : EditorPanel
     {
         content?.Retire();
         content = null;
+    }
+
+    internal override void RefreshVisibleContent(EditorContext context)
+    {
+        if (content is { isCurrent: false })
+        {
+            OnClose(context);
+            OnOpen(context);
+        }
     }
 }

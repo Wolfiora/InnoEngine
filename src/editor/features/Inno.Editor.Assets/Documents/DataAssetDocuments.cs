@@ -16,7 +16,7 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Owns the default editor for native data assets and publishes detached Inspector values.
 /// </summary>
-[EditorModule("assets.data-documents", order: 160)]
+[EditorModule("assets.data-documents", order = 160)]
 public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
 {
     internal const string HISTORY = "inno.data-asset/draft";
@@ -24,33 +24,11 @@ public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
     private readonly AssetReferenceChoices m_assetReferenceChoices = new();
     private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly AssetScopeRules m_assetScopeRules = new();
-    private readonly IEditorInteractionHost m_interactions;
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly AssetSourceStore m_sources;
-    private readonly AssetDraftDocuments<AssetObject> m_drafts;
-
-    internal DataAssetDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        IEditorInteractionHost interactions
-    ) {
-        m_assets = assets;
-        m_interactions = interactions;
-        m_serialization = serialization;
-        m_sources = assets.CreateSourceStore();
-        m_drafts = new(
-            assets,
-            serialization,
-            interactions,
-            "inno.data-asset",
-            HISTORY,
-            ".iasset",
-            "Data Asset",
-            bytes => m_sources.Decode<AssetObject>(bytes),
-            m_sources.Encode
-        );
-    }
+    private IEditorInteractionHost m_interactions = default!;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private AssetSourceStore m_sources = default!;
+    private AssetDraftDocuments<AssetObject> m_drafts = default!;
 
     /// <summary>
     /// Opens the native data source in the shared document service.
@@ -168,7 +146,28 @@ public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
     internal AssetDraftDocuments<AssetObject> drafts => m_drafts;
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => m_drafts.Start();
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_assets = assets;
+        m_interactions = interactions;
+        m_serialization = serialization;
+        m_sources = assets.CreateSourceStore();
+        m_drafts = new(
+            assets,
+            serialization,
+            interactions,
+            "inno.data-asset",
+            HISTORY,
+            ".iasset",
+            "Data Asset",
+            bytes => m_sources.Decode<AssetObject>(bytes),
+            m_sources.Encode
+        );
+        m_drafts.Start();
+    }
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context) => m_drafts.Update();

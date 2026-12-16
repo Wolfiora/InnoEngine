@@ -217,7 +217,7 @@ public sealed partial class AssetPipeline
         beforePublish?.Invoke(transaction.target);
         transaction.candidate.Complete();
         FinishSampleImport(transaction);
-        InvokeObservers(m_changed, new AssetChangeSet(m_revision, committed));
+        InvokeObservers(m_changed.snapshot, new AssetChangeSet(m_revision, committed));
     }
 
     internal void RollbackSampleImport(AssetSampleImportTransaction transaction)

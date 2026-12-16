@@ -10,34 +10,14 @@ namespace Inno.Text.Runtime;
 /// <summary>
 /// Owns imported font leases and a replaceable Unicode shaping backend for one runtime session.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.text", order = -800)]
-public sealed class TextRuntime : RuntimeSubsystem, ITextService
+[RuntimeModule("inno.runtime.text", order = -800, backend = typeof(ITextBackend))]
+public sealed class TextRuntime : RuntimeModule, ITextService
 {
     private readonly TextExecutionContext m_textExecutionContext = new();
-
-    private readonly ITextBackend m_backend;
-    private readonly IAssetArtifactLookup m_artifacts;
     private readonly Dictionary<FontKey, LoadedFont> m_fonts = [];
+    private ITextBackend m_backend = null!;
+    private IAssetArtifactLookup m_artifacts = null!;
     private bool m_disposed;
-
-    /// <summary>
-    /// Creates a text runtime and assumes ownership of its backend.
-    /// </summary>
-    /// <param name="backend">
-    /// The native shaping backend.
-    /// </param>
-    /// <param name="artifacts">
-    /// The immutable asset artifact lookup.
-    /// </param>
-    public TextRuntime(
-        ITextBackend backend,
-        IAssetArtifactLookup artifacts
-    ) {
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(artifacts);
-        m_backend = backend;
-        m_artifacts = artifacts;
-    }
 
     /// <summary>
     /// Binds this runtime to the current asynchronous execution context.
@@ -115,18 +95,35 @@ public sealed class TextRuntime : RuntimeSubsystem, ITextService
         return m_backend.Rasterize(GetOrLoad(font, faceIndex).handle, glyphID, fontSize);
     }
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        ITextBackend backend = context.backends.Get<ITextBackend>();
+        Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        m_backend = backend;
+        m_artifacts = artifacts;
+    }
+
     /// <summary>
     /// Binds the script-facing text facade for the complete runtime frame.
     /// </summary>
-    /// <param name="frame">
-    /// The current runtime frame.
+    /// <param name="context">
+    /// The current runtime context.frame.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(EnterExecutionScope());
+    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(EnterExecutionScope());
 
     /// <summary>
     /// Releases every native face and retained immutable artifact before the backend.
     /// </summary>
-    protected override void OnStop()
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)
         {

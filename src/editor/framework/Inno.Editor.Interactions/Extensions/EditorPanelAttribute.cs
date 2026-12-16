@@ -29,9 +29,15 @@ public sealed class EditorPanelAttribute : Attribute
     /// <param name="separatorBefore">
     /// Whether the generated toggle is preceded by a separator within its final menu category.
     /// </param>
+    /// <param name="modes">
+    /// The modes in which the host opens the panel's interactive content.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// Thrown when <paramref name="id"/> or <paramref name="title"/> is empty, or when
     /// <paramref name="menuPath"/> contains an empty segment.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="modes"/> is empty or contains undefined modes.
     /// </exception>
     public EditorPanelAttribute(
         string id,
@@ -39,7 +45,8 @@ public sealed class EditorPanelAttribute : Attribute
         int order = 0,
         bool defaultOpen = true,
         string menuPath = "",
-        bool separatorBefore = false
+        bool separatorBefore = false,
+        EditorPanelModes modes = EditorPanelModes.Edit | EditorPanelModes.Play
     ) {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -49,12 +56,17 @@ public sealed class EditorPanelAttribute : Attribute
         {
             throw new ArgumentException("An editor panel title is required.", nameof(title));
         }
+        if (modes == 0 || (modes & ~(EditorPanelModes.Edit | EditorPanelModes.Play)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(modes));
+        }
         this.id = id;
         this.title = title;
         this.order = order;
         this.defaultOpen = defaultOpen;
         this.menuPath = NormalizeMenuPath(menuPath);
         this.separatorBefore = separatorBefore;
+        this.modes = modes;
     }
 
     /// <summary>
@@ -86,6 +98,11 @@ public sealed class EditorPanelAttribute : Attribute
     /// Gets whether the generated panel toggle begins a new visual group.
     /// </summary>
     public bool separatorBefore { get; }
+
+    /// <summary>
+    /// Gets the modes supported by the panel, independent of Action and property write permissions.
+    /// </summary>
+    public EditorPanelModes modes { get; }
 
     private static string NormalizeMenuPath(string path)
     {

@@ -20,6 +20,7 @@ using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Input;
+using Inno.Testing.Runtime;
 using Inno.Text;
 using Inno.UI;
 using Inno.UI.Assets;
@@ -239,8 +240,10 @@ public sealed class UIServiceTests : IDisposable
             loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
         );
         var artifacts = new RetainingArtifactLookup(loader);
-        using var runtime = new UIRuntime(new RmlUiBackend(), artifacts);
-        runtime.Attach();
+        using UIRuntime runtime = ModuleFixture.Start<UIRuntime>(
+            new RmlUiBackend(),
+            new Inno.Runtime.Contracts.RuntimeContent(artifacts, () => Inno.References.ContentReadScope.empty)
+        );
         UIContextHandle context = runtime.CreateContext(new UIContextOptions("font-retirement", 320, 180));
         UIDocumentHandle loaded = runtime.LoadDocument(context, document);
         runtime.ShowDocument(context, loaded);

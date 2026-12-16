@@ -15,36 +15,16 @@ namespace Inno.UI.Runtime;
 /// <summary>
 /// Owns retained UI contexts, imported font leases, and current-frame input for one runtime session.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"])]
-public sealed class UIRuntime : RuntimeSubsystem, IUIService
+[RuntimeModule("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"], backend = typeof(IUIBackend))]
+public sealed class UIRuntime : RuntimeModule, IUIService
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
-
-    private readonly IUIBackend m_backend;
-    private readonly IAssetArtifactLookup m_artifacts;
     private readonly Dictionary<FontRegistration, FontResidency> m_fonts = [];
     private readonly Dictionary<DocumentKey, FontRegistration[]> m_documentFonts = [];
+    private IUIBackend m_backend = null!;
+    private IAssetArtifactLookup m_artifacts = null!;
     private InputSnapshot m_input = InputSnapshot.empty;
     private bool m_disposed;
-
-    /// <summary>
-    /// Creates a UI runtime and assumes ownership of its backend.
-    /// </summary>
-    /// <param name="backend">
-    /// The retained-mode UI backend.
-    /// </param>
-    /// <param name="artifacts">
-    /// The immutable asset artifact lookup.
-    /// </param>
-    public UIRuntime(
-        IUIBackend backend,
-        IAssetArtifactLookup artifacts
-    ) {
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(artifacts);
-        m_backend = backend;
-        m_artifacts = artifacts;
-    }
 
     /// <summary>
     /// Binds this runtime to the current asynchronous execution context.
@@ -485,13 +465,27 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
         return m_backend.DrainEvents(context);
     }
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        IUIBackend backend = context.backends.Get<IUIBackend>();
+        Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(artifacts);
+        m_backend = backend;
+        m_artifacts = artifacts;
+    }
+
     /// <summary>
     /// Captures the input service snapshot and binds script-facing UI for the complete runtime frame.
     /// </summary>
-    /// <param name="frame">
-    /// The current runtime frame.
+    /// <param name="context">
+    /// The current runtime context.frame.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame)
+    protected override void OnBeginFrame(RuntimeContext context)
     {
         m_input = InputExecutionContext.current.snapshot;
         OwnFrameScope(EnterExecutionScope());
@@ -500,7 +494,10 @@ public sealed class UIRuntime : RuntimeSubsystem, IUIService
     /// <summary>
     /// Releases native UI state before releasing retained font artifacts.
     /// </summary>
-    protected override void OnStop()
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    protected override void OnStop(RuntimeContext context)
     {
         if (m_disposed)
         {

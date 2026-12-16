@@ -14,4 +14,8 @@
   <ItemGroup>
     <ProjectReference Include="../../extensibility/Inno.Extensibility.Catalogs/Inno.Extensibility.Catalogs.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
+  </ItemGroup>
 </Project>

@@ -15,11 +15,11 @@ public sealed class EventDispatcher : IDisposable
     private readonly Lock m_hubsGate = new();
     private readonly int m_queueCapacity;
     private readonly int m_flushBudget;
+    private readonly Inno.Core.Execution.CollectibleObservers<Action<Event>> m_dispatched = new();
     private EventHub[] m_hubsSnapshot = [];
     private long m_nextHubSequence;
     private int m_pendingCount;
     private volatile bool m_disposed;
-    private Action<Event>? m_dispatched;
 
     /// <summary>
     /// Creates a dispatcher with bounded pending work and a finite per-flush budget.
@@ -63,14 +63,14 @@ public sealed class EventDispatcher : IDisposable
             lock (m_hubsGate)
             {
                 ObjectDisposedException.ThrowIf(m_disposed, this);
-                m_dispatched += value;
+                m_dispatched.Add(value);
             }
         }
         remove
         {
             lock (m_hubsGate)
             {
-                m_dispatched -= value;
+                m_dispatched.Remove(value);
             }
         }
     }
@@ -207,7 +207,7 @@ public sealed class EventDispatcher : IDisposable
                 }
             }
         }
-        Volatile.Read(ref m_dispatched)?.Invoke(e);
+        m_dispatched.snapshot?.Invoke(e);
     }
 
     /// <summary>
@@ -225,7 +225,7 @@ public sealed class EventDispatcher : IDisposable
             m_disposed = true;
             hubs = m_hubsSnapshot;
             Volatile.Write(ref m_hubsSnapshot, []);
-            m_dispatched = null;
+            m_dispatched.Clear();
         }
         foreach (EventHub hub in hubs)
         {

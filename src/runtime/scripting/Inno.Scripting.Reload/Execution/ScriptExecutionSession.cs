@@ -21,24 +21,32 @@ public sealed class ScriptExecutionSession : IDisposable
     private readonly ScriptExecutionSupervisor m_supervisor;
     private readonly Guid m_sessionID = Guid.NewGuid();
     private long m_generation;
+    private long m_continuityStart;
     private string? m_revision;
     private ScriptCompilationResult? m_pendingCompilation;
     private Task<bool>? m_preparation;
     private Task<bool>? m_discard;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
-    private bool m_presentationDirty;
-    private ScriptExecutionSceneSet? m_readyPresentation;
+    private bool m_checkpointDirty;
     private bool m_disposed;
     private bool m_running;
     private Task<ScriptExecutionReceipt>? m_sample;
+    private (ScriptExecutionIdentity identity, long frame, ulong editVersion, ScriptExecutionViewports viewports)? m_pausedPresentation;
     private int m_refreshes;
     private bool m_frozen;
     private bool m_controlled;
     private ScriptExecutionSceneSet? m_pendingSnapshot;
+    private ScriptExecutionHierarchy? m_pendingHierarchy;
     private ScriptExecutionSceneSet? m_committed;
     private ScriptExecutionArtifacts? m_deployment;
     private Task<ScriptExecutionCheckpoint?>? m_backgroundCapture;
+    private (Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> completion, bool mutation)? m_sceneEdit;
+    private Task<ScriptExecutionHierarchy?>? m_hierarchyRead;
+    private Task? m_sceneRead;
+    private ScriptExecutionHierarchy? m_hierarchy;
+    private bool m_hierarchyDirty = true;
+    private bool m_sceneAdmissionClosed;
     private long m_lastCaptureFrame;
 
     /// <summary>
@@ -66,9 +74,14 @@ public sealed class ScriptExecutionSession : IDisposable
     public long acknowledgedFrame { get; private set; }
 
     /// <summary>
+    /// Gets the revision of scene edits observed outside advancing simulation frames.
+    /// </summary>
+    public ulong sceneEditVersion { get; private set; }
+
+    /// <summary>
     /// Gets the ready dimensions of this generation's interactive surface.
     /// </summary>
-    public (int width, int height)? presentedSize { get; private set; }
+    public ScriptExecutionViewports presentedViewports { get; private set; }
 
     /// <summary>
     /// Gets the most recent frame's text control request, scoped to this world.
@@ -81,6 +94,25 @@ public sealed class ScriptExecutionSession : IDisposable
     public ScriptExecutionIdentity? active => m_active;
 
     /// <summary>
+    /// Gets the last immutable hierarchy received for the active worker generation without waiting for IPC.
+    /// A checkpoint handoff publishes with its baseline. Initial and recovered worlds obtain their baseline after publication.
+    /// </summary>
+    public ScriptExecutionHierarchy? hierarchy => m_hierarchy?.identity == m_active ? m_hierarchy : null;
+
+    /// <summary>
+    /// Gets whether the current worker accepts a new scene mutation at its paused safe point.
+    /// </summary>
+    public bool canSubmitSceneEdit
+        => hierarchy is not null
+           && m_hierarchyRead is null
+           && !m_hierarchyDirty
+           && !m_running
+           && !m_sceneAdmissionClosed
+           && m_sceneEdit is null
+           && m_sample is not { IsCompleted: false }
+           && m_backgroundCapture is not { IsCompleted: false };
+
+    /// <summary>
     /// Gets whether the owner must revisit a staged compilation at a frame boundary.
     /// </summary>
     public bool isPreparing => m_preparation is not null;
@@ -90,6 +122,24 @@ public sealed class ScriptExecutionSession : IDisposable
     /// Observe failures before completing the reload request. The published world may advance while retirement runs.
     /// </summary>
     public Task retirement { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Checks whether the active scene checkpoint descends from the given published generation through live handoffs.
+    /// </summary>
+    /// <param name="sessionID">
+    /// The session that issued the original receipt.
+    /// </param>
+    /// <param name="generation">
+    /// The original published generation.
+    /// </param>
+    /// <returns>
+    /// Whether the generation lies in the active checkpoint chain. Recovery starts a new chain.
+    /// </returns>
+    public bool PreservesCheckpoint(
+        Guid sessionID,
+        long generation
+    ) => m_active is { } identity && identity.sessionID == sessionID
+         && generation >= m_continuityStart && generation <= identity.generation;
 
     /// <summary>
     /// Waits for worker preparation when the caller must enter a synchronous Play test scope.
@@ -204,19 +254,24 @@ public sealed class ScriptExecutionSession : IDisposable
 
             ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source.Value).ConfigureAwait(false);
             m_pendingSnapshot = checkpoint.sceneSet;
-            return await m_supervisor.StageCompilationHandoffAsync(
+            return await CompleteHandoffAsync(
                 candidate,
-                m_project.projectDirectory,
-                compilation,
-                checkpoint,
-                pack,
+                m_supervisor.StageCompilationHandoffAsync(
+                    candidate,
+                    m_project.projectDirectory,
+                    compilation,
+                    checkpoint,
+                    pack,
+                    cancellationToken
+                ),
                 cancellationToken
             ).ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// Publishes a ready candidate at the current frame, refreshing it if simulation advanced during preparation.
+    /// Publishes a ready candidate at the current state, refreshing it if simulation or scene edits
+    /// changed that state during preparation.
     /// </summary>
     /// <returns>
     /// False while preparation continues. True when the requested generation is authoritative.
@@ -239,6 +294,13 @@ public sealed class ScriptExecutionSession : IDisposable
                 throw new InvalidOperationException("The project worker slot was unavailable.");
             }
             m_cancellation!.Token.ThrowIfCancellationRequested();
+            m_sceneAdmissionClosed = true;
+            if (HasPendingSceneExchange())
+            {
+                return false;
+            }
+            ObserveSceneEdit();
+            ObserveHierarchy();
             if (m_running && !m_frozen)
             {
                 m_frozen = true;
@@ -267,7 +329,12 @@ public sealed class ScriptExecutionSession : IDisposable
                 m_preparation = RefreshAsync(RequireActive(), next, null, m_cancellation.Token);
                 return false;
             }
+            if (m_pendingHierarchy is null)
+            {
+                m_continuityStart = next.generation;
+            }
             m_active = next;
+            ResetHierarchy(m_pendingHierarchy);
             ScriptExecutionArtifacts? previous = m_deployment;
             m_deployment = m_supervisor.RetainDeployment(next);
             m_committed = m_pendingSnapshot;
@@ -276,13 +343,9 @@ public sealed class ScriptExecutionSession : IDisposable
                 acknowledgedFrame = inherited.frameCount;
                 m_lastCaptureFrame = inherited.frameCount;
             }
-            if (m_presentationDirty || m_readyPresentation is not null)
-            {
-                m_readyPresentation = m_committed;
-                m_presentationDirty = false;
-            }
+            m_checkpointDirty = m_committed is null;
             previous?.Dispose();
-            presentedSize = m_committed?.outputSize;
+            presentedViewports = default;
             textInput = null;
             retirement = previousExit;
             m_revision = m_pendingCompilation!.outputDirectory;
@@ -306,6 +369,7 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </summary>
     public void Resume()
     {
+        DrainSceneExchanges();
         CompleteSample();
         m_controlled = true;
         if (!m_frozen)
@@ -320,10 +384,12 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </summary>
     public void Pause()
     {
+        DrainSceneExchanges();
         CompleteCapture();
         CompleteSample();
         Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
         m_running = false;
+        m_pausedPresentation = null;
         CommitSnapshot();
     }
 
@@ -335,7 +401,7 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </returns>
     public bool Poll()
     {
-        if (m_sample is { IsCompleted: false })
+        if (m_sample is { IsCompleted: false } || HasPendingSceneExchange())
         {
             return false;
         }
@@ -343,10 +409,9 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return false;
         }
-        // A pending presentation capture precedes the latest sample on the worker channel.
         CompleteCapture();
         CompleteSample();
-        if (!m_running || m_frozen || m_discard is null && m_preparation is { IsCompleted: true })
+        if (!m_running || m_sceneAdmissionClosed)
         {
             return false;
         }
@@ -365,14 +430,18 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <param name="input">
     /// The bounded input snapshot for one worker frame.
     /// </param>
-    /// <param name="size">
-    /// Surface extent or null for a hidden viewport.
+    /// <param name="viewports">
+    /// Extents of the visible viewports.
+    /// </param>
+    /// <param name="sceneNavigation">
+    /// Scene camera gesture to consume once with this sample.
     /// </param>
     public void Sample(
         ReadOnlyMemory<byte> input,
-        (int width, int height)? size
+        ScriptExecutionViewports viewports,
+        ScriptExecutionSceneNavigation sceneNavigation = default
     ) {
-        if (!m_running || m_frozen || m_sample is not null)
+        if (!m_running || m_frozen || m_sample is not null || HasPendingSceneExchange())
         {
             throw new InvalidOperationException("Play is paused or a sample is still outstanding.");
         }
@@ -380,8 +449,60 @@ public sealed class ScriptExecutionSession : IDisposable
             RequireActive(),
             ScriptExecutionOperation.Sample,
             input: input,
-            size: size.GetValueOrDefault()
+            viewports: viewports,
+            sceneNavigation: sceneNavigation
         );
+    }
+
+    /// <summary>
+    /// Polls the paused presentation and submits a render only when its inputs change.
+    /// </summary>
+    /// <param name="viewports">
+    /// The visible output extents; hidden viewports are absent.
+    /// </param>
+    /// <param name="sceneNavigation">
+    /// Scene camera gesture to consume without advancing simulation.
+    /// </param>
+    /// <returns>
+    /// Whether the presentation was submitted.
+    /// </returns>
+    public bool PresentPaused(
+        ScriptExecutionViewports viewports,
+        ScriptExecutionSceneNavigation sceneNavigation = default
+    ) {
+        if (m_running || m_frozen || m_sceneAdmissionClosed || m_active is not { } identity
+            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
+            return false;
+        }
+        CompleteSample();
+        (
+            ScriptExecutionIdentity identity,
+            long acknowledgedFrame,
+            ulong sceneEditVersion,
+            ScriptExecutionViewports viewports
+        ) state = (
+            identity,
+            acknowledgedFrame,
+            sceneEditVersion,
+            viewports
+        );
+        if (m_pausedPresentation == state && sceneNavigation == default)
+        {
+            return false;
+        }
+        if (viewports == default && presentedViewports == default && m_pausedPresentation is null)
+        {
+            return false;
+        }
+        m_pausedPresentation = state;
+        m_sample = m_supervisor.ControlAsync(
+            identity,
+            ScriptExecutionOperation.Present,
+            viewports: viewports,
+            sceneNavigation: sceneNavigation
+        );
+        return true;
     }
 
     /// <summary>
@@ -393,13 +514,13 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <param name="input">
     /// Detached input for the first frame. Subsequent frames retain held controls.
     /// </param>
-    /// <param name="size">
-    /// Requested surface size or null for simulation only.
+    /// <param name="viewports">
+    /// Requested extents or no viewports for simulation only.
     /// </param>
     public void Step(
         int frames,
         ReadOnlyMemory<byte> input,
-        (int width, int height)? size
+        ScriptExecutionViewports viewports
     ) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(frames, 100_000);
@@ -407,13 +528,15 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             throw new InvalidOperationException("Step requires a paused world.");
         }
+        DrainSceneExchanges();
+        CompleteSample();
         long expected = checked(acknowledgedFrame + frames);
         ScriptExecutionReceipt receipt = m_supervisor.ControlAsync(
             RequireActive(),
             ScriptExecutionOperation.Step,
             frames,
             input,
-            size.GetValueOrDefault()
+            viewports
         ).GetAwaiter().GetResult();
         Accept(receipt);
         if (acknowledgedFrame != expected)
@@ -466,32 +589,8 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         acknowledgedFrame++;
         textInput = request;
-        m_presentationDirty |= changed;
+        m_hierarchyDirty |= changed;
         return output;
-    }
-
-    /// <summary>
-    /// Consumes pending Play hierarchy changes between frames. A rejected capture stays pending.
-    /// </summary>
-    /// <returns>
-    /// The latest detached scenes, or null when unchanged or temporarily unavailable.
-    /// </returns>
-    public ScriptExecutionSceneSet? CaptureChangedScenes()
-    {
-        if (m_presentationDirty)
-        {
-            if (m_running)
-            {
-                m_backgroundCapture ??= m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
-            }
-            else
-            {
-                CommitSnapshot();
-            }
-        }
-        ScriptExecutionSceneSet? snapshot = m_readyPresentation;
-        m_readyPresentation = null;
-        return snapshot;
     }
 
     /// <summary>
@@ -522,39 +621,211 @@ public sealed class ScriptExecutionSession : IDisposable
     ) => m_supervisor.ReadPropertyAsync(RequireActive(), target, name).AsTask().GetAwaiter().GetResult();
 
     /// <summary>
-    /// Exchanges serialized object properties with the published Play generation on the Editor owner thread.
-    /// A committed edit invalidates earlier checkpoints even while simulation is paused.
+    /// Samples an exact target at a paused simulation boundary for synchronous frame automation.
     /// </summary>
-    /// <param name="target">
-    /// The object's persistent identity in the active world.
+    /// <param name="identity">
+    /// The generation that granted the reference.
     /// </param>
-    /// <param name="changes">
-    /// Encoded property changes, or empty memory to capture current properties.
+    /// <param name="target">
+    /// The target's persistent and runtime identities.
     /// </param>
     /// <returns>
-    /// Detached property bytes for a read, or empty memory for a committed edit.
+    /// Detached inspection data, or null if the exact target is no longer available.
     /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The world is unavailable or rejected the request.
-    /// </exception>
-    public ReadOnlyMemory<byte> InspectObject(
-        Guid target,
-        ReadOnlyMemory<byte> changes
+    /// <remarks>
+    /// Presentation queries must use the asynchronous inspection projection instead.
+    /// </remarks>
+    public ScriptExecutionInspection? ReadSceneInspection(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneTarget target
     ) {
-        ReadOnlyMemory<byte> result = m_supervisor.InspectObjectAsync(RequireActive(), target, changes)
-            .AsTask()
-            .GetAwaiter()
-            .GetResult();
-        if (!changes.IsEmpty)
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        return m_active == identity && !m_running
+               ? m_supervisor.ReadSceneInspectionAsync(identity, target).AsTask().GetAwaiter().GetResult()
+               : null;
+    }
+
+    /// <summary>
+    /// Sends one detached scene request to a specific published generation without following a replacement.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation observed when the operation was prepared.
+    /// </param>
+    /// <param name="request">
+    /// The bounded scene request, including its request identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the admission wait. Once admitted the exchange drains even if the caller cancels.
+    /// </param>
+    /// <returns>
+    /// The authoritative detached receipt, or an unknown outcome after interrupted delivery.
+    /// </returns>
+    /// <remarks>
+    /// Only one hierarchy or edit exchange is queued at a time. New mutations are refused during handoff.
+    /// </remarks>
+    public ValueTask<ScriptExecutionSceneEditReceipt> ExchangeSceneEditAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneEdit request,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentNullException.ThrowIfNull(request);
+        ObserveSceneEdit();
+        ObserveHierarchy();
+        bool lookup = request.operation == ScriptExecutionSceneEditOperation.Lookup;
+        if (m_active != identity)
         {
-            CompleteCapture();
-            // A rejected recapture must never reinstate the pre-edit recovery receipt.
-            m_committed = null;
-            m_presentationDirty |= m_readyPresentation is not null;
-            m_readyPresentation = null;
-            CommitSnapshot();
+            return ValueTask.FromResult(
+                new ScriptExecutionSceneEditReceipt(
+                    request.requestID,
+                    lookup ? ScriptExecutionSceneEditState.OutcomeUnknown : ScriptExecutionSceneEditState.TargetUnavailable,
+                    []
+                )
+            );
         }
-        return result;
+        if (cancellationToken.IsCancellationRequested
+            || HasPendingSceneMutationOrHierarchy()
+            || m_sceneAdmissionClosed
+            || m_sample is { IsCompleted: false }
+            || m_backgroundCapture is { IsCompleted: false }
+            || !lookup && !canSubmitSceneEdit
+        ) {
+            ScriptExecutionSceneEditState state = cancellationToken.IsCancellationRequested
+                                                  ? ScriptExecutionSceneEditState.Canceled
+                                                  : lookup
+                                                    ? ScriptExecutionSceneEditState.OutcomeUnknown
+                                                    : ScriptExecutionSceneEditState.Rejected;
+            return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(request.requestID, state, []));
+        }
+        CompleteCapture();
+        Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = m_supervisor.ExchangeSceneEditAsync(
+            identity,
+            request,
+            cancellationToken
+        ).AsTask();
+        m_sceneEdit = (admitted, !lookup);
+        return ReadReceiptAsync(admitted);
+
+        static async ValueTask<ScriptExecutionSceneEditReceipt> ReadReceiptAsync(
+            Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> exchange
+        ) => (await exchange.ConfigureAwait(false)).receipt;
+    }
+
+    /// <summary>
+    /// Reads the detached hierarchy for the specified published generation.
+    /// </summary>
+    /// <param name="identity">
+    /// The exact generation to read.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the admission wait. An admitted read drains on the connection.
+    /// </param>
+    /// <returns>
+    /// The complete hierarchy after applying any incremental change, or null when unavailable.
+    /// </returns>
+    public ValueTask<ScriptExecutionHierarchy?> ReadHierarchyAsync(
+        ScriptExecutionIdentity identity,
+        CancellationToken cancellationToken = default
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_active == identity && m_hierarchyRead is { IsCompleted: false } pending)
+        {
+            return new(pending.WaitAsync(cancellationToken));
+        }
+        if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange()
+            || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
+            return ValueTask.FromResult<ScriptExecutionHierarchy?>(null);
+        }
+        ObserveHierarchy();
+        m_hierarchyDirty = false;
+        Task<ScriptExecutionHierarchy?> read = m_supervisor.ReadHierarchyAsync(identity, hierarchy, cancellationToken).AsTask();
+        m_hierarchyRead = read;
+        return new(read);
+    }
+
+    /// <summary>
+    /// Observes completed hierarchy reads and schedules an update if the owner reports a change.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">
+    /// The execution session has retired.
+    /// </exception>
+    /// <remarks>
+    /// Call on the Editor owner thread before submitting the next viewport sample. This method does not wait for IPC.
+    /// </remarks>
+    public void PumpHierarchy()
+    {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ObserveSceneEdit();
+        ObserveHierarchy();
+        if (m_active is not { } identity || m_sceneAdmissionClosed
+            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
+            return;
+        }
+        CompleteCapture();
+        CompleteSample();
+        if (m_hierarchyDirty)
+        {
+            _ = ReadHierarchyAsync(identity);
+        }
+        else if (m_checkpointDirty && !isPreparing)
+        {
+            m_backgroundCapture = m_supervisor.CaptureCheckpointAsync(identity).AsTask();
+        }
+    }
+
+    /// <summary>
+    /// Attempts to schedule a detached inspection without waiting for worker traffic.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation that owns the inspected address.
+    /// </param>
+    /// <param name="target">
+    /// The exact worker target.
+    /// </param>
+    /// <returns>
+    /// The admitted read, or null when the connection cannot admit it now.
+    /// </returns>
+    public Task<ScriptExecutionInspection?>? TryReadSceneInspection(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneTarget target
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange()
+            || m_hierarchyDirty || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+        ) {
+            return null;
+        }
+        Task<ScriptExecutionInspection?> read = m_supervisor.ReadSceneInspectionAsync(identity, target).AsTask();
+        m_sceneRead = read;
+        return read;
+    }
+
+    /// <summary>
+    /// Admits one read of an exact Scene image on the active connection.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation that produced the displayed image.
+    /// </param>
+    /// <param name="pick">
+    /// The image stamp and normalized content point.
+    /// </param>
+    /// <returns>
+    /// Null when admission is closed. The task returns null for stale images or an empty target for a miss.
+    /// </returns>
+    public Task<ScriptExecutionSceneHit?>? TryPickScene(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionScenePick pick
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange())
+        {
+            return null;
+        }
+        Task<ScriptExecutionSceneHit?> read = m_supervisor.PickSceneAsync(identity, pick);
+        m_sceneRead = read;
+        return read;
     }
 
     /// <summary>
@@ -592,13 +863,22 @@ public sealed class ScriptExecutionSession : IDisposable
                 cancellationToken
             ) => recovery.RestoreAsync(channel, snapshot, cancellationToken)
         ).AsTask().GetAwaiter().GetResult();
-        if (!staged || !m_supervisor.TryPublish(candidate, expectedActive: null))
+        if (!staged)
+        {
+            throw new InvalidOperationException("The committed execution checkpoint could not be staged.");
+        }
+        ScriptExecutionHierarchy baseline = m_supervisor.ReadPreparedHierarchyAsync(candidate, CancellationToken.None)
+            .AsTask()
+            .GetAwaiter()
+            .GetResult();
+        if (!m_supervisor.TryPublish(candidate, expectedActive: null))
         {
             throw new InvalidOperationException("The committed execution checkpoint could not be recovered.");
         }
+        m_continuityStart = candidate.generation;
         m_active = candidate;
-        m_readyPresentation = null;
-        m_presentationDirty = true;
+        ResetHierarchy(baseline);
+        m_checkpointDirty = false;
         Accept(m_supervisor.ControlAsync(candidate, ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
         m_lastCaptureFrame = acknowledgedFrame;
         return true;
@@ -626,8 +906,8 @@ public sealed class ScriptExecutionSession : IDisposable
         m_deployment?.Dispose();
         m_deployment = null;
         m_committed = null;
-        m_readyPresentation = null;
         m_active = null;
+        ResetHierarchy();
         m_disposed = true;
     }
 
@@ -692,11 +972,7 @@ public sealed class ScriptExecutionSession : IDisposable
     {
         m_committed = checkpoint.sceneSet;
         m_lastCaptureFrame = m_committed.capturedState!.frameCount;
-        if (m_presentationDirty || m_readyPresentation is not null)
-        {
-            m_readyPresentation = m_committed;
-            m_presentationDirty = false;
-        }
+        m_checkpointDirty = false;
     }
 
     private void CompleteCapture()
@@ -713,6 +989,7 @@ public sealed class ScriptExecutionSession : IDisposable
 
     private void DrainOutstanding()
     {
+        DrainSceneExchanges();
         if (m_sample is { } sample)
         {
             try
@@ -737,6 +1014,77 @@ public sealed class ScriptExecutionSession : IDisposable
         }
     }
 
+    private bool HasPendingSceneExchange()
+        => HasPendingSceneMutationOrHierarchy() || m_sceneRead is { IsCompleted: false };
+
+    private bool HasPendingSceneMutationOrHierarchy()
+        => m_sceneEdit is { completion.IsCompleted: false } || m_hierarchyRead is { IsCompleted: false };
+
+    private void DrainSceneExchanges()
+    {
+        DrainSceneExchange(m_sceneEdit?.completion);
+        DrainSceneExchange(m_hierarchyRead);
+        DrainSceneExchange(m_sceneRead);
+        m_sceneRead = null;
+        ObserveSceneEdit();
+        ObserveHierarchy();
+    }
+
+    private void ObserveHierarchy()
+    {
+        if (m_hierarchyRead is not { IsCompleted: true } read)
+        {
+            return;
+        }
+        m_hierarchyRead = null;
+        if (!read.IsCompletedSuccessfully)
+        {
+            _ = read.Exception;
+            if (read.IsCanceled)
+            {
+                m_hierarchyDirty = true;
+            }
+            else
+            {
+                m_hierarchy = null;
+            }
+            return;
+        }
+        ScriptExecutionHierarchy? snapshot = read.Result;
+        if (snapshot is null)
+        {
+            m_hierarchy = null;
+        }
+        else if (snapshot.identity == m_active && (hierarchy is null || snapshot.sequence > hierarchy.sequence))
+        {
+            m_hierarchy = snapshot;
+        }
+    }
+
+    private void ResetHierarchy(ScriptExecutionHierarchy? baseline = null)
+    {
+        m_hierarchyRead = null;
+        m_sceneRead = null;
+        m_hierarchy = baseline;
+        m_hierarchyDirty = baseline is null;
+    }
+
+    private void ObserveSceneEdit()
+    {
+        if (m_sceneEdit is not { completion.IsCompleted: true } edit)
+        {
+            return;
+        }
+        m_sceneEdit = null;
+        if (edit.mutation && (!edit.completion.IsCompletedSuccessfully || edit.completion.Result.mayHaveChanged))
+        {
+            sceneEditVersion++;
+            m_committed = null;
+            m_checkpointDirty = true;
+            m_hierarchyDirty = true;
+        }
+    }
+
     private void CompleteSample()
     {
         if (m_sample is { } sample)
@@ -749,9 +1097,13 @@ public sealed class ScriptExecutionSession : IDisposable
     private void Accept(ScriptExecutionReceipt receipt)
     {
         acknowledgedFrame = receipt.frame;
-        presentedSize = receipt.presentedSize;
+        presentedViewports = receipt.presentedViewports;
         textInput = receipt.textInput;
-        m_presentationDirty |= receipt.changed;
+        m_hierarchyDirty |= receipt.changed;
+        if (receipt.presentationPending)
+        {
+            m_pausedPresentation = null;
+        }
     }
 
     // Preserve hierarchy notifications from an outstanding sample or pause across the clock barrier.
@@ -781,7 +1133,24 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         ScriptExecutionCheckpoint checkpoint = await CaptureAsync(source).ConfigureAwait(false);
         m_pendingSnapshot = checkpoint.sceneSet;
-        return await m_supervisor.RefreshHandoffAsync(candidate, checkpoint, cancellationToken).ConfigureAwait(false);
+        return await CompleteHandoffAsync(
+            candidate,
+            m_supervisor.RefreshHandoffAsync(candidate, checkpoint, cancellationToken),
+            cancellationToken
+        ).ConfigureAwait(false);
+    }
+
+    private async Task<bool> CompleteHandoffAsync(
+        ScriptExecutionIdentity candidate,
+        ValueTask<bool> preparation,
+        CancellationToken cancellationToken
+    ) {
+        if (!await preparation.ConfigureAwait(false))
+        {
+            return false;
+        }
+        m_pendingHierarchy = await m_supervisor.ReadPreparedHierarchyAsync(candidate, cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     // Superseding the candidate must not interrupt a framed exchange on the live connection.
@@ -797,6 +1166,23 @@ public sealed class ScriptExecutionSession : IDisposable
         m_pendingCompilation = null;
         m_refreshes = 0;
         m_frozen = false;
+        m_sceneAdmissionClosed = false;
         m_pendingSnapshot = null;
+        m_pendingHierarchy = null;
+    }
+
+    private static void DrainSceneExchange(Task? exchange)
+    {
+        if (exchange is not null)
+        {
+            try
+            {
+                exchange.GetAwaiter().GetResult();
+            }
+            catch (Exception) when (exchange.IsCanceled || exchange.IsFaulted)
+            {
+                // The original caller observes this result; retiring the generation must still continue.
+            }
+        }
     }
 }

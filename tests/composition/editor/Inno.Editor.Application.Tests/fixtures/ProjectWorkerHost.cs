@@ -5,8 +5,10 @@ using System.Linq;
 using System.Threading;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Audio.Runtime;
 using Inno.Editor.ProjectTests;
 using Inno.Editor.ScriptExecution;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
@@ -24,24 +26,59 @@ internal sealed class ProjectWorkerHost
             ["--script-authoring", string directory] => entry.Run(directory, CancellationToken.None),
             ["--script-project-tests", string directory] => entry.RunProjectTests(directory, CancellationToken.None),
             ["--script-execution-project", string directory, EditorScriptExecution.WORKER_ARGUMENT] => entry.RunExecution(directory),
+            ["--script-execution-project", string directory, "--audio-retirement-log", string log, EditorScriptExecution.WORKER_ARGUMENT]
+                => entry.RunExecution(directory, log),
             _ => 1
         };
     }
 
-    internal static EditorExecutionWorkerLaunch CreateLaunch(string dotnetHost)
-        => new(typeof(ProjectWorkerHost).Module.ModuleVersionId, directory =>
-        {
-            var start = new ProcessStartInfo(dotnetHost);
-            start.ArgumentList.Add(typeof(ProjectWorkerHost).Assembly.Location);
-            start.ArgumentList.Add("--script-execution-project");
-            start.ArgumentList.Add(directory);
-            return start;
-        });
-
-    private int RunExecution(string directory)
+    internal static EditorExecutionWorkerLaunch CreateLaunch(
+        string dotnetHost,
+        string? audioRetirementLog = null
+    ) => new(typeof(ProjectWorkerHost).Module.ModuleVersionId, directory =>
     {
-        var worker = new EditorScriptExecution();
-        worker.Run(typeof(ProjectWorkerHost).Module.ModuleVersionId, directory, CreateHost, CreateModuleSource);
+        var start = new ProcessStartInfo(dotnetHost);
+        start.ArgumentList.Add(typeof(ProjectWorkerHost).Assembly.Location);
+        start.ArgumentList.Add("--script-execution-project");
+        start.ArgumentList.Add(directory);
+        if (audioRetirementLog is not null)
+        {
+            start.ArgumentList.Add("--audio-retirement-log");
+            start.ArgumentList.Add(audioRetirementLog);
+        }
+        return start;
+    });
+
+    private int RunExecution(
+        string directory,
+        string? audioRetirementLog = null
+    ) {
+        MutedAudioDevice? device = null;
+        int maxVoices = 0;
+        try
+        {
+            new EditorScriptExecution().Run(
+                typeof(ProjectWorkerHost).Module.ModuleVersionId,
+                directory,
+                CreateHost,
+                CreateModuleSource,
+                createPlayAudio: (
+                    session,
+                    settings
+                ) =>
+                {
+                    maxVoices = settings.maxVoices;
+                    return DefaultEngine.CreateAudioBackend(() => device = new MutedAudioDevice(), () => settings);
+                }
+            );
+        }
+        finally
+        {
+            if (audioRetirementLog is not null && device is not null)
+            {
+                File.AppendAllText(audioRetirementLog, FormattableString.Invariant($"{maxVoices}:{device.state}{Environment.NewLine}"));
+            }
+        }
         return 0;
     }
 

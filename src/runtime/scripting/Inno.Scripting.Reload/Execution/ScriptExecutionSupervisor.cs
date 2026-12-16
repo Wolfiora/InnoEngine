@@ -21,6 +21,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly ScriptExecutionFrame m_frames = new();
     private readonly ScriptWorkerBudget m_workerBudget;
     private readonly Func<ProcessStartInfo> m_launch;
+    private readonly Action<ScriptExecutionIdentity, Process, ReadOnlyMemory<byte>>? m_receivePresentation;
+    private readonly Action<ScriptExecutionIdentity>? m_retirePresentation;
     private readonly SemaphoreSlim m_commands = new(1, 1);
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
@@ -57,16 +59,27 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// <param name="workerBudget">
     /// The project-owned budget shared with the Authoring role.
     /// </param>
+    /// <param name="receivePresentation">
+    /// Optional platform consumer of opaque presentation metadata from the authenticated worker.
+    /// The process is borrowed only during the callback.
+    /// </param>
+    /// <param name="retirePresentation">
+    /// Drops pending presentation for a generation after its process has exited.
+    /// </param>
     public ScriptExecutionSupervisor(
         Guid productBuildID,
         Func<ProcessStartInfo> launch,
-        ScriptWorkerBudget workerBudget
+        ScriptWorkerBudget workerBudget,
+        Action<ScriptExecutionIdentity, Process, ReadOnlyMemory<byte>>? receivePresentation = null,
+        Action<ScriptExecutionIdentity>? retirePresentation = null
     ) {
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(workerBudget);
         m_workerBudget = workerBudget;
         m_productBuildID = productBuildID;
         m_launch = launch;
+        m_receivePresentation = receivePresentation;
+        m_retirePresentation = retirePresentation;
     }
 
     /// <summary>
@@ -565,6 +578,43 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return artifacts.Retain();
     }
 
+    internal async ValueTask<ScriptExecutionHierarchy> ReadPreparedHierarchyAsync(
+        ScriptExecutionIdentity candidate,
+        CancellationToken cancellationToken
+    ) {
+        await m_changes.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (m_closing || !m_candidateReady || m_secondary is not { } slot || slot.identity != candidate)
+            {
+                throw new InvalidOperationException("The prepared generation cannot supply a hierarchy baseline.");
+            }
+            using CancellationTokenSource read = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            read.CancelAfter(FRAME_TIMEOUT);
+            try
+            {
+                return await m_frames.ReadHierarchyAsync(slot.channel!, candidate, baseline: null, read.Token).ConfigureAwait(false)
+                       ?? throw new InvalidDataException("The prepared generation could not project its hierarchy within the budget.");
+            }
+            catch (Exception projectionFailure)
+            {
+                try
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+                catch (Exception retirementFailure)
+                {
+                    throw new AggregateException(projectionFailure, retirementFailure);
+                }
+                throw;
+            }
+        }
+        finally
+        {
+            m_changes.Release();
+        }
+    }
+
     internal bool TryPublishWithRetirement(
         ScriptExecutionIdentity candidate,
         ScriptExecutionIdentity? expectedActive,
@@ -618,36 +668,109 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionOperation operation,
         int frames = 0,
         ReadOnlyMemory<byte> input = default,
-        (int width, int height) size = default
+        ScriptExecutionViewports viewports = default,
+        ScriptExecutionSceneNavigation sceneNavigation = default
     ) {
         WorldReply reply = await ExchangeWorldAsync(
             identity,
             ScriptExecutionWorldCommand.Control,
-            size: size,
             input: input,
             operation: operation,
-            frames: frames
+            frames: frames,
+            viewports: viewports,
+            sceneNavigation: sceneNavigation
         ).ConfigureAwait(false);
         return reply.receipt ?? throw new InvalidOperationException("The published generation rejected the Play barrier.");
     }
 
-    internal async ValueTask<ReadOnlyMemory<byte>> InspectObjectAsync(
+    internal async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeSceneEditAsync(
         ScriptExecutionIdentity identity,
-        Guid target,
-        ReadOnlyMemory<byte> changes
+        ScriptExecutionSceneEdit request,
+        CancellationToken cancellationToken
     ) {
-        if (target == Guid.Empty || changes.Length > ScriptExecutionFrame.PROPERTY_BYTES_LIMIT)
-        {
-            throw new ArgumentException("A live object and a bounded property payload are required.");
-        }
-        WorldReply reply = await ExchangeWorldAsync(
-            identity,
-            ScriptExecutionWorldCommand.InspectObject,
-            input: changes,
-            target: target
+        byte[] bytes = request.Encode();
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length, ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT);
+        _ = ScriptExecutionSceneEdit.Decode(bytes);
+        (ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged) = await ReadReceiptAsync(
+            request,
+            bytes,
+            cancellationToken
         ).ConfigureAwait(false);
-        return reply.inspection ?? throw new InvalidOperationException("The Play object rejected the property exchange.");
+        if (receipt.state != ScriptExecutionSceneEditState.OutcomeUnknown || request.operation == ScriptExecutionSceneEditOperation.Lookup)
+        {
+            return (receipt, mayHaveChanged);
+        }
+        var lookup = new ScriptExecutionSceneEdit(request.requestID, 0, ScriptExecutionSceneEditOperation.Lookup, [], []);
+        (ScriptExecutionSceneEditReceipt recovered, _) = await ReadReceiptAsync(
+            lookup,
+            lookup.Encode(),
+            CancellationToken.None
+        ).ConfigureAwait(false);
+        return (recovered, mayHaveChanged);
+
+        async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ReadReceiptAsync(
+            ScriptExecutionSceneEdit message,
+            byte[] payload,
+            CancellationToken cancellationToken
+        ) {
+            bool isLookup = message.operation == ScriptExecutionSceneEditOperation.Lookup;
+            try
+            {
+                WorldReply reply = await ExchangeWorldAsync(
+                    identity,
+                    ScriptExecutionWorldCommand.SceneEdit,
+                    input: payload,
+                    cancellationToken: cancellationToken
+                ).ConfigureAwait(false);
+                return reply.sceneEdit is { } response
+                       ? (ScriptExecutionSceneEditReceipt.Decode(response.Span, request), reply.sceneEdited)
+                       : (new(
+                           message.requestID,
+                           isLookup ? ScriptExecutionSceneEditState.OutcomeUnknown : ScriptExecutionSceneEditState.TargetUnavailable,
+                           []
+                       ), false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return (new(message.requestID, ScriptExecutionSceneEditState.Canceled, []), false);
+            }
+            catch (Exception failure) when (
+                failure is IOException or InvalidDataException or System.Text.Json.JsonException or OperationCanceledException
+            )
+            {
+                return (new(message.requestID, ScriptExecutionSceneEditState.OutcomeUnknown, []), !isLookup);
+            }
+        }
     }
+
+    internal async ValueTask<ScriptExecutionHierarchy?> ReadHierarchyAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionHierarchy? hierarchyBaseline,
+        CancellationToken cancellationToken
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.ReadHierarchy,
+        cancellationToken: cancellationToken,
+        hierarchyBaseline: hierarchyBaseline
+    ).ConfigureAwait(false)).hierarchy;
+
+    internal async Task<ScriptExecutionSceneHit?> PickSceneAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionScenePick pick
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.PickScene,
+        input: m_frames.CreatePickRequest(pick)
+    ).ConfigureAwait(false)).picked;
+
+    internal async ValueTask<ScriptExecutionInspection?> ReadSceneInspectionAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneTarget target
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.ReadSceneInspection,
+        inspectionTarget: target
+    ).ConfigureAwait(false)).sceneInspection;
 
     internal async ValueTask<string?> ReadPropertyAsync(
         ScriptExecutionIdentity identity,
@@ -827,7 +950,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 leaseOwnsSlot = true;
                 try
                 {
-                    ScriptExecutionChannel channel = await slot.process.ConnectAsync(identity, preparation.Token).ConfigureAwait(false);
+                    ScriptExecutionChannel channel = await slot.process
+                        .ConnectAsync(identity, m_receivePresentation, m_retirePresentation, preparation.Token)
+                        .ConfigureAwait(false);
                     await prepare(channel, preparation.Token).ConfigureAwait(false);
                     if (checkpoint is not null)
                     {
@@ -878,9 +1003,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ReadOnlyMemory<byte> input = default,
         Guid previewID = default,
         ScriptExecutionPreviewStart? start = null,
-        Guid target = default,
         ScriptExecutionOperation operation = default,
         int frames = 0,
+        ScriptExecutionSceneTarget inspectionTarget = default,
+        ScriptExecutionViewports viewports = default,
+        ScriptExecutionSceneNavigation sceneNavigation = default,
+        ScriptExecutionHierarchy? hierarchyBaseline = null,
         CancellationToken cancellationToken = default
     ) {
         // An Editor sample may still be in flight when a Preview, Inspector or CLI barrier arrives.
@@ -901,9 +1029,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 input,
                 previewID,
                 start,
-                target,
                 operation,
                 frames,
+                inspectionTarget,
+                viewports,
+                sceneNavigation,
+                hierarchyBaseline,
                 cancellationToken
             ).ConfigureAwait(false);
         }
@@ -921,13 +1052,19 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ReadOnlyMemory<byte> input,
         Guid previewID,
         ScriptExecutionPreviewStart? start,
-        Guid target,
         ScriptExecutionOperation operation,
         int frames,
+        ScriptExecutionSceneTarget inspectionTarget,
+        ScriptExecutionViewports viewports,
+        ScriptExecutionSceneNavigation sceneNavigation,
+        ScriptExecutionHierarchy? hierarchyBaseline,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
-        using CancellationTokenSource exchange = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource exchange = command is ScriptExecutionWorldCommand.SceneEdit
+                                                 or ScriptExecutionWorldCommand.ReadHierarchy
+                                                 ? new CancellationTokenSource()
+                                                 : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
         if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
             || active.process.hasExited || !active.TryBeginExchange()
@@ -943,7 +1080,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
             string? property = null;
-            ReadOnlyMemory<byte>? inspection = null;
+            ReadOnlyMemory<byte>? sceneEdit = null;
+            ScriptExecutionHierarchy? hierarchy = null;
+            ScriptExecutionSceneHit? picked = null;
+            ScriptExecutionInspection? sceneInspection = null;
+            bool sceneEdited = false;
             if (previewID != Guid.Empty
                 && command is not (ScriptExecutionWorldCommand.OpenPreview or ScriptExecutionWorldCommand.ClosePreview)
             ) {
@@ -957,7 +1098,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         operation,
                         frames,
                         input,
-                        size,
+                        viewports,
+                        sceneNavigation,
                         exchange.Token
                     ).ConfigureAwait(false);
                     break;
@@ -1003,9 +1145,30 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.ReadState:
                     state = await m_frames.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
                     break;
-                case ScriptExecutionWorldCommand.InspectObject:
-                    inspection = await m_frames.InspectObjectAsync(active.channel!, target, input, active.control, exchange.Token)
+                case ScriptExecutionWorldCommand.SceneEdit:
+                {
+                    (sceneEdit, sceneEdited) = await m_frames.ExchangeSceneEditAsync(
+                        active.channel!,
+                        input,
+                        active.control,
+                        exchange.Token
+                    ).ConfigureAwait(false);
+                    break;
+                }
+                case ScriptExecutionWorldCommand.ReadHierarchy:
+                    hierarchy = await m_frames.ReadHierarchyAsync(active.channel!, identity, hierarchyBaseline, exchange.Token)
                         .ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.PickScene:
+                    picked = await m_frames.PickSceneAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.ReadSceneInspection:
+                    sceneInspection = await m_frames.ReadSceneInspectionAsync(
+                        active.channel!,
+                        identity,
+                        inspectionTarget,
+                        exchange.Token
+                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.ReadProperty:
                     property = await m_frames.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
@@ -1015,7 +1178,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             }
             long version = active.EndExchange(
                 failed: false,
-                edited: inspection.HasValue && !input.IsEmpty,
+                edited: sceneEdited,
                 control: receipt is null ? null : operation,
                 advanced: previewID == Guid.Empty
                           && command is ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput
@@ -1023,7 +1186,22 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionCheckpoint? checkpoint = captured is not null && previewID == Guid.Empty
                                                     ? new ScriptExecutionCheckpoint(active.captureSource, identity, version, captured)
                                                     : null;
-            return new WorldReply(true, checkpoint, captured, state, output, property, inspection, changed, textInput, receipt);
+            return new WorldReply(
+                true,
+                checkpoint,
+                captured,
+                state,
+                output,
+                property,
+                sceneEdit,
+                sceneEdited,
+                changed,
+                textInput,
+                receipt,
+                hierarchy,
+                sceneInspection,
+                picked
+            );
         }
         catch (Exception exchangeFailure)
         {
@@ -1046,6 +1224,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             catch (Exception retirementFailure)
             {
                 throw new AggregateException(exchangeFailure, retirementFailure);
+            }
+            if (command == ScriptExecutionWorldCommand.SceneEdit && exchangeFailure is OperationCanceledException)
+            {
+                throw new IOException("The admitted scene edit did not finish before the exchange deadline.", exchangeFailure);
             }
             throw;
         }
@@ -1088,10 +1270,14 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionWorldState? state,
         ScriptExecutionRenderedFrame? output,
         string? property,
-        ReadOnlyMemory<byte>? inspection,
+        ReadOnlyMemory<byte>? sceneEdit,
+        bool sceneEdited,
         bool changed,
         ScriptExecutionTextInput? textInput,
-        ScriptExecutionReceipt? receipt
+        ScriptExecutionReceipt? receipt,
+        ScriptExecutionHierarchy? hierarchy,
+        ScriptExecutionInspection? sceneInspection,
+        ScriptExecutionSceneHit? picked
     );
 
     private sealed class ProcessSlot(

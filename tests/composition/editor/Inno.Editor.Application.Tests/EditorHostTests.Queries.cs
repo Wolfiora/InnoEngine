@@ -15,7 +15,7 @@ public sealed partial class EditorHostTests
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
-        GameObject target = edits!.CreateGameObject(host.scenes.LoadNewSceneAdditive());
+        GameObject target = host.CreateObject(host.scenes.LoadNewSceneAdditive());
         host.interactions.SetSelection(target);
         IEditorQueries queries = host.interactions;
         EditorSelectionSnapshot selection = queries.GetSelection();

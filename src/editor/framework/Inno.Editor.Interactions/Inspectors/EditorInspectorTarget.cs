@@ -7,7 +7,7 @@ namespace Inno.Editor.Interactions;
 /// Describes the single selection whose Inspector content is being built.
 /// </summary>
 /// <param name="reference">
-/// The live scene, object, component or system identity, when inspecting a scene selection.
+/// The exact scene, object, component or system reference, when inspecting a scene selection.
 /// </param>
 /// <param name="moduleID">
 /// The active module's stable ID, when inspecting module configuration.

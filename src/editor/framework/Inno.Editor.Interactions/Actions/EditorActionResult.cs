@@ -205,17 +205,29 @@ public sealed class EditorActionResult
     /// Reports an accepted action whose outcome is produced on a later Editor frame.
     /// </summary>
     /// <param name="completion">
-    /// The owner-thread task producing the final result; it must not produce another running result.
+    /// The task producing the final result; it must not produce another running result.
     /// </param>
     /// <returns>
     /// A running result that transports wait on until <paramref name="completion"/> finishes.
     /// </returns>
+    /// <remarks>
+    /// Routed actions translate cancellation and faults into terminal results and publish diagnostics
+    /// on the Editor owner thread.
+    /// </remarks>
     public static EditorActionResult Pending(Task<EditorActionResult> completion)
     {
         ArgumentNullException.ThrowIfNull(completion);
         return new EditorActionResult(EditorActionStatus.Running, string.Empty, null, [], completion: completion);
     }
 
+    internal static EditorActionResult FromHistory(ValueTask<EditorHistoryResult> transition)
+        => transition.IsCompletedSuccessfully
+           ? FromHistory(transition.Result)
+           : Pending(CompleteHistoryAsync(transition));
+
     internal static EditorActionResult PendingEdit(Guid operationID)
         => new(EditorActionStatus.Running, string.Empty, null, [], operationID);
+
+    private static async Task<EditorActionResult> CompleteHistoryAsync(ValueTask<EditorHistoryResult> transition)
+        => FromHistory(await transition.ConfigureAwait(false));
 }

@@ -38,10 +38,11 @@ public sealed partial class RuntimeSession : IDisposable
     private readonly RuntimeRandom m_random;
     private readonly RetirementBarrier m_retirement;
     private JobScheduler m_jobs = null!;
-    private RuntimeSubsystemPipeline? m_subsystems;
+    private RuntimeModulePipeline? m_modules;
     private SerializationGeneration? m_serialization;
     private SessionLogSink? m_sessionLog;
     private AssetDatabase? m_assets;
+    private ProjectSettingsStore? m_ownedSettings;
     private IAssetReferenceResolver? m_snapshotAssets;
     private ReferenceCatalog m_references = ReferenceCatalog.empty;
     private List<Exception>? m_retirementFailures;
@@ -98,10 +99,10 @@ public sealed partial class RuntimeSession : IDisposable
     public ReferenceCatalog references => m_references;
 
     /// <summary>
-    /// Gets the dependency-ordered subsystem generation owned by this session.
+    /// Gets the dependency-ordered module generation owned by this session.
     /// </summary>
-    public RuntimeSubsystemPipeline subsystems
-        => m_subsystems ?? throw new InvalidOperationException("Runtime subsystems are not initialized.");
+    public RuntimeModulePipeline modules
+        => m_modules ?? throw new InvalidOperationException("Runtime modules are not initialized.");
 
     /// <summary>
     /// Gets or sets the finite non-negative simulation time multiplier.
@@ -116,7 +117,7 @@ public sealed partial class RuntimeSession : IDisposable
     }
 
     /// <summary>
-    /// Gets or sets whether scaled simulation is paused while unscaled subsystems continue to receive frames.
+    /// Gets or sets whether scaled simulation is paused while unscaled modules continue to receive frames.
     /// </summary>
     public bool isPaused
     {
@@ -139,6 +140,14 @@ public sealed partial class RuntimeSession : IDisposable
         => m_assets ?? throw new InvalidOperationException(
             "This runtime session was created without a deployed asset database."
         );
+
+    /// <summary>
+    /// Captures external modules and publicly visible built-ins in both schedules on the owner thread.
+    /// </summary>
+    /// <returns>
+    /// Detached module and backend descriptions for inspection.
+    /// </returns>
+    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => [..m_host.DescribeHostModules(), ..modules.Describe()];
 
     /// <summary>
     /// Binds this session's script façades to the current asynchronous execution context.
@@ -168,7 +177,7 @@ public sealed partial class RuntimeSession : IDisposable
             {
                 scopes.Add(m_assetExecutionContext.EnterScope(assets));
             }
-            if (options.projectSettings is { } settings)
+            if ((m_ownedSettings ?? options.projectSettings) is { } settings)
             {
                 scopes.Add(m_settingsContext.EnterScope(settings));
             }
@@ -211,12 +220,12 @@ public sealed partial class RuntimeSession : IDisposable
         float delta = Math.Clamp(deltaTime, 0f, options.maxFrameDeltaTime);
         RuntimeFrame frame = m_clock.Update(delta);
         m_jobs.BeginFrame();
-        bool subsystemFrameActive = false;
+        bool moduleFrameActive = false;
         try
         {
             _ = m_assets?.CompletePendingLoads();
-            subsystemFrameActive = true;
-            subsystems.BeginFrame(frame);
+            moduleFrameActive = true;
+            modules.BeginFrame(frame);
             events.Flush();
             m_coroutines.Tick(frame.deltaTime);
             if (options.kind != RuntimeSessionKind.Edit && !frame.isPaused)
@@ -227,7 +236,7 @@ public sealed partial class RuntimeSession : IDisposable
                        && steps < options.maxFixedStepsPerFrame
                 ) {
                     RuntimeFixedFrame fixedFrame = m_clock.BeginFixedStep(options.fixedDeltaTime);
-                    subsystems.FixedUpdate(fixedFrame);
+                    modules.FixedUpdate(fixedFrame);
                     m_fixedAccumulator -= options.fixedDeltaTime;
                     steps++;
                 }
@@ -237,17 +246,17 @@ public sealed partial class RuntimeSession : IDisposable
                     m_fixedAccumulator = 0f;
                 }
             }
-            subsystems.Update(frame);
-            subsystems.LateUpdate(frame);
-            subsystems.RenderFrame(frame);
+            modules.Update(frame);
+            modules.LateUpdate(frame);
+            modules.RenderFrame(frame);
         }
         finally
         {
             try
             {
-                if (subsystemFrameActive)
+                if (moduleFrameActive)
                 {
-                    subsystems.EndFrame(frame);
+                    modules.EndFrame(frame);
                 }
             }
             finally
@@ -348,7 +357,6 @@ public sealed partial class RuntimeSession : IDisposable
             m_sessionLog = new SessionLogSink(sessionID, sink);
             m_host.logs.RegisterSink(m_sessionLog);
         }
-        using IDisposable scope = EnterExecutionScope();
         if (options.contentStore is not null)
         {
             m_serialization = m_host.serialization.CaptureGeneration();
@@ -361,6 +369,12 @@ public sealed partial class RuntimeSession : IDisposable
                 options.assetPreparationBudgetBytes
             );
         }
+        if (options.createProjectSettings is { } createProjectSettings)
+        {
+            m_ownedSettings = createProjectSettings(this)
+                              ?? throw new InvalidOperationException("The project settings factory returned no store.");
+        }
+        using IDisposable scope = EnterExecutionScope();
         IReferenceResolver[] referenceResolvers = m_assets is IReferenceResolver assetResolver
                                                   ? [.. options.referenceResolvers, assetResolver]
                                                   : [.. options.referenceResolvers];
@@ -374,20 +388,17 @@ public sealed partial class RuntimeSession : IDisposable
         m_references = referenceResolvers.Length == 0
                        ? ReferenceCatalog.empty
                        : ReferenceCatalog.Create(1, referenceResolvers);
-        var context = new RuntimeSubsystemContext(
+        var context = new RuntimeContext(
             events,
             m_host.diagnostics,
             m_identities,
             m_host.types,
             new LifetimeScope(),
-            RuntimeSubsystemLifetime.Session,
+            RuntimeModuleLifetime.Session,
             options.kind == RuntimeSessionKind.Edit
         );
-        m_subsystems = new RuntimeSubsystemPipeline(context, m_host.retirementTimeout, m_host.generations);
-        m_subsystems.Start([
-            RuntimeSubsystemBinding.For<SceneRuntimeSubsystem>(_ => new SceneRuntimeSubsystem(scenes, options.kind)),
-            .. options.createSubsystems(this)
-        ]);
+        m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
+        m_modules.Start([scenes, ..options.createBackends(this)]);
     }
 
     internal void DisposeFromHost() => Retire();
@@ -438,9 +449,9 @@ public sealed partial class RuntimeSession : IDisposable
                 DisposeStage(m_coroutineGenerations, ref m_retirementFailures);
                 DisposeStage(m_coroutines, ref m_retirementFailures);
             }
-            if (m_subsystems is not null)
+            if (m_modules is not null)
             {
-                DisposeStage(m_subsystems, ref m_retirementFailures);
+                DisposeStage(m_modules, ref m_retirementFailures);
             }
             if (m_assets is not null)
             {
@@ -464,6 +475,11 @@ public sealed partial class RuntimeSession : IDisposable
         m_bindingLifetime.Cancel();
         m_bindingLifetime.Dispose();
         m_snapshotAssets = null;
+        if (m_ownedSettings is not null)
+        {
+            DisposeStage(m_ownedSettings, ref m_retirementFailures);
+            m_ownedSettings = null;
+        }
         if (m_jobs is not null)
         {
             DisposeStage(m_jobs, ref m_retirementFailures);
@@ -494,6 +510,10 @@ public sealed partial class RuntimeSession : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.applicationID);
+        if (options.projectSettings is not null && options.createProjectSettings is not null)
+        {
+            throw new ArgumentException("Project settings cannot be both borrowed and session-owned.", nameof(options));
+        }
         if (!float.IsFinite(options.fixedDeltaTime) || options.fixedDeltaTime <= 0f)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Fixed delta time must be positive.");
@@ -525,6 +545,7 @@ public sealed partial class RuntimeSession : IDisposable
             contentStore = options.contentStore,
             assetLookup = options.assetLookup,
             projectSettings = options.projectSettings,
+            createProjectSettings = options.createProjectSettings,
             createLogSink = options.createLogSink,
             assetResidencyBudgetBytes = options.assetResidencyBudgetBytes,
             assetPreparationBudgetBytes = options.assetPreparationBudgetBytes,
@@ -534,8 +555,8 @@ public sealed partial class RuntimeSession : IDisposable
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
             randomSeed = options.randomSeed,
-            createSubsystems = options.createSubsystems
-                               ?? throw new ArgumentException("Runtime subsystem bindings cannot be null.", nameof(options)),
+            createBackends = options.createBackends
+                             ?? throw new ArgumentException("Runtime backend provider cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

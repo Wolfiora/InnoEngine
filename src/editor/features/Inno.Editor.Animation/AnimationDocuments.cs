@@ -13,7 +13,7 @@ using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Extensibility.Types;
-using Inno.Scene;
+using Inno.Runtime;
 using Inno.Scripting.Api;
 
 namespace Inno.Editor.Animation;
@@ -21,7 +21,7 @@ namespace Inno.Editor.Animation;
 /// <summary>
 /// Owns editable animation drafts in the workspace's document and history services.
 /// </summary>
-[EditorModule("animation.documents", order: 170)]
+[EditorModule("animation.documents", order = 170)]
 public sealed partial class AnimationDocuments : EditorModule
 {
     /// <summary>
@@ -39,40 +39,17 @@ public sealed partial class AnimationDocuments : EditorModule
     private readonly InspectionMetadata m_inspectionMetadata = new();
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
-    private readonly IEditorDocumentService m_documents;
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly TypeCatalog m_types;
-
-    internal AnimationDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        TypeCatalog types,
-        IEditorInteractionHost interactions
-    ) {
-        m_documents = interactions.documents;
-        m_assets = assets;
-        m_serialization = serialization;
-        m_types = types;
-        AssetSourceStore sources = assets.CreateSourceStore();
-        this.drafts = new(
-            assets,
-            serialization,
-            interactions,
-            PROVIDER_ID,
-            HISTORY,
-            AnimationAsset.SOURCE_EXTENSION,
-            "Animation",
-            bytes => sources.Decode<AnimationAsset>(bytes),
-            sources.Encode
-        );
-    }
+    private readonly Inno.Core.Execution.CollectibleObservers<Action> m_trackEditorsChangedObservers = new();
+    private IEditorDocumentService m_documents = default!;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private TypeCatalog m_types = default!;
 
     /// <summary>
     /// Gets the workspace's animation draft store.
     /// </summary>
     [ScriptingApiIgnore]
-    public AssetDraftDocuments<AnimationAsset> drafts { get; }
+    public AssetDraftDocuments<AnimationAsset> drafts { get; private set; } = default!;
 
     /// <summary>
     /// Enumerates the track editors registered by the current generation.
@@ -89,7 +66,11 @@ public sealed partial class AnimationDocuments : EditorModule
     /// Occurs when registered track content must be retired or refreshed.
     /// </summary>
     [ScriptingApiIgnore]
-    public event Action? trackEditorsChanged;
+    public event Action? trackEditorsChanged
+    {
+        add => m_trackEditorsChangedObservers.Add(value);
+        remove => m_trackEditorsChangedObservers.Remove(value);
+    }
 
     /// <summary>
     /// Registers a track binding and its authoring controls until the owning editor module stops.
@@ -106,7 +87,7 @@ public sealed partial class AnimationDocuments : EditorModule
         string bindingID = editor.bindingID;
         ArgumentException.ThrowIfNullOrWhiteSpace(bindingID);
         m_trackEditors.Add(bindingID, editor);
-        trackEditorsChanged?.Invoke();
+        m_trackEditorsChangedObservers.snapshot?.Invoke();
         return new Registration(this, bindingID, editor);
     }
 
@@ -133,7 +114,7 @@ public sealed partial class AnimationDocuments : EditorModule
     public Guid GetRevision(Guid assetID) => drafts.GetDraft(assetID).revision;
 
     /// <summary>
-    /// Resolves a selected controller playing the open animation in the current simulation.
+    /// Finds a detached sample of the selected animator playing the given animation.
     /// </summary>
     /// <param name="context">
     /// The editor workspace supplying the active scenes and selection.
@@ -141,40 +122,102 @@ public sealed partial class AnimationDocuments : EditorModule
     /// <param name="assetID">
     /// The persistent identity of the open animation.
     /// </param>
+    /// <param name="interest">
+    /// The playback consumer's property projection interest.
+    /// </param>
     /// <returns>
-    /// The live controller only for the duration of the current editor update, or null if none is selected.
+    /// The latest matching sample, or null while unavailable.
     /// </returns>
     [ScriptingApiIgnore]
-    public static IAnimationControllerPlayer? FindSelectedPlayer(
+    public AnimationPlaybackView? FindSelectedPlayback(
         EditorContext context,
+        Guid assetID,
+        ScenePropertyProjectionInterest interest
+    ) {
+        if (!context.modules.TryGet(out SceneQueries? queries) || queries.playPropertyVersion is null
+            || context.queries.GetSelection().primaryReference is not { } selected
+            || queries.FindHierarchyTarget(selected) is not { } snapshot
+        ) {
+            interest.SetTargets([]);
+            return null;
+        }
+        Guid animatorTypeID = m_types.GetTypeRef(typeof(PropertyAnimator)).stableID;
+        EditorObjectReference[] animators = snapshot.kind switch
+        {
+            SceneObjectKind.Component when snapshot.typeID == animatorTypeID => [selected],
+            SceneObjectKind.Object => [.. queries.GetComponents(selected, count: 1000)
+                .Where(component => component.typeID == animatorTypeID)
+                .Select(component => component.reference)],
+            _ => []
+        };
+        interest.SetTargets(animators);
+        return animators.Select(reference => GetPlayback(queries, reference, assetID)).FirstOrDefault(static sample => sample is not null);
+    }
+
+    /// <summary>
+    /// Reads sampled playback for an exact animator without waiting for the worker.
+    /// </summary>
+    /// <param name="queries">
+    /// The current scene projection.
+    /// </param>
+    /// <param name="reference">
+    /// The exact animator reference.
+    /// </param>
+    /// <param name="assetID">
+    /// The required controller asset.
+    /// </param>
+    /// <returns>
+    /// A detached playback sample, or null until a compatible sample is available.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public AnimationPlaybackView? GetPlayback(
+        SceneQueries queries,
+        EditorObjectReference reference,
         Guid assetID
     ) {
-        if (!context.modules.TryGet(out IEditorSceneWorkspace? workspace) || workspace.canPersist
-            || !context.modules.TryGet(out SceneEdits? edits)
+        if (queries.playPropertyVersion is null || queries.FindHierarchyTarget(reference) is not { isMissing: false } target
+            || target.typeID != m_types.GetTypeRef(typeof(PropertyAnimator)).stableID
         ) {
             return null;
         }
-
-        List<object> targets = [];
-        context.queries.GetSelection().CopyTargets(context, targets);
-        object? selected = targets.LastOrDefault();
-        if (selected is GameComponent { isDestroyed: false } component
-            && selected is IAnimationControllerPlayer player && UsesAsset(player)
-            && workspace.scenes.Contains(component.gameObject.scene)
-        ) {
-            return player;
+        ScenePropertySnapshot? row = queries.GetProperties(reference)
+            .FirstOrDefault(static member => member.inspection.name == nameof(PropertyAnimator.playbackProjection));
+        if (row?.json is not { } json || json == "null")
+        {
+            return null;
         }
-        return selected is GameObject { isDestroyed: false } owner && workspace.scenes.Contains(owner.scene)
-               ? owner.GetComponents().OfType<IAnimationControllerPlayer>().FirstOrDefault(UsesAsset)
+        using SerializationGeneration generation = m_serialization.CaptureGeneration();
+        return m_editorValueCodec.ReadJson(json, typeof(AnimationPlaybackProjection), m_serialization)
+               is AnimationPlaybackProjection sample && sample.assetID == assetID
+               ? new AnimationPlaybackView(reference, sample)
                : null;
-
-        bool UsesAsset(IAnimationControllerPlayer candidate)
-            => candidate is GameComponent component && edits.AccessPlayComponent(component.identity.persistentID) == component
-               && candidate.controller is { isMissing: false } asset && asset.identity.persistentID == assetID;
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => drafts.Start();
+    protected override void OnStart(EditorContext context)
+    {
+        AssetPipeline assets = context.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
+        m_documents = interactions.documents;
+        m_assets = assets;
+        m_serialization = serialization;
+        m_types = types;
+        AssetSourceStore sources = assets.CreateSourceStore();
+        drafts = new(
+            assets,
+            serialization,
+            interactions,
+            PROVIDER_ID,
+            HISTORY,
+            AnimationAsset.SOURCE_EXTENSION,
+            "Animation",
+            bytes => sources.Decode<AnimationAsset>(bytes),
+            sources.Encode
+        );
+        drafts.Start();
+    }
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context) => drafts.Update();
@@ -183,7 +226,7 @@ public sealed partial class AnimationDocuments : EditorModule
     protected override void OnStop(EditorContext context)
     {
         m_trackEditors.Clear();
-        trackEditorsChanged?.Invoke();
+        m_trackEditorsChangedObservers.snapshot?.Invoke();
         drafts.Dispose();
     }
 
@@ -231,7 +274,7 @@ public sealed partial class AnimationDocuments : EditorModule
                 && ReferenceEquals(registered, editor)
             ) {
                 _ = owner.m_trackEditors.Remove(bindingID);
-                owner.trackEditorsChanged?.Invoke();
+                owner.m_trackEditorsChangedObservers.snapshot?.Invoke();
             }
         }
     }

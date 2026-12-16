@@ -18,7 +18,6 @@ public sealed class SceneActionIDs
     /// <summary>
     /// Identifies setting the explicit active state of all addressed objects.
     /// </summary>
-    public const string SET_OBJECT_ACTIVE = "scene/set-object-active";
 
     /// <summary>
     /// Identifies assigning the tag of all addressed objects.
@@ -69,11 +68,6 @@ public sealed class SceneActionIDs
     /// Identifies the create game object action.
     /// </summary>
     public const string CREATE_GAME_OBJECT = "scene/create-game-object";
-
-    /// <summary>
-    /// Identifies the create child action.
-    /// </summary>
-    public const string CREATE_CHILD = "scene/create-child-game-object";
 
     /// <summary>
     /// Identifies the delete game object action.

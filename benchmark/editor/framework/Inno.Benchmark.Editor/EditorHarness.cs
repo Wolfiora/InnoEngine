@@ -25,7 +25,8 @@ public sealed class EditorHarness : IDisposable
             context,
             services.types,
             services.logs,
-            [services.types, services.serialization, m_sink, m_reloads]
+            [services.types, services.serialization, m_sink, m_reloads],
+            moduleIDs: ["graph.documents", "bench.graph.module-probe"]
         );
         runtime.Start();
         this.graphs = m_sink.module ?? throw new InvalidOperationException("Graph editor module did not start.");

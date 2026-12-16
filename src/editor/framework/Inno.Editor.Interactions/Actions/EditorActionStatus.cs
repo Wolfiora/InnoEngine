@@ -40,5 +40,17 @@ public enum EditorActionStatus
     /// <summary>
     /// The operation failed; its diagnostic describes the failing phase.
     /// </summary>
-    Failed
+    Failed,
+    /// <summary>
+    /// The addressed authority declined the operation without applying it.
+    /// </summary>
+    Rejected,
+    /// <summary>
+    /// The addressed authority did not confirm whether the operation committed.
+    /// </summary>
+    OutcomeUnknown,
+    /// <summary>
+    /// The addressed authority reported an execution fault.
+    /// </summary>
+    Fault
 }

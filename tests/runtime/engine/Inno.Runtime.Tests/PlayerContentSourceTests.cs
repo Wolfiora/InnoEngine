@@ -41,7 +41,7 @@ public sealed class PlayerContentSourceTests
             applicationId = "tests.memory",
             productName = "Memory Player",
             startupScene = "Startup.iscene",
-            modules = [new GameRuntimeModule
+            modules = [new GameRuntimeCodeUnit
             {
                 name = "Game",
                 domain = AssemblyDomain.InnoScripting,
@@ -76,12 +76,13 @@ public sealed class PlayerContentSourceTests
         }
         using var cancellation = new CancellationTokenSource();
         var source = new PreparedSource(metadata, failure, cancellation);
-        var modules = new DotNetAssemblyCatalogSource(typeof(PlayerContentSourceTests).Assembly);
-        var activator = new StaticPlayerModuleActivator(
+        var code = new PlayerCodeFixture();
+        StaticAssemblyCatalogSource modules = code.modules;
+        var activator = new StaticPlayerCodeActivator(
             GameCodeDeployment.FromManifest(manifest.modules),
             new Dictionary<string, IReadOnlyList<Assembly>>
             {
-                ["Game"] = [typeof(PlayerContentSourceTests).Assembly]
+                ["Game"] = [code.game]
             }
         );
         PlayerLaunchOptions options = CreateOptions(modules, source, activator);
@@ -150,7 +151,7 @@ public sealed class PlayerContentSourceTests
         adapters = new RejectedAdapterCatalog(),
         contentSource = source,
         createStorage = _ => throw new InvalidOperationException("Storage must not start before content validation."),
-        moduleActivator = activator ?? new StaticPlayerModuleActivator(
+        moduleActivator = activator ?? new StaticPlayerCodeActivator(
             new GameCodeDeployment([]),
             new Dictionary<string, IReadOnlyList<Assembly>>()
         ),

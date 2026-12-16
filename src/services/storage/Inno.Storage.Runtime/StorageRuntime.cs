@@ -11,42 +11,14 @@ namespace Inno.Storage.Runtime;
 /// <summary>
 /// Binds one application storage sandbox throughout every runtime frame.
 /// </summary>
-[RuntimeSubsystem("inno.runtime.storage", order = -900)]
-public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
+[RuntimeModule("inno.runtime.storage", order = -900, backend = typeof(IApplicationStorage))]
+public sealed class StorageRuntime : RuntimeModule, IApplicationStorage
 {
     private readonly StorageExecutionContext m_storageExecutionContext = new();
 
-    private readonly IApplicationStorage m_storage;
-    private readonly LifetimeScope m_operations;
-    private readonly int m_maxWriteBytes;
-
-    /// <summary>
-    /// Creates a feature whose optional disposable storage ownership transfers to this instance.
-    /// </summary>
-    /// <param name="storage">
-    /// The application-specific persistent storage sandbox.
-    /// </param>
-    /// <param name="maxPendingOperations">
-    /// Positive simultaneous asynchronous operation capacity.
-    /// </param>
-    /// <param name="maxWriteBytes">
-    /// Positive maximum value size accepted by one write.
-    /// </param>
-    public StorageRuntime(
-        IApplicationStorage storage,
-        int maxPendingOperations = 128,
-        int maxWriteBytes = 64 * 1024 * 1024
-    ) {
-        ArgumentNullException.ThrowIfNull(storage);
-        m_storage = storage;
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWriteBytes);
-        m_maxWriteBytes = maxWriteBytes;
-        m_operations = lifetime.Own(new LifetimeScope(maxPendingOperations));
-        if (storage is IDisposable disposable)
-        {
-            m_operations.Own(disposable);
-        }
-    }
+    private IApplicationStorage m_storage = null!;
+    private LifetimeScope m_operations = null!;
+    private int m_maxWriteBytes;
 
     /// <summary>
     /// Gets the storage service owned by this runtime feature.
@@ -163,16 +135,40 @@ public sealed class StorageRuntime : RuntimeSubsystem, IApplicationStorage
         CancellationToken cancellationToken = default
     ) => new(m_operations.RunAsync(token => m_storage.ListAsync(prefix, token), cancellationToken));
 
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    /// <inheritdoc/>
+    protected override void OnStart(RuntimeContext context)
+    {
+        IApplicationStorage storage = context.backends.Get<IApplicationStorage>();
+        context.backends.TryGet(out StorageRuntimeOptions? options);
+        int maxPendingOperations = options?.maxPendingOperations ?? 128;
+        int maxWriteBytes = options?.maxWriteBytes ?? 64 * 1024 * 1024;
+        ArgumentNullException.ThrowIfNull(storage);
+        m_storage = storage;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWriteBytes);
+        m_maxWriteBytes = maxWriteBytes;
+        m_operations = lifetime.Own(new LifetimeScope(maxPendingOperations));
+        if (storage is IDisposable disposable)
+        {
+            m_operations.Own(disposable);
+        }
+    }
+
     /// <summary>
     /// Begins a frame-scoped operation and makes queued work visible.
     /// </summary>
-    /// <param name="frame">
+    /// <param name="context">
     /// The frame consumed by begin frame; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
-    protected override void OnBeginFrame(RuntimeFrame frame) => OwnFrameScope(m_storageExecutionContext.EnterScope(this));
+    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(m_storageExecutionContext.EnterScope(this));
 
     /// <summary>
     /// Releases the storage backend after owned work has quiesced.
     /// </summary>
-    protected override void OnStop() => m_operations.Dispose();
+    /// <param name="context">
+    /// The active module owner.
+    /// </param>
+    protected override void OnStop(RuntimeContext context) => m_operations.Dispose();
 }

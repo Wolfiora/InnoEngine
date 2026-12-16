@@ -34,7 +34,7 @@ public sealed class ScriptExecutionPreviewStart
         ArgumentNullException.ThrowIfNull(scene);
         if (scene.scenes.Count != 1 || scene.scenes[0].IsEmpty
             || scene.scenes[0].Length > ScriptExecutionSceneSet.SCENE_BYTES_LIMIT
-            || scene.activeSceneID == Guid.Empty || !scene.simulationState.IsEmpty || scene.outputSize.HasValue
+            || scene.activeSceneID == Guid.Empty || !scene.simulationState.IsEmpty || scene.viewports != default
             || !scene.animationState.IsEmpty || !scene.inputState.IsEmpty
         ) {
             throw new ArgumentException("A preview requires one bounded initial scene.", nameof(scene));

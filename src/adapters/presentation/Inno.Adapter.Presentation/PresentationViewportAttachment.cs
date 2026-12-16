@@ -1,4 +1,3 @@
-using System;
 using System.Numerics;
 
 namespace Inno.Adapter.Presentation;
@@ -6,13 +5,13 @@ namespace Inno.Adapter.Presentation;
 /// <summary>
 /// Describes a worker's viewport in logical coordinates relative to the containing window.
 /// </summary>
-/// <param name="sessionID">
-/// The owning Play session.
+/// <param name="output">
+/// The logical output, independent of its location in the editor layout.
 /// </param>
-/// <param name="generation">
+/// <param name="workerGeneration">
 /// The worker generation that produced the image.
 /// </param>
-/// <param name="viewportID">
+/// <param name="windowID">
 /// The containing presentation window identity.
 /// </param>
 /// <param name="origin">
@@ -31,9 +30,9 @@ namespace Inno.Adapter.Presentation;
 /// Whether the viewport owns keyboard input in the active window.
 /// </param>
 public sealed record PresentationViewportAttachment(
-    Guid sessionID,
-    long generation,
-    uint viewportID,
+    PresentationOutputAddress output,
+    long workerGeneration,
+    uint windowID,
     Vector2 origin,
     Vector2 size,
     double scale,

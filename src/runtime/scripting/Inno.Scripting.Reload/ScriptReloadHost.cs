@@ -45,7 +45,7 @@ public sealed class ScriptReloadHost : IDisposable
     );
 
     private readonly CancellationToken m_lifetimeToken;
-    private ScriptModuleDeployment[] m_activeModules = [];
+    private ScriptCodeDeployment[] m_activeModules = [];
     private ScriptCompilationResult? m_deployment;
     private Task m_discard = Task.CompletedTask;
     private Task<ScriptAuthoringSession.Worker>? m_staging;
@@ -1232,7 +1232,7 @@ public sealed class ScriptReloadHost : IDisposable
         do
         {
             changed = false;
-            foreach (ScriptModuleDeployment module in m_activeModules)
+            foreach (ScriptCodeDeployment module in m_activeModules)
             {
                 if (removedModuleNames.Contains(module.moduleName)
                     || !module.upstreamModuleNames.Any(removedModuleNames.Contains)
@@ -1283,7 +1283,7 @@ public sealed class ScriptReloadHost : IDisposable
     private sealed record PluginUnavailabilityPlan(IReadOnlyList<string> removedModuleNames);
 
     private sealed record ReloadPlan(
-        IReadOnlyList<ScriptModuleDeployment> requests,
+        IReadOnlyList<ScriptCodeDeployment> requests,
         IReadOnlyList<string> removedModuleNames
     );
 

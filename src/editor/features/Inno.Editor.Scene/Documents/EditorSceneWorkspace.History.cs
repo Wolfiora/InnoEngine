@@ -31,30 +31,18 @@ internal sealed partial class EditorSceneWorkspace
     {
         ArgumentNullException.ThrowIfNull(scene);
         using IDisposable scope = EnterSceneExecutionScope();
-        EnsurePresentedScene(scene);
-        SceneDocument? document = null;
-        SceneDocumentSnapshot? playBaseline = null;
-        if (m_playModeSession is PlayModeLease playModeSession)
-        {
-            if (playModeSession.TryGetSnapshot(scene.identity.persistentID, out SceneDocumentSnapshot snapshot))
-            {
-                playBaseline = snapshot;
-            }
-        }
-        else
-        {
-            document = GetOrCreateDocument(scene);
-        }
+        EnsureAuthoringScene(scene);
+        SceneDocument document = GetOrCreateDocument(scene);
         SerializationContext serializationContext = m_assetSerializationContext.Create(m_assets);
         return new SceneDocumentSnapshot(
             scene.identity.persistentID,
             m_serialization.Serialize(scene, serializationContext),
-            document?.sourcePath ?? playBaseline?.sourcePath ?? string.Empty,
-            document?.sourceAssetID ?? playBaseline?.sourceAssetID ?? Guid.Empty,
-            document?.savedHash.ToArray() ?? playBaseline?.savedHash.ToArray() ?? [],
-            document?.isDirty ?? false,
+            document.sourcePath,
+            document.sourceAssetID,
+            document.savedHash.ToArray(),
+            document.isDirty,
             world.GetSceneIndex(scene),
-            document?.nextRefreshTimestamp ?? 0
+            document.nextRefreshTimestamp
         );
     }
 
@@ -68,7 +56,7 @@ internal sealed partial class EditorSceneWorkspace
         world.SetSceneIndex(scene, snapshot.sceneIndex);
         if (canPersist)
         {
-            m_documents[scene.identity.persistentID] = new SceneDocument(
+            m_store.documents[scene.identity.persistentID] = new SceneDocument(
                 scene,
                 snapshot.sourcePath,
                 snapshot.sourceAssetID,
@@ -90,7 +78,7 @@ internal sealed partial class EditorSceneWorkspace
         bool closed = world.UnloadScene(scene);
         if (closed && canPersist)
         {
-            m_documents.Remove(sceneID);
+            m_store.documents.Remove(sceneID);
             m_diagnostics.ResolveSynchronization(sceneID);
             m_diagnostics.ResolveDirtyCheck(sceneID);
         }

@@ -294,6 +294,10 @@ public sealed class EditorPanelContent
     [ScriptingApiIgnore]
     public void Advance()
     {
+        if (!isCurrent)
+        {
+            return;
+        }
         if (m_preview?.completion is { IsCompleted: true } completion)
         {
             m_preview = null;
@@ -303,7 +307,7 @@ public sealed class EditorPanelContent
                 throw new InvalidOperationException(result.message);
             }
         }
-        while (m_callbacks.TryDequeue(out Action? callback))
+        while (isCurrent && m_callbacks.TryDequeue(out Action? callback))
         {
             callback();
         }
@@ -316,6 +320,7 @@ public sealed class EditorPanelContent
     public void Retire()
     {
         m_retired = true;
+        checkCurrentBinding = null;
         m_preview = null;
         m_items.Clear();
         m_callbacks.Clear();
@@ -340,6 +345,10 @@ public sealed class EditorPanelContent
     }
 
     internal bool hasItems => m_items.Count != 0;
+
+    internal Func<bool>? checkCurrentBinding { private get; set; }
+
+    internal bool isCurrent => !m_retired && checkCurrentBinding?.Invoke() != false;
 
     internal void StartPreview(
         IEditorActions actions,

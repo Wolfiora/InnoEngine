@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -10,18 +9,12 @@ namespace Inno.Editor.Scene;
 )]
 internal sealed class CreateSceneCommand(SceneEdits edits) : EditorAction
 {
-    /// <summary>
-    /// Executes the prepared operation and publishes only a completed result.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The operation outcome and any produced identities.
-    /// </returns>
+    private readonly SceneEditActionOutcome m_outcome = new();
+
+    /// <inheritdoc/>
+    protected override EditorActionAvailability Query(EditorActionContext context) => m_outcome.Availability(edits.CheckCreateScene());
+
+    /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext context)
-    {
-        GameScene scene = edits.CreateScene();
-        return EditorActionResult.Success(EditorObjectReference.Capture(scene));
-    }
+        => m_outcome.Complete(edits.CreateSceneAsync(context.cancellationToken));
 }

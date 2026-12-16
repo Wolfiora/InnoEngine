@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using Inno.Core.Execution;
 using Inno.Extensibility.Modules;
 
 namespace Inno.Adapter.Modules.DotNet;
@@ -18,8 +19,8 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
     private readonly HostDependencyManifest m_manifest = new();
     private readonly HashSet<string> m_trustedPlatformAssemblies;
     private readonly HashSet<Assembly> m_ownedAssemblies = [];
+    private readonly CollectibleObservers<Action> m_changed = new();
     private AssemblyLoadContext? m_hostLoadContext;
-    private Action? m_changed;
     private bool m_discovering;
 
     /// <summary>
@@ -66,18 +67,18 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
             lock (m_ownedAssemblies)
             {
                 ObjectDisposedException.ThrowIf(m_hostLoadContext is null, this);
-                if (value is not null && m_changed?.GetInvocationList().Contains(value) == true)
+                if (value is not null && m_changed.snapshot?.GetInvocationList().Contains(value) == true)
                 {
                     throw new InvalidOperationException("The catalog observer is already registered.");
                 }
-                m_changed += value;
+                m_changed.Add(value);
             }
         }
         remove
         {
             lock (m_ownedAssemblies)
             {
-                m_changed -= value;
+                m_changed.Remove(value);
             }
         }
     }
@@ -137,7 +138,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
 
             m_hostLoadContext = null;
             AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoaded;
-            m_changed = null;
+            m_changed.Clear();
             m_ownedAssemblies.Clear();
             Array.Clear(m_roots);
         }
@@ -175,7 +176,7 @@ public sealed class DotNetAssemblyCatalogSource : IAssemblyCatalogSource
             {
                 return;
             }
-            notify = m_changed;
+            notify = m_changed.snapshot;
         }
         notify?.Invoke();
     }

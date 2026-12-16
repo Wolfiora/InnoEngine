@@ -20,8 +20,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly Action m_extensionsChanged;
     private readonly EditorExtensionDiagnosticPublisher m_diagnostics = new();
     private readonly EditorInteractions m_interactions;
+    private readonly HashSet<string>? m_moduleIDs;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
+    private readonly EditorServiceCatalog m_services;
     private readonly EditorExtensionStateStore m_state;
     private readonly Dictionary<string, PanelState> m_panelStates = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_pendingPanelFocus = new(StringComparer.Ordinal);
@@ -36,13 +38,15 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         EditorInteractions interactions,
         Logger log,
         IEnumerable<object> hostServices,
-        Action extensionsChanged
+        Action extensionsChanged,
+        IEnumerable<string>? moduleIDs
     ) : base(types)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(extensionsChanged);
+        m_moduleIDs = moduleIDs?.ToHashSet(StringComparer.Ordinal);
         m_context = context;
         m_interactions = interactions;
         m_log = log;
@@ -50,6 +54,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         m_hostServices = hostServices
             .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
             .ToArray();
+        m_services = new EditorServiceCatalog(interactions, m_hostServices);
         m_extensionsChanged = extensionsChanged;
         m_state = new EditorExtensionStateStore(
             context,
@@ -60,13 +65,15 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     }
 
     TModule IEditorModules.Get<TModule>()
-        => TryFindModule(m_callbackGeneration ?? m_active, out TModule? module)
+        => ResolveModule(out TModule? module)
            ? module
            : throw new InvalidOperationException($"No started editor module implements '{typeof(TModule).FullName}'.");
 
     bool IEditorModules.TryGet<TModule>([NotNullWhen(true)] out TModule? module)
         where TModule : class
-            => TryFindModule(m_callbackGeneration ?? m_active, out module);
+            => ResolveModule(out module, optional: true);
+
+    internal IEditorServices services => m_services;
 
     internal Snapshot extensions
     {
@@ -96,22 +103,36 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
             .Where(EditorExtensionActivator.CanDiscover)
+            .Where(type => m_moduleIDs is null || m_moduleIDs.Contains(type.GetCustomAttribute<EditorModuleAttribute>(false)!.id))
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
+        var moduleIDs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Type type in moduleTypes)
+        {
+            string id = type.GetCustomAttribute<EditorModuleAttribute>(false)?.id
+                        ?? throw new InvalidOperationException($"Editor module '{type.FullName}' requires an EditorModule attribute.");
+            if (!moduleIDs.Add(id))
+            {
+                throw new InvalidOperationException($"Editor module ID '{id}' is duplicated.");
+            }
+        }
         var activator = new EditorExtensionActivator(
             m_context,
             m_interactions,
             types,
             moduleTypes,
             types.types.Select(typeRef => typeRef.Resolve(types)).ToArray(),
-            m_hostServices,
-            m_active?.instances
+            m_services,
+            m_active
         );
+        foreach (Type type in moduleTypes.Where(type => !activator.CanCreate(type)))
+        {
+            LogError("Editor module '{0}' requires a public parameterless constructor and was not enabled.", type.FullName);
+        }
         ModuleRegistration[] modules = moduleTypes
             .Where(activator.CanCreate)
             .Select(type => CreateModuleRegistration(type, activator))
-            .OrderBy(static value => value.attribute.order)
-            .ThenBy(static value => value.type.FullName, StringComparer.Ordinal)
+            .OrderBy(static value => value.attribute.id, StringComparer.Ordinal)
             .ToArray();
         EditorMenuAttribute[] menus = ReadPlacements<EditorMenuAttribute>(types);
         EditorToolbarItemAttribute[] toolbars = ReadPlacements<EditorToolbarItemAttribute>(types);
@@ -220,6 +241,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             ),
             state,
             activator.instances.ToArray(),
+            new Dictionary<object, object[]>(activator.dependencies, ReferenceEqualityComparer.Instance),
             shortcutArguments
         );
     }
@@ -228,12 +250,71 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         where TModule : class
             => TryFindModule(m_active, out module);
 
+    internal IReadOnlyList<EditorModuleInfo> DescribeModules()
+    {
+        if (m_active is not { } snapshot) return [];
+        List<EditorModuleInfo> rows = [];
+        HashSet<string> visible = snapshot.modules
+            .Where(static registration => !registration.isBuiltIn || registration.type.IsVisible)
+            .Select(static registration => registration.attribute.id)
+            .ToHashSet(StringComparer.Ordinal);
+        int position = 0;
+        foreach (ModuleRegistration registration in snapshot.modules)
+        {
+            Type type = registration.type;
+            string id = registration.attribute.id;
+            string status = snapshot.quarantinedModules.Contains(registration.module)
+                            ? "Quarantined"
+                            : IsModuleAvailable(snapshot, registration.module) ? "Started" : "Stopped";
+            int startPosition = status == "Started" ? ++position : 0;
+            if (!visible.Contains(id)) continue;
+            rows.Add(
+                new EditorModuleInfo(
+                    id,
+                    registration.authoring?.name ?? type.Name,
+                    registration.authoring?.typeName ?? type.FullName ?? type.Name,
+                    registration.authoring?.assembly ?? type.Assembly.GetName().Name ?? string.Empty,
+                    registration.pluginID ?? (registration.isBuiltIn ? "Built-in" : "Project"),
+                    status,
+                    "Generation",
+                    startPosition,
+                    [..snapshot.moduleGraph.GetDependencies(id).Where(visible.Contains)],
+                    true
+                )
+            );
+        }
+        var classifier = new AssemblyClassifier();
+        foreach (object service in m_hostServices)
+        {
+            Type type = service.GetType();
+            if (!type.IsVisible) continue;
+            string assembly = type.Assembly.GetName().Name ?? string.Empty;
+            bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                           && domain == AssemblyDomain.InnoInternal;
+            rows.Add(
+                new EditorModuleInfo(
+                    type.FullName ?? type.Name,
+                    type.Name,
+                    type.FullName ?? type.Name,
+                    assembly,
+                    builtIn ? "Built-in" : assembly,
+                    "Started",
+                    "Host",
+                    0,
+                    [],
+                    false
+                )
+            );
+        }
+        return rows.AsReadOnly();
+    }
+
     internal IReadOnlyList<(string id, string name, bool isBuiltIn, string? pluginID)> GetModuleDeclarations()
         => m_active is { } snapshot
            ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))
                .Select(static registration => (
                    registration.attribute.id,
-                   registration.projectName ?? registration.type.Name,
+                   registration.authoring?.name ?? registration.type.Name,
                    registration.isBuiltIn,
                    registration.pluginID
                ))
@@ -272,29 +353,13 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     internal void UpdatePanelVisibility()
     {
         Snapshot snapshot = extensions;
-        foreach (PanelRegistration registration in snapshot.panels)
-        {
-            if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
-            bool closing = registration.panel.isClosing;
-            try
-            {
-                registration.panel.UpdateVisibility(m_context);
-            }
-            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
-            {
-                // The generation retains the panel and retries before the next module update.
-            }
-            catch (Exception exception)
-            {
-                QuarantinePanel(snapshot, registration, exception);
-                if (closing) ReportRetirementFailure(exception);
-            }
-        }
+        UpdatePanelVisibility(snapshot, GetPanelMode(snapshot));
     }
 
     internal void UpdateModules()
     {
         Snapshot snapshot = extensions;
+        EditorPanelModes modeBefore = GetPanelMode(snapshot);
         for (int i = 0; i < snapshot.modules.Length; i++)
         {
             ModuleRegistration registration = snapshot.modules[i];
@@ -318,6 +383,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             }
         }
 
+        EditorPanelModes modeAfter = GetPanelMode(snapshot);
+        if (modeBefore != modeAfter)
+        {
+            UpdatePanelVisibility(snapshot, modeAfter);
+        }
         m_state.Update(m_context.frame.totalTime, GetAvailableState(snapshot), GetAvailablePanels(snapshot));
     }
 
@@ -392,6 +462,36 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         ThrowCleanupFailures(failures);
     }
 
+    private void UpdatePanelVisibility(
+        Snapshot snapshot,
+        EditorPanelModes mode
+    ) {
+        foreach (PanelRegistration registration in snapshot.panels)
+        {
+            if (!snapshot.attachedPanels.Contains(registration.panel)) continue;
+            bool closing = registration.panel.isClosing;
+            try
+            {
+                string? unavailableReason = (registration.attribute.modes & mode) != 0
+                                            ? null
+                                            : mode == EditorPanelModes.Play
+                                              ? "Only available in Edit mode."
+                                              : "Only available in Play mode.";
+                registration.panel.SetModeAvailability(unavailableReason);
+                registration.panel.UpdateVisibility(m_context);
+            }
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            {
+                // The generation retains the panel and retries before the next module update.
+            }
+            catch (Exception exception)
+            {
+                QuarantinePanel(snapshot, registration, exception);
+                if (closing) ReportRetirementFailure(exception);
+            }
+        }
+    }
+
     private ActionRegistration CreateActionRegistration(
         Type type,
         EditorExtensionActivator activator,
@@ -445,6 +545,75 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         }
 
         return new PanelRegistration(attribute, type, panel, type.GetCustomAttribute<IconAttribute>(false)?.iconID);
+    }
+
+    private bool ResolveModule<TModule>(
+        [NotNullWhen(true)] out TModule? module,
+        bool optional = false
+    ) where TModule : class
+    {
+        Snapshot? snapshot = m_callbackGeneration ?? m_active;
+        string? dependent = snapshot?.starting;
+        if (snapshot is null || dependent is null)
+        {
+            return TryFindModule(snapshot, out module);
+        }
+        foreach (ModuleRegistration registration in snapshot.modules.OrderBy(static value => value.attribute.id, StringComparer.Ordinal))
+        {
+            if (registration.module is not TModule candidate
+                || ReferenceEquals(registration.module, m_context.callbackModule) && optional
+                || snapshot.quarantinedModules.Contains(registration.module)
+            ) {
+                continue;
+            }
+            snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
+            CheckCycle(snapshot.moduleGraph);
+            if (!snapshot.startedModules.Contains(registration.module))
+            {
+                ActivateModule(snapshot, registration);
+            }
+            module = candidate;
+            return true;
+        }
+
+        module = null;
+        return false;
+    }
+
+    private ModuleRegistration CreateModuleRegistration(
+        Type type,
+        EditorExtensionActivator activator
+    ) {
+        var classifier = new AssemblyClassifier();
+        Assembly assembly = type.Assembly;
+        bool classified = classifier.TryGetClassification(assembly, out AssemblyDomain domain, out _);
+        string? pluginID = null;
+        if (classified && domain == AssemblyDomain.InnoPlugin)
+        {
+            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
+                       ?? assembly.GetName().Name;
+        }
+        return new ModuleRegistration(
+            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
+            type,
+            activator.CreateModule(type),
+            classified && domain == AssemblyDomain.InnoInternal,
+            pluginID
+        );
+    }
+
+    private static EditorPanelModes GetPanelMode(Snapshot snapshot)
+    {
+        foreach (ModuleRegistration registration in snapshot.hostModules)
+        {
+            if (registration.isBuiltIn && registration.module is IEditorPanelModeSource source
+                && IsModuleAvailable(snapshot, registration.module)
+            ) {
+                return source.panelMode;
+            }
+        }
+        return EditorPanelModes.Edit;
     }
 
     private static IReadOnlyDictionary<string, TextLanguageRegistration> CreateTextLanguageRegistrations(
@@ -528,29 +697,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         {
             failures.Add(exception);
         }
-    }
-
-    private static ModuleRegistration CreateModuleRegistration(
-        Type type,
-        EditorExtensionActivator activator
-    ) {
-        var classifier = new AssemblyClassifier();
-        Assembly assembly = type.Assembly;
-        bool classified = classifier.TryGetClassification(assembly, out AssemblyDomain domain, out _);
-        string? pluginID = null;
-        if (classified && domain == AssemblyDomain.InnoPlugin)
-        {
-            pluginID = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(static metadata => metadata.Key == "Inno.AssetSource")?.Value
-                       ?? assembly.GetName().Name;
-        }
-        return new ModuleRegistration(
-            type.GetCustomAttribute<EditorModuleAttribute>(false)!,
-            type,
-            activator.CreateModule(type),
-            classified && domain == AssemblyDomain.InnoInternal,
-            pluginID
-        );
     }
 
     private static bool IsModuleAvailable(

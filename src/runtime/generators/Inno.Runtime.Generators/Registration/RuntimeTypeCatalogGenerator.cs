@@ -57,7 +57,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         INamedTypeSymbol[] converters = new[] { compilation.Assembly }
             .Concat(
                 compilation.SourceModule.ReferencedAssemblySymbols.Where(static assembly => (
-                    assembly.GetTypeByMetadataName(assembly.Name + ".Generated.RuntimeModuleCatalog") is not null
+                    assembly.GetTypeByMetadataName(assembly.Name + ".Generated.RuntimeCodeCatalog") is not null
                 ))
             )
             .SelectMany(static assembly => EnumerateTypes(assembly.GlobalNamespace))
@@ -153,7 +153,7 @@ internal sealed class RuntimeTypeCatalogGenerator
         Compilation compilation
     ) {
         if (!SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
-            && type.ContainingAssembly.GetTypeByMetadataName(type.ContainingAssembly.Name + ".Generated.RuntimeModuleCatalog") is null
+            && type.ContainingAssembly.GetTypeByMetadataName(type.ContainingAssembly.Name + ".Generated.RuntimeCodeCatalog") is null
         ) {
             return false;
         }

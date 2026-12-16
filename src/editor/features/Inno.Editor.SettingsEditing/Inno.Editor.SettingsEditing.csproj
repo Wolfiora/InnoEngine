@@ -17,6 +17,7 @@
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../services/platform/Inno.Platform/Inno.Platform.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Diagnostics/Inno.Editor.Diagnostics.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,6 +28,5 @@
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" />
     <ProjectReference Include="../../framework/Inno.Editor.Settings/Inno.Editor.Settings.csproj" />
-    <ProjectReference Include="../Inno.Editor.Exporting/Inno.Editor.Exporting.csproj" />
   </ItemGroup>
 </Project>

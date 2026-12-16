@@ -210,6 +210,7 @@ internal sealed class SceneHierarchyHistoryHandler : EditorHistoryHandler
                     continue;
                 }
                 gameObject.transform.SetParent(parent);
+                gameObject.transform.SetSiblingIndex(int.MaxValue);
                 pending.RemoveAt(i);
                 progressed = true;
             }

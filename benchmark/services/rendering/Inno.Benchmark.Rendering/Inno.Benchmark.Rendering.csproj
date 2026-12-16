@@ -12,4 +12,9 @@
     <ProjectReference Include="../../../../tests/support/Inno.Testing.Content/Inno.Testing.Content.csproj" />
     <ProjectReference Include="../fixtures/Inno.Benchmark.Rendering.Fixtures/Inno.Benchmark.Rendering.Fixtures.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../tests/support/Inno.Testing.Runtime/Inno.Testing.Runtime.csproj" />
+    <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" />
+    <ProjectReference Include="../../../../src/runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
+  </ItemGroup>
 </Project>

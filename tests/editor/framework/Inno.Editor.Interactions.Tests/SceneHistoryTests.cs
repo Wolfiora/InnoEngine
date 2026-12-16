@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
@@ -98,7 +99,25 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void PropertyUndoRestoresOnlyThePropertyOnTheExistingSceneGraph()
+    public async Task CancellingTransformGesturePreservesNewerPositionUntilRetry()
+    {
+        Transform transform = CreateScene().CreateObject("Object").transform;
+        using var gesture = new EditorEditGesture(m_runtime.interactions, "Move Object");
+        Assert.True((await SetPropertyAsync(transform, "localPosition", """{"x":9,"y":2,"z":3}""")).succeeded);
+        Vector3 preview = transform.localPosition;
+        var newer = new Vector3(7, 8, 9);
+        transform.localPosition = newer;
+        Assert.False(gesture.Cancel().succeeded);
+        Assert.Equal(newer, transform.localPosition);
+        Assert.True(gesture.isActive);
+        transform.localPosition = preview;
+        Assert.True(gesture.Cancel().succeeded);
+        Assert.Equal(Vector3.ZERO, transform.localPosition);
+        Assert.False(m_runtime.interactions.history.canUndo);
+    }
+
+    [Fact]
+    public async Task PropertyUndoRestoresOnlyThePropertyOnTheExistingSceneGraph()
     {
         GameScene scene = CreateScene();
         GameObject gameObject = scene.CreateObject("Object");
@@ -107,15 +126,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Guid sceneID = scene.identity.persistentID;
         Guid objectID = gameObject.identity.persistentID;
         Guid componentID = component.identity.persistentID;
-        Assert.True(
-            m_edits.ChangeProperty(
-                component,
-                nameof(HistoryComponent.value),
-                () => component.value = 25,
-                "Change Value",
-                "tests:component-value"
-            )
-        );
+        Assert.True((await SetPropertyAsync(component, nameof(HistoryComponent.value), "25")).succeeded);
         Assert.Equal(25, component.value);
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
         Assert.True(undo.succeeded, undo.message);
@@ -128,19 +139,12 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void PropertyUndoRestoresEverySiblingChangedByThePrimarySetter()
+    public async Task PropertyUndoRestoresEverySiblingChangedByThePrimarySetter()
     {
         CoupledHistoryComponent component = CreateScene().CreateObject("Coupled").AddComponent<CoupledHistoryComponent>();
         Assert.True(component.primary);
         Assert.Equal(CoupledHistoryMode.Base, component.mode);
-        Assert.True(
-            m_edits.ChangeProperty(
-                component,
-                nameof(CoupledHistoryComponent.mode),
-                () => component.mode = CoupledHistoryMode.Overlay,
-                "Change Coupled Mode"
-            )
-        );
+        Assert.True((await SetPropertyAsync(component, nameof(CoupledHistoryComponent.mode), "\"Overlay\"")).succeeded);
         Assert.Equal(CoupledHistoryMode.Overlay, component.mode);
         Assert.False(component.primary);
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
@@ -154,7 +158,7 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void TransformManipulationTransactionUndoesAllLocalValuesAtomically()
+    public async Task TransformManipulationTransactionUndoesAllLocalValuesAtomically()
     {
         GameObject gameObject = CreateScene().CreateObject("Manipulated");
         Transform transform = gameObject.transform;
@@ -164,23 +168,10 @@ public sealed partial class SceneHistoryTests : IDisposable
         using (EditorHistoryTransaction transaction = m_runtime.interactions.history.BeginTransaction("Move GameObject"))
         {
             Assert.True(
-                m_edits.ChangeProperty(
-                    transform,
-                    nameof(Transform.localPosition),
-                    () => transform.localPosition = position,
-                    "Move GameObject"
-                )
-            );
-            Assert.True(
-                m_edits.ChangeProperty(
-                    transform,
-                    nameof(Transform.localRotation),
-                    () => transform.localRotation = rotation,
-                    "Move GameObject"
-                )
-            );
-            Assert.True(
-                m_edits.ChangeProperty(transform, nameof(Transform.localScale), () => transform.localScale = scale, "Move GameObject")
+                (await m_edits.SetTransformAsync(
+                    Snapshot(transform),
+                    new SceneTransformAssignment { position = position, rotation = rotation, scale = scale }
+                )).succeeded
             );
             transaction.Commit();
         }
@@ -197,7 +188,7 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void WorldPositionEditRestoresLocalStorageAndWorldResultThroughHistory()
+    public async Task WorldPositionEditRestoresLocalStorageAndWorldResultThroughHistory()
     {
         GameScene scene = CreateScene();
         Transform parent = scene.CreateObject("Parent").transform;
@@ -209,12 +200,10 @@ public sealed partial class SceneHistoryTests : IDisposable
         Vector3 beforeWorld = child.worldPosition;
         var requestedWorld = new Vector3(11f, 7f, 20f);
         Assert.True(
-            m_edits.ChangeProperty(
-                child,
-                nameof(Transform.localPosition),
-                () => child.worldPosition = requestedWorld,
-                "Edit World Position"
-            )
+            (await m_edits.SetTransformAsync(
+                Snapshot(child),
+                new SceneTransformAssignment { position = requestedWorld, worldSpace = true }
+            )).succeeded
         );
         Vector3 afterLocal = child.localPosition;
         Assert.Equal(requestedWorld, child.worldPosition);
@@ -228,11 +217,11 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void ComponentAddRemoveResetAndOrderPreserveLogicalIdentity()
+    public async Task ComponentAddRemoveResetAndOrderPreserveLogicalIdentity()
     {
         GameScene scene = CreateScene();
         GameObject gameObject = scene.CreateObject("Object");
-        HistoryComponent first = (HistoryComponent)m_edits.AddComponent(gameObject, typeof(HistoryComponent));
+        HistoryComponent first = AddTrackedElement<HistoryComponent>(gameObject, SceneActionIDs.ADD_COMPONENT);
         Guid firstID = first.identity.persistentID;
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Null(IdentityAllocator.current.Get<GameComponent>(firstID));
@@ -240,18 +229,27 @@ public sealed partial class SceneHistoryTests : IDisposable
         HistoryComponent restoredFirst = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameComponent>(firstID));
         Assert.NotSame(first, restoredFirst);
         Assert.Equal(7, restoredFirst.value);
-        HistoryComponent second = (HistoryComponent)m_edits.AddComponent(gameObject, typeof(HistoryComponent));
-        m_edits.SetComponentIndex(second, 1);
+        HistoryComponent second = AddTrackedElement<HistoryComponent>(gameObject, SceneActionIDs.ADD_COMPONENT);
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(second))
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.SetComponentIndexAsync(snapshot, 1)).status);
+        Assert.Equal(SceneEditStatus.Conflict, (await m_edits.SetComponentIndexAsync(snapshot, 1)).status);
         Assert.Equal(1, gameObject.GetComponentIndex(second));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(2, gameObject.GetComponentIndex(second));
         restoredFirst.value = 99;
-        m_edits.ResetComponent(restoredFirst);
+        SceneObjectSnapshot reset = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(restoredFirst))
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.ResetComponentsAsync([reset])).status);
+        Assert.Equal(SceneEditStatus.NoChange, (await m_edits.ResetComponentsAsync([reset])).status);
         Assert.Equal(7, restoredFirst.value);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(99, restoredFirst.value);
         Assert.Same(restoredFirst, IdentityAllocator.current.Get<GameComponent>(firstID));
-        Assert.True(m_edits.RemoveComponent(restoredFirst));
+        RemoveTrackedElement(restoredFirst, SceneActionIDs.REMOVE_COMPONENT);
         Assert.Null(IdentityAllocator.current.Get<GameComponent>(firstID));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         HistoryComponent restoredAgain = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameComponent>(firstID));
@@ -271,7 +269,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         HistoryAssetReferenceComponent component = owner.AddComponent<HistoryAssetReferenceComponent>();
         component.asset = asset;
         Guid componentID = component.identity.persistentID;
-        Assert.True(m_edits.RemoveComponent(component));
+        RemoveTrackedElement(component, SceneActionIDs.REMOVE_COMPONENT);
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
         Assert.True(undo.succeeded, undo.message);
         HistoryAssetReferenceComponent restored = Assert.IsType<HistoryAssetReferenceComponent>(
@@ -339,7 +337,7 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void MissingComponentEditsPreserveOriginalStateAndRecoveryDoesNotDirtySavedScene()
+    public async Task MissingComponentEditsPreserveOriginalStateAndRecoveryDoesNotDirtySavedScene()
     {
         ReloadHistoryModule(install: true);
         GameScene scene = CreateScene();
@@ -351,11 +349,16 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         MissingGameComponent missing = Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(id));
         int initialIndex = owner.GetComponentIndex(missing);
-        m_edits.SetComponentIndex(missing, owner.GetComponents().Count - 1);
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(missing))
+        );
+        SceneEdits edits = GetModule<SceneEdits>(m_runtime);
+        Assert.Equal(SceneEditStatus.Applied, (await edits.SetComponentIndexAsync(snapshot, owner.GetComponents().Count - 1)).status);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(initialIndex, owner.GetComponentIndex(missing));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.True(m_edits.RemoveComponent(missing));
+        RemoveTrackedElement(missing, SceneActionIDs.REMOVE_COMPONENT);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(id));
         IEditorSceneWorkspace documents = GetModule<IEditorSceneWorkspace>(m_runtime);
@@ -363,10 +366,10 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.False(documents.IsDirty(scene));
         ReloadHistoryModule(install: true);
         AssertRecoveredValue(id);
-        Assert.False(documents.IsDirty(scene));
+        Assert.False(GetModule<IEditorSceneWorkspace>(m_runtime).IsDirty(scene));
         ReloadHistoryModule(install: false);
         m_host.modules.generations.Wait();
-        Assert.False(documents.IsDirty(scene));
+        Assert.False(GetModule<IEditorSceneWorkspace>(m_runtime).IsDirty(scene));
     }
 
     [Fact]
@@ -379,7 +382,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         m_host.modules.generations.Wait();
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         MissingGameSystem missing = Assert.IsType<MissingGameSystem>(m_session.scenes.Find<GameSystem>(id));
-        Assert.True(m_edits.RemoveSystem(missing));
+        RemoveTrackedElement(missing, SceneActionIDs.REMOVE_SYSTEM);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         ReloadHistoryModule(install: true);
         AssertRecoveredSystem(id);
@@ -425,13 +428,17 @@ public sealed partial class SceneHistoryTests : IDisposable
         Guid componentID = targetComponent.identity.persistentID;
         Guid rootID = targetObject.identity.persistentID;
         Guid childID = targetChild.identity.persistentID;
-        Assert.True(m_edits.RemoveComponent(targetComponent));
+        RemoveTrackedElement(targetComponent, SceneActionIDs.REMOVE_COMPONENT);
         EditorHistoryResult restoreComponentResult = m_runtime.interactions.history.Undo();
         Assert.True(restoreComponentResult.succeeded, restoreComponentResult.message);
         HistoryComponent restoredComponent = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameComponent>(componentID));
         Assert.Same(restoredComponent, references.targetComponent);
         Assert.Equal(41, restoredComponent.value);
-        Assert.True(m_edits.DeleteGameObject(targetObject));
+        Assert.True(
+            m_runtime.interactions.Execute(
+                new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [EditorObjectReference.Capture(targetObject)])
+            ).succeeded
+        );
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         GameObject restoredRoot = Assert.IsType<GameObject>(IdentityAllocator.current.Get<GameObject>(rootID));
         GameObject restoredChild = Assert.IsType<GameObject>(IdentityAllocator.current.Get<GameObject>(childID));
@@ -547,7 +554,11 @@ public sealed partial class SceneHistoryTests : IDisposable
         _ = child.AddComponent<SubtreeRestoreFailureComponent>();
         Guid rootID = root.identity.persistentID;
         Guid childID = child.identity.persistentID;
-        Assert.True(m_edits.DeleteGameObject(root));
+        Assert.True(
+            m_runtime.interactions.Execute(
+                new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [EditorObjectReference.Capture(root)])
+            ).succeeded
+        );
         SubtreeRestoreFailureComponent.throwOnDestroy = true;
         EditorHistoryResult result;
         try
@@ -568,14 +579,80 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void HierarchyUndoRestoresOnlyAffectedPlacements()
+    public void SceneMovesRejectForeignCatalogsAndSceneRootsAsSources()
+    {
+        GameScene source = CreateScene();
+        GameScene destination = CreateScene();
+        GameObject child = source.CreateObject("Child");
+        EditorObjectReference target = Snapshot(destination).reference;
+        EditorActionRequest Request(EditorObjectReference item)
+            => m_runtime.interactions.CreateRequest(SceneActionIDs.MOVE_GAME_OBJECTS, new SceneObjectMove(), [item, target]);
+        EditorActionRequest valid = Request(Snapshot(child).reference);
+        Assert.True(m_runtime.interactions.Query(valid).canExecute);
+        using EditorInteractionRuntime other = OpenProject();
+        Assert.Equal(EditorActionStatus.Conflict, other.interactions.Query(valid).status);
+        Assert.Equal(EditorActionStatus.Conflict, other.interactions.Execute(valid).status);
+        EditorActionRequest invalid = Request(Snapshot(source).reference);
+        Assert.False(m_runtime.interactions.Query(invalid).canExecute);
+        Assert.False(m_runtime.interactions.Execute(invalid).succeeded);
+        Assert.Same(source, child.scene);
+        Assert.False(other.interactions.history.canUndo);
+        Assert.False(m_runtime.interactions.history.canUndo);
+    }
+
+    [Fact]
+    public void CrossSceneMoveRejectsSourceChangesAfterDragStarted()
+    {
+        GameScene source = CreateScene();
+        GameScene destination = CreateScene();
+        GameObject child = source.CreateObject("Child");
+        GameObject first = destination.CreateObject("First");
+        SceneObjectSnapshot captured = Snapshot(child);
+        var move = new SceneObjectMove
+        {
+            expectedHierarchyRevision = Snapshot(destination).hierarchyRevision,
+            expectedSources = [new SceneMoveSource
+            {
+                sceneID = captured.scene.persistentID,
+                hierarchyRevision = captured.hierarchyRevision
+            }]
+        };
+        EditorActionRequest Request()
+            => m_runtime.interactions.CreateRequest(
+                SceneActionIDs.MOVE_GAME_OBJECTS,
+                move,
+                [captured.reference, EditorObjectReference.Capture(destination)]
+            );
+        EditorActionRequest pending = Request();
+        Assert.True(m_runtime.interactions.Query(pending).canExecute);
+        source.CreateObject("New root");
+        Assert.Equal(EditorActionStatus.Conflict, m_runtime.interactions.Execute(pending).status);
+        Assert.Same(source, child.scene);
+        Assert.False(m_runtime.interactions.history.canUndo);
+        move.expectedSources[0].hierarchyRevision = Snapshot(child).hierarchyRevision;
+        Assert.True(m_runtime.interactions.Execute(Request()).succeeded);
+        Assert.Equal([first, child], destination.GetObjects());
+        Assert.Null(child.transform.parent);
+        Assert.True(m_runtime.interactions.history.Undo().succeeded);
+        Assert.Same(source, child.scene);
+    }
+
+    [Fact]
+    public async Task HierarchyUndoRestoresOnlyAffectedPlacements()
     {
         GameScene scene = CreateScene();
         GameObject firstParent = scene.CreateObject("First");
         GameObject secondParent = scene.CreateObject("Second");
         GameObject child = scene.CreateObject("Child");
         child.transform.SetParent(firstParent.transform);
-        Assert.True(m_edits.ChangeHierarchy(child, _ => child.transform.SetParent(secondParent.transform)));
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        System.Collections.Generic.IReadOnlyList<SceneObjectSnapshot> snapshots = queries.GetObjects(EditorObjectReference.Capture(scene));
+        SceneObjectSnapshot source = Assert.Single(snapshots, snapshot => snapshot.reference == EditorObjectReference.Capture(child));
+        SceneObjectSnapshot destination = Assert.Single(
+            snapshots,
+            snapshot => snapshot.reference == EditorObjectReference.Capture(secondParent)
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.MoveGameObjectsAsync([source], destination, ScenePlacement.Inside)).status);
         Assert.Same(secondParent.transform, child.transform.parent);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Same(firstParent.transform, child.transform.parent);
@@ -584,34 +661,47 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void SystemHistoryPreservesIdentityStateAndExplicitOrder()
+    public async Task SystemHistoryPreservesIdentityStateAndExplicitOrder()
     {
         GameScene scene = CreateScene();
-        HistorySystem first = (HistorySystem)m_edits.AddSystem(scene, typeof(HistorySystem));
-        HistorySystem second = (HistorySystem)m_edits.AddSystem(scene, typeof(HistorySystem));
+        HistorySystem first = AddTrackedElement<HistorySystem>(scene, SceneActionIDs.ADD_SYSTEM);
+        HistorySystem second = AddTrackedElement<HistorySystem>(scene, SceneActionIDs.ADD_SYSTEM);
         first.value = 30;
         Guid firstID = first.identity.persistentID;
-        m_edits.SetSystemIndex(scene, second, 0);
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(second))
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.SetSystemIndexAsync(snapshot, 0)).status);
         Assert.Equal(0, scene.GetSystemIndex(second));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(1, scene.GetSystemIndex(second));
-        m_edits.ResetSystem(first);
+        SceneObjectSnapshot reset = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(first)));
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.ResetSystemsAsync([reset])).status);
         Assert.Equal(11, first.value);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(30, first.value);
-        Assert.True(m_edits.RemoveSystem(first));
+        RemoveTrackedElement(first, SceneActionIDs.REMOVE_SYSTEM);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         HistorySystem restored = Assert.IsType<HistorySystem>(IdentityAllocator.current.Get<GameSystem>(firstID));
         Assert.Equal(30, restored.value);
     }
 
     [Fact]
-    public void SceneDocumentUndoRecreatesTheSameLogicalScene()
+    public async Task SceneDocumentUndoRecreatesTheSameLogicalScene()
     {
-        GameScene scene = m_edits.CreateScene();
+        SceneEditResult creation = await m_edits.CreateSceneAsync();
+        Assert.Equal(SceneEditStatus.Applied, creation.status);
+        EditorObjectReference reference = Assert.Single(creation.createdObjects);
+        GameScene scene = Assert.IsType<GameScene>(IdentityAllocator.current.Get<GameScene>(reference.persistentID));
         scene.CreateObject("Persistent");
         Guid sceneID = scene.identity.persistentID;
-        Assert.True(m_edits.CloseScene(scene));
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(reference));
+        Assert.Same(scene, SceneManager.activeScene);
+        Assert.Equal(SceneEditStatus.NoChange, (await m_edits.SetActiveSceneAsync(snapshot)).status);
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.CloseSceneAsync(snapshot)).status);
+        Assert.Equal(SceneEditStatus.TargetUnavailable, (await m_edits.CloseSceneAsync(snapshot)).status);
         Assert.Empty(SceneManager.loadedScenes);
         Assert.Null(IdentityAllocator.current.Get<GameScene>(sceneID));
         Assert.True(m_runtime.interactions.history.canUndo, m_runtime.interactions.history.undoUnavailableReason);
@@ -626,11 +716,17 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void SceneHistoryRemainsUsableAfterHostTypeCacheRefresh()
+    public async Task SceneHistoryRemainsUsableAfterHostTypeCacheRefresh()
     {
         GameScene scene = CreateScene();
         GameObject gameObject = scene.CreateObject("Before");
-        m_edits.RenameGameObject(gameObject, "After");
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        Assert.True(
+            (await m_edits.RenameGameObjectAsync(
+                queries.FindHierarchyTarget(EditorObjectReference.Capture(gameObject))!,
+                "After"
+            )).succeeded
+        );
         m_host.types.Rebuild();
         _ = m_runtime.panelCount;
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -640,12 +736,23 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void SceneRenameUsesTheSameScalarHistoryContractAsGameObjectRename()
+    public async Task SceneRenameUsesTheSameScalarHistoryContractAsGameObjectRename()
     {
         GameScene scene = CreateScene();
         GameObject gameObject = scene.CreateObject("Object Before");
-        m_edits.RenameScene(scene, "Scene After");
-        m_edits.RenameGameObject(gameObject, "Object After");
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        Assert.True(
+            (await m_edits.RenameSceneAsync(
+                queries.FindHierarchyTarget(EditorObjectReference.Capture(scene))!,
+                "Scene After"
+            )).succeeded
+        );
+        Assert.True(
+            (await m_edits.RenameGameObjectAsync(
+                queries.FindHierarchyTarget(EditorObjectReference.Capture(gameObject))!,
+                "Object After"
+            )).succeeded
+        );
         Assert.Equal("Scene After", scene.name);
         Assert.Equal("Object After", gameObject.name);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -659,11 +766,52 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void GameObjectTagUndoAndRedoRefreshSceneQueries()
+    public async Task MetadataBatchRejectsStaleValuesAndUndoesTogether()
+    {
+        GameScene scene = CreateScene();
+        GameObject first = scene.CreateObject("First");
+        GameObject second = scene.CreateObject("Second");
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        SceneObjectSnapshot Capture(GameObject target)
+            => Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(EditorObjectReference.Capture(target)));
+
+        SceneObjectSnapshot firstBefore = Capture(first);
+        SceneObjectSnapshot secondBefore = Capture(second);
+        second.name = "Renamed externally";
+        var layer = new GameLayer(6);
+        SceneEditResult rejected = await m_edits.SetMetadataAsync(
+            [new SceneMetadataAssignment(firstBefore, name: "Lamp", layer: layer), new SceneMetadataAssignment(secondBefore, name: "Rig")]
+        );
+        Assert.Equal(SceneEditStatus.Conflict, rejected.status);
+        Assert.Equal("First", first.name);
+        Assert.Equal(GameLayer.defaultLayer, first.layer);
+
+        IEditorHistory history = m_runtime.interactions.history;
+        Assert.True(
+            (await m_edits.SetMetadataAsync(
+                [
+                    new SceneMetadataAssignment(firstBefore, name: "Lamp", layer: layer),
+                    new SceneMetadataAssignment(Capture(second), name: "Rig")
+                ]
+            )).succeeded
+        );
+        Assert.Equal(("Lamp", layer, "Rig"), (first.name, first.layer, second.name));
+        Assert.True(history.Undo().succeeded);
+        Assert.Equal(("First", GameLayer.defaultLayer, "Renamed externally"), (first.name, first.layer, second.name));
+    }
+
+    [Fact]
+    public async Task GameObjectTagUndoAndRedoRefreshSceneQueries()
     {
         GameScene scene = CreateScene();
         GameObject gameObject = scene.CreateObject("Tagged");
-        m_edits.SetGameObjectTag(gameObject, "Player");
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        EditorObjectReference reference = EditorObjectReference.Capture(gameObject);
+        SceneObjectSnapshot before = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(reference));
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.SetGameObjectTagAsync(before, "Player")).status);
+        Assert.Equal(SceneEditStatus.Conflict, (await m_edits.SetGameObjectTagAsync(before, "Enemy")).status);
+        SceneObjectSnapshot current = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(reference));
+        Assert.Equal(SceneEditStatus.NoChange, (await m_edits.SetGameObjectTagAsync(current, "Player")).status);
         Assert.Equal("Player", gameObject.tag);
         Assert.Same(gameObject, scene.FindObjectWithTag("Player"));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -675,12 +823,16 @@ public sealed partial class SceneHistoryTests : IDisposable
     }
 
     [Fact]
-    public void GameObjectLayerUndoAndRedoRefreshSceneQueries()
+    public async Task GameObjectLayerUndoAndRedoRefreshSceneQueries()
     {
         GameScene scene = CreateScene();
         GameObject gameObject = scene.CreateObject("Layered");
         var gameplay = new GameLayer(6);
-        m_edits.SetGameObjectLayer(gameObject, gameplay);
+        SceneQueries queries = GetModule<SceneQueries>(m_runtime);
+        SceneObjectSnapshot target = Assert.IsType<SceneObjectSnapshot>(
+            queries.FindHierarchyTarget(EditorObjectReference.Capture(gameObject))
+        );
+        Assert.Equal(SceneEditStatus.Applied, (await m_edits.SetGameObjectLayerAsync(target, gameplay)).status);
         Assert.Equal(gameplay, gameObject.layer);
         Assert.Same(gameObject, scene.FindObjectWithLayer(gameplay));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -703,7 +855,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         type.GetProperty("asset")!.SetValue(component, asset);
         type.GetProperty("rejectRestore")!.SetValue(component, rejectRestore);
         Guid id = component.identity.persistentID;
-        Assert.True(m_edits.RemoveComponent(component));
+        RemoveTrackedElement(component, SceneActionIDs.REMOVE_COMPONENT);
         return id;
     }
 
@@ -725,7 +877,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         GameSystem system = scene.AddSystem(type);
         type.GetProperty("value")!.SetValue(system, 92);
         Guid id = system.identity.persistentID;
-        Assert.True(m_edits.RemoveSystem(system));
+        RemoveTrackedElement(system, SceneActionIDs.REMOVE_SYSTEM);
         return id;
     }
 
@@ -785,7 +937,18 @@ public sealed partial class SceneHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_host.types,
             m_host.logs,
-            [m_host.types, m_host.serialization, m_session, m_assets, m_reloads, m_settings]
+            [
+                m_host.types,
+                m_host.serialization,
+                m_session,
+                m_session.identities,
+                m_assets,
+                m_reloads,
+                m_settings
+            ],
+            moduleIDs: [
+                "scene-workspace", "scene-queries", "scene-edits"
+            ]
         );
         runtime.Start();
         _ = runtime.panelCount;

@@ -12,6 +12,7 @@ using Inno.Core.Logging;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Storage.Runtime;
+using Inno.Testing.Runtime;
 
 namespace Inno.Storage.Tests;
 
@@ -41,7 +42,10 @@ public sealed class StorageTests
     public async Task AdmissionRejectsBeforeBackendAndAcceptedWriteOwnsItsBytes()
     {
         var backend = new PendingStorage();
-        using var runtime = new StorageRuntime(backend, maxPendingOperations: 1, maxWriteBytes: 4);
+        using StorageRuntime runtime = ModuleFixture.Start<StorageRuntime>(
+            backend,
+            new StorageRuntimeOptions(maxPendingOperations: 1, maxWriteBytes: 4)
+        );
         byte[] source = [1, 2, 3];
         Task write = runtime.WriteAsync(new StorageKey("save"), source).AsTask();
         source[0] = 99;
@@ -50,6 +54,7 @@ public sealed class StorageTests
         Assert.Equal(1, runtime.pendingOperations);
         Assert.Equal(1, runtime.rejectedOperations);
         backend.completion.SetResult();
+        Assert.True(SpinWait.SpinUntil(() => write.IsCompleted, TimeSpan.FromSeconds(5)));
         await write;
         Assert.False(await runtime.ExistsAsync(new StorageKey("save")));
         Assert.Equal(0, runtime.pendingOperations);
@@ -59,13 +64,14 @@ public sealed class StorageTests
     public async Task RuntimeCancellationRetainsBackendUntilAcceptedWriteCompletes()
     {
         var backend = new PendingStorage();
-        using var runtime = new StorageRuntime(backend);
+        using StorageRuntime runtime = ModuleFixture.Start<StorageRuntime>(backend);
         Task write = runtime.WriteAsync(new StorageKey("save"), new byte[] { 1 }).AsTask();
         Assert.Throws<RetirementPendingException>(runtime.Dispose);
         Assert.True(backend.token.IsCancellationRequested);
         Assert.False(backend.disposed);
         Assert.Throws<InvalidOperationException>(() => runtime.WriteAsync(new StorageKey("later"), new byte[] { 2 }));
         backend.completion.SetResult();
+        Assert.True(SpinWait.SpinUntil(() => write.IsCompleted, TimeSpan.FromSeconds(5)));
         await write;
         runtime.Dispose();
         Assert.True(backend.disposed);
@@ -159,7 +165,7 @@ public sealed class StorageTests
     }
 
     [Fact]
-    public void RuntimeSubsystemBindsStorageForTheCompleteFrame()
+    public void RuntimeModuleBindsStorageForTheCompleteFrame()
     {
         string root = CreateTemporaryRoot();
         try
@@ -177,17 +183,12 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createSubsystems = owner =>
-                [
-                    RuntimeSubsystemBinding.For(_ => new StorageRuntime(
-                        new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
-                    ))
-                ]
+                createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))]
             };
 
             using (RuntimeSession session = host.CreateSession(options))
             {
-                Assert.True(session.subsystems.GetRequiredSubsystem<StorageProbe>().isStarted);
+                Assert.True(session.modules.Get<StorageProbe>().isStarted);
                 session.Tick(0.01f);
             }
 
@@ -205,10 +206,10 @@ public sealed class StorageTests
     private static string CreateTemporaryRoot()
         => Path.Combine(Path.GetTempPath(), "InnoStorageTests", Guid.NewGuid().ToString("N"));
 
-    [RuntimeSubsystem("tests.storage.probe", dependencies = ["inno.runtime.storage"])]
-    private sealed class StorageProbe : RuntimeSubsystem
+    [RuntimeModule("tests.storage.probe", dependencies = ["inno.runtime.storage"], backend = typeof(IApplicationStorage))]
+    private sealed class StorageProbe : RuntimeModule
     {
-        protected override void OnUpdate(RuntimeFrame frame) => Assert.NotNull(StorageExecutionContext.current);
+        protected override void OnUpdate(RuntimeContext context) => Assert.NotNull(StorageExecutionContext.current);
     }
 
     private sealed class PendingStorage : IApplicationStorage, IDisposable

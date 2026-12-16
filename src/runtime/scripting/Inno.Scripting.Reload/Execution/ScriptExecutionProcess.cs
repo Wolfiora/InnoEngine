@@ -17,6 +17,7 @@ internal sealed class ScriptExecutionProcess
     private readonly OwnedProcess m_process;
     private readonly NamedPipeServerStream m_pipe;
     private readonly byte[] m_secret;
+    private Action? m_retirePresentation;
     private bool m_released;
 
     private ScriptExecutionProcess(
@@ -68,6 +69,8 @@ internal sealed class ScriptExecutionProcess
 
     internal async ValueTask<ScriptExecutionChannel> ConnectAsync(
         ScriptExecutionIdentity identity,
+        Action<ScriptExecutionIdentity, Process, ReadOnlyMemory<byte>>? receivePresentation,
+        Action<ScriptExecutionIdentity>? retirePresentation,
         CancellationToken cancellationToken
     ) {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -77,6 +80,14 @@ internal sealed class ScriptExecutionProcess
             await m_pipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);
             var channel = new ScriptExecutionChannel(m_pipe, m_pipe);
             await new ScriptExecutionHandshake().InitiateAsync(channel, identity, m_secret, timeout.Token).ConfigureAwait(false);
+            if (receivePresentation is not null)
+            {
+                channel.ReceivePresentation(payload => receivePresentation(identity, m_process.process, payload));
+            }
+            if (retirePresentation is not null)
+            {
+                m_retirePresentation = () => retirePresentation(identity);
+            }
             return channel;
         }
         finally
@@ -105,10 +116,14 @@ internal sealed class ScriptExecutionProcess
             // Jobs owns termination and exit confirmation after cooperative shutdown expires.
         }
         await m_process.DisposeAsync().ConfigureAwait(false);
+        Action? retirePresentation;
         lock (m_exitSync)
         {
+            retirePresentation = m_retirePresentation;
+            m_retirePresentation = null;
             m_released = true;
         }
+        retirePresentation?.Invoke();
     }
 
     internal static ScriptExecutionProcess Start(

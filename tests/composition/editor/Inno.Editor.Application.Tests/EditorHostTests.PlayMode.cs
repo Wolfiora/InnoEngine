@@ -6,25 +6,20 @@ using System.Linq;
 using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
-using Inno.Adapter.Storage;
-using Inno.Assets.Pipeline;
 using Inno.Audio;
-using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Logging;
 using Inno.Editor.Application;
-using Inno.Editor.Audio;
 using Inno.Editor.Diagnostics;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
-using Inno.Input.Runtime;
+using Inno.Editor.ScriptExecution;
 using Inno.Plugins;
 using Inno.Runtime;
-using Inno.Runtime.Contracts;
 using Inno.Scene;
-using Inno.Storage.Runtime;
+using Inno.Scripting.Reload;
 
 using CoreDiagnostics = Inno.Core.Diagnostics.Diagnostics;
 
@@ -38,9 +33,9 @@ public sealed partial class EditorHostTests
         EngineHost engine = null!;
         using var gameInput = new EventInputSource(0);
         using var routing = new EditorViewportInputs(static _ => null);
-        var play = new EditorPlayModeLoop();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(observeEngine: value => engine = value),
+            CreateOptions(observeEngine: value => engine = value, withExecutionWorker: true),
             (
                 product,
                 resources
@@ -48,7 +43,8 @@ public sealed partial class EditorHostTests
             {
                 EditorConsole console = resources.Own(new EditorConsole(product.engine.logs, product.engine.diagnostics));
                 console.Start();
-                return [console, routing, .. PlayServices(product, resources, gameInput, play)];
+                play = CreatePlayLoop(product, gameInput, routing);
+                return [console, routing, play];
             }
         );
         host.scenes.LoadNewSceneAdditive();
@@ -92,23 +88,34 @@ public sealed partial class EditorHostTests
     {
         using var gameInput = new EventInputSource(0);
         using var routing = new EditorViewportInputs(static _ => null);
-        var play = new EditorPlayModeLoop();
+        string audioRetirementLog = Path.Combine(m_project, "audio-retirement.log");
+        var defaultAudio = new AudioProjectSettings();
+        var editAudio = new EditAudioSuspension();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(),
+            CreateOptions(withExecutionWorker: true, audioRetirementLog: audioRetirementLog),
             (
                 product,
                 resources
-            ) => [routing, .. PlayServices(product, resources, gameInput, play)]
+            ) =>
+            [
+                routing,
+                PreviewComposition(routing: routing),
+                play = CreatePlayLoop(product, gameInput, routing, beginPublishedPlay: editAudio.Suspend)
+            ]
         );
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         GameScene source = host.scenes.LoadNewSceneAdditive();
-        PreviewCounterSystem original = source.AddSystem<PreviewCounterSystem>();
+        PlayCounterSystem original = source.AddSystem<PlayCounterSystem>();
+        original.readAudioState = true;
         Assert.Equal(EditorActionStatus.Unavailable, host.interactions.Execute(new EditorActionRequest("play-mode/pause")).status);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
-        EditorPlayModeSnapshot playing = PumpPlayMode(host, play, EditorPlayModeState.Playing);
-        EditorObjectReference scene = Assert.Single(playing.scenes);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        Assert.True(editAudio.suspended);
+        EditorObjectReference scene = WaitForPlayScene(host, play);
         Assert.Equal(source.identity.persistentID, scene.persistentID);
         Assert.NotEqual(EditorObjectReference.Capture(source).runtimeIdentity.domainID, scene.runtimeIdentity.domainID);
+        Assert.False(host.interactions.TryResolveIdentity(scene.runtimeIdentity, out _));
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         long paused = QueryPlayMode(host).frameCount;
         play.Tick(0.1f);
@@ -119,13 +126,28 @@ public sealed partial class EditorHostTests
         Assert.True(stepped.paused);
         Assert.Equal(paused + 1, stepped.frameCount);
         SceneObjectSnapshot system = Assert.Single(queries!.GetSystems(scene));
-        Assert.True(system.isEditable);
-        Assert.NotEqual("0", queries.GetProperties(system.reference).Single(property => property.inspection.name == "count").json);
+        EditorActionResult counted = host.interactions.Execute(
+            RunUntil(host, system.reference, EditorRunUntilComparison.Equal, checked((int)stepped.frameCount), 1)
+        );
+        Assert.True(counted.succeeded, counted.message);
+        Assert.Equal("0", counted.values["frames"]);
+        EditorActionResult audio = host.interactions.Execute(
+            host.interactions.CreateRequest(
+                "runtime/run-until",
+                new EditorRunUntil { property = nameof(PlayCounterSystem.audioIsMuted), value = "true", maxFrames = 1 },
+                [system.reference]
+            )
+        );
+        Assert.True(audio.succeeded, audio.message);
+        Assert.Equal("0", audio.values["frames"]);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/resume")).succeeded);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         EditorPlayModeSnapshot editing = PumpPlayMode(host, play, EditorPlayModeState.Editing);
         Assert.Empty(editing.scenes);
+        Assert.False(editAudio.suspended);
+        AssertAudioRetirements(defaultAudio.maxVoices);
         Assert.Equal(0, original.count);
+        Assert.False(original.audioIsMuted);
         string[] transitions =
         [
             .. host.interactions.eventJournal.Read(0, [EditorEventKinds.PLAY_MODE], 1000).events.Select(static record => record.status)
@@ -133,6 +155,120 @@ public sealed partial class EditorHostTests
         Assert.Contains(nameof(EditorPlayModeState.Playing), transitions);
         Assert.Equal(nameof(EditorPlayModeState.Editing), transitions[^1]);
         Assert.Throws<ArgumentException>(() => queries.GetSystems(scene));
+
+        host.project.settings.SetProjectOverride(
+            AudioProjectSettings.settingID,
+            new AudioProjectSettings { maxVoices = 0 },
+            []
+        );
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        EditorPlayModeSnapshot failed = PumpPlayMode(host, play, EditorPlayModeState.Failed);
+        Assert.Contains("The script execution worker did not restore the scene set.", failed.failure);
+        Assert.Empty(failed.scenes);
+        Assert.False(editAudio.suspended);
+        Assert.Equal(1, editAudio.suspensions);
+        AssertAudioRetirements(defaultAudio.maxVoices, 0);
+
+        const int RETRY_MAX_VOICES = 4;
+        host.project.settings.SetProjectOverride(
+            AudioProjectSettings.settingID,
+            new AudioProjectSettings { maxVoices = RETRY_MAX_VOICES },
+            []
+        );
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        Assert.True(editAudio.suspended);
+        editAudio.beforeResume = () => AssertAudioRetirements(defaultAudio.maxVoices, 0, RETRY_MAX_VOICES);
+        editAudio.retryResume = true;
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        Assert.Empty(PumpPlayMode(host, play, EditorPlayModeState.Editing).scenes);
+        Assert.False(editAudio.suspended);
+        Assert.Equal(1, editAudio.resumeRetries);
+        AssertAudioRetirements(defaultAudio.maxVoices, 0, RETRY_MAX_VOICES);
+        Assert.Equal(0, original.count);
+
+        void AssertAudioRetirements(params int[] expectedVoices)
+            => Assert.Equal(
+                expectedVoices.Select(voices => FormattableString.Invariant($"{voices}:{AudioDeviceState.Disposed}")),
+                File.ReadAllLines(audioRetirementLog)
+            );
+    }
+
+    [Fact]
+    public void PlayHierarchyMoveStaysInThePlayWorldAndRetiresItsReferencesOnExit()
+    {
+        using var gameInput = new EventInputSource(0);
+        using var routing = new EditorViewportInputs(static _ => null);
+        EditorPlayModeLoop play = null!;
+        using InteractionFixture host = OpenInteractions(
+            CreateOptions(withExecutionWorker: true),
+            (
+                product,
+                resources
+            ) => [routing, play = CreatePlayLoop(product, gameInput, routing)]
+        );
+        Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
+        GameScene source = host.scenes.LoadNewSceneAdditive();
+        GameObject parent = host.CreateObject(source);
+        GameObject child = host.CreateObject(source);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
+        EditorObjectReference scene = WaitForPlayScene(host, play);
+        long frame = QueryPlayMode(host).frameCount;
+        SceneObjectSnapshot parentView = queries!.GetObjects(scene).Single(
+            item => item.reference.persistentID == parent.identity.persistentID
+        );
+        SceneObjectSnapshot childView = queries.GetObjects(scene).Single(
+            item => item.reference.persistentID == child.identity.persistentID
+        );
+        var placement = new SceneObjectMove
+        {
+            expectedHierarchyRevision = parentView.hierarchyRevision
+        };
+        EditorActionRequest move = host.interactions.CreateRequest(
+            SceneActionIDs.MOVE_GAME_OBJECTS,
+            placement,
+            [childView.reference, parentView.reference]
+        );
+        long moveCursor = host.interactions.eventJournal.latestCursor;
+        EditorActionResult pending = host.interactions.Execute(move);
+        Assert.Equal(EditorActionStatus.Running, pending.status);
+        Assert.Empty(host.interactions.eventJournal.Read(moveCursor, [EditorEventKinds.ACTION], 10).events);
+        EditorActionResult moved = AwaitPlayAction(host, play, pending);
+        Assert.True(moved.succeeded, moved.message);
+        Assert.True(
+            SpinWait.SpinUntil(() =>
+            {
+                play.Tick(0f);
+                host.Update(0f);
+                return !queries.IsHierarchyCurrent(parentView);
+            }, TimeSpan.FromSeconds(10))
+        );
+        Assert.Equal(frame, QueryPlayMode(host).frameCount);
+        Assert.False(queries.IsHierarchyCurrent(parentView));
+        SceneObjectSnapshot movedChild = queries.GetObjects(scene).Single(item => item.reference == childView.reference);
+        Assert.Equal(parentView.reference, movedChild.parent);
+        Assert.Null(child.transform.parent);
+
+        host.Update(0f);
+        EditorEventRecord completed = Assert.Single(
+            host.interactions.eventJournal.Read(moveCursor, [EditorEventKinds.ACTION], 10).events
+        );
+        Assert.Equal(SceneActionIDs.MOVE_GAME_OBJECTS, completed.name);
+        Assert.Equal(nameof(EditorActionStatus.Succeeded), completed.status);
+
+        long rejectedCursor = host.interactions.eventJournal.latestCursor;
+        Assert.False(AwaitPlayAction(host, play, host.interactions.Execute(move)).succeeded);
+        host.Update(0f);
+        Assert.Empty(host.interactions.eventJournal.Read(rejectedCursor, [EditorEventKinds.ACTION], 10).events);
+
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
+        Assert.False(host.interactions.Execute(move).succeeded);
+        Assert.Null(child.transform.parent);
     }
 
     [Fact]
@@ -141,13 +277,13 @@ public sealed partial class EditorHostTests
         EngineHost engine = null!;
         using var gameInput = new EventInputSource(0);
         using var routing = new EditorViewportInputs(static _ => null);
-        var play = new EditorPlayModeLoop();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(observeEngine: value => engine = value),
+            CreateOptions(observeEngine: value => engine = value, withExecutionWorker: true),
             (
                 product,
                 resources
-            ) => [routing, .. PlayServices(product, resources, gameInput, play)]
+            ) => [routing, play = CreatePlayLoop(product, gameInput, routing)]
         );
         host.scenes.LoadNewSceneAdditive();
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
@@ -188,28 +324,26 @@ public sealed partial class EditorHostTests
             Thread.Sleep(10);
         }
         Assert.Equal(PLUGIN_ID, Assert.Single(host.project.plugins.activePlugins).manifest.pluginId);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/enter")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Playing);
+        Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
+        _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
     }
 
     [Fact]
-    public void PlayModeDoesNotMuteWhenRequiredAudioDeviceCreationFails()
+    public void PlayModeFailsWhenTheExecutionWorkerCannotStart()
     {
         using var gameInput = new EventInputSource(0);
         using var routing = new EditorViewportInputs(static _ => null);
-        var play = new EditorPlayModeLoop();
+        EditorPlayModeLoop play = null!;
         using InteractionFixture host = OpenInteractions(
-            CreateOptions(),
+            CreateOptions(withExecutionWorker: true),
             (
                 product,
                 resources
             ) => [
                 routing,
-                .. PlayServices(
-                    product,
-                    resources,
-                    gameInput,
-                    play,
-                    static () => throw new InvalidOperationException("offline audio unavailable")
-                )
+                play = CreatePlayLoop(product, gameInput, routing, static () => throw new InvalidOperationException("worker unavailable"))
             ]
         );
 
@@ -227,51 +361,72 @@ public sealed partial class EditorHostTests
         }
 
         Assert.Equal(EditorPlayModeState.Failed, snapshot.state);
-        Assert.Contains("offline audio unavailable", snapshot.failure);
+        Assert.Contains("worker unavailable", snapshot.failure);
     }
 
-    private static object[] PlayServices(
+    private static EditorPlayModeLoop CreatePlayLoop(
         EditorProductSession product,
-        LifetimeScope resources,
         EventInputSource input,
-        EditorPlayModeLoop play,
-        Func<IAudioDevice>? createAudioDevice = null
+        EditorViewportInputs routing,
+        Func<ScriptExecutionSession>? createSession = null,
+        Action<LifetimeScope>? beginPublishedPlay = null
+    ) => new()
+    {
+        execution = new EditorPlayExecutionOptions
+        {
+            createSession = createSession ?? (() => new ScriptExecutionSession(product.project, product.execution!)),
+            createInput = input.CreateBackend,
+            encodeInput = new EditorExecutionInput().Encode,
+            beginPublishedPlay = beginPublishedPlay,
+            releaseOutput = () =>
+            {
+                routing.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
+                routing.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
+            }
+        }
+    };
+
+    private static EditorObjectReference WaitForPlayScene(
+        InteractionFixture host,
+        EditorPlayModeLoop play
     ) {
-        ScopedAssetLookup assets = product.project.assets.ForScope(AssetDeploymentScope.Runtime);
-        EditorAudioHost audio = resources.Own(
-            new EditorAudioHost(
-                product.engine.types,
-                product.project.assets,
-                product.engine.diagnostics,
-                createAudioDevice ?? (static () => new MutedAudioDevice()),
-                static () => new AudioProjectSettings(),
-                allowMutedDeviceFallback: false
+        EditorObjectReference[] scenes = [];
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    play.Tick(1f / 60f);
+                    host.Update(1f / 60f);
+                    scenes = QueryPlayMode(host).scenes.ToArray();
+                    return scenes.Length != 0;
+                },
+                TimeSpan.FromSeconds(10)
             )
         );
-        return
-        [
-            audio,
-            play,
-            new RuntimeSessionOptions
-            {
-                kind = RuntimeSessionKind.Play,
-                applicationID = "inno.editor.play",
-                fixedDeltaTime = 1f / 60f,
-                maxFrameDeltaTime = 0.25f,
-                maxFixedStepsPerFrame = 8,
-                jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createSubsystems = session =>
-                [
-                    RuntimeSubsystemBinding.For<InputRuntime>(
-                        _ => new InputRuntime(input.CreateBackend(), session.identities, session.events)
-                    ),
-                    RuntimeSubsystemBinding.For<StorageRuntime>(_ => new StorageRuntime(new TransientApplicationStorage())),
-                    audio.BindRuntimeSubsystem(session)
-                ],
-                assetLookup = assets,
-                referenceResolvers = [assets]
-            }
-        ];
+        return Assert.Single(scenes);
+    }
+
+    private static EditorActionResult AwaitPlayAction(
+        InteractionFixture host,
+        EditorPlayModeLoop play,
+        EditorActionResult result
+    ) {
+        if (result.completion is not { } completion)
+        {
+            return result;
+        }
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    play.Tick(0f);
+                    host.Update(0f);
+                    return completion.IsCompleted;
+                },
+                TimeSpan.FromSeconds(10)
+            )
+        );
+        return completion.GetAwaiter().GetResult();
     }
 
     private static EditorPlayModeSnapshot QueryPlayMode(InteractionFixture host)
@@ -293,7 +448,36 @@ public sealed partial class EditorHostTests
                 return snapshot;
             }
             Assert.True(snapshot.state != EditorPlayModeState.Failed, snapshot.failure);
+            Thread.Sleep(1);
         }
         throw new TimeoutException($"Play Mode did not reach {expected}: {QueryPlayMode(host).failure}");
+    }
+
+    private sealed class EditAudioSuspension : IDisposable
+    {
+        public void Dispose()
+        {
+            beforeResume?.Invoke();
+            if (retryResume)
+            {
+                retryResume = false;
+                resumeRetries++;
+                throw new RetirementPendingException("Edit audio is not ready to resume.");
+            }
+            suspended = false;
+        }
+
+        internal bool suspended { get; private set; }
+        internal int suspensions { get; private set; }
+        internal int resumeRetries { get; private set; }
+        internal Action? beforeResume { get; set; }
+        internal bool retryResume { get; set; }
+
+        internal void Suspend(LifetimeScope resources)
+        {
+            resources.Own(this);
+            suspended = true;
+            suspensions++;
+        }
     }
 }

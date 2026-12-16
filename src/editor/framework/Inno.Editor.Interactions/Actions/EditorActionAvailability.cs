@@ -39,6 +39,36 @@ public readonly record struct EditorActionAvailability
     public string reason => m_reason ?? "The action has not been checked.";
 
     /// <summary>
+    /// Creates a refusal with a specific action status and a reason for the caller.
+    /// </summary>
+    /// <param name="status">
+    /// A status other than Succeeded or Running.
+    /// </param>
+    /// <param name="reason">
+    /// The reason that the action cannot execute.
+    /// </param>
+    /// <returns>
+    /// An availability that refuses execution with the supplied status and reason.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The status is not a refusal.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The reason is blank.
+    /// </exception>
+    public static EditorActionAvailability Refused(
+        EditorActionStatus status,
+        string reason
+    ) {
+        if (status is EditorActionStatus.Succeeded or EditorActionStatus.Running)
+        {
+            throw new ArgumentOutOfRangeException(nameof(status));
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return new EditorActionAvailability(status, reason);
+    }
+
+    /// <summary>
     /// Creates an availability that refuses execution with an explicit reason shared by every client.
     /// </summary>
     /// <param name="reason">

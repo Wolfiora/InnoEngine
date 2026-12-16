@@ -30,10 +30,6 @@ public enum ScriptExecutionWorldCommand
     /// </summary>
     ReadProperty,
     /// <summary>
-    /// Captures or updates one object's serialized Inspector fields without advancing simulation.
-    /// </summary>
-    InspectObject,
-    /// <summary>
     /// Restores an independent preview in the current generation.
     /// </summary>
     OpenPreview,
@@ -52,5 +48,21 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Renders the addressed preview without advancing its clock or consuming input.
     /// </summary>
-    RenderPreview
+    RenderPreview,
+    /// <summary>
+    /// Exchanges a detached scene edit request or receipt lookup at a world boundary.
+    /// </summary>
+    SceneEdit,
+    /// <summary>
+    /// Reads a detached hierarchy baseline from the main world without advancing simulation.
+    /// </summary>
+    ReadHierarchy,
+    /// <summary>
+    /// Reads detached Inspector values for one exact main-world target.
+    /// </summary>
+    ReadSceneInspection,
+    /// <summary>
+    /// Queries a retained Scene image without advancing the world.
+    /// </summary>
+    PickScene
 }

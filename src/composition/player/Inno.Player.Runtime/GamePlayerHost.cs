@@ -15,7 +15,6 @@ using Inno.Content;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Execution;
-using Inno.Core.IO;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -166,7 +165,7 @@ internal sealed class GamePlayerHost : ShellHost
     ) {
         using IDisposable scope = settings.EnterExecutionScope();
         using IDisposable sessionScope = session.EnterExecutionScope();
-        using IDisposable uiScope = session.subsystems.GetRequiredSubsystem<UIRuntime>().EnterExecutionScope();
+        using IDisposable uiScope = session.modules.Get<UIRuntime>().EnterExecutionScope();
         return await RunAsync(frameDriver, smokeFrameLimit, cancellationToken);
     }
 
@@ -284,26 +283,20 @@ internal sealed class GamePlayerHost : ShellHost
             applicationID = manifest.applicationId,
             contentStore = m_content,
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
-            createSubsystems = owner =>
+            createBackends = owner =>
             {
-                using ContentReadLease document = m_content!.Acquire(new ContentKey(SettingsFileNames.PROJECT));
-                using Stream documentStream = document.OpenRead();
-                var documentBytes = new byte[checked((int)document.entry.length)];
-                documentStream.ReadExactly(documentBytes);
-                m_settings = new ProjectSettingsStore(
-                    new ReadOnlyByteDocumentStore(document.entry.key.value!, documentBytes),
-                    m_engine.types,
-                    m_engine.serialization,
+                m_settings = new RuntimeProjectSettings().Open(
+                    m_content!,
+                    m_engine,
                     new ProjectID(manifest.applicationId),
-                    m_assetSerializationContext.Create(owner.assets)
+                    m_assetSerializationContext.Create(owner.assets),
+                    manifest.CreateSettingContributors()
                 );
-                settings.SetContributors(manifest.CreateSettingContributors());
-                settings.RebuildCurrent();
                 if (!string.Equals(settings.projectID.value, manifest.applicationId, StringComparison.Ordinal))
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");
                 }
-                return m_composition.CreateSessionSubsystems(
+                return m_composition.CreateSessionBackends(
                     new EngineSessionComposition(
                         owner,
                         adapters,
@@ -317,14 +310,13 @@ internal sealed class GamePlayerHost : ShellHost
             }
         });
         GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
-        AudioRuntime audio = session.subsystems
-            .GetRequiredSubsystem<AudioRuntime>();
-        AnimationRuntime animation = session.subsystems
-            .GetRequiredSubsystem<AnimationRuntime>();
-        InputRuntime inputRuntime = session.subsystems
-            .GetRequiredSubsystem<InputRuntime>();
-        m_rendering = new RenderRuntime(
-            m_engine.types,
+        AudioRuntime audio = session.modules
+            .Get<AudioRuntime>();
+        AnimationRuntime animation = session.modules
+            .Get<AnimationRuntime>();
+        InputRuntime inputRuntime = session.modules
+            .Get<InputRuntime>();
+        var renderBackend = new RenderBackend(
             renderDevice,
             m_renderDiagnostics,
             targetArtifacts: new ContentRenderTargetArtifactProvider(
@@ -342,7 +334,9 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        UseHostPipeline(m_engine.CreateHostPipeline(m_composition.CreateHostSubsystems(m_rendering)));
+        Inno.Runtime.RuntimeModulePipeline hostPipeline = m_engine.CreateHostPipeline([renderBackend]);
+        m_rendering = hostPipeline.Get<RenderRuntime>();
+        UseHostPipeline(hostPipeline);
         using (settings.EnterExecutionScope())
         using (m_animationExecutionContext.EnterScope(animation))
         using (audio.EnterExecutionScope())

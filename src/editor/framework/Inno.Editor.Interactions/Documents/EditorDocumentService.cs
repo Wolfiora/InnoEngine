@@ -10,10 +10,16 @@ internal sealed class EditorDocumentService : IEditorDocumentService
     private readonly List<EditorDocumentContext> m_documents = [];
     private readonly Dictionary<string, EditorDocumentProvider> m_providers = new(StringComparer.Ordinal);
     private readonly EditorInteractions m_interactions;
+    private readonly EditorContext m_editor;
+    private readonly Dictionary<EditorDocumentProvider, EditorModule> m_owners = new(ReferenceEqualityComparer.Instance);
+    private readonly List<EditorDocumentProvider> m_suspended = [];
 
-    internal EditorDocumentService(EditorInteractions interactions)
-    {
+    internal EditorDocumentService(
+        EditorInteractions interactions,
+        EditorContext editor
+    ) {
         m_interactions = interactions;
+        m_editor = editor;
     }
 
     /// <summary>
@@ -56,6 +62,7 @@ internal sealed class EditorDocumentService : IEditorDocumentService
             throw;
         }
 
+        if (m_editor.callbackModule is { } owner) m_owners.Add(provider, owner);
         return new ProviderLease(this, provider);
     }
 
@@ -145,26 +152,6 @@ internal sealed class EditorDocumentService : IEditorDocumentService
             provider,
             context
         ) => provider.Save(context), clearDirty: true);
-
-    /// <summary>
-    /// Saves every dirty document through its owning provider.
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> when every dirty document was saved.
-    /// </returns>
-    public bool SaveAll()
-    {
-        bool succeeded = true;
-        foreach (EditorDocumentContext document in m_documents.ToArray())
-        {
-            if (document.isDirty && !Save(document.documentID))
-            {
-                succeeded = false;
-            }
-        }
-
-        return succeeded;
-    }
 
     /// <summary>
     /// Applies a validated change atomically at the caller-controlled commit point.
@@ -308,6 +295,37 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         string assetPath
     ) => document.isProviderAvailable && document.assetPath == assetPath && m_documents.Contains(document);
 
+    internal void PrepareGeneration(IEnumerable<EditorModule> modules)
+    {
+        var retained = new HashSet<EditorModule>(modules, ReferenceEqualityComparer.Instance);
+        foreach ((EditorDocumentProvider provider, EditorModule owner) in m_owners)
+        {
+            if (retained.Contains(owner)) continue;
+            m_suspended.Add(provider);
+            m_providers.Remove(provider.id);
+        }
+        RefreshAvailability();
+    }
+
+    internal void RollbackGeneration()
+    {
+        foreach (EditorDocumentProvider provider in m_suspended)
+        {
+            m_providers[provider.id] = provider;
+        }
+        m_suspended.Clear();
+        RefreshAvailability();
+    }
+
+    internal void CompleteGeneration()
+    {
+        foreach (EditorDocumentProvider provider in m_suspended)
+        {
+            m_owners.Remove(provider);
+        }
+        m_suspended.Clear();
+    }
+
     internal void Shutdown()
     {
         foreach (EditorDocumentContext document in m_documents.ToArray())
@@ -320,6 +338,8 @@ internal sealed class EditorDocumentService : IEditorDocumentService
 
         m_documents.Clear();
         m_providers.Clear();
+        m_owners.Clear();
+        m_suspended.Clear();
     }
 
     private bool Invoke(
@@ -374,8 +394,18 @@ internal sealed class EditorDocumentService : IEditorDocumentService
         }
     }
 
+    private void RefreshAvailability()
+    {
+        foreach (EditorDocumentContext document in m_documents)
+        {
+            document.isProviderAvailable = m_providers.ContainsKey(document.providerID);
+        }
+    }
+
     private void Unregister(EditorDocumentProvider provider)
     {
+        m_owners.Remove(provider);
+        m_suspended.Remove(provider);
         if (!m_providers.TryGetValue(provider.id, out EditorDocumentProvider? registered) || !ReferenceEquals(provider, registered))
         {
             return;

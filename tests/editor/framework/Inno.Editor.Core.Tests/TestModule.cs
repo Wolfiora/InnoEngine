@@ -21,15 +21,12 @@ public sealed class TestModule : EditorModule
     public static bool throwOnStop;
     public static int pendingStops;
 
-    private readonly TypeCatalog m_types;
-
-    public TestModule(TypeCatalog types)
-    {
-        m_types = types;
-    }
+    private TypeCatalog? m_types;
 
     [SerializableProperty(PropertyVisibility.Hide)]
     public int configuration { get; set; }
+
+    internal static bool rebuildDuringStart { get; set; }
 
     protected override void Capture(EditorState state)
     {
@@ -48,19 +45,21 @@ public sealed class TestModule : EditorModule
             return;
         }
         rebuildDuringRestore = false;
-        m_types.Rebuild();
+        m_types!.Rebuild();
     }
 
     protected override void OnStart(EditorContext context)
     {
+        m_types = context.services.Get<TypeCatalog>();
         configurationAtStart = configuration;
         startCount++;
         if (throwOnStart)
         {
             throw new InvalidOperationException("Injected module startup failure.");
         }
-        if (startCount == 1)
+        if (rebuildDuringStart)
         {
+            rebuildDuringStart = false;
             m_types.Rebuild();
         }
     }

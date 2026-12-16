@@ -1,5 +1,4 @@
 using Inno.Editor.Interactions;
-using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
@@ -7,40 +6,28 @@ namespace Inno.Editor.Scene;
     SceneActionIDs.SET_ACTIVE_SCENE,
     description = "Makes the target scene the active scene for new objects."
 )]
-internal sealed class SetActiveSceneCommand(IEditorSceneWorkspace workspace) : EditorAction<GameScene>
+internal sealed class SetActiveSceneCommand(
+    SceneEdits edits,
+    SceneQueries queries
+) : EditorAction<EditorObjectReference>
 {
-    /// <summary>
-    /// Evaluates whether the requested change can be applied to the current generation.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The validated editor action state that represents the completed operation.
-    /// </returns>
-    protected override EditorActionAvailability Query(EditorActionContext<GameScene> context)
-        => context.target.isLoaded
-           ? ReferenceEquals(context.target, workspace.activeScene)
-             ? EditorActionAvailability.Unavailable("The scene is already active.")
-             : EditorActionAvailability.available
-           : EditorActionAvailability.Unavailable("The scene is not loaded.");
+    private readonly SceneEditActionOutcome m_outcome = new();
 
     /// <inheritdoc/>
-    protected override EditorActionPresentation Describe(EditorActionContext<GameScene> context)
-        => context.target.isLoaded ? EditorActionPresentation.visible : EditorActionPresentation.hidden;
+    protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference> context)
+        => queries.FindActionTargets(context.targets) is [SceneObjectSnapshot target]
+           ? m_outcome.Availability(edits.CheckSetActiveScene(target))
+           : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose one current scene.");
 
-    /// <summary>
-    /// Executes the prepared operation and publishes only a completed result.
-    /// </summary>
-    /// <param name="context">
-    /// The operation scope that provides state, services, and ownership boundaries.
-    /// </param>
-    /// <returns>
-    /// The operation outcome and any produced identities.
-    /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext<GameScene> context)
-    {
-        workspace.SetActiveScene(context.target);
-        return EditorActionResult.Success();
-    }
+    /// <inheritdoc/>
+    protected override EditorActionPresentation Describe(EditorActionContext<EditorObjectReference> context)
+        => queries.FindHierarchyTarget(context.target)?.kind == SceneObjectKind.Scene
+           ? EditorActionPresentation.visible
+           : EditorActionPresentation.hidden;
+
+    /// <inheritdoc/>
+    protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference> context)
+        => queries.FindActionTargets(context.targets) is [SceneObjectSnapshot target]
+           ? m_outcome.Complete(edits.SetActiveSceneAsync(target, context.cancellationToken))
+           : EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "Choose one current scene.");
 }

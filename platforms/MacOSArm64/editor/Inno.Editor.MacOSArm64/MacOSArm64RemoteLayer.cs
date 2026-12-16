@@ -1,21 +1,23 @@
 using System;
 using System.Runtime.InteropServices;
+using Inno.Adapter.Presentation;
 
 namespace Inno.Editor.MacOSArm64;
 
 // The port carries IOSurface send rights, never pixel data. A queued right holds
 // the surface in use until the Editor has taken its own lease or discarded the message.
-internal sealed class MacOSArm64RemoteLayer : IDisposable
+internal sealed class MacOSArm64RemoteLayer(string viewportID) : IDisposable
 {
-    private const string OBJC = "/usr/lib/libobjc.A.dylib";
     private const string SYSTEM = "/usr/lib/libSystem.B.dylib";
     private const string IOSURFACE = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
     private const uint COPY_SEND = 19;
     private const uint COMPLEX = 0x8000_0000;
-    private const uint MESSAGE_SIZE = 64;
+    private const uint MESSAGE_SIZE = 92;
     private const uint MESSAGE_ID = 0x494E_4E4F;
     private readonly nint m_system = NativeLibrary.Load(SYSTEM);
-    private readonly nint m_quartz = NativeLibrary.Load("/System/Library/Frameworks/QuartzCore.framework/QuartzCore");
+    private Image? m_candidate;
+    private (Guid sessionID, long generation) m_deliveredIdentity;
+    private (ulong resourceEpoch, ulong frameSequence) m_delivered;
     private uint m_port;
     private bool m_receiver;
     private bool m_disposed;
@@ -28,6 +30,8 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
             return;
         }
         m_disposed = true;
+        m_candidate?.Dispose();
+        m_candidate = null;
         if (m_port != 0)
         {
             if (m_receiver)
@@ -39,7 +43,6 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
                 Deallocate(task, m_port);
             }
         }
-        NativeLibrary.Free(m_quartz);
         NativeLibrary.Free(m_system);
     }
 
@@ -69,6 +72,8 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
     internal bool Publish(
         Guid sessionID,
         long generation,
+        ulong registryID,
+        (ulong resourceEpoch, ulong frameSequence) frame,
         nint surface
     ) {
         var message = new Message
@@ -81,35 +86,109 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
             port = CreatePort(surface),
             disposition = (byte)COPY_SEND,
             sessionID = sessionID,
-            generation = generation
+            generation = generation,
+            registryID = registryID,
+            features = PresentationTransferFeatures.SharedRgba8WithTimelineRelease,
+            resourceEpoch = frame.resourceEpoch,
+            frameSequence = frame.frameSequence
         };
         if (message.port == 0)
         {
             throw new InvalidOperationException("Cannot export the worker IOSurface.");
         }
+        uint exportedPort = message.port;
         try
         {
             const uint SEND_WITH_TIMEOUT = 0x11;
             const int INVALID_DESTINATION = 0x1000_0003;
             const int SEND_TIMED_OUT = 0x1000_0004;
             int result = Transfer(ref message, SEND_WITH_TIMEOUT, MESSAGE_SIZE, 0, 0, 0, 0);
+            if (result == SEND_TIMED_OUT)
+            {
+                // Mach returns the copied destination and surface rights in a pseudo-receive.
+                // Release both independently of the original export held by this publisher.
+                DestroyMessage(ref message);
+                return false;
+            }
             return result switch
             {
                 0 => true,
                 // The host can close its receive right while the last GPU submission
                 // finishes. Leave that frame unacknowledged and let the execution
                 // channel drive shutdown and retirement on the rendering thread.
-                INVALID_DESTINATION or SEND_TIMED_OUT => false,
+                INVALID_DESTINATION => false,
                 _ => throw new InvalidOperationException($"Cannot send the worker IOSurface ({result:X}).")
             };
         }
         finally
         {
-            Deallocate(task, message.port);
+            Deallocate(task, exportedPort);
         }
     }
 
-    internal Image? Receive()
+    internal Image? TakeLatest((Guid sessionID, long generation) identity)
+    {
+        const int MAX_RECEIVE = 5;
+        Image? latest = null;
+        if (m_candidate is { } candidate
+            && (candidate.identity.sessionID != identity.sessionID || candidate.identity.generation <= identity.generation)
+        ) {
+            m_candidate = null;
+            if (candidate.identity == identity)
+            {
+                latest = candidate;
+            }
+            else
+            {
+                candidate.Dispose();
+            }
+        }
+        try
+        {
+            for (int index = 0; index < MAX_RECEIVE && Receive() is { } incoming; index++)
+            {
+                if (incoming.identity == identity && incoming.IsNewerThan(latest))
+                {
+                    latest?.Dispose();
+                    latest = incoming;
+                }
+                else if (incoming.identity.sessionID == identity.sessionID && incoming.identity.generation > identity.generation
+                         && incoming.IsNewerThan(m_candidate)
+                ) {
+                    // The candidate can publish its only paused frame before the Editor commits the handoff.
+                    m_candidate?.Dispose();
+                    m_candidate = incoming;
+                }
+                else
+                {
+                    incoming.Dispose();
+                }
+            }
+            if (latest is null)
+            {
+                return null;
+            }
+            if (identity == m_deliveredIdentity && latest.frame.CompareTo(m_delivered) <= 0)
+            {
+                latest.Dispose();
+                return null;
+            }
+            m_deliveredIdentity = identity;
+            m_delivered = latest.frame;
+            return latest;
+        }
+        catch
+        {
+            latest?.Dispose();
+            throw;
+        }
+    }
+
+    private uint task => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "mach_task_self_")));
+
+    private uint bootstrap => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "bootstrap_port")));
+
+    private Image? Receive()
     {
         const uint RECEIVE_WITH_TIMEOUT = 0x102;
         const int RECEIVE_TIMED_OUT = 0x1000_4003;
@@ -127,7 +206,8 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         {
             if (message.id != MESSAGE_ID || message.size != MESSAGE_SIZE || (message.bits & COMPLEX) == 0
                 || message.descriptors != 1 || message.type != 0 || message.sessionID == Guid.Empty
-                || message.generation <= 0
+                || message.generation <= 0 || message.registryID == 0
+                || message.resourceEpoch == 0 || message.frameSequence == 0
             ) {
                 throw new InvalidOperationException("Invalid remote layer message.");
             }
@@ -137,7 +217,13 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
                 throw new InvalidOperationException("Cannot import the worker IOSurface.");
             }
             Increment(surface);
-            return new Image(surface, message.sessionID, message.generation);
+            return new Image(
+                surface,
+                message.sessionID,
+                message.generation,
+                new PresentationTransfer(message.registryID, message.features),
+                (message.resourceEpoch, message.frameSequence)
+            );
         }
         finally
         {
@@ -145,39 +231,7 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         }
     }
 
-    internal nint Class(string name)
-    {
-        nint type = GetClass(name);
-        return type != 0 ? type : throw new PlatformNotSupportedException($"Core Animation requires {name}.");
-    }
-
-    internal nint Get(
-        nint receiver,
-        string name
-    ) => Read(receiver, Selector(name));
-
-    internal void Set(
-        nint receiver,
-        string name,
-        nint value
-    ) => Write(receiver, Selector(name), value);
-
-    // AppKit can reorder the Avalonia backing layer during activation or a window move.
-    internal void Raise(nint layer) => SetPosition(layer, Selector("setZPosition:"), 1);
-
-    internal void Frame(
-        nint layer,
-        double x,
-        double y,
-        double width,
-        double height
-    ) => SetRect(layer, Selector("setFrame:"), new Rectangle(x, y, width, height));
-
-    private uint task => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "mach_task_self_")));
-
-    private uint bootstrap => unchecked((uint)Marshal.ReadInt32(NativeLibrary.GetExport(m_system, "bootstrap_port")));
-
-    private string Service(int processID) => $"inno.editor.layers.{processID}";
+    private string Service(int processID) => $"inno.editor.layers.{processID}.{viewportID}";
 
     [DllImport(SYSTEM, EntryPoint = "getppid")]
     private static extern int ParentProcess();
@@ -255,46 +309,11 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
     [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", EntryPoint = "CFRelease")]
     private static extern void Release(nint value);
 
-    [DllImport(OBJC, EntryPoint = "sel_registerName")]
-    private static extern nint Selector(string name);
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceGetWidth")]
+    private static extern nuint GetWidth(nint surface);
 
-    [DllImport(OBJC, EntryPoint = "objc_getClass")]
-    private static extern nint GetClass(string name);
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern nint Read(
-        nint receiver,
-        nint selector
-    );
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void Write(
-        nint receiver,
-        nint selector,
-        nint value
-    );
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void SetPosition(
-        nint receiver,
-        nint selector,
-        double position
-    );
-
-    [DllImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static extern void SetRect(
-        nint receiver,
-        nint selector,
-        Rectangle rectangle
-    );
-
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct Rectangle(
-        double x,
-        double y,
-        double width,
-        double height
-    );
+    [DllImport(IOSURFACE, EntryPoint = "IOSurfaceGetHeight")]
+    private static extern nuint GetHeight(nint surface);
 
     // mach_msg_header_t + body + port descriptor + identity. The final two
     // words are reserved for the kernel's minimum receive trailer.
@@ -315,13 +334,19 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         internal byte type;
         internal Guid sessionID;
         internal long generation;
+        internal ulong registryID;
+        internal ulong resourceEpoch;
+        internal ulong frameSequence;
+        internal PresentationTransferFeatures features;
         internal ulong trailer;
     }
 
     internal sealed class Image(
         nint surface,
         Guid sessionID,
-        long generation
+        long generation,
+        PresentationTransfer transfer,
+        (ulong resourceEpoch, ulong frameSequence) frame
     ) : IDisposable
     {
         /// <inheritdoc/>
@@ -336,6 +361,14 @@ internal sealed class MacOSArm64RemoteLayer : IDisposable
         }
 
         internal nint contents { get; private set; } = surface;
+        internal int width => checked((int)GetWidth(contents));
+        internal int height => checked((int)GetHeight(contents));
         internal (Guid sessionID, long generation) identity { get; } = (sessionID, generation);
+        internal PresentationTransfer transfer { get; } = transfer;
+        internal (ulong resourceEpoch, ulong frameSequence) frame { get; } = frame;
+
+        internal bool IsNewerThan(Image? previous)
+            => previous is null || identity.generation > previous.identity.generation
+               || identity.generation == previous.identity.generation && frame.CompareTo(previous.frame) > 0;
     }
 }

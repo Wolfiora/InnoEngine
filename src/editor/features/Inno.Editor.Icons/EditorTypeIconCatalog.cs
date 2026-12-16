@@ -25,24 +25,16 @@ namespace Inno.Editor.Icons;
 /// <remarks>
 /// Use on the Editor thread. Glyph registrations made from a module callback retire when that module stops.
 /// </remarks>
-[EditorModule("type-icons", order: int.MinValue)]
+[EditorModule("type-icons", order = int.MinValue)]
 public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconModuleFactory
 {
     private readonly List<IconModule> m_project = [];
     private readonly AssetScopeRules m_assetScopeRules = new();
-    private readonly TypeCatalog m_types;
-    private readonly EditorContext m_context;
     private readonly Dictionary<string, Registration> m_glyphs = new(StringComparer.Ordinal);
+    private TypeCatalog m_types = default!;
+    private EditorContext m_context = default!;
     private Dictionary<Guid, string> m_typeIcons = [];
     private long m_typeVersion = -1;
-
-    internal EditorTypeIconCatalog(
-        TypeCatalog types,
-        EditorContext context
-    ) {
-        m_types = types;
-        m_context = context;
-    }
 
     /// <summary>
     /// Gets the revision of the active font glyph registrations.
@@ -167,11 +159,17 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
         ) {
             throw new InvalidOperationException("Invalid project icon declaration.");
         }
-        return new IconModule(this, typeID, id, text, version);
+        return new IconModule { typeID = typeID, id = id, text = text, version = version };
     }
 
     /// <inheritdoc/>
-    protected override void OnStart(EditorContext context) => context.moduleStopped += RemoveOwned;
+    protected override void OnStart(EditorContext context)
+    {
+        TypeCatalog types = context.services.Get<TypeCatalog>();
+        m_types = types;
+        m_context = context;
+        context.moduleStopped += RemoveOwned;
+    }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)
@@ -264,14 +262,10 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
         string text
     );
 
-    private sealed partial class IconModule(
-        EditorTypeIconCatalog catalog,
-        Guid typeID,
-        string id,
-        string text,
-        int version
-    ) : EditorModule
+    private sealed partial class IconModule : EditorModule
     {
+        private EditorTypeIconCatalog m_catalog = null!;
+
         /// <summary>
         /// Gets or sets the authoring font selected in module configuration.
         /// </summary>
@@ -282,27 +276,28 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
         /// Gets the declaration version.
         /// </summary>
         [SerializableProperty(PropertyVisibility.Readonly)]
-        public int version { get; private set; } = version;
+        public int version { get; set; }
 
-        internal Guid typeID { get; } = typeID;
-        internal string id { get; } = id;
-        internal string text { get; } = text;
+        internal Guid typeID { get; init; }
+        internal string id { get; init; } = null!;
+        internal string text { get; init; } = null!;
 
         /// <inheritdoc/>
         protected override void OnStart(EditorContext context)
         {
-            catalog.m_project.Add(this);
-            catalog.revision++;
+            m_catalog = context.modules.Get<EditorTypeIconCatalog>();
+            m_catalog.m_project.Add(this);
+            m_catalog.revision++;
         }
 
         /// <inheritdoc/>
         protected override void OnStop(EditorContext context)
         {
-            catalog.m_project.Remove(this);
-            catalog.revision++;
+            m_catalog.m_project.Remove(this);
+            m_catalog.revision++;
         }
 
         /// <inheritdoc/>
-        protected override void OnConfigurationChanged(EditorContext context) => catalog.revision++;
+        protected override void OnConfigurationChanged(EditorContext context) => m_catalog.revision++;
     }
 }

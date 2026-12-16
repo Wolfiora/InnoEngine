@@ -77,7 +77,7 @@ public sealed class ScriptExecutionSupervisorTests
             Assert.True(supervisor.HasAuthority(second));
             await oldLease.retired.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.True(oldLease.disposedAfterExit);
-            Assert.True(IsRunning(newLease.pid));
+            Assert.True(ScriptExecutionTestHost.IsRunning(newLease.pid));
             Assert.True(await supervisor.StageAsync(third, candidateLease, candidateLease.PrepareAsync));
 
             Task<bool> retirement = supervisor.RetireSessionAsync(first.sessionID).AsTask();
@@ -127,26 +127,13 @@ public sealed class ScriptExecutionSupervisorTests
         Assert.True(supervisor.HasAuthority(second));
     }
 
-    private static bool IsRunning(int pid)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
-
     private sealed class WorkerLease(long generation) : IDisposable
     {
         private readonly TaskCompletionSource m_retired = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Dispose()
         {
-            disposedAfterExit = pid == 0 || !IsRunning(pid);
+            disposedAfterExit = pid == 0 || !ScriptExecutionTestHost.IsRunning(pid);
             m_retired.TrySetResult();
         }
 
@@ -163,7 +150,7 @@ public sealed class ScriptExecutionSupervisorTests
             byte[] ready = Assert.IsType<byte[]>(await channel.ReadAsync(cancellationToken));
             Assert.Equal(generation, BinaryPrimitives.ReadInt64LittleEndian(ready.AsSpan(sizeof(int))));
             pid = BinaryPrimitives.ReadInt32LittleEndian(ready);
-            Assert.True(IsRunning(pid));
+            Assert.True(ScriptExecutionTestHost.IsRunning(pid));
         }
     }
 }

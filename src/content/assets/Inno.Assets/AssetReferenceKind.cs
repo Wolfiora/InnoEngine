@@ -1,5 +1,3 @@
-using Inno.Runtime.Contracts;
-
 namespace Inno.Assets;
 
 /// <summary>
@@ -28,7 +26,7 @@ public enum AssetReferenceKind
     /// </summary>
     Editor,
     /// <summary>
-    /// The reference originates from a runtime subsystem.
+    /// The reference originates from a runtime module.
     /// </summary>
-    RuntimeSubsystem
+    RuntimeModule
 }

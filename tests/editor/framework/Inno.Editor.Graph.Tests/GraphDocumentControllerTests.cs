@@ -50,7 +50,11 @@ public sealed class GraphDocumentControllerTests : IDisposable
             new EditorContext(m_testRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_serialization, m_sink, m_reloads]
+            [m_serialization, m_sink, m_reloads],
+            moduleIDs: [
+                "graph.documents",
+                "tests.graph.module-probe"
+            ]
         );
         m_runtime.Start();
     }
@@ -371,6 +375,7 @@ public sealed class GraphDocumentControllerTests : IDisposable
     private sealed class RecordingHistory : IEditorHistory
     {
         public List<EditorHistoryChange> changes { get; } = [];
+        public bool canRecordIndependentChange => true;
         public bool canUndo => false;
         public bool canRedo => false;
         public bool isFaulted => false;
@@ -401,6 +406,12 @@ public sealed class GraphDocumentControllerTests : IDisposable
 
         public EditorHistoryResult Redo() => throw new NotSupportedException();
 
+        public IDisposable ReserveIndependentChange() => throw new NotSupportedException();
+
+        public System.Threading.Tasks.ValueTask<EditorHistoryResult> UndoAsync() => throw new NotSupportedException();
+
+        public System.Threading.Tasks.ValueTask<EditorHistoryResult> RedoAsync() => throw new NotSupportedException();
+
         public void DisposeChanges()
         {
             foreach (EditorHistoryChange change in changes)
@@ -420,19 +431,15 @@ public sealed class GraphDocumentControllerTests : IDisposable
     [EditorModule("tests.graph.module-probe")]
     private sealed class GraphModuleProbe : EditorModule
     {
-        private readonly GraphEditorModule m_graphs;
-        private readonly GraphModuleSink m_sink;
-
-        private GraphModuleProbe(
-            GraphEditorModule graphs,
-            GraphModuleSink sink
-        ) {
-            m_graphs = graphs;
-            m_sink = sink;
-        }
+        private GraphEditorModule m_graphs = default!;
+        private GraphModuleSink m_sink = default!;
 
         protected override void OnStart(EditorContext context)
         {
+            GraphEditorModule graphs = context.modules.Get<GraphEditorModule>();
+            GraphModuleSink sink = context.services.Get<GraphModuleSink>();
+            m_graphs = graphs;
+            m_sink = sink;
             _ = context;
             m_sink.module = m_graphs;
         }

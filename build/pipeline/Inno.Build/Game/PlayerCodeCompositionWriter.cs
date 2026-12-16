@@ -44,9 +44,9 @@ internal sealed class PlayerCodeCompositionWriter
             .Append(".Generated;\n\n")
             .Append("internal static class PlayerDeploymentDefinition\n{\n")
             .Append("    internal static global::Inno.Runtime.GameCodeDeployment CreateDeployment() => new([\n");
-        foreach (GameCodeModule module in deployment.modules)
+        foreach (GameCodeUnit module in deployment.modules)
         {
-            source.Append("        new global::Inno.Runtime.GameCodeModule(\n            ")
+            source.Append("        new global::Inno.Runtime.GameCodeUnit(\n            ")
                 .Append(Quote(module.name))
                 .Append(", global::Inno.Extensibility.Modules.AssemblyDomain.")
                 .Append(module.domain)
@@ -68,12 +68,12 @@ internal sealed class PlayerCodeCompositionWriter
             .Append(
                 "        new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.IReadOnlyList<global::System.Reflection.Assembly>>\n        {\n"
             );
-        foreach (GameCodeModule module in deployment.modules)
+        foreach (GameCodeUnit module in deployment.modules)
         {
             source.Append("            [").Append(Quote(module.name)).Append("] = [\n");
             foreach (GameCodeAssembly assembly in module.assemblies)
             {
-                source.Append("                global::").Append(assembly.name).Append(".Generated.RuntimeModuleCatalog.assembly,\n");
+                source.Append("                global::").Append(assembly.name).Append(".Generated.RuntimeCodeCatalog.assembly,\n");
             }
             source.Append("            ],\n");
         }

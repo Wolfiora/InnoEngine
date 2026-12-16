@@ -53,7 +53,11 @@ public sealed class EditorLaunchOptions
     /// Gets the factory transferring an owner-thread presentation runtime to the Editor.
     /// It receives the active surface context and a function to create the interaction runtime with presentation-owned services.
     /// </summary>
-    public required Func<IPresentationContext, Func<IEnumerable<object>, EditorInteractionRuntime>, EditorPresentationRuntime>
+    public required Func<
+        IPresentationContext,
+        Func<IEnumerable<object>, EditorInteractionRuntime>,
+        EditorPresentationRuntime
+    >
         createPresentation { get; init; }
 
     /// <summary>
@@ -70,6 +74,11 @@ public sealed class EditorLaunchOptions
     /// Gets the borrowed immutable publication distribution.
     /// </summary>
     public required BuildDistribution distribution { get; init; }
+
+    /// <summary>
+    /// Gets the compiler factory for the Play worker's selected rendering backend.
+    /// </summary>
+    public GameContentCompilerFactory? createPlayContentCompiler { get; init; }
 
     /// <summary>
     /// Gets the explicit default game target for new project build settings.

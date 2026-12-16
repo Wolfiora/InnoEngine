@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -14,10 +15,11 @@ namespace Inno.Editor.Application.Tests;
 public sealed partial class EditorHostTests
 {
     [Fact]
-    public void PropertyQueriesPreserveAssetOwnershipAndReportUnsupportedValuesIndividually()
+    public async Task PropertyQueriesPreserveAssetOwnershipAndReportUnsupportedValuesIndividually()
     {
         using InteractionFixture host = OpenInteractions(CreateOptions());
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
+        Assert.True(host.interactions.TryGetModule(out SceneEdits? edits));
         AssetSourceStore sources = host.project.assets.CreateSourceStore();
         AssetPath path = AssetPath.Project("Referenced.txt");
         sources.Save(path, "Referenced content"u8.ToArray(), null);
@@ -61,6 +63,12 @@ public sealed partial class EditorHostTests
         );
         Assert.True(updated.succeeded, updated.message);
         Assert.Equal(100m, component.price);
+        Assert.Equal(SceneEditStatus.Conflict, (await edits!.SetPropertyAsync(price, 100m)).status);
+        ScenePropertySnapshot currentPrice = queries.GetProperties(reference).Single(item => item.inspection.name == "price");
+        int undoCount = host.interactions.GetHistory().undoCount;
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SetPropertyAsync(currentPrice, "100")).status);
+        Assert.Equal(SceneEditStatus.NoChange, (await edits.SetPropertyAsync(currentPrice, 100m)).status);
+        Assert.Equal(undoCount, host.interactions.GetHistory().undoCount);
     }
 
     [Fact]

@@ -49,6 +49,10 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
+        if (m_workspace.playHierarchy is not null)
+        {
+            return EditorHistoryAvailability.Unavailable("Local property history cannot modify a worker world.");
+        }
         try
         {
             using IDisposable scope = m_workspace.EnterSceneExecutionScope();
@@ -58,15 +62,17 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
             {
                 return EditorHistoryAvailability.Unavailable($"Scene object '{data.targetID}' is no longer available.");
             }
-            if (target is not ISerializable serializable)
+            if (target is not ISerializable)
             {
                 return EditorHistoryAvailability.Unavailable(
                     $"Scene object '{data.targetID}' is not serializable in the current generation."
                 );
             }
-            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_workspace.IsDetachedPlayTarget(target)
-                ? m_workspace.ReadDetachedPlayProperties(target)
-                : m_scenePropertySerialization.CapturePropertySnapshots(target, m_workspace.serialization, m_workspace.assets);
+            IReadOnlyList<SerializationPropertySnapshot> snapshots = m_scenePropertySerialization.CapturePropertySnapshots(
+                target,
+                m_workspace.serialization,
+                m_workspace.assets
+            );
             HashSet<string> currentProperties = snapshots
                 .Select(static property => property.name)
                 .ToHashSet(StringComparer.Ordinal);
@@ -104,6 +110,10 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         EditorHistoryChange change,
         EditorHistoryDirection direction
     ) {
+        if (m_workspace.playHierarchy is not null)
+        {
+            return EditorHistoryResult.Failure("Local property history cannot modify a worker world.");
+        }
         using IDisposable scope = m_workspace.EnterSceneExecutionScope();
         ScenePropertyHistoryData data;
         EngineObject? target;
@@ -124,17 +134,6 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
         byte[][] rollback;
         try
         {
-            if (m_workspace.IsDetachedPlayTarget(target))
-            {
-                SerializationPropertySnapshot[] properties = data.deltas
-                    .Select(delta => m_workspace.serialization.DecodePropertySnapshots(
-                        direction == EditorHistoryDirection.Redo ? delta.after : delta.before
-                    ).Single(member => member.name == delta.propertyName))
-                    .ToArray();
-                m_workspace.InspectDetached(target, m_workspace.serialization.EncodePropertySnapshots(properties));
-                return EditorHistoryResult.Success();
-            }
-            m_workspace.RefreshPlayProperties(target);
             rollback = data.deltas
                 .Select(delta => m_scenePropertySerialization.CaptureProperty(
                     target,
@@ -149,10 +148,19 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
             return EditorHistoryResult.Failure(exception.Message);
         }
 
+        bool redo = direction == EditorHistoryDirection.Redo;
+        for (int index = 0; index < rollback.Length; index++)
+        {
+            ScenePropertyValueDelta delta = data.deltas[index];
+            if (!rollback[index].AsSpan().SequenceEqual(redo ? delta.before : delta.after))
+            {
+                return EditorHistoryResult.Failure($"Property '{delta.propertyName}' changed since the recorded edit.");
+            }
+        }
+
         try
         {
-            RestoreDeltas(target, data.deltas, direction == EditorHistoryDirection.Redo);
-            m_workspace.PublishPlayProperties(target, data.deltas.Select(static delta => delta.propertyName));
+            RestoreDeltas(target, data.deltas, redo);
             return EditorHistoryResult.Success();
         }
         catch (Exception exception)
@@ -213,6 +221,14 @@ internal sealed class ScenePropertyHistoryHandler : EditorHistoryHandler
                 static delta => delta.propertyName,
                 StringComparer.Ordinal
             );
+            foreach (ScenePropertyValueDelta delta in current.deltas)
+            {
+                if (previousByName.TryGetValue(delta.propertyName, out ScenePropertyValueDelta? prior)
+                    && !prior.after.AsSpan().SequenceEqual(delta.before)
+                ) {
+                    return false;
+                }
+            }
             IReadOnlyDictionary<string, ScenePropertyValueDelta> currentByName = current.deltas.ToDictionary(
                 static delta => delta.propertyName,
                 StringComparer.Ordinal

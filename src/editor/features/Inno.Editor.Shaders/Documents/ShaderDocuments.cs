@@ -24,7 +24,7 @@ namespace Inno.Editor.Shaders;
 /// Access uses the workspace owner thread. Document handles belong to one activation and cannot be reused after closing or retirement.
 /// Source writes use the shared document actions; opening and inspection never compile a device artifact.
 /// </remarks>
-[EditorModule("rendering.shader-documents", order: 170)]
+[EditorModule("rendering.shader-documents", order = 170)]
 public sealed partial class ShaderDocuments : EditorModule
 {
     internal const string PORT_SNAPSHOT = "inno.editor.ports";
@@ -41,29 +41,14 @@ public sealed partial class ShaderDocuments : EditorModule
     private readonly AtomicFile m_atomicFile = new();
     private readonly Dictionary<Guid, ShaderDocument> m_drafts = [];
     private readonly HashSet<AssetPath> m_pendingImports = [];
-    private readonly GraphEditorModule m_graphs;
-    private readonly ShaderGraphSourceStore m_sources;
-    private readonly ShaderGraphDefinitions m_definitions;
-    private readonly AssetPipeline m_assets;
-    private readonly SerializationRegistry m_serialization;
-    private readonly IEditorInteractionHost m_interactions;
+    private GraphEditorModule m_graphs = default!;
+    private ShaderGraphSourceStore m_sources = default!;
+    private ShaderGraphDefinitions m_definitions = default!;
+    private AssetPipeline m_assets = default!;
+    private SerializationRegistry m_serialization = default!;
+    private IEditorInteractionHost m_interactions = default!;
     private long m_sourceRevision = long.MinValue;
     private IDisposable? m_registration;
-
-    internal ShaderDocuments(
-        AssetPipeline assets,
-        SerializationRegistry serialization,
-        GraphEditorModule graphs,
-        ShaderGraphDefinitions definitions,
-        IEditorInteractionHost interactions
-    ) {
-        m_assets = assets;
-        m_serialization = serialization;
-        m_interactions = interactions;
-        m_graphs = graphs;
-        m_sources = new(assets, serialization);
-        m_definitions = definitions;
-    }
 
     /// <summary>
     /// Opens or returns the Shader source document for the supplied project entry.
@@ -138,7 +123,20 @@ public sealed partial class ShaderDocuments : EditorModule
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext editor)
-        => m_registration = m_interactions.documents.RegisterProvider(new Provider(this));
+    {
+        AssetPipeline assets = editor.services.Get<AssetPipeline>();
+        SerializationRegistry serialization = editor.services.Get<SerializationRegistry>();
+        GraphEditorModule graphs = editor.modules.Get<GraphEditorModule>();
+        ShaderGraphDefinitions definitions = editor.modules.Get<ShaderGraphDefinitions>();
+        IEditorInteractionHost interactions = editor.services.Get<IEditorInteractionHost>();
+        m_assets = assets;
+        m_serialization = serialization;
+        m_interactions = interactions;
+        m_graphs = graphs;
+        m_sources = new(assets, serialization);
+        m_definitions = definitions;
+        m_registration = m_interactions.documents.RegisterProvider(new Provider(this));
+    }
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext editor)

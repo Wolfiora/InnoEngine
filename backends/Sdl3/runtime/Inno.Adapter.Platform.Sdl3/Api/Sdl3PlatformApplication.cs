@@ -47,7 +47,11 @@ public sealed unsafe partial class Sdl3PlatformApplication : IPlatformApplicatio
     /// <summary>
     /// Occurs after the observable redraw requested state changes.
     /// </summary>
-    public event Action<uint>? redrawRequested;
+    public event Action<uint>? redrawRequested
+    {
+        add => m_redrawRequested.Add(value);
+        remove => m_redrawRequested.Remove(value);
+    }
 
     /// <summary>
     /// Creates a platform window from the provided options.

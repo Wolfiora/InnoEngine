@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Execution;
 using Inno.Input;
 using Inno.Scripting.Reload;
 
@@ -23,6 +24,13 @@ public sealed class EditorPlayExecutionOptions
     /// Gets the bounded input snapshot encoder.
     /// </summary>
     public required Func<InputSnapshot, ReadOnlyMemory<byte>> encodeInput { get; init; }
+
+    /// <summary>
+    /// Gets the optional callback that suspends Edit-only services and registers each acquired lease
+    /// with the Play lifetime before acquiring another. The lifetime releases those leases after the
+    /// worker retires, including when the callback fails partway through.
+    /// </summary>
+    public Action<LifetimeScope>? beginPublishedPlay { get; init; }
 
     /// <summary>
     /// Gets the action that releases the Game View image and its input generation.

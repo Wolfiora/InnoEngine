@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Rendering.Composition;
 using Inno.Adapter.Presentation;
+using Inno.Editor.PlayMode;
 using Inno.Platform;
 using Inno.Rendering;
 
@@ -14,15 +15,15 @@ namespace Inno.Editor.Avalonia;
 internal sealed class AvaloniaPresentationContext(
     AvaloniaPlatformWindow window,
     AvaloniaViewportPresenter presenter,
-    AvaloniaGameSurface gameSurface,
+    Func<string, AvaloniaWorkerOutput?> createOutput,
     bool raiseSettingsDuringAssetDrag
 ) : IPresentationContext
 {
     private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
     private readonly List<PresentationViewportInput> m_inputs = new(2);
     private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
+    private readonly Dictionary<string, WorkerOutput> m_outputs = CreateOutputs(createOutput);
     private AvaloniaViewport? m_currentViewport;
-    private PresentationViewportSlot? m_game;
     private ulong m_nextTexture;
     private string m_previousLayout = string.Empty;
     private AvaloniaWorkbenchLayout? m_restoredLayout;
@@ -160,7 +161,10 @@ internal sealed class AvaloniaPresentationContext(
     /// <inheritdoc/>
     public async Task RetireAsync()
     {
-        DetachGame();
+        foreach (WorkerOutput output in m_outputs.Values)
+        {
+            await output.RetireAsync();
+        }
         m_workbench?.CloseFloatingWindows();
         await presenter.RetireAsync();
 
@@ -176,8 +180,11 @@ internal sealed class AvaloniaPresentationContext(
     /// <inheritdoc/>
     public void Dispose()
     {
-        DetachGame();
-        gameSurface.Dispose();
+        foreach (WorkerOutput output in m_outputs.Values)
+        {
+            output.surface?.Dispose();
+        }
+        m_outputs.Clear();
         presenter.Dispose();
         m_textures.Clear();
         window.window.Content = null;
@@ -224,39 +231,62 @@ internal sealed class AvaloniaPresentationContext(
 
     internal void DetachPreview(AvaloniaPreviewControl preview) => m_previews.Remove(preview);
 
-    internal bool PresentGame(
+    internal bool SupportsOutput(string viewportID) => m_outputs[viewportID].surface is not null;
+
+    internal bool UsesComposition(string viewportID) => m_outputs[viewportID].surface is { usesComposition: true };
+
+    internal bool PresentOutput(
         AvaloniaViewport viewport,
         AvaloniaViewportSession session,
-        bool inputBlocked
+        bool inputBlocked,
+        out bool retainingImage
     ) {
-        if (TopLevel.GetTopLevel(viewport) is not Window host || CaptureInput(viewport) is not { } input)
+        retainingImage = false;
+        WorkerOutput transport = m_outputs[viewport.id];
+        if (transport.surface is not { } surface)
         {
-            HideGame();
             return false;
         }
-        Guid sessionID = session.sessionID;
+        if (TopLevel.GetTopLevel(viewport) is not Window host || CaptureInput(viewport) is not { } input)
+        {
+            HideOutput(viewport.id);
+            return false;
+        }
+        var output = new PresentationOutputAddress(session.sessionID, viewport.id);
         long generation = session.generation;
-        PresentationViewportSlot? slot = m_game?.current?.sessionID == sessionID ? m_game : null;
+        PresentationViewportSlot? slot = transport.slot?.current?.output == output ? transport.slot : null;
+
+        // Only the pixels survive handoff. Input and output receipts require a fresh install.
+        bool handoff = slot?.current is { visible: true } installed && installed.workerGeneration < generation
+                       && installed.windowID == input.viewportID && transport.CanRetainImage(viewport);
 
         // A resize or reveal can precede the next size receipt. Only an already
         // installed generation may move its last completed image in the meantime.
-        bool ready = session.presentedSize.HasValue;
-        if (sessionID == Guid.Empty || generation <= 0 || !ready && slot?.current?.generation != generation)
+        bool ready = session.PresentedSize(viewport.id).HasValue;
+        if (output.sessionID == Guid.Empty || generation <= 0 || !ready && slot?.current?.workerGeneration != generation)
         {
-            if (slot is null)
+            if (handoff)
             {
-                HideGame();
+                retainingImage = true;
+                return false;
             }
-            gameSurface.Refresh();
+            if (transport.slot is not null && slot?.current?.workerGeneration != generation)
+            {
+                transport.Hide();
+                if (!surface.usesComposition)
+                {
+                    surface.Hide();
+                }
+            }
             return false;
         }
         // A pending resize keeps the installed image's keyboard focus. A reveal or
         // a different window still needs a size receipt before it can acquire input.
         bool retainsFocus = slot?.current is { visible: true, focused: true } previous
-                            && previous.viewportID == input.viewportID && input.focused;
+                            && previous.windowID == input.viewportID && input.focused;
         bool acceptsInput = !inputBlocked && (ready || retainsFocus);
         var attachment = new PresentationViewportAttachment(
-            sessionID,
+            output,
             generation,
             input.viewportID,
             input.origin,
@@ -265,40 +295,60 @@ internal sealed class AvaloniaPresentationContext(
             true,
             acceptsInput && input.focused
         );
-        slot ??= new PresentationViewportSlot(sessionID);
-        bool refresh = slot.current == attachment;
-        if (!slot.Present(attachment, session.acknowledgedFrame, Install))
+        slot ??= new PresentationViewportSlot(output);
+        AvaloniaViewportComposition? composition = null;
+        if (surface.usesComposition)
         {
+            if (ElementComposition.GetElementVisual(viewport.imageHost) is not { } root)
+            {
+                return false;
+            }
+            composition = transport.PrepareComposition(viewport, root, output.sessionID);
+        }
+        bool hostChanged = composition != transport.installedComposition;
+        bool layoutUnchanged = !hostChanged && slot.current == attachment;
+        if (!slot.Present(attachment, session.acknowledgedFrame, Install, requireInstall: hostChanged)
+            || layoutUnchanged && !surface.Refresh()
+        ) {
+            retainingImage = handoff && surface.unavailableReason is null;
+            if (!retainingImage)
+            {
+                composition?.Hide();
+            }
             return false;
         }
-        m_game = slot;
-        if (refresh)
-        {
-            gameSurface.Refresh();
-        }
+        transport.slot = slot;
+        transport.installedComposition = composition;
+        composition?.Show(viewport.imageRegion);
         if (acceptsInput)
         {
             m_inputs.Add(input);
         }
         return true;
 
-        void Install(PresentationViewportAttachment layout) => gameSurface.Present(host, layout);
+        bool Install(PresentationViewportAttachment layout) => surface.TryPresent(host, layout, composition);
     }
 
-    internal void HideGame()
+    internal PresentationFrame? GetPresentedFrame(string viewportID) => m_outputs[viewportID].surface?.presentedFrame;
+
+    internal string? GetOutputUnavailableReason(string viewportID)
+        => m_outputs.TryGetValue(viewportID, out WorkerOutput? output) ? output.surface?.unavailableReason : null;
+
+    internal void HideOutput(string viewportID)
     {
-        if (m_game?.current is { visible: true })
+        if (m_outputs.TryGetValue(viewportID, out WorkerOutput? output))
         {
-            gameSurface.Hide();
-            m_game.Hide();
+            output.surface?.Hide();
+            output.Hide();
         }
     }
 
-    internal void DetachGame()
+    internal void DetachOutput(string viewportID)
     {
-        // A frame can own a pending surface before the first worker receipt.
-        gameSurface.Detach();
-        m_game = null;
+        if (m_outputs.TryGetValue(viewportID, out WorkerOutput? output))
+        {
+            output.Detach();
+        }
     }
 
     private PresentationViewportInput? CaptureInput(AvaloniaViewport viewport)
@@ -318,5 +368,92 @@ internal sealed class AvaloniaPresentationContext(
             );
         }
         return null;
+    }
+
+    private static Dictionary<string, WorkerOutput> CreateOutputs(Func<string, AvaloniaWorkerOutput?> createOutput)
+    {
+        const string GAME = EditorViewportInputs.GAME_VIEW;
+        const string SCENE = AvaloniaViewport.SCENE_VIEW_ID;
+        var game = new WorkerOutput(createOutput(GAME));
+        try
+        {
+            return new Dictionary<string, WorkerOutput>(StringComparer.Ordinal)
+            {
+                [GAME] = game,
+                [SCENE] = new WorkerOutput(createOutput(SCENE))
+            };
+        }
+        catch
+        {
+            game.surface?.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class WorkerOutput(AvaloniaWorkerOutput? surface)
+    {
+        private readonly List<Task> m_retirements = [];
+        private AvaloniaViewportComposition? m_composition;
+        private AvaloniaViewport? m_viewport;
+        private Guid m_sessionID;
+
+        internal AvaloniaWorkerOutput? surface { get; } = surface;
+        internal PresentationViewportSlot? slot { get; set; }
+        internal AvaloniaViewportComposition? installedComposition { get; set; }
+
+        internal bool CanRetainImage(AvaloniaViewport viewport)
+            => m_viewport == viewport && installedComposition is not null && surface?.unavailableReason is null
+               && ElementComposition.GetElementVisual(viewport.imageHost)?.Compositor == installedComposition.compositor;
+
+        internal AvaloniaViewportComposition PrepareComposition(
+            AvaloniaViewport viewport,
+            CompositionVisual root,
+            Guid sessionID
+        ) {
+            m_retirements.RemoveAll(static item => item.IsCompletedSuccessfully);
+            if (m_composition is null || m_sessionID != sessionID || m_viewport != viewport || m_composition.compositor != root.Compositor)
+            {
+                RetireComposition();
+                m_viewport = viewport;
+                m_sessionID = sessionID;
+                m_composition = new AvaloniaViewportComposition(viewport.imageHost, root);
+            }
+            return m_composition;
+        }
+
+        internal void Hide()
+        {
+            slot?.Hide();
+            m_composition?.Hide();
+        }
+
+        internal void Detach()
+        {
+            surface?.Detach();
+            slot = null;
+            RetireComposition();
+        }
+
+        internal async Task RetireAsync()
+        {
+            Detach();
+            if (surface is not null)
+            {
+                await surface.RetireAsync();
+            }
+            await Task.WhenAll(m_retirements);
+            m_retirements.Clear();
+        }
+
+        private void RetireComposition()
+        {
+            if (m_composition is not null)
+            {
+                m_retirements.Add(m_composition.RetireAsync());
+                m_composition = null;
+                installedComposition = null;
+                m_viewport = null;
+            }
+        }
     }
 }

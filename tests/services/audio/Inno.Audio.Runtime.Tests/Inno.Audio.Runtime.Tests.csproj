@@ -33,4 +33,8 @@
   <ItemGroup>
     <ProjectReference Include="../../../../backends/DotNet/runtime/Inno.Adapter.Modules.DotNet/Inno.Adapter.Modules.DotNet.csproj" PrivateAssets="compile" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../support/Inno.Testing.Runtime/Inno.Testing.Runtime.csproj" />
+    <ProjectReference Include="../../../../src/runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
+  </ItemGroup>
 </Project>

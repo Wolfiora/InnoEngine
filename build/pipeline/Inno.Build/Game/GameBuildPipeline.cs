@@ -125,9 +125,8 @@ internal sealed class GameBuildPipeline
             string targetContent = Path.Combine(staging, "TargetContent");
             progress?.Report(new BuildProgress("content", 0.12d, "Exporting the runtime artifact closure."));
             assetExportTask = m_assets.ExportRuntimeArtifactsAsync(rawContent, stagingToken);
-            targetContentTask = binding.compiler
-                .CompileAsync(new GameBuildContentContext(request.profile, targetContent, serialization), stagingToken)
-                .AsTask();
+            var content = new GameBuildContentContext(request.profile, targetContent, serialization);
+            targetContentTask = content.StageAsync(binding.compiler, rawContent, assetExportTask, stagingToken);
 
             ScriptCompilationResult compilation = await m_compiler
                 .CompileRuntimeDeploymentAsync(
@@ -164,7 +163,7 @@ internal sealed class GameBuildPipeline
                     )]
                 );
             }
-            GameRuntimeModule[] runtimeModules = CreateRuntimeModules(compilation.moduleDeployments);
+            GameRuntimeCodeUnit[] runtimeModules = CreateRuntimeModules(compilation.moduleDeployments);
             HashSet<string> moduleAssemblies = runtimeModules.SelectMany(static module => module.assemblies)
                 .Select(static assembly => assembly.name)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -178,8 +177,6 @@ internal sealed class GameBuildPipeline
 
             AssetRuntimeContentInfo assetInfo = await assetExportTask.ConfigureAwait(false);
             await targetContentTask.ConfigureAwait(false);
-            await m_buildFileSystem.MergeDirectoryAsync(targetContent, rawContent, stagingToken)
-                .ConfigureAwait(false);
             EnsureGenerationUnchanged(assetRevision, pluginRevision, settingsRevision);
 
             await File.WriteAllBytesAsync(Path.Combine(rawContent, SettingsFileNames.PROJECT), settings, stagingToken)
@@ -420,7 +417,7 @@ internal sealed class GameBuildPipeline
     private static GameRuntimeManifest CreateManifest(
         BuildProfile profile,
         IReadOnlyList<PluginCandidate> plugins,
-        GameRuntimeModule[] modules
+        GameRuntimeCodeUnit[] modules
     ) {
         var manifest = new GameRuntimeManifest
         {
@@ -443,7 +440,7 @@ internal sealed class GameBuildPipeline
         return manifest;
     }
 
-    private static GameRuntimeModule[] CreateRuntimeModules(IReadOnlyList<ScriptModuleDeployment> requests)
+    private static GameRuntimeCodeUnit[] CreateRuntimeModules(IReadOnlyList<ScriptCodeDeployment> requests)
     {
         var selected = requests
             .Select(request => new
@@ -471,7 +468,7 @@ internal sealed class GameBuildPipeline
         HashSet<string> includedNames = selected
             .Select(static candidate => candidate.request.moduleName)
             .ToHashSet(StringComparer.Ordinal);
-        GameRuntimeModule[] candidates = selected.Select(candidate => new GameRuntimeModule
+        GameRuntimeCodeUnit[] candidates = selected.Select(candidate => new GameRuntimeCodeUnit
         {
             name = candidate.request.moduleName,
             domain = candidate.request.domain,
@@ -484,17 +481,17 @@ internal sealed class GameBuildPipeline
                 .Where(includedNames.Contains)
                 .ToArray()
         }).ToArray();
-        Dictionary<string, GameRuntimeModule> byName = candidates.ToDictionary(static module => module.name, StringComparer.Ordinal);
+        Dictionary<string, GameRuntimeCodeUnit> byName = candidates.ToDictionary(static module => module.name, StringComparer.Ordinal);
         var visiting = new HashSet<string>(StringComparer.Ordinal);
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        var ordered = new List<GameRuntimeModule>(candidates.Length);
-        foreach (GameRuntimeModule module in candidates.OrderBy(static module => module.name, StringComparer.Ordinal))
+        var ordered = new List<GameRuntimeCodeUnit>(candidates.Length);
+        foreach (GameRuntimeCodeUnit module in candidates.OrderBy(static module => module.name, StringComparer.Ordinal))
         {
             Visit(module);
         }
         return ordered.ToArray();
 
-        void Visit(GameRuntimeModule module)
+        void Visit(GameRuntimeCodeUnit module)
         {
             if (visited.Contains(module.name))
             {
@@ -506,7 +503,7 @@ internal sealed class GameBuildPipeline
             }
             foreach (string dependencyName in module.dependencies.Order(StringComparer.Ordinal))
             {
-                if (!byName.TryGetValue(dependencyName, out GameRuntimeModule? dependency))
+                if (!byName.TryGetValue(dependencyName, out GameRuntimeCodeUnit? dependency))
                 {
                     throw new InvalidOperationException(
                         $"Runtime module '{module.name}' depends on missing module '{dependencyName}'."
