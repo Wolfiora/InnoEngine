@@ -20,7 +20,6 @@ using Inno.Extensibility.Types;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Testing.Runtime;
 using Inno.Testing.Source;
 
 namespace Inno.Rendering.Runtime.Tests;
@@ -32,10 +31,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void SuccessfulTypeCacheChangeRetiresUnrequestedPipelineAtFrameBoundary()
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
-            m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
-        );
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
 
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
@@ -43,21 +39,19 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         Assert.Equal(0, DisposablePipeline.disposedCount);
 
         m_types.Rebuild();
-        BeginRenderFrame(runtime, 0f);
+        runtime.RenderFrame(0f);
 
         Assert.Equal(1, DisposablePipeline.disposedCount);
 
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
-        runtime.Detach();
+        runtime.Dispose();
     }
 
     [Fact]
     public void PendingProviderRetirementIsRetriedBeforeTheSnapshotIsReleased()
     {
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
         Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
         TestRequestProvider.pendingRetirements = 2;
@@ -75,9 +69,9 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     {
         var contributor = new SideEffectContributor();
         IRenderFrameGraphContributor[] contributors = duplicate ? [contributor, contributor] : [null!];
-        Assert.Throws<ArgumentException>(() => ModuleFixture.Start<RenderRuntime>(
+        Assert.Throws<ArgumentException>(() => new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out _),
                 new TestDiagnosticSink(),
                 contributors
@@ -90,9 +84,9 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [Fact]
     public void PendingFeatureRetirementKeepsItsPipelineAliveUntilQuiescent()
     {
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out TestDeviceProxy device),
                 new TestDiagnosticSink()
             )
@@ -120,9 +114,9 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [Fact]
     public void RejectedPipelineWaitsForItsCandidateToRetireBeforeKeepingLastGood()
     {
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
         var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
@@ -142,9 +136,9 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [InlineData(true)]
     public void ReloadRetirementDrainsPendingBeforeFinishingTheTransaction(bool commit)
     {
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
+            new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
         Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
         IRenderRuntimeReloadTransaction transaction = runtime.BeginExtensionReload();
@@ -176,9 +170,9 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             catalogSource = new DotNetAssemblyCatalogSource(typeof(EmptyRenderingKernelTests).Assembly)
         });
         var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        var runtime = new Renderer(
             types,
-            new Inno.Rendering.Runtime.RenderBackend(
+            new Inno.Rendering.Runtime.RendererOptions(
                 TestDeviceProxy.Create(out TestDeviceProxy device),
                 new TestDiagnosticSink()
             )
@@ -193,8 +187,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
                 asset.pipelineState = new SerializedRenderExtensionState(Guid.NewGuid(), [1]);
                 DisposablePipeline.rejectConfiguration = true;
                 runtime.Submit(CreateRequest("Faulting candidate", asset));
-                BeginRenderFrame(runtime, 0f);
-                Assert.Throws<RetirementTimeoutException>(() => runtime.AfterRender(default));
+                Assert.Throws<RetirementTimeoutException>(() => runtime.RenderFrame(0f));
                 Assert.True(device.frameOpen);
             }
             else
@@ -231,10 +224,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         AssemblyModuleHandle activeModule = m_modules.Load(plugin);
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var diagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
-            m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, diagnostics)
-        );
+        using var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, diagnostics));
         var asset = new RenderPipelineAsset { pipelineTypeId = EXTENSION_ID };
         var featureAsset = new RenderPipelineAsset
         {
@@ -244,9 +234,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
 
         runtime.Submit(CreateRequest("Before Removal", asset));
         runtime.Submit(CreateRequest("Feature Before Removal", featureAsset));
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
         Assert.Equal(1, proxy.executeCount);
         proxy.ReleaseRecordedGraph();
 
@@ -263,9 +251,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
 
         runtime.Submit(CreateRequest("While Unavailable", asset));
         runtime.Submit(CreateRequest("Feature While Unavailable", featureAsset));
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
         Assert.Equal(1, proxy.executeCount);
         Assert.DoesNotContain(
             diagnostics.items,
@@ -285,13 +271,11 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
 
         runtime.Submit(CreateRequest("After Recovery", asset));
         runtime.Submit(CreateRequest("Feature After Recovery", featureAsset));
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
         Assert.Equal(2, proxy.executeCount);
 
         proxy.ReleaseRecordedGraph();
-        runtime.Detach();
+        runtime.Dispose();
         IAssemblyUnloadProbe recoveryMonitor = m_modules.Unload(activeModule);
         ForceCollection();
         Assert.True(recoveryMonitor.isCompleted);
@@ -363,10 +347,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void DetachUsesADeviceSafetyFrameToReleaseResidentTargets()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
-            m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
-        );
+        var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         var target = new RenderTexture(
             "Detach Target",
@@ -376,12 +357,10 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             new RenderRequest("Detach", RenderTarget.FromTexture(target), new RenderViewport(0, 0, 16, 16), asset)
         );
 
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
         PersistentTextureHandle resident = Assert.Single(proxy.createdTextures);
 
-        runtime.Detach();
+        runtime.Dispose();
 
         Assert.Equal(new[] { resident }, proxy.destroyedTextures);
         Assert.False(proxy.frameOpen);
@@ -400,7 +379,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void QueueCollectiblePayload(
-        RenderRuntime runtime,
+        Renderer runtime,
         TypeCatalog types,
         RenderPipelineAsset pipeline
     ) {

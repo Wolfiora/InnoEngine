@@ -208,11 +208,6 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
     /// </param>
     protected override void OnStop(EditorContext context) => RetireExports();
 
-    /// <summary>
-    /// Drains export cleanup before releasing cancellation resources owned by this module.
-    /// </summary>
-    protected override void OnDispose() => RetireExports();
-
     private void EnsureIdle()
     {
         if (isPluginBusy || isGameBusy)

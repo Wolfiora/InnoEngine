@@ -30,7 +30,8 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
         );
         using EventHub consumer = m_events.CreateHub(int.MaxValue);
         consumer.Listen<ApplicationSuspensionChangedEvent>(e => e.HandleInGlobal());
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -55,7 +56,8 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(
             new DiagnosticSource("test.suspension.rollback", "Suspension")
         );
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -80,7 +82,8 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.suspension", "Suspension"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -123,7 +126,8 @@ public sealed class AudioSuspensionTests : AudioRuntimeFixture
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(
             new DiagnosticSource("test.suspension.retirement", "Suspension")
         );
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),

@@ -68,7 +68,7 @@ internal sealed class ProjectWorkerHost
                 ) =>
                 {
                     maxVoices = settings.maxVoices;
-                    return DefaultEngine.CreateAudioBackend(() => device = new MutedAudioDevice(), () => settings);
+                    return DefaultEngine.CreateAudioBackend(() => device = new MutedAudioDevice(), settings);
                 }
             );
         }
@@ -93,6 +93,7 @@ internal sealed class ProjectWorkerHost
             host.types,
             host.serialization,
             CreateModuleSource,
+            new EditorAuthoringModules(host, directory),
             cancellationToken
         );
         return 0;

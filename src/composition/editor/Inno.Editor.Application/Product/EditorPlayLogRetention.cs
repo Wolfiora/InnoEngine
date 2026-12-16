@@ -31,9 +31,6 @@ internal sealed class EditorPlayLogRetention : EditorModule
         m_subscription = null;
     }
 
-    /// <inheritdoc/>
-    protected override void OnDispose() => m_subscription?.Dispose();
-
     private void OnPlayStateChanged(EditorPlayModeState state)
     {
         if (state == EditorPlayModeState.Compiling && m_console.clearOnPlay)

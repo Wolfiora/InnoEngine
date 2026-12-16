@@ -162,35 +162,18 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     /// </param>
     protected override void OnStop(EditorContext context)
     {
-        ReleaseVirtualInput();
-        m_controller.Quiesce();
-        m_controller.Dispose();
-        m_loop.Detach(m_controller);
-        m_journalSubscription?.Dispose();
-        m_journalSubscription = null;
-        m_clientRetirementEvents?.Dispose();
-        m_clientRetirementEvents = null;
-        m_reloadRegistration?.Dispose();
-        m_reloadRegistration = null;
-    }
-
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose()
-    {
         if (m_controller is null)
         {
             return;
         }
-        m_loop.Detach(m_controller);
         ReleaseVirtualInput();
+        m_controller.Quiesce();
+        m_controller.Dispose();
+        m_loop.Detach(m_controller);
         m_journalSubscription?.Dispose();
         m_journalSubscription = null;
         m_clientRetirementEvents?.Dispose();
         m_clientRetirementEvents = null;
-        m_controller.Quiesce();
-        m_controller.Dispose();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
     }

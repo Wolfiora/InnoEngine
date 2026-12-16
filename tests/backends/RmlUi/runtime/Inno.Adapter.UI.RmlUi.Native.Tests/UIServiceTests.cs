@@ -240,7 +240,7 @@ public sealed class UIServiceTests : IDisposable
             loader.Load(AssetPath.Project("Hud.rml"), typeof(UIDocumentAsset))
         );
         var artifacts = new RetainingArtifactLookup(loader);
-        using UIRuntime runtime = ModuleFixture.Start<UIRuntime>(
+        using UIModule runtime = ModuleFixture.Start<UIModule>(
             new RmlUiBackend(),
             new Inno.Runtime.Contracts.RuntimeContent(artifacts, () => Inno.References.ContentReadScope.empty)
         );

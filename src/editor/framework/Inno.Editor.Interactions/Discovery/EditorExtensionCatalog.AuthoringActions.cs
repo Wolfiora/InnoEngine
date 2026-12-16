@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Inno.Core.Serialization;
 using Inno.Scripting.Api;
 using Inno.Scripting.Reload;
@@ -14,7 +15,7 @@ internal sealed partial class EditorExtensionCatalog
         ScriptAuthoringSession session,
         AuthoringManifest manifest
     ) {
-        List<ActionRegistration> actions = [.. snapshot.hostActions];
+        List<ActionRegistration> actions = [.. snapshot.localActions];
         var ids = new HashSet<string>(actions.Select(static value => value.id), StringComparer.Ordinal);
         foreach (AuthoringAction declaration in manifest.actions)
         {
@@ -41,7 +42,7 @@ internal sealed partial class EditorExtensionCatalog
         ScriptAuthoringSession session,
         AuthoringManifest manifest
     ) {
-        List<QueryRegistration> queries = [.. snapshot.hostQueries];
+        List<QueryRegistration> queries = [.. snapshot.localQueries];
         var ids = new HashSet<string>(queries.Select(static value => value.id), StringComparer.Ordinal);
         foreach (AuthoringTextQuery declaration in manifest.queries)
         {
@@ -84,7 +85,13 @@ internal sealed partial class EditorExtensionCatalog
                 context.interactions.GetHistory().isFaulted,
                 (context.argument as LabelArgument)?.label
             );
-            string reason = session.InvokeAsync(revision, declaration.id, input).GetAwaiter().GetResult();
+            Task<EditorActionResult> result = InvokeAsync(input);
+            return declaration.transactional ? result.GetAwaiter().GetResult() : EditorActionResult.Pending(result);
+        }
+
+        private async Task<EditorActionResult> InvokeAsync(AuthoringActionInput input)
+        {
+            string reason = await session.InvokeAsync(revision, declaration.id, input).ConfigureAwait(false);
             return reason.Length == 0 ? EditorActionResult.Success() : EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
         }
     }

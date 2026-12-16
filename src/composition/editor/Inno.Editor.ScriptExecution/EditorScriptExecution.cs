@@ -23,6 +23,7 @@ using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering;
+using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -36,7 +37,7 @@ namespace Inno.Editor.ScriptExecution;
 /// Composes the shipped Editor entry's headless script execution role.
 /// </summary>
 /// <param name="animation">
-/// Optional checkpoint implementation. By default the worker uses each world's Animation subsystem.
+/// Optional checkpoint implementation. By default the worker uses each world's Animation module.
 /// </param>
 public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation = null)
 {
@@ -126,6 +127,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 contributors = m_projectSettings.ReadPlayContributors(content, host.serialization);
             }
+            var audioOutput = new AudioOutput();
+            var renderOutput = new RenderOutput();
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -138,6 +141,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
             ScriptExecutionHierarchy? previousHierarchy = null;
             var clock = new Stopwatch();
+            Stopwatch presentationClock = Stopwatch.StartNew();
+            float presentationDelta = 0;
             bool running = false;
             bool interactive = false;
             long frameNumber = 0;
@@ -161,7 +166,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             RuntimeSession CreateWorld(
                 RuntimeSessionKind kind,
-                FrameInputBackend backend,
+                FrameInputBackend inputBackend,
                 int? seed
             ) => host.CreateSession(new RuntimeSessionOptions
             {
@@ -169,21 +174,32 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createBackends = session =>
+                createServices = session =>
                 {
-                    List<object> backends = [backend, new AnimationRuntimeOptions()];
+                    List<object> services =
+                    [
+                        RuntimeModuleFactory.For<InputModule>(),
+                        RuntimeModuleFactory.For<AnimationModule>(),
+                        RuntimeModuleFactory.For<RenderModule>(),
+                        renderOutput,
+                        new InputBackend(() => inputBackend),
+                        new AnimationRuntimeOptions()
+                    ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
-                        backends.Add(new TransientApplicationStorage());
+                        services.Add(RuntimeModuleFactory.For<StorageModule>());
+                        services.Add(new TransientApplicationStorage());
                     }
                     else if (createPlayAudio is not null)
                     {
-                        backends.Add(
+                        services.Add(
                             new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes))
                         );
-                        backends.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
+                        services.Add(RuntimeModuleFactory.For<AudioModule>());
+                        services.Add(audioOutput);
+                        services.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
-                    return backends;
+                    return services;
                 }
             });
 
@@ -308,7 +324,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 m_frames.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
-            static void Tick(
+            void Tick(
                 RuntimeSession session,
                 FrameInputBackend backend,
                 ReadOnlyMemory<byte> snapshot,
@@ -317,6 +333,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 backend.pending = snapshot;
                 try
                 {
+                    presentationDelta = (float)presentationClock.Elapsed.TotalSeconds;
+                    presentationClock.Restart();
+                    using IDisposable? graphics = rendering?.EnterExecutionScope();
                     session.Tick(deltaTime);
                 }
                 finally
@@ -355,13 +374,25 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         presentation.device,
                         presentation.programs,
                         size,
+                        renderOutput,
+                        () => presentationDelta,
                         presentation.openOutput
                     );
                 }
                 else if (!present && createRendering is not null)
                 {
                     (IRenderDevice device, IRenderLayerCompositionProgramProvider programs) = createRendering();
-                    rendering = new EditorExecutionRendering(identity, host, world, content, device, programs, size);
+                    rendering = new EditorExecutionRendering(
+                        identity,
+                        host,
+                        world,
+                        content,
+                        device,
+                        programs,
+                        size,
+                        renderOutput,
+                        () => presentationDelta
+                    );
                 }
             }
 
@@ -464,10 +495,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ) {
                 input.retainHeld = retainHeld;
                 PrepareRendering(present: true);
-                using (IDisposable? graphics = rendering?.EnterExecutionScope())
-                {
-                    Tick(world, input, snapshot, world.options.fixedDeltaTime);
-                }
+                Tick(world, input, snapshot, world.options.fixedDeltaTime);
                 rendering?.NavigateScene(sceneNavigation);
                 presentedViewports = rendering?.Present(world, ReadFrame(), requestedViewports, presentedViewports) ?? default;
             }
@@ -541,8 +569,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void ServeFrames()
             {
-                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> schedule =
-                [
+                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> ReadSchedule()
+                    => [
                     ..world.DescribeModules().Select(row => new ScriptExecutionModuleInfo(
                         row.id,
                         row.name,
@@ -550,7 +578,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         row.assembly,
                         row.source,
                         row.status,
-                        row.lifetime,
+                        row.owner,
                         row.position,
                         row.dependencies,
                         row.isModule
@@ -640,7 +668,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
                         ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
-                        if (current is not null) current = current with { modules = schedule };
+                        if (current is not null) current = current with { modules = ReadSchedule() };
                         m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
                             .AsTask()
                             .GetAwaiter()
@@ -701,10 +729,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     bool requestOutput = request.command == ScriptExecutionWorldCommand.AdvanceWithOutput;
                     captureSize = requestOutput ? request.size : null;
                     PrepareRendering(present: false);
-                    using (IDisposable? graphics = rendering?.EnterExecutionScope())
-                    {
-                        Tick(world, input, request.input, request.deltaTime);
-                    }
+                    Tick(world, input, request.input, request.deltaTime);
                     frameNumber = checked(frameNumber + 1);
                     ScriptExecutionRenderedFrame? output = requestOutput ? rendering?.Render(world, frameNumber, request.size) : null;
                     m_frames.ReplyWithOutputAsync(channel, output, input.textInput, UpdateHierarchy(), cancellationToken)

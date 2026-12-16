@@ -1,24 +1,23 @@
 using System;
 using Inno.Adapter;
-using Inno.Adapter.Input;
 using Inno.Assets;
-using Inno.Audio;
 using Inno.Audio.Runtime;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Storage;
 
 namespace Inno.Engine.Default;
 
 /// <summary>
-/// Supplies strongly typed product-owned inputs to the default engine composition without exposing concrete backends.
+/// Supplies product resources and adapter selections for the default session services.
 /// </summary>
 public sealed class EngineSessionComposition
 {
     /// <summary>
-    /// Captures the inputs borrowed during synchronous default subsystem construction.
+    /// Captures the resources borrowed when composing a session.
     /// </summary>
     /// <param name="session">
-    /// The isolated owner receiving these subsystems.
+    /// The session receiving the modules and services.
     /// </param>
     /// <param name="adapters">
     /// The host's neutral adapter catalog.
@@ -26,45 +25,40 @@ public sealed class EngineSessionComposition
     /// <param name="selection">
     /// The user's backend selections interpreted only by adapter factories.
     /// </param>
-    /// <param name="inputSource">
-    /// The host input source used to create isolated session readers.
+    /// <param name="inputBackend">
+    /// Opens an independent connection to the input source selected for this session.
+    /// </param>
+    /// <param name="audioBackend">
+    /// Device acquisition and playback settings selected for this session.
     /// </param>
     /// <param name="artifacts">
     /// The selected authoring or deployed artifact lookup.
     /// </param>
-    /// <param name="audioSettings">
-    /// The portable audio defaults, captured during factory activation.
-    /// </param>
     /// <param name="createStorage">
     /// The host factory transferring one isolated storage service to the session.
-    /// </param>
-    /// <param name="audioOverride">
-    /// An optional product-specific audio owner, such as Editor preview/Play isolation.
     /// </param>
     public EngineSessionComposition(
         RuntimeSession session,
         IAdapterCatalog adapters,
         AdapterSelection selection,
-        IInputEventSource inputSource,
+        InputBackend inputBackend,
+        AudioBackend audioBackend,
         IAssetArtifactLookup artifacts,
-        Func<AudioProjectSettings> audioSettings,
-        Func<IApplicationStorage> createStorage,
-        AudioBackend? audioOverride = null
+        Func<IApplicationStorage> createStorage
     ) {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(adapters);
-        ArgumentNullException.ThrowIfNull(inputSource);
+        ArgumentNullException.ThrowIfNull(inputBackend);
+        ArgumentNullException.ThrowIfNull(audioBackend);
         ArgumentNullException.ThrowIfNull(artifacts);
-        ArgumentNullException.ThrowIfNull(audioSettings);
         ArgumentNullException.ThrowIfNull(createStorage);
         this.session = session;
         this.adapters = adapters;
         this.selection = selection;
-        this.inputSource = inputSource;
+        this.inputBackend = inputBackend;
+        this.audioBackend = audioBackend;
         this.artifacts = artifacts;
-        this.audioSettings = audioSettings;
         this.createStorage = createStorage;
-        this.audioOverride = audioOverride;
     }
 
     /// <summary>
@@ -83,9 +77,14 @@ public sealed class EngineSessionComposition
     public AdapterSelection selection { get; }
 
     /// <summary>
-    /// Gets the host input source shared by isolated session readers.
+    /// Gets the input configuration for this session.
     /// </summary>
-    public IInputEventSource inputSource { get; }
+    public InputBackend inputBackend { get; }
+
+    /// <summary>
+    /// Gets the audio configuration for this session.
+    /// </summary>
+    public AudioBackend audioBackend { get; }
 
     /// <summary>
     /// Gets immutable encoded content artifacts from the selected host environment.
@@ -93,17 +92,7 @@ public sealed class EngineSessionComposition
     public IAssetArtifactLookup artifacts { get; }
 
     /// <summary>
-    /// Gets the control-thread source of portable audio defaults.
-    /// </summary>
-    public Func<AudioProjectSettings> audioSettings { get; }
-
-    /// <summary>
     /// Gets the factory transferring storage ownership to this session.
     /// </summary>
     public Func<IApplicationStorage> createStorage { get; }
-
-    /// <summary>
-    /// Gets an optional product-specific audio owner factory.
-    /// </summary>
-    public AudioBackend? audioOverride { get; }
 }

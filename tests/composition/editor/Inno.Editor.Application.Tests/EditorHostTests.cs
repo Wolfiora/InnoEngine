@@ -19,6 +19,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Scene;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scene.Layers;

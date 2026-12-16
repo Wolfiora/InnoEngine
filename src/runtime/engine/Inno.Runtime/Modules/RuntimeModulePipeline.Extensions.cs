@@ -15,7 +15,7 @@ public sealed partial class RuntimeModulePipeline
         Type implementation,
         bool builtIn,
         bool requiresRestart,
-        TypeCacheSnapshot catalog
+        Func<RuntimeModule> create
     );
 
     private sealed class ExtensionRegistry(RuntimeModulePipeline pipeline)
@@ -24,48 +24,6 @@ public sealed partial class RuntimeModulePipeline
         private readonly AssemblyClassifier m_classifier = new();
 
         internal Binding[] ordered => current.ordered;
-
-        /// <inheritdoc/>
-        protected override Generation Build(TypeCacheSnapshot types)
-        {
-            List<Binding> bindings = [];
-            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
-            {
-                Type type = reference.Resolve(types);
-                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)) continue;
-                RuntimeModuleAttribute declaration = types.GetAttribute<RuntimeModuleAttribute>(
-                    reference,
-                    inherit: false
-                )!;
-                if (!Enum.IsDefined(declaration.lifetime))
-                {
-                    throw new InvalidOperationException($"Unknown owner scope for module '{declaration.id}'.");
-                }
-                if (declaration.lifetime != pipeline.m_context.lifetime) continue;
-
-                if (declaration.backend is { } contract && !pipeline.m_backends.types.Any(contract.IsAssignableFrom))
-                {
-                    continue;
-                }
-                if (!typeof(RuntimeModule).IsAssignableFrom(type)
-                    || type.GetConstructor(Type.EmptyTypes) is null
-                    || !types.CanCreateInstance(reference)
-                ) {
-                    throw new InvalidOperationException($"Runtime module '{type.FullName}' requires a public parameterless constructor.");
-                }
-                var descriptor = new RuntimeModuleDescriptor(
-                    new RuntimeModuleID(declaration.id),
-                    declaration.order,
-                    declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),
-                    declaration.lifetime,
-                    declaration.requirement
-                );
-                bindings.Add(new Binding(descriptor, type, domain == AssemblyDomain.InnoInternal, declaration.requiresRestart, types));
-            }
-            Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
-            Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
-            return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray());
-        }
 
         /// <inheritdoc/>
         protected override void OnActivating(
@@ -86,8 +44,10 @@ public sealed partial class RuntimeModulePipeline
             {
                 RuntimeModuleID id = binding.descriptor.id;
                 oldBindings.TryGetValue(id, out Binding? prior);
-                if (prior?.implementation != binding.implementation || binding.descriptor.dependencies.Any(changed.Contains))
-                {
+                if (prior?.implementation != binding.implementation
+                    || active.GetValueOrDefault(id)?.quarantined == true
+                    || binding.descriptor.dependencies.Any(changed.Contains)
+                ) {
                     changed.Add(id);
                     if (active.ContainsKey(id) && (prior?.requiresRestart == true || binding.requiresRestart))
                     {
@@ -108,6 +68,10 @@ public sealed partial class RuntimeModulePipeline
                 .ToDictionary(entry => entry.descriptor.id.value);
             while (retained.Values.FirstOrDefault(entry => entry.dependencies.Any(id => !retained.ContainsKey(id))) is { } dependent)
             {
+                if (oldBindings[dependent.descriptor.id].requiresRestart)
+                {
+                    throw new InvalidOperationException($"Replacing module '{dependent.descriptor.id}' requires a host restart.");
+                }
                 retained.Remove(dependent.descriptor.id.value);
             }
             List<Entry> entries = pipeline.Activate(candidate.ordered, retained, candidate.release);
@@ -131,7 +95,15 @@ public sealed partial class RuntimeModulePipeline
         ) {
             if (previous is null || candidate.before is null) return;
             HashSet<Entry> retained = pipeline.m_entries.ToHashSet();
-            previous.release.AddRange(candidate.before.Where(entry => !retained.Contains(entry)));
+            foreach (Entry entry in candidate.before)
+            {
+                if (retained.Contains(entry)) continue;
+                if (entry.quarantined)
+                {
+                    pipeline.m_reporter!.Resolve("runtime.module.quarantined", entry.descriptor.id.value);
+                }
+                previous.release.Add(entry);
+            }
             candidate.before = null;
             candidate.release.Clear();
         }
@@ -155,6 +127,56 @@ public sealed partial class RuntimeModulePipeline
             if (snapshot.failures.Count != 0)
             {
                 throw new AggregateException("Plugin module retirement failed.", snapshot.failures);
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override Generation Build(TypeCacheSnapshot types)
+        {
+            List<Binding> bindings = [];
+            foreach (RuntimeModuleFactory factory in pipeline.m_services.factories)
+            {
+                Type type = factory.implementation;
+                Add(type, types.GetTypeRef(type), true, factory.create);
+            }
+            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
+            {
+                Type type = reference.Resolve(types);
+                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out AssemblyScope scope)
+                    || domain == AssemblyDomain.InnoInternal || scope == AssemblyScope.Editor
+                ) {
+                    continue;
+                }
+                if (!types.CanCreateInstance(reference))
+                {
+                    throw new InvalidOperationException($"Module '{type.FullName}' requires a public parameterless constructor.");
+                }
+                Add(type, reference, false, () => (RuntimeModule)types.CreateInstance(type));
+            }
+            Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
+            Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
+            return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray());
+
+            void Add(
+                Type type,
+                TypeRef reference,
+                bool builtIn,
+                Func<RuntimeModule> create
+            ) {
+                if (!typeof(RuntimeModule).IsAssignableFrom(type)
+                    || types.GetAttribute<RuntimeModuleAttribute>(reference, inherit: false) is not { } declaration
+                ) {
+                    throw new InvalidOperationException(
+                        $"Module '{type.FullName}' requires {typeof(RuntimeModule).Name} and its declaration."
+                    );
+                }
+                var descriptor = new RuntimeModuleDescriptor(
+                    new RuntimeModuleID(declaration.id),
+                    declaration.order,
+                    declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),
+                    declaration.requirement
+                );
+                bindings.Add(new Binding(descriptor, type, builtIn, declaration.requiresRestart, create));
             }
         }
     }

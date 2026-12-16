@@ -5,7 +5,7 @@ namespace Inno.Editor.Scripting;
 [EditorAction(
     EditorScripting.RELOAD_SCRIPTING,
     EditorScripting.MAIN_MENU_AREA,
-    description = "Recompiles and reloads project scripts."
+    description = "Restarts project and enabled plugin scripts in a fresh process, reusing unchanged assemblies."
 )]
 [EditorMenu(
     EditorScripting.RELOAD_SCRIPTING,

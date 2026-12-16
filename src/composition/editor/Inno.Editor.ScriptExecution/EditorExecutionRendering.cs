@@ -7,6 +7,7 @@ using Inno.Adapter.Presentation;
 using Inno.Assets;
 using Inno.Content;
 using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
 using Inno.Editor.Rendering;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -31,9 +32,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly Output? m_scene;
     private readonly IRenderDevice m_device;
     private readonly ScriptExecutionIdentity m_identity;
-    private readonly DiagnosticReporter m_diagnostics;
-    private readonly RuntimeModulePipeline m_pipeline;
-    private readonly RenderRuntime m_runtime;
+    private readonly LifetimeScope m_resources = new();
+    private readonly Func<float> m_presentationDelta;
+    private readonly Renderer m_renderer;
     private readonly EditorExecutionViewport m_viewport;
     private readonly Queue<SceneSample> m_samples = new();
     private RuntimeSession m_world;
@@ -44,7 +45,6 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private PersistentTextureHandle m_shared;
     private Output? m_output;
     private long m_presentedFrame = -1;
-    private long m_renderFrame;
     private RenderTextureDescriptor? m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
     private Task<RenderTextureReadbackResult>? m_pending;
@@ -62,15 +62,19 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         IRenderDevice device,
         IRenderLayerCompositionProgramProvider programs,
         (int width, int height) size,
+        RenderOutput renderOutput,
+        Func<float> presentationDelta,
         Func<string, ExecutionPresentationOutput?>? openOutput = null
     ) {
         m_identity = identity;
-        m_device = device;
+        m_presentationDelta = presentationDelta;
+        m_device = m_resources.Own(device);
         m_world = world;
-        m_viewport = new EditorExecutionViewport(host.types);
-        m_diagnostics = host.diagnostics.CreateReporter(new DiagnosticSource("inno.editor.execution.rendering", "Rendering"));
         try
         {
+            DiagnosticReporter diagnostics = m_resources.Own(
+                host.diagnostics.CreateReporter(new DiagnosticSource("inno.editor.execution.rendering", "Rendering"))
+            );
             if (openOutput is null)
             {
                 m_color = new RenderTexture("Game output", ColorDescriptor(size));
@@ -93,64 +97,38 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                                                            m_assetSerializationContext.Create(world.assets)
                                                        );
             // Rendering follows the world tick, after its frame-scoped input binding has ended.
-            var renderBackend = new RenderBackend(
+            var rendererOptions = new RendererOptions(
                 device,
-                m_diagnostics,
+                diagnostics,
                 contributors: [this],
                 targetArtifacts: artifacts,
                 contentScopeProvider: () => m_sceneContentSource.CreateScope(m_world.scenes),
-                inputSnapshotProvider: () => m_world.modules.Get<InputRuntime>().snapshot,
+                inputSnapshotProvider: () => m_world.modules.Get<InputModule>().snapshot,
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
-            m_pipeline = host.CreateHostPipeline([renderBackend]);
-            m_runtime = m_pipeline.Get<RenderRuntime>();
+            m_renderer = m_resources.Own(new Renderer(host.types, rendererOptions, renderOutput));
+            m_viewport = m_resources.Own(new EditorExecutionViewport(host.types));
         }
-        catch
+        catch (Exception failure)
         {
             try
             {
-                m_viewport.Dispose();
-                RetireOutputs();
+                m_resources.Dispose();
             }
-            finally
+            catch (Exception cleanup)
             {
-                m_diagnostics.Dispose();
-                device.Dispose();
+                throw new AggregateException("Rendering startup and cleanup failed.", failure, cleanup);
             }
             throw;
         }
 
-        Output? Open(string id) => openOutput!(id) is { } binding ? new Output(id, binding, size) : null;
+        Output? Open(string id)
+            => openOutput!(id) is { } binding ? m_resources.Own(new Output(id, binding, size)) : null;
     }
 
     /// <inheritdoc/>
-    public void Dispose()
-    {
-        try
-        {
-            try
-            {
-                m_viewport.Dispose();
-            }
-            finally
-            {
-                m_pipeline.Dispose();
-            }
-        }
-        finally
-        {
-            try
-            {
-                RetireOutputs();
-            }
-            finally
-            {
-                m_diagnostics.Dispose();
-                m_device.Dispose();
-            }
-        }
-    }
+    public void Dispose() => m_resources.Dispose();
 
     /// <inheritdoc/>
     public void PrepareFrame(ulong frameIndex)
@@ -200,9 +178,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             m_copiedFrame = null;
             if (m_pending is null
-                && m_runtime.targets.GetOutputStatus(m_color, copied) == RenderTargetArtifactStatus.Ready
+                && m_renderer.targets.GetOutputStatus(m_color, copied) == RenderTargetArtifactStatus.Ready
             ) {
-                m_pending = m_runtime.resources.ReadTextureAsync(m_readback).AsTask();
+                m_pending = m_renderer.resources.ReadTextureAsync(m_readback).AsTask();
                 m_pendingFrame = m_copiedFrameNumber;
                 m_pendingWorld = m_copiedWorld;
             }
@@ -216,7 +194,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     ) {
         RenderTexture? texture = m_output is { } output ? output.target : m_color;
         if (texture is null || m_pending is not null || m_output is not null && !m_shared.isValid
-            || !m_runtime.targets.TryGetTexture(texture, out PersistentTextureHandle color)
+            || !m_renderer.targets.TryGetTexture(texture, out PersistentTextureHandle color)
         ) {
             return;
         }
@@ -241,7 +219,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         ).CopyTexture(source, destination).HasSideEffect();
     }
 
-    internal IDisposable EnterExecutionScope() => m_runtime.EnterExecutionScope();
+    internal IDisposable EnterExecutionScope() => m_renderer.EnterExecutionScope();
 
     internal void NavigateScene(ScriptExecutionSceneNavigation navigation)
         => m_viewport.NavigateScene(new System.Numerics.Vector2(navigation.panX, navigation.panY), navigation.zoom);
@@ -437,7 +415,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             bool rendered = RenderFrame(world, output.id, size, acceptGameInput);
             bool ready = output.target is { } target
                          ? m_copiedFrame is ulong frame
-                           && m_runtime.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
+                           && m_renderer.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
                          : GraphicsSettings.frameStatistics is { viewCount: > 0 };
             (bool published, ulong epoch, ulong sequence) = rendered && ready ? output.binding.complete() : default;
             if (published && output == m_scene)
@@ -471,62 +449,33 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             return false;
         }
-        m_runtime.SetPrimaryModelOutputEnabled(!useViewport);
-        var frame = new RuntimeFrame(
-            m_renderFrame++,
-            Time.time,
-            Time.unscaledTime,
-            Time.deltaTime,
-            Time.unscaledDeltaTime,
-            Time.timeScale,
-            Time.isPaused
-        );
-        m_pipeline.BeginFrame(frame);
-        try
+        m_renderer.SetPrimaryModelOutputEnabled(!useViewport);
+        if (useViewport)
         {
-            if (useViewport)
+            using ContentReadScope content = m_sceneContentSource.CreateScope(world.scenes);
+            RenderOutputInput input = RenderOutputInput.suspended;
+            if (acceptGameInput && !scene)
             {
-                using ContentReadScope content = m_sceneContentSource.CreateScope(world.scenes);
-                RenderOutputInput input = RenderOutputInput.suspended;
-                if (acceptGameInput && !scene)
-                {
-                    InputSnapshot snapshot = world.modules.Get<InputRuntime>().snapshot;
-                    bool inside = snapshot.mousePosition.x >= 0 && snapshot.mousePosition.x < size.width
-                                  && snapshot.mousePosition.y >= 0 && snapshot.mousePosition.y < size.height;
-                    input = new RenderOutputInput(snapshot.mousePosition, inside, snapshot);
-                }
-                RenderTexture? target = m_output is { } output ? output.target : m_color;
-                if (!m_viewport.TrySubmit(
-                    m_runtime,
-                    viewportID!,
-                    content,
-                    input,
-                    target is null ? RenderTarget.backbuffer : RenderTarget.FromTexture(target),
-                    size,
-                    scene
-                )) {
-                    return false;
-                }
+                InputSnapshot snapshot = world.modules.Get<InputModule>().snapshot;
+                bool inside = snapshot.mousePosition.x >= 0 && snapshot.mousePosition.x < size.width
+                              && snapshot.mousePosition.y >= 0 && snapshot.mousePosition.y < size.height;
+                input = new RenderOutputInput(snapshot.mousePosition, inside, snapshot);
             }
-            m_pipeline.RenderFrame(frame);
-            return true;
+            RenderTexture? target = m_output is { } output ? output.target : m_color;
+            if (!m_viewport.TrySubmit(
+                m_renderer,
+                viewportID!,
+                content,
+                input,
+                target is null ? RenderTarget.backbuffer : RenderTarget.FromTexture(target),
+                size,
+                scene
+            )) {
+                return false;
+            }
         }
-        finally
-        {
-            m_pipeline.EndFrame(frame);
-        }
-    }
-
-    private void RetireOutputs()
-    {
-        try
-        {
-            m_scene?.binding.retire();
-        }
-        finally
-        {
-            m_game?.binding.retire();
-        }
+        m_renderer.RenderFrame(m_presentationDelta(), source: world.modules.Get<RenderModule>().requests);
+        return true;
     }
 
     private static RenderTextureDescriptor ColorDescriptor((int width, int height) size)
@@ -558,8 +507,12 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         string id,
         ExecutionPresentationOutput binding,
         (int width, int height) initialSize
-    ) {
+    ) : IDisposable
+    {
         internal (int width, int height) size;
+
+        /// <inheritdoc/>
+        public void Dispose() => binding.retire();
 
         internal string id { get; } = id;
         internal ExecutionPresentationOutput binding { get; } = binding;

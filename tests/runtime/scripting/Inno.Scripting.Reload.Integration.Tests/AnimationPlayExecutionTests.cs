@@ -65,7 +65,7 @@ public sealed class AnimationPlayExecutionTests
                 execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
-                    createInput = input.CreateBackend,
+                    inputBackend = new InputBackend(input.CreateBackend),
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
                 }
@@ -74,15 +74,21 @@ public sealed class AnimationPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createBackends = static (
-                    session,
-                    lifetime,
-                    _
+                openInput = (
+                    _,
+                    lifetime
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
-                    return [source.CreateBackend()];
-                }
+                    return new InputBackend(source.CreateBackend);
+                },
+                createServices = (
+                    _,
+                    backend
+                ) => [
+                    RuntimeModuleFactory.For<InputModule>(),
+                    Assert.IsType<InputBackend>(backend)
+                ]
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
             using EditorInteractionRuntime runtime = product.CreateInteractionRuntime(
@@ -315,7 +321,11 @@ public sealed class AnimationPlayExecutionTests
         projectDirectory = project,
         dotnetHost = ScriptExecutionTestHost.CreateLaunch().FileName,
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-        createEngineHost = ScriptExecutionTestHost.CreateHost,
+        createEngineHost = static () =>
+        {
+            EngineHost engine = ScriptExecutionTestHost.CreateHost();
+            return engine;
+        },
         deferReloadsToFrameBoundary = true,
         composeServices = owner =>
         [

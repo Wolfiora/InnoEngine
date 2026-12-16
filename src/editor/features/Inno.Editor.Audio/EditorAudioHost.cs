@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
@@ -15,7 +14,7 @@ using Inno.Scene;
 namespace Inno.Editor.Audio;
 
 /// <summary>
-/// Owns audio devices, previews, and diagnostics for local Editor worlds.
+/// Coordinates playback, previews and diagnostics for local Editor worlds.
 /// </summary>
 public sealed class EditorAudioHost : IEditorAudioHost
 {
@@ -24,8 +23,7 @@ public sealed class EditorAudioHost : IEditorAudioHost
     private readonly Func<IAudioDevice> m_deviceFactory;
     private readonly DiagnosticHub m_diagnostics;
     private readonly Func<AudioProjectSettings> m_settingsProvider;
-    private readonly Dictionary<RuntimeSession, AudioRuntime> m_sessions = [];
-    private readonly List<IAudioDevice> m_pendingDevices = [];
+    private readonly HashSet<RuntimeSession> m_sessions = [];
     private readonly TypeCatalog m_types;
     private readonly bool m_allowMutedDeviceFallback;
     private bool m_disposed;
@@ -91,28 +89,18 @@ public sealed class EditorAudioHost : IEditorAudioHost
         {
             throw new ArgumentException("Editor audio can only bind Edit and local Preview sessions.", nameof(session));
         }
-        AudioProjectSettings settings = m_settingsProvider();
         return new AudioBackend(
             CreateDevice,
             m_deviceFactory,
-            new AudioRuntimeOptions
+            settings: m_settingsProvider(),
+            register: () =>
             {
-                maxVoices = settings.maxVoices,
-                decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
-                automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
-            },
-            (
-                runtime,
-                context
-            ) =>
-            {
-                if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-                    || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume)
-                ) {
-                    throw new InvalidOperationException("The configured Editor mixer or master volume could not be applied.");
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+                if (!m_sessions.Add(session))
+                {
+                    throw new InvalidOperationException("The session already has an active audio registration.");
                 }
-                m_sessions.Add(session, runtime);
-                context.resources.Own(new SessionAudioRegistration(this, session, runtime));
+                return new SessionAudioRegistration(this, session);
             }
         );
     }
@@ -143,11 +131,11 @@ public sealed class EditorAudioHost : IEditorAudioHost
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(playResources);
-        foreach ((RuntimeSession session, AudioRuntime runtime) in m_sessions)
+        foreach (RuntimeSession session in m_sessions)
         {
             if (session.options.kind == RuntimeSessionKind.Edit)
             {
-                playResources.Own(runtime.SuspendOutput());
+                playResources.Own(GetRuntime(session).SuspendOutput());
             }
         }
     }
@@ -206,52 +194,12 @@ public sealed class EditorAudioHost : IEditorAudioHost
     }
 
     /// <summary>
-    /// Releases every active audio generation before their owning Editor sessions are torn down.
+    /// Stops admitting editor commands. Each session releases its registration during module retirement.
     /// </summary>
-    /// <exception cref="RetirementPendingException">
-    /// An audio generation still owns resources that require a later retirement attempt.
-    /// </exception>
     public void Dispose()
     {
-        if (m_disposed && m_sessions.Count == 0 && m_pendingDevices.Count == 0)
-        {
-            return;
-        }
         m_disposed = true;
-        List<Exception>? failures = null;
-        foreach (KeyValuePair<RuntimeSession, AudioRuntime> entry in m_sessions.Reverse().ToArray())
-        {
-            try
-            {
-                entry.Value.Dispose();
-                m_sessions.Remove(entry.Key);
-            }
-            catch (Exception exception)
-            {
-                failures ??= [];
-                failures.Add(exception);
-            }
-        }
-        for (int index = m_pendingDevices.Count - 1; index >= 0; index--)
-        {
-            try
-            {
-                m_pendingDevices[index].Dispose();
-                m_pendingDevices.RemoveAt(index);
-            }
-            catch (Exception exception)
-            {
-                failures ??= [];
-                failures.Add(exception);
-            }
-        }
-        if (failures is not null)
-        {
-            throw new RetirementPendingException(
-                "One or more Editor audio generations remain owned and could not be released.",
-                new AggregateException("Editor audio retirement failed.", failures)
-            );
-        }
+        m_sessions.Clear();
     }
 
     private IAudioDevice CreateDevice(IDiagnosticReporter diagnostics)
@@ -274,37 +222,29 @@ public sealed class EditorAudioHost : IEditorAudioHost
         }
     }
 
-    private AudioRuntime GetRuntime(RuntimeSession session)
+    private AudioModule GetRuntime(RuntimeSession session)
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(session);
-        return m_sessions.TryGetValue(session, out AudioRuntime? runtime)
-               ? runtime
+        return m_sessions.Contains(session)
+               ? session.modules.Get<AudioModule>()
                : throw new InvalidOperationException("The runtime session has no active Editor audio lease.");
-    }
-
-    private void ReleaseRuntime(
-        RuntimeSession session,
-        AudioRuntime runtime
-    ) {
-        if (!m_sessions.TryGetValue(session, out AudioRuntime? active)
-            || !ReferenceEquals(active, runtime)
-        ) {
-            return;
-        }
-        runtime.Dispose();
-        m_sessions.Remove(session);
     }
 
     private sealed class SessionAudioRegistration(
         EditorAudioHost owner,
-        RuntimeSession session,
-        AudioRuntime runtime
+        RuntimeSession session
     ) : IDisposable
     {
+        private EditorAudioHost? m_owner = owner;
+
         /// <summary>
         /// Removes only this session's runtime registration from the editor audio owner.
         /// </summary>
-        public void Dispose() => owner.ReleaseRuntime(session, runtime);
+        public void Dispose()
+        {
+            m_owner?.m_sessions.Remove(session);
+            m_owner = null;
+        }
     }
 }

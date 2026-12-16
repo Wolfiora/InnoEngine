@@ -96,7 +96,7 @@ public sealed class EditorPlayExecutionTests
                 execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => world = new ScriptExecutionSession(product.project, product.execution!),
-                    createInput = input.CreateBackend,
+                    inputBackend = new InputBackend(input.CreateBackend),
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
                 }
@@ -105,16 +105,22 @@ public sealed class EditorPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createBackends = (
-                    session,
-                    lifetime,
-                    viewportID
+                openInput = (
+                    viewportID,
+                    lifetime
                 ) =>
                 {
                     EventInputSource source = lifetime.Own(new EventInputSource(0));
                     lifetime.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
-                    return [source.CreateBackend()];
-                }
+                    return new InputBackend(source.CreateBackend);
+                },
+                createServices = (
+                    _,
+                    backend
+                ) => [
+                    RuntimeModuleFactory.For<InputModule>(),
+                    Assert.IsType<InputBackend>(backend)
+                ]
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
             using EditorInteractionRuntime runtime = product.CreateInteractionRuntime(
@@ -1256,10 +1262,13 @@ public sealed class EditorPlayExecutionTests
                 Assert.Null(drawerRequest);
                 Assert.True(actions.AdvancePropertyDrawer(drawer));
                 FinishEdit(Assert.IsType<EditorActionRequest>(drawerRequest));
-                Assert.Equal("""{"x":3,"y":0,"z":0}""", world.ReadProperty(transform.persistentID, "localPosition"));
+                const string DRAWER_POSITION = """{"x":3,"y":0,"z":0}""";
+                Assert.Equal(DRAWER_POSITION, world.ReadProperty(transform.persistentID, "localPosition"));
+                _ = ReadProjectedProperty(transform, "localPosition", DRAWER_POSITION);
                 Assert.Equal(beforeDrawer + 1, actions.GetHistory().undoCount);
                 FinishEdit(new EditorActionRequest("editor/undo", []));
                 Assert.Equal(DEFAULT_POSITION, world.ReadProperty(transform.persistentID, "localPosition"));
+                _ = ReadProjectedProperty(transform, "localPosition", DEFAULT_POSITION);
                 _ = ReadProjectedProperty(transform, "localRotation", DEFAULT_ROTATION);
                 int transformHistory = actions.GetHistory().undoCount;
                 PumpUntil(() => world.canSubmitSceneEdit);
@@ -2167,7 +2176,11 @@ public sealed class EditorPlayExecutionTests
         projectDirectory = project,
         dotnetHost = ScriptExecutionTestHost.CreateLaunch().FileName,
         keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super"),
-        createEngineHost = ScriptExecutionTestHost.CreateHost,
+        createEngineHost = static () =>
+        {
+            EngineHost engine = ScriptExecutionTestHost.CreateHost();
+            return engine;
+        },
         deferReloadsToFrameBoundary = true,
         composeServices = owner =>
         [

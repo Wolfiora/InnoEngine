@@ -18,7 +18,14 @@ internal sealed record AuthoringRequest(
     AuthoringActionInput? action = null,
     bool captureText = false,
     bool contribute = false,
-    Guid createData = default
+    Guid createData = default,
+    AuthoringFrame? frame = null
+);
+
+internal readonly record struct AuthoringFrame(
+    float deltaTime,
+    float totalTime,
+    bool isFocused
 );
 
 internal sealed record AuthoringResponse(

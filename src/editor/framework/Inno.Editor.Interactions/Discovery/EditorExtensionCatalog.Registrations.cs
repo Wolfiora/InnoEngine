@@ -12,14 +12,14 @@ internal sealed partial class EditorExtensionCatalog
 {
     internal sealed record Snapshot(
         WeakReference<TypeCacheSnapshot> typeSnapshot,
-        ModuleRegistration[] hostModules,
-        ActionRegistration[] hostActions,
+        ModuleRegistration[] localModules,
+        ActionRegistration[] localActions,
         MenuSourceRegistration[] menuSources,
         DropRegistration[] drops,
         PanelRegistration[] hostPanels,
         ModalRegistration[] modals,
         HistoryHandlerRegistration[] historyHandlers,
-        QueryRegistration[] hostQueries,
+        QueryRegistration[] localQueries,
         Dictionary<(Type target, string property), DrawerRegistration> drawers,
         Dictionary<Type, InspectorRegistration> inspectors,
         IReadOnlyDictionary<string, TextLanguageRegistration> textLanguages,
@@ -32,10 +32,10 @@ internal sealed partial class EditorExtensionCatalog
     ) {
         internal Guid generation { get; set; } = Guid.NewGuid();
 
-        internal ActionRegistration[] actions { get; set; } = hostActions;
-        internal QueryRegistration[] queries { get; set; } = hostQueries;
+        internal ActionRegistration[] actions { get; set; } = localActions;
+        internal QueryRegistration[] queries { get; set; } = localQueries;
 
-        internal ModuleRegistration[] modules { get; set; } = hostModules;
+        internal ModuleRegistration[] modules { get; set; } = localModules;
         internal StateRegistration[] state { get; set; } = hostState;
         internal PanelRegistration[] panels { get; set; } = hostPanels;
 
@@ -48,7 +48,7 @@ internal sealed partial class EditorExtensionCatalog
         internal Dictionary<EditorPanelContent, (object extension, Func<bool> isCurrent)> openDrawers { get; } = [];
         internal HashSet<object> quarantinedInspectors { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModule> startedModules { get; } = new(ReferenceEqualityComparer.Instance);
-        internal DependencyGraph<string> moduleGraph { get; set; } = CreateGraph(hostModules);
+        internal DependencyGraph<string> moduleGraph { get; set; } = CreateGraph(localModules);
         internal string? starting { get; set; }
         internal HashSet<EditorPanel> attachedPanels { get; } = new(ReferenceEqualityComparer.Instance);
     }

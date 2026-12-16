@@ -222,11 +222,6 @@ public sealed class AssetSampleImportModule : EditorModule
         RetireImport();
     }
 
-    /// <summary>
-    /// Retries retirement without releasing dependencies still used by background work.
-    /// </summary>
-    protected override void OnDispose() => RetireImport();
-
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
     {

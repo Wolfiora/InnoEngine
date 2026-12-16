@@ -78,13 +78,19 @@ public sealed partial class RuntimeModulePipeline
             }
             string? parent = starting;
             starting = id;
-            var entry = new Entry(descriptor);
+            var entry = new Entry(descriptor) { external = !registration.builtIn };
             release.Add(entry);
             try
             {
                 Attach(entry, registration);
                 CheckCycle(graph);
                 entry.dependencies = graph.GetDependencies(id).ToArray();
+                entry.descriptor = new RuntimeModuleDescriptor(
+                    descriptor.id,
+                    descriptor.order,
+                    entry.dependencies.Select(static dependency => new RuntimeModuleID(dependency)).ToArray(),
+                    descriptor.requirement
+                );
                 active.Add(id, entry);
                 return entry;
             }

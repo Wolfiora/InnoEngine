@@ -72,7 +72,7 @@ internal sealed class EditorHost : ShellHost
     private IPresentationContext? m_presentation;
     private EditorProductSession? m_productSession;
     private IEditorAudioHost? m_audio;
-    private RenderRuntime? m_rendering;
+    private Renderer? m_rendering;
     private LayerStack? m_layers;
     private EditorLayer? m_editorLayer;
     private EditorViewportInputs? m_viewportInputs;
@@ -154,45 +154,15 @@ internal sealed class EditorHost : ShellHost
     /// </param>
     protected override void OnFrame(ShellFrame frame)
     {
-        if (frame.frameIndex == 0)
+        m_composition.audio.BeginFrame();
+        try
         {
-            BootLog("About to execute first editor frame.");
+            UpdateEditor(frame);
+            rendering.RenderFrame(frame.deltaTime, () => Present(frame));
         }
-
-        using (rendering.EnterExecutionScope())
-        using (productSession.EnterAudioExecutionScope())
+        finally
         {
-            editorLayer.isFocused = HasEditorFocus();
-            editorLayer.totalTime = (float)frame.totalTime;
-            productSession.Update(frame.deltaTime);
-            using (productSession.EnterExecutionScope())
-            using (productSession.EnterUIExecutionScope())
-            {
-                layers.OnUpdate(frame.deltaTime);
-                m_viewportInputs?.BeginFrame();
-                bool presented = false;
-                try
-                {
-                    layers.OnLateUpdate(frame.deltaTime);
-                    presented = true;
-                }
-                finally
-                {
-                    if (m_viewportInputs is { } inputs)
-                    {
-                        foreach (PresentationViewportInput input in presented ? m_presentation!.CaptureViewportInput() : [])
-                        {
-                            inputs.Report(input.id, input.viewportID, input.origin, input.size, input.focused, input.hovered);
-                        }
-                        inputs.CompleteFrame();
-                    }
-                }
-            }
-        }
-
-        if (frame.frameIndex == 0)
-        {
-            BootLog("First editor frame completed.");
+            m_composition.audio.EndFrame();
         }
     }
 
@@ -246,20 +216,6 @@ internal sealed class EditorHost : ShellHost
                 $"Native Editor smoke completed with {errors.Length} active error diagnostic(s). See the smoke diagnostics above."
             );
         }
-    }
-
-    /// <summary>
-    /// Submits product UI requests while the host output pipeline is open.
-    /// </summary>
-    /// <param name="frame">
-    /// The current application frame.
-    /// </param>
-    protected override void OnPresentation(ShellFrame frame)
-    {
-        using IDisposable scope = productSession.EnterExecutionScope();
-        using IDisposable renderScope = rendering.EnterExecutionScope();
-        using IDisposable uiScope = productSession.EnterUIExecutionScope();
-        layers.RenderFrame(frame.deltaTime);
     }
 
     /// <summary>
@@ -373,12 +329,69 @@ internal sealed class EditorHost : ShellHost
 
     private IEditorAudioHost audio => m_audio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
 
-    private RenderRuntime rendering
+    private Renderer rendering
         => m_rendering ?? throw new InvalidOperationException("The Editor rendering runtime is not initialized.");
 
     private LayerStack layers => m_layers ?? throw new InvalidOperationException("The Editor layer stack is not initialized.");
 
     private EditorLayer editorLayer => m_editorLayer ?? throw new InvalidOperationException("The Editor layer is not initialized.");
+
+    private void UpdateEditor(ShellFrame frame)
+    {
+        if (frame.frameIndex == 0)
+        {
+            BootLog("About to execute first editor frame.");
+        }
+
+        using (rendering.EnterExecutionScope())
+        using (productSession.EnterAudioExecutionScope())
+        {
+            editorLayer.isFocused = HasEditorFocus();
+            editorLayer.totalTime = (float)frame.totalTime;
+            productSession.Update(frame.deltaTime);
+            using (productSession.EnterExecutionScope())
+            using (productSession.EnterUIExecutionScope())
+            {
+                layers.OnUpdate(frame.deltaTime);
+                m_viewportInputs?.BeginFrame();
+                bool presented = false;
+                try
+                {
+                    layers.OnLateUpdate(frame.deltaTime);
+                    presented = true;
+                }
+                finally
+                {
+                    if (m_viewportInputs is { } inputs)
+                    {
+                        foreach (PresentationViewportInput input in presented ? m_presentation!.CaptureViewportInput() : [])
+                        {
+                            inputs.Report(input.id, input.viewportID, input.origin, input.size, input.focused, input.hovered);
+                        }
+                        inputs.CompleteFrame();
+                    }
+                }
+            }
+        }
+
+        if (frame.frameIndex == 0)
+        {
+            BootLog("First editor frame completed.");
+        }
+    }
+
+    /// <summary>
+    /// Submits product UI requests while the host output pipeline is open.
+    /// </summary>
+    /// <param name="frame">
+    /// The current application frame.
+    /// </param>
+    private void Present(ShellFrame frame)
+    {
+        using IDisposable scope = productSession.EnterExecutionScope();
+        using IDisposable uiScope = productSession.EnterUIExecutionScope();
+        layers.RenderFrame(frame.deltaTime);
+    }
 
     private void Initialize()
     {
@@ -402,7 +415,7 @@ internal sealed class EditorHost : ShellHost
             presentationCompiler = m_launch.presentationCompiler,
             keyboard = m_launch.keyboard,
             initialLayoutDocument = m_launch.initialLayoutDocument,
-            createEngineHost = () => m_launch.createEngineHost(),
+            createEngineHost = m_launch.createEngineHost,
             executionWorker = m_launch.executionWorker,
             createPlayContentCompiler = m_launch.createPlayContentCompiler is { } createPlayContentCompiler
                                         ? (
@@ -410,9 +423,9 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createBackends = owner => CreateLocalEditorBackends(
+            createServices = owner => CreateLocalEditorServices(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
-                inputSource,
+                new InputBackend(inputSource.CreateBackend),
                 owner,
                 productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
@@ -568,37 +581,45 @@ internal sealed class EditorHost : ShellHost
             static inputs => inputs.Dispose()
         );
         m_viewportInputs = viewportInputs;
-        IInputEventSource gameInputSource = m_resources.Acquire(
-            () => adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true),
-            static source => source.Dispose()
-        );
         foreach (Guid connection in inputSource.connectedGamepads)
         {
-            gameInputSource.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
+            viewportInputs.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
         }
-        IDisposable gameInputRegistration = viewportInputs.Register(
-            EditorViewportInputs.GAME_VIEW,
-            gameInputSource.ProcessEvent,
-            () => gameInputSource.textInputRequest,
-            () => gameInputSource.connectedGamepads
-        );
-        m_resources.Register(gameInputRegistration.Dispose);
+
+        IInputEventSource CreateViewportSource(
+            string viewportID,
+            LifetimeScope resources
+        ) {
+            IInputEventSource source = resources.Own(
+                adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true)
+            );
+            resources.Own(
+                viewportInputs.Register(
+                    viewportID,
+                    source.ProcessEvent,
+                    () => source.textInputRequest,
+                    () => source.connectedGamepads
+                )
+            );
+            return source;
+        }
+
+        LifetimeScope gameResources = m_resources.Acquire(static () => new LifetimeScope(), static scope => scope.Dispose());
+        IInputEventSource gameInputSource = CreateViewportSource(EditorViewportInputs.GAME_VIEW, gameResources);
         m_resources.Register(activeProduct.SubscribeEvents(viewportInputs.ProcessEvent).Dispose);
-        var renderBackend = new RenderBackend(
+        var rendererOptions = new RendererOptions(
             renderDevice,
             renderDiagnostics,
             contributors: [presentation],
             targetArtifacts: renderArtifacts,
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline([renderBackend]);
-        RenderRuntime renderingLayer = hostPipeline.Get<RenderRuntime>();
-        m_rendering = renderingLayer;
-        m_resources.Register(hostPipeline.Dispose);
-        UseHostPipeline(hostPipeline);
+        var renderer = new Renderer(engineHost.types, rendererOptions, m_composition.rendering);
+        m_resources.Register(renderer.Dispose);
+        m_rendering = renderer;
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;
         EditorRenderingHostService renderingHost = m_resources.Acquire(
-            () => new EditorRenderingHostService(renderingLayer, presentation, renderArtifacts, reloadCoordinator, viewportInputs),
+            () => new EditorRenderingHostService(renderer, presentation, renderArtifacts, reloadCoordinator, viewportInputs),
             static service => service.Dispose()
         );
         EditorContext editorContext = activeProduct.context;
@@ -616,12 +637,12 @@ internal sealed class EditorHost : ShellHost
             execution = new EditorPlayExecutionOptions
             {
                 createSession = () => new ScriptExecutionSession(activeProduct.project, execution),
-                createInput = () =>
+                inputBackend = new InputBackend(() =>
                 {
                     viewportInputs.ReleaseFocus(EditorViewportInputs.GAME_VIEW);
                     viewportInputs.ReportOutput(EditorViewportInputs.GAME_VIEW, 0, 0, 0);
                     return gameInputSource.CreateBackend();
-                },
+                }),
                 encodeInput = new EditorExecutionInput().Encode,
                 beginPublishedPlay = activeAudio.SuspendEditAudio,
                 releaseOutput = () =>
@@ -639,29 +660,19 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
-                    createBackends = (
+                    openInput = (
+                        viewportID,
+                        resources
+                    ) => new InputBackend(CreateViewportSource(viewportID, resources).CreateBackend),
+                    createServices = (
                         owner,
-                        resources,
-                        viewportID
-                    ) =>
-                    {
-                        IInputEventSource source = resources.Own(
-                            adapters.input.CreateEventSource(adapterSelection.input, primaryWindow, acceptAllWindows: true)
-                        );
-                        foreach (Guid connection in inputSource.connectedGamepads)
-                        {
-                            source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
-                        }
-                        resources.Own(
-                            viewportInputs.Register(
-                                viewportID,
-                                source.ProcessEvent,
-                                () => source.textInputRequest,
-                                () => source.connectedGamepads
-                            )
-                        );
-                        return CreateLocalEditorBackends(activeAudio, source, owner, activeAuthoring);
-                    }
+                        input
+                    ) => CreateLocalEditorServices(
+                        activeAudio,
+                        input ?? throw new InvalidOperationException("Interactive previews require viewport input."),
+                        owner,
+                        activeAuthoring
+                    )
                 },
                 new EditorAutomationServerOptions
                 {
@@ -715,33 +726,27 @@ internal sealed class EditorHost : ShellHost
         );
     }
 
-    private IReadOnlyList<object> CreateLocalEditorBackends(
+    private IReadOnlyList<object> CreateLocalEditorServices(
         IEditorAudioHost activeAudio,
-        IInputEventSource activeInputSource,
+        InputBackend inputBackend,
         RuntimeSession owner,
         EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
-        ArgumentNullException.ThrowIfNull(activeInputSource);
         if (owner.options.kind is not (RuntimeSessionKind.Edit or RuntimeSessionKind.Preview))
         {
-            throw new ArgumentException("Interactive Editor subsystems require an Edit or local Preview session.", nameof(owner));
+            throw new ArgumentException("Interactive Editor services require an Edit or local Preview session.", nameof(owner));
         }
-        return m_composition.CreateSessionBackends(
+        return m_composition.CreateSessionServices(
             new EngineSessionComposition(
                 owner,
                 adapters,
                 adapterSelection,
-                activeInputSource,
+                inputBackend,
+                activeAudio.CreateBackend(owner),
                 owner.options.kind == RuntimeSessionKind.Edit
                 ? activeAuthoring.assets
                 : activeAuthoring.assets.ForScope(AssetDeploymentScope.Runtime),
-                () => (
-                    activeAuthoring.settings.TryGet(AudioProjectSettings.settingID, out AudioProjectSettings? settings)
-                    && settings is not null
-                    ? settings
-                    : new AudioProjectSettings()
-                ),
                 () => (
                     owner.options.kind == RuntimeSessionKind.Preview
                     ? new TransientApplicationStorage()
@@ -749,8 +754,7 @@ internal sealed class EditorHost : ShellHost
                         adapterSelection.storage,
                         new StorageScope(owner.options.applicationID)
                     )
-                ),
-                activeAudio.CreateBackend(owner)
+                )
             )
         );
     }

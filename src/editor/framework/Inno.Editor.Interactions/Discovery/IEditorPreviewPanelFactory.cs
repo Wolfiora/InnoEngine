@@ -8,7 +8,8 @@ namespace Inno.Editor.Interactions;
 public interface IEditorPreviewPanelFactory
 {
     /// <summary>
-    /// Retires pending and active previews of the replaced compilation.
+    /// Retires the previous compilation and restarts published client previews from the editing scene.
+    /// The preview ID survives replacement. Scene references and in-flight captures do not.
     /// </summary>
     void RetirePreviews();
 

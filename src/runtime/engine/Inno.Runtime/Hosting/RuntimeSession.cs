@@ -142,12 +142,12 @@ public sealed partial class RuntimeSession : IDisposable
         );
 
     /// <summary>
-    /// Captures external modules and publicly visible built-ins in both schedules on the owner thread.
+    /// Captures external modules and publicly visible built-ins in this session on the owner thread.
     /// </summary>
     /// <returns>
-    /// Detached module and backend descriptions for inspection.
+    /// Detached module and service descriptions for inspection.
     /// </returns>
-    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => [..m_host.DescribeHostModules(), ..modules.Describe()];
+    public IReadOnlyList<RuntimeModuleInfo> DescribeModules() => modules.Describe();
 
     /// <summary>
     /// Binds this session's script façades to the current asynchronous execution context.
@@ -394,11 +394,10 @@ public sealed partial class RuntimeSession : IDisposable
             m_identities,
             m_host.types,
             new LifetimeScope(),
-            RuntimeModuleLifetime.Session,
             options.kind == RuntimeSessionKind.Edit
         );
         m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
-        m_modules.Start([scenes, ..options.createBackends(this)]);
+        m_modules.Start([RuntimeModuleFactory.For<SceneModule>(), scenes, ..options.createServices(this)]);
     }
 
     internal void DisposeFromHost() => Retire();
@@ -555,8 +554,8 @@ public sealed partial class RuntimeSession : IDisposable
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
             randomSeed = options.randomSeed,
-            createBackends = options.createBackends
-                             ?? throw new ArgumentException("Runtime backend provider cannot be null.", nameof(options)),
+            createServices = options.createServices
+                             ?? throw new ArgumentException("Runtime service provider cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

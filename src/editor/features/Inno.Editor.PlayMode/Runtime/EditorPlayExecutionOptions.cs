@@ -1,6 +1,7 @@
 using System;
 using Inno.Core.Execution;
 using Inno.Input;
+using Inno.Input.Runtime;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.PlayMode;
@@ -16,9 +17,9 @@ public sealed class EditorPlayExecutionOptions
     public required Func<ScriptExecutionSession> createSession { get; init; }
 
     /// <summary>
-    /// Gets the factory for the Game View's session-scoped input endpoint.
+    /// Gets the connection factory selected for the Game View.
     /// </summary>
-    public required Func<IInputBackend> createInput { get; init; }
+    public required InputBackend inputBackend { get; init; }
 
     /// <summary>
     /// Gets the bounded input snapshot encoder.

@@ -71,7 +71,7 @@ internal sealed class AudioContentOwner : IDisposable
         try
         {
             content = m_contentScopeProvider?.Invoke() ?? ContentReadScope.empty;
-            m_diagnostics.Resolve("AUDIO_CONTENT_SCOPE_FAILED", "AudioRuntime");
+            m_diagnostics.Resolve("AUDIO_CONTENT_SCOPE_FAILED", "AudioModule");
         }
         catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
         {
@@ -83,7 +83,7 @@ internal sealed class AudioContentOwner : IDisposable
                 "AUDIO_CONTENT_SCOPE_FAILED",
                 $"The host audio content scope failed; an empty scope is used for this update: {exception.Message}",
                 DiagnosticSeverity.Error,
-                "AudioRuntime"
+                "AudioModule"
             );
             content = ContentReadScope.empty;
         }

@@ -4,8 +4,14 @@ using Inno.Animation.Runtime;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
+using Inno.Input.Runtime;
+using Inno.Rendering.Runtime;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
+using Inno.Storage.Runtime;
+using Inno.Text.Runtime;
+using Inno.UI.Runtime;
 
 namespace Inno.Engine.Default;
 
@@ -15,26 +21,42 @@ namespace Inno.Engine.Default;
 public sealed class DefaultEngine
 {
     /// <summary>
-    /// Creates the platform objects consumed by the default session modules.
+    /// Gets the output shared by the application's playback sessions.
+    /// </summary>
+    public AudioOutput audio { get; } = new();
+
+    /// <summary>
+    /// Gets the destination for requests from all local sessions.
+    /// </summary>
+    public RenderOutput rendering { get; } = new();
+
+    /// <summary>
+    /// Composes the default modules and services for one session.
     /// </summary>
     /// <param name="context">
     /// The selected platform adapters and session resources.
     /// </param>
     /// <returns>
-    /// The fixed backend set for the session.
+    /// Built-in module factories and the services they consume during startup.
     /// </returns>
-    public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context)
+    public IReadOnlyList<object> CreateSessionServices(EngineSessionComposition context)
         => [
-            context.inputSource.CreateBackend(),
+            RuntimeModuleFactory.For<InputModule>(),
+            RuntimeModuleFactory.For<AnimationModule>(),
+            RuntimeModuleFactory.For<StorageModule>(),
+            RuntimeModuleFactory.For<TextModule>(),
+            RuntimeModuleFactory.For<UIModule>(),
+            RuntimeModuleFactory.For<AudioModule>(),
+            RuntimeModuleFactory.For<RenderModule>(),
+            audio,
+            rendering,
+            context.inputBackend,
+            context.audioBackend,
             new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),
             context.adapters.ui.CreateBackend(context.selection.ui),
-            new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes)),
-            context.audioOverride ?? CreateAudioBackend(
-                () => context.adapters.audio.CreateDevice(context.selection.audio),
-                context.audioSettings
-            )
+            new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes))
         ];
 
     /// <summary>
@@ -43,38 +65,19 @@ public sealed class DefaultEngine
     /// <param name="createDevice">
     /// Acquires a device, also used after device loss.
     /// </param>
-    /// <param name="audioSettings">
-    /// Reads the active project settings.
+    /// <param name="settings">
+    /// Project settings selected for this playback session.
     /// </param>
     /// <returns>
     /// The session audio backend.
     /// </returns>
     public static AudioBackend CreateAudioBackend(
         Func<IAudioDevice> createDevice,
-        Func<AudioProjectSettings> audioSettings
+        AudioProjectSettings settings
     ) {
-        AudioProjectSettings settings = audioSettings();
-        return new AudioBackend(
-            Open,
-            createDevice,
-            new AudioRuntimeOptions
-            {
-                maxVoices = settings.maxVoices,
-                decodedCacheBudgetBytes = settings.decodedCacheBudgetBytes,
-                automaticStreamingThresholdBytes = settings.automaticStreamingThresholdBytes
-            },
-            (
-                runtime,
-                _
-            ) =>
-            {
-                if ((settings.defaultMixer is not null && !runtime.ApplyMixer(settings.defaultMixer))
-                    || !runtime.SetBusVolume(AudioBusID.master, settings.masterVolume)
-                ) {
-                    throw new InvalidOperationException("The configured audio mixer or volume could not be applied.");
-                }
-            }
-        );
+        ArgumentNullException.ThrowIfNull(createDevice);
+        ArgumentNullException.ThrowIfNull(settings);
+        return new AudioBackend(Open, createDevice, settings: settings);
 
         IAudioDevice Open(IDiagnosticReporter diagnostics)
         {

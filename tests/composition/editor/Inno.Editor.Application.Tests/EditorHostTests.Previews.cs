@@ -14,6 +14,7 @@ using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Input.Runtime;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Storage.Runtime;
@@ -73,15 +74,15 @@ public sealed partial class EditorHostTests
         using InteractionFixture host = OpenPreviews(
             new EditorPreviewOptions
             {
-                createBackends = (
-                    session,
-                    resources,
-                    viewportID
+                openInput = (
+                    viewportID,
+                    resources
                 ) =>
                 {
                     resources.Track(pending.Task);
-                    return composition.createBackends(session, resources, viewportID);
-                }
+                    return composition.openInput!(viewportID, resources);
+                },
+                createServices = composition.createServices
             }
         );
         GameScene source = host.scenes.LoadNewSceneAdditive();
@@ -264,19 +265,28 @@ public sealed partial class EditorHostTests
     ) => new()
     {
         inputs = routing,
-        createBackends = (
-            session,
-            resources,
-            viewportID
+        openInput = (
+            viewportID,
+            resources
         ) =>
-    {
-        EventInputSource input = resources.Own(new EventInputSource(0));
-        if (routing is not null)
         {
-            resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-        }
-        created?.Invoke(input);
-        return [input.CreateBackend(), new TransientApplicationStorage()];
-    }
+            EventInputSource source = resources.Own(new EventInputSource(0));
+            if (routing is not null)
+            {
+                resources.Own(routing.Register(viewportID, source.ProcessEvent, () => source.textInputRequest));
+            }
+            created?.Invoke(source);
+            return new InputBackend(source.CreateBackend);
+        },
+        createServices = (
+            _,
+            backend
+        ) =>
+        [
+            RuntimeModuleFactory.For<InputModule>(),
+            RuntimeModuleFactory.For<StorageModule>(),
+            Assert.IsType<InputBackend>(backend),
+            new TransientApplicationStorage()
+        ]
     };
 }

@@ -6,6 +6,7 @@ using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.UI.RmlUi;
 using Inno.Editor.ProjectTests;
+using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
@@ -31,6 +32,7 @@ internal sealed class EditorAuthoringEntry
             host.types,
             host.serialization,
             CreateModuleSource,
+            new EditorAuthoringModules(host, directory),
             cancellationToken
         );
         return 0;

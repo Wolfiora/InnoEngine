@@ -347,7 +347,16 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
 
     private async Task ReleaseAsync(OwnedProcess worker)
     {
-        await worker.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            await worker.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception) when (m_role == ScriptWorkerRole.Authoring && !worker.exit.IsCompleted)
+        {
+            // The authoring shutdown job retains the deployment and slot until actual exit.
+            await worker.exit.ConfigureAwait(false);
+            await worker.DisposeAsync().ConfigureAwait(false);
+        }
         lock (m_sync)
         {
             m_worker = null;

@@ -47,6 +47,7 @@ public sealed class ScriptReloadHost : IDisposable
     private readonly CancellationToken m_lifetimeToken;
     private ScriptCodeDeployment[] m_activeModules = [];
     private ScriptCompilationResult? m_deployment;
+    private string? m_recoveredFingerprint;
     private Task m_discard = Task.CompletedTask;
     private Task<ScriptAuthoringSession.Worker>? m_staging;
     private PendingReload? m_stagingRequest;
@@ -282,7 +283,7 @@ public sealed class ScriptReloadHost : IDisposable
                 m_requestedReload = m_plugins.hasPendingActivation
                                     ? ScriptReloadRequest.ReloadPlugins
                                     : hasActiveScripting
-                                      ? ScriptReloadRequest.Recompile
+                                      ? ScriptReloadRequest.Changes
                                       : ScriptReloadRequest.ReloadScripting;
                 m_compileWithoutDebounce = true;
                 m_lastCompileRequestTimestamp = Environment.TickCount64;
@@ -338,12 +339,13 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
-    /// Queues an explicit incremental recompilation of changed script assemblies for the next eligible frame.
+    /// Queues a fresh scripting generation for the project and enabled plugins. A successful publication replaces
+    /// the isolated worker even when the compiler can reuse every assembly. Plugin settings are preserved.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void RecompileScripting() => QueueReload(ScriptReloadRequest.Recompile, skipDebounce: true);
+    public void ReloadScripting() => QueueReload(ScriptReloadRequest.ReloadScripting, skipDebounce: true);
 
     /// <summary>
     /// Drains committed source changes on the asset owner thread even when admission is deferred.
@@ -351,6 +353,28 @@ public sealed class ScriptReloadHost : IDisposable
     public void ReconcileInputs()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_authoring.TakeStopError() is { } stopError)
+        {
+            m_activationDiagnostics.Publish(new Diagnostic("INNO-EXT-STOP", stopError, DiagnosticSeverity.Error, semanticID: "authoring"));
+        }
+        if (m_authoring.TakeUpdateFailure() is { } failure)
+        {
+            bool recover = failure.fingerprint is { } fingerprint && fingerprint != m_recoveredFingerprint
+                           && !isFaulted && !isCompilationPending && !isCompiling;
+            if (recover)
+            {
+                m_recoveredFingerprint = failure.fingerprint;
+                RequestCompilation();
+            }
+            m_activationDiagnostics.Publish(
+                new Diagnostic(
+                    "INNO-EXT-UPDATE",
+                    recover ? failure.message + " Restarting the authoring worker once." : failure.message,
+                    DiagnosticSeverity.Error,
+                    semanticID: "authoring"
+                )
+            );
+        }
         if (m_assets.isInitialized && m_options.autoCompile)
         {
             m_assets.Update();
@@ -358,13 +382,13 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
-    /// Queues a complete rebuild of both scripting load contexts while retaining the plugin generation.
-    /// Valid cached artifacts are reused.
+    /// Checks the current script inputs and publishes a replacement only when the deployment changed
+    /// or the previous worker is unavailable. Retains the active plugin selection.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void ReloadScripting() => QueueReload(ScriptReloadRequest.ReloadScripting);
+    public void RequestCompilation() => QueueReload(ScriptReloadRequest.Changes, skipDebounce: true);
 
     /// <summary>
     /// Queues replacement of the unified plugin generation and both dependent scripting generations.
@@ -407,8 +431,8 @@ public sealed class ScriptReloadHost : IDisposable
                 compilation = null;
                 return false;
             }
-            // Only a debounced source recompile already has the observer's committed input baseline.
-            refreshInputs = m_compileWithoutDebounce || m_requestedReload != ScriptReloadRequest.Recompile;
+            // Only a debounced source change already has the observer's committed input baseline.
+            refreshInputs = m_compileWithoutDebounce || m_requestedReload != ScriptReloadRequest.Changes;
         }
         if (m_assets.isInitialized)
         {
@@ -807,7 +831,8 @@ public sealed class ScriptReloadHost : IDisposable
             .Where(report => report.source == m_activationSource)
             .SelectMany(static report => report.diagnostics)
         ) {
-            if (diagnostic.semanticID is { } owner && resolved.Contains(owner)
+            if (diagnostic.code == "INNO-EXT-UPDATE"
+                || diagnostic.semanticID is { } owner && resolved.Contains(owner)
                 || diagnostic.origin?.providerID is { } provider && !installed.Contains(provider)
             ) {
                 m_activationDiagnostics.Resolve(diagnostic.code, diagnostic.semanticID, diagnostic.objectID);
@@ -1046,7 +1071,7 @@ public sealed class ScriptReloadHost : IDisposable
                 request = ScriptReloadRequest.ReloadPlugins;
                 break;
             }
-            request = ScriptReloadRequest.Recompile;
+            request = ScriptReloadRequest.Changes;
         }
         m_inputs = next;
         if (request != ScriptReloadRequest.None)
@@ -1148,6 +1173,11 @@ public sealed class ScriptReloadHost : IDisposable
         lock (m_sync)
         {
             ThrowIfFaultedLocked();
+            // A newer edit can supersede staged artifacts without canceling an explicit restart.
+            if (!m_publishingGeneration && m_pendingCompilation is { } pending && pending.request > request)
+            {
+                request = pending.request;
+            }
             if (request > m_requestedReload)
             {
                 m_requestedReload = request;
@@ -1162,8 +1192,8 @@ public sealed class ScriptReloadHost : IDisposable
                     m_requestedReload switch
                     {
                         ScriptReloadRequest.ReloadPlugins => "Plugin and scripting reload queued.",
-                        ScriptReloadRequest.ReloadScripting => "Full scripting reload queued.",
-                        _ => "Scripting recompile queued."
+                        ScriptReloadRequest.ReloadScripting => "Script reload queued.",
+                        _ => "Checking script changes."
                     },
                     false
                 )
@@ -1181,8 +1211,8 @@ public sealed class ScriptReloadHost : IDisposable
             );
         }
         ScriptCompilationResult candidate = pending.compilation;
-        if (pending.request == ScriptReloadRequest.Recompile && activeCompilation?.outputDirectory == candidate.outputDirectory
-            && m_deployment is not null
+        if (pending.request == ScriptReloadRequest.Changes && activeCompilation?.outputDirectory == candidate.outputDirectory
+            && m_deployment is not null && m_authoring.processID.HasValue
         ) {
             return new ReloadPlan([], []);
         }
@@ -1301,7 +1331,7 @@ public sealed class ScriptReloadHost : IDisposable
     private enum ScriptReloadRequest
     {
         None,
-        Recompile,
+        Changes,
         ReloadScripting,
         ReloadPlugins
     }

@@ -26,7 +26,7 @@ public interface IInputEventSource : IDisposable
     /// Creates an isolated input backend owned by one runtime session.
     /// </summary>
     /// <returns>
-    /// A caller-owned input backend connected to this event source.
+    /// A caller-owned input backend connected to this source.
     /// </returns>
     IInputBackend CreateBackend();
 

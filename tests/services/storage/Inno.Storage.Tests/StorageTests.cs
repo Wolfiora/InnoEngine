@@ -42,7 +42,7 @@ public sealed class StorageTests
     public async Task AdmissionRejectsBeforeBackendAndAcceptedWriteOwnsItsBytes()
     {
         var backend = new PendingStorage();
-        using StorageRuntime runtime = ModuleFixture.Start<StorageRuntime>(
+        using StorageModule runtime = ModuleFixture.Start<StorageModule>(
             backend,
             new StorageRuntimeOptions(maxPendingOperations: 1, maxWriteBytes: 4)
         );
@@ -64,7 +64,7 @@ public sealed class StorageTests
     public async Task RuntimeCancellationRetainsBackendUntilAcceptedWriteCompletes()
     {
         var backend = new PendingStorage();
-        using StorageRuntime runtime = ModuleFixture.Start<StorageRuntime>(backend);
+        using StorageModule runtime = ModuleFixture.Start<StorageModule>(backend);
         Task write = runtime.WriteAsync(new StorageKey("save"), new byte[] { 1 }).AsTask();
         Assert.Throws<RetirementPendingException>(runtime.Dispose);
         Assert.True(backend.token.IsCancellationRequested);
@@ -183,7 +183,12 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))]
+                createServices = _ =>
+                [
+                    RuntimeModuleFactory.For<StorageModule>(),
+                    RuntimeModuleFactory.For<StorageProbe>(),
+                    new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))
+                ]
             };
 
             using (RuntimeSession session = host.CreateSession(options))
@@ -206,7 +211,7 @@ public sealed class StorageTests
     private static string CreateTemporaryRoot()
         => Path.Combine(Path.GetTempPath(), "InnoStorageTests", Guid.NewGuid().ToString("N"));
 
-    [RuntimeModule("tests.storage.probe", dependencies = ["inno.runtime.storage"], backend = typeof(IApplicationStorage))]
+    [RuntimeModule("tests.storage.probe", dependencies = ["inno.runtime.storage"])]
     private sealed class StorageProbe : RuntimeModule
     {
         protected override void OnUpdate(RuntimeContext context) => Assert.NotNull(StorageExecutionContext.current);

@@ -67,6 +67,7 @@ public sealed class EditorContext
     /// <exception cref="InvalidOperationException">
     /// A runtime has not attached host services to this context.
     /// </exception>
+    [ScriptingApiIgnore]
     public IEditorServices services
         => serviceLookup
            ?? throw new InvalidOperationException("The editor context has no attached host services.");
@@ -84,21 +85,25 @@ public sealed class EditorContext
     /// <summary>
     /// Gets the action router for this editor workspace.
     /// </summary>
+    [ScriptingApiIgnore]
     public IEditorActions actions => RequireInteractions();
 
     /// <summary>
     /// Gets the queries for this editor workspace.
     /// </summary>
+    [ScriptingApiIgnore]
     public IEditorQueries queries => RequireInteractions();
 
     /// <summary>
     /// Gets the document service shared by the workspace's editors and actions.
     /// </summary>
+    [ScriptingApiIgnore]
     public IEditorDocumentService documents => RequireInteractions().documents;
 
     /// <summary>
     /// Gets the workspace's shared Undo and Redo history.
     /// </summary>
+    [ScriptingApiIgnore]
     public IEditorHistory history => RequireInteractions().history;
 
     /// <summary>
@@ -117,11 +122,13 @@ public sealed class EditorContext
     /// <summary>
     /// Gets the immutable keyboard conventions shared by discovery, dispatch and presentation.
     /// </summary>
+    [ScriptingApiIgnore]
     public EditorKeyboardPolicy keyboard { get; }
 
     /// <summary>
     /// Gets the frame-scoped statistics exchange used by independent editor features and viewers.
     /// </summary>
+    [ScriptingApiIgnore]
     public EditorStatistics statistics { get; }
 
     /// <summary>

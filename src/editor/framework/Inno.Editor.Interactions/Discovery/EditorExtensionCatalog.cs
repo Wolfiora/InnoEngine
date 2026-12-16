@@ -370,6 +370,15 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             try
             {
                 registration.module.Update(m_context);
+            }
+            catch (Exception exception)
+            {
+                QuarantineModules(snapshot, registration);
+                LogError("Editor module '{0}' failed to update and was quarantined: {1}", registration.attribute.id, exception);
+                continue;
+            }
+            try
+            {
                 if (registration.module.blocksFollowingUpdates)
                 {
                     break;
@@ -378,8 +387,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             catch (Exception exception)
             {
                 snapshot.quarantinedModules.Add(registration.module);
-                LogError("Editor module '{0}' failed to update and was quarantined: {1}", registration.attribute.id, exception);
-                continue;
+                LogError("Editor module '{0}' failed to read its update barrier: {1}", registration.attribute.id, exception);
             }
         }
 
@@ -558,26 +566,20 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         {
             return TryFindModule(snapshot, out module);
         }
-        foreach (ModuleRegistration registration in snapshot.modules.OrderBy(static value => value.attribute.id, StringComparer.Ordinal))
+        ModuleRegistration? registration = FindModule<TModule>(snapshot, true, optional ? m_context.callbackModule : null);
+        if (registration?.module is not TModule candidate)
         {
-            if (registration.module is not TModule candidate
-                || ReferenceEquals(registration.module, m_context.callbackModule) && optional
-                || snapshot.quarantinedModules.Contains(registration.module)
-            ) {
-                continue;
-            }
-            snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
-            CheckCycle(snapshot.moduleGraph);
-            if (!snapshot.startedModules.Contains(registration.module))
-            {
-                ActivateModule(snapshot, registration);
-            }
-            module = candidate;
-            return true;
+            module = null;
+            return false;
         }
-
-        module = null;
-        return false;
+        snapshot.moduleGraph.AddDependency(dependent, registration.attribute.id);
+        CheckCycle(snapshot.moduleGraph);
+        if (!snapshot.startedModules.Contains(registration.module))
+        {
+            ActivateModule(snapshot, registration);
+        }
+        module = candidate;
+        return true;
     }
 
     private ModuleRegistration CreateModuleRegistration(
@@ -603,9 +605,27 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         );
     }
 
+    private static void QuarantineModules(
+        Snapshot snapshot,
+        ModuleRegistration failed
+    ) {
+        // Activation sorted dependencies before their consumers, including those discovered during Start.
+        var unavailable = new HashSet<string>(StringComparer.Ordinal) { failed.attribute.id };
+        foreach (ModuleRegistration registration in snapshot.modules)
+        {
+            string id = registration.attribute.id;
+            if (registration != failed && !snapshot.moduleGraph.GetDependencies(id).Any(unavailable.Contains))
+            {
+                continue;
+            }
+            unavailable.Add(id);
+            snapshot.quarantinedModules.Add(registration.module);
+        }
+    }
+
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)
     {
-        foreach (ModuleRegistration registration in snapshot.hostModules)
+        foreach (ModuleRegistration registration in snapshot.localModules)
         {
             if (registration.isBuiltIn && registration.module is IEditorPanelModeSource source
                 && IsModuleAvailable(snapshot, registration.module)
@@ -655,21 +675,34 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         [NotNullWhen(true)] out TModule? module
     ) where TModule : class
     {
-        if (snapshot is not null)
-        {
-            foreach (ModuleRegistration registration in snapshot.modules)
-            {
-                if (registration.module is TModule candidate
-                    && IsModuleAvailable(snapshot, registration.module)
-                ) {
-                    module = candidate;
-                    return true;
-                }
-            }
-        }
+        module = snapshot is null ? null : FindModule<TModule>(snapshot, false, null)?.module as TModule;
+        return module is not null;
+    }
 
-        module = null;
-        return false;
+    private static ModuleRegistration? FindModule<TModule>(
+        Snapshot snapshot,
+        bool starting,
+        EditorModule? excluded
+    ) where TModule : class
+    {
+        ModuleRegistration? match = null;
+        foreach (ModuleRegistration registration in snapshot.modules)
+        {
+            if (registration.module is not TModule || ReferenceEquals(registration.module, excluded)
+                || snapshot.quarantinedModules.Contains(registration.module)
+                || !starting && !snapshot.startedModules.Contains(registration.module)
+            ) {
+                continue;
+            }
+            if (match is not null)
+            {
+                throw new InvalidOperationException(
+                    $"Ambiguous Editor module '{typeof(TModule)}' provided by '{match.attribute.id}' and '{registration.attribute.id}'."
+                );
+            }
+            match = registration;
+        }
+        return match;
     }
 
     private static TPlacement[] ReadPlacements<TPlacement>(TypeCacheSnapshot types)

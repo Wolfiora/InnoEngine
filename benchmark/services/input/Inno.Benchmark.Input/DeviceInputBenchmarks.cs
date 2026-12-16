@@ -1,7 +1,5 @@
 using BenchmarkDotNet.Attributes;
 using Inno.Adapter.Input;
-using Inno.Core.Events;
-using Inno.Core.Identity;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Testing.Runtime;
@@ -14,7 +12,7 @@ namespace Inno.Benchmark.Input;
 [MemoryDiagnoser]
 public class DeviceInputBenchmarks
 {
-    private InputRuntime m_runtime = null!;
+    private InputModule m_runtime = null!;
     private InputDeviceConnection m_left = null!;
     private InputDeviceConnection m_right = null!;
     private InputSnapshot m_snapshot = null!;
@@ -22,7 +20,7 @@ public class DeviceInputBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        m_runtime = ModuleFixture.Start<InputRuntime>(new EventInputBackend(0), new IdentityAllocator(), new EventDispatcher());
+        m_runtime = ModuleFixture.Start<InputModule>(new InputBackend(static () => new EventInputBackend(0)));
         m_left = m_runtime.ConnectDevice("benchmark.dial");
         m_right = m_runtime.ConnectDevice("benchmark.dial");
         m_snapshot = CaptureTwoDevices();

@@ -26,7 +26,9 @@ public sealed class ScriptAuthoringSession : IDisposable
     private readonly string m_directory;
     private readonly string? m_entryAssembly;
     private Task m_retirement = Task.CompletedTask;
+    private string? m_stopError;
     private volatile Worker? m_active;
+    private (string fingerprint, string message)? m_workerFailure;
     private long m_nextRevision;
     private volatile bool m_disposed;
 
@@ -89,7 +91,8 @@ public sealed class ScriptAuthoringSession : IDisposable
 
     /// <summary>
     /// Gets exit and artifact release evidence for previously revoked workers.
-    /// Cleanup failures and retirement timeouts fault this task.
+    /// Ownership failures and final shutdown errors fault this task. An outgoing script's
+    /// stop error is reported separately once its process and resources have retired.
     /// </summary>
     public Task retirement
     {
@@ -100,6 +103,37 @@ public sealed class ScriptAuthoringSession : IDisposable
                 return m_retirement;
             }
         }
+    }
+
+    /// <summary>
+    /// Submits one editor tick to the published generation on the workbench thread.
+    /// When the worker is backlogged, elapsed time carries into its next admitted frame.
+    /// </summary>
+    /// <param name="revision">
+    /// The revision that supplied the workbench modules.
+    /// </param>
+    /// <param name="deltaTime">
+    /// Elapsed editor time in seconds.
+    /// </param>
+    /// <param name="totalTime">
+    /// Editor time in seconds.
+    /// </param>
+    /// <param name="isFocused">
+    /// Whether an editor viewport has focus.
+    /// </param>
+    public void AdvanceEditorFrame(
+        long revision,
+        float deltaTime,
+        float totalTime,
+        bool isFocused
+    ) {
+        Worker? worker = m_active;
+        if (worker is null || worker.revision != revision) return;
+        if (RetireFailedWorker(worker) is { } failure)
+        {
+            throw new InvalidOperationException(failure);
+        }
+        worker.Advance(new AuthoringFrame(deltaTime, totalTime, isFocused));
     }
 
     /// <summary>
@@ -385,6 +419,23 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
     }
 
+    internal string? TakeStopError() => Interlocked.Exchange(ref m_stopError, null);
+
+    internal (string? fingerprint, string message)? TakeUpdateFailure()
+    {
+        lock (m_sync)
+        {
+            if (m_active is { } worker)
+            {
+                RetireFailedWorker(worker);
+                if (worker.TakeUpdateError() is { } error) return (null, error);
+            }
+            if (m_workerFailure is not { } failure) return null;
+            m_workerFailure = null;
+            return failure;
+        }
+    }
+
     private async Task<T> ReadAsync<T>(
         long generation,
         AuthoringRequest request,
@@ -395,12 +446,36 @@ public sealed class ScriptAuthoringSession : IDisposable
         {
             throw new InvalidOperationException("The authoring provider is stale.");
         }
-        byte[] bytes = await worker.RequestAsync(request, cancellationToken).ConfigureAwait(false);
+        byte[] bytes;
+        try
+        {
+            bytes = await worker.RequestAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // A project with only commands or queries may never receive an EditorModule frame.
+            RetireFailedWorker(worker);
+            throw;
+        }
         if (m_active != worker)
         {
             throw new InvalidOperationException("The authoring provider retired during the operation.");
         }
         return JsonSerializer.Deserialize<T>(bytes) ?? throw new InvalidDataException("Missing authoring response.");
+    }
+
+    private string? RetireFailedWorker(Worker worker)
+    {
+        if (worker.failure is not { } reason) return null;
+        lock (m_sync)
+        {
+            if (m_active != worker) return null;
+            m_active = null;
+            string message = $"Authoring generation {worker.revision} stopped updating: {reason}";
+            m_workerFailure = (worker.fingerprint, message);
+            Retire(worker);
+            return message;
+        }
     }
 
     private void Retire(Worker? worker)
@@ -411,21 +486,36 @@ public sealed class ScriptAuthoringSession : IDisposable
             {
                 return;
             }
-            m_retirement = m_retirement.IsCompletedSuccessfully
-                           ? worker.retirement
-                           : Task.WhenAll(m_retirement, worker.retirement);
+            Task retirement = ObserveRetirementAsync(worker, m_disposed);
+            m_retirement = m_retirement.IsCompletedSuccessfully ? retirement : Task.WhenAll(m_retirement, retirement);
         }
+    }
+
+    private async Task ObserveRetirementAsync(
+        Worker worker,
+        bool finalShutdown
+    ) {
+        await worker.retirement.WaitAsync(TimeSpan.FromSeconds(Worker.RETIREMENT_SECONDS * 2)).ConfigureAwait(false);
+        if (worker.stopError is not { } error) return;
+        if (finalShutdown) throw error;
+        Interlocked.Exchange(ref m_stopError, error.Message);
     }
 
     internal sealed class Worker : IAuthoringImportSource
     {
-        private const int RETIREMENT_SECONDS = 10;
+        internal const int RETIREMENT_SECONDS = 10;
+        private const int INTERACTIVE_TIMEOUT_SECONDS = 2;
+        private const int MAX_PENDING_FRAMES = 8;
 
         private readonly SemaphoreSlim m_requests = new(1, 1);
         private readonly TaskCompletionSource m_revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly IDisposable m_lease;
         private readonly IDisposable m_claim;
         private byte[]? m_manifest;
+        private int m_pendingFrames;
+        private float m_deferredTime;
+        private volatile string? m_requestFailure;
+        private string? m_updateError;
 
         internal Worker(
             ScriptRoleClient client,
@@ -443,7 +533,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
 
         /// <inheritdoc/>
-        public bool isAvailable => !m_revoked.Task.IsCompleted;
+        public bool isAvailable => !m_revoked.Task.IsCompleted && failure is null;
 
         /// <inheritdoc/>
         public string fingerprint { get; private set; } = string.Empty;
@@ -484,6 +574,28 @@ public sealed class ScriptAuthoringSession : IDisposable
         internal ScriptRoleClient client { get; }
         internal long revision { get; }
         internal Task retirement { get; }
+        internal Exception? stopError { get; private set; }
+
+        internal string? failure
+            => m_requestFailure ?? (m_manifest is not null && !client.processID.HasValue
+                                    ? "The authoring process exited."
+                                    : null);
+
+        internal string? TakeUpdateError() => Interlocked.Exchange(ref m_updateError, null);
+
+        internal void Advance(AuthoringFrame frame)
+        {
+            if (!isAvailable) return;
+            if (Volatile.Read(ref m_pendingFrames) >= MAX_PENDING_FRAMES)
+            {
+                m_deferredTime += frame.deltaTime;
+                return;
+            }
+            AuthoringFrame tick = frame with { deltaTime = frame.deltaTime + m_deferredTime };
+            m_deferredTime = 0f;
+            Interlocked.Increment(ref m_pendingFrames);
+            _ = SendFrameAsync(tick);
+        }
 
         internal async Task InitializeAsync(
             AuthoringDeployment deployment,
@@ -558,7 +670,35 @@ public sealed class ScriptAuthoringSession : IDisposable
             CancellationToken cancellationToken
         ) {
             ObjectDisposedException.ThrowIf(!isAvailable, this);
-            await m_requests.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (request.action is null && !request.captureText && request.transition is null && request.text is null)
+            {
+                return await ExchangeAsync(request, null, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Include queue time. Expiry before admission must leave an unrelated import alone.
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(INTERACTIVE_TIMEOUT_SECONDS));
+            try
+            {
+                return await ExchangeAsync(request, deadline, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException exception) when (deadline.IsCancellationRequested)
+            {
+                throw new TimeoutException($"Editor request exceeded {INTERACTIVE_TIMEOUT_SECONDS} seconds.", exception);
+            }
+        }
+
+        internal bool Revoke() => m_revoked.TrySetResult();
+
+        private async Task<byte[]> ExchangeAsync(
+            AuthoringRequest request,
+            CancellationTokenSource? budget,
+            CancellationToken cancellationToken
+        ) {
+            CancellationToken interactive = budget?.Token ?? CancellationToken.None;
+            using CancellationTokenSource? admission = interactive.CanBeCanceled
+                                                       ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, interactive)
+                                                       : null;
+            await m_requests.WaitAsync(admission?.Token ?? cancellationToken).ConfigureAwait(false);
             try
             {
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
@@ -570,11 +710,29 @@ public sealed class ScriptAuthoringSession : IDisposable
                 // Canceling the transport tears down the process. Drain an admitted call and discard its
                 // reply on caller cancellation so other extensions in the same generation stay available.
                 cancellationToken.ThrowIfCancellationRequested();
-                byte[] result = await client.RequestAsync(revision, bytes).ConfigureAwait(false);
+                // Only time the frame callback after admission. A concurrent import owns its own deadline.
+                using CancellationTokenSource? deadline = request.frame.HasValue
+                                                          ? new CancellationTokenSource(TimeSpan.FromSeconds(INTERACTIVE_TIMEOUT_SECONDS))
+                                                          : null;
+                CancellationToken transport = deadline?.Token ?? interactive;
+                byte[] result = await client.RequestAsync(revision, bytes, transport).WaitAsync(transport).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
                 AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(result);
+                if (request.frame.HasValue && response?.error is { } message)
+                {
+                    Interlocked.CompareExchange(ref m_updateError, message, null);
+                    return [];
+                }
                 return response?.payload ?? throw new InvalidOperationException(response?.error ?? "Missing authoring response.");
+            }
+            catch (Exception failure) when ((request.frame.HasValue || interactive.IsCancellationRequested) && !m_revoked.Task.IsCompleted)
+            {
+                // Fence queued requests before the client can relaunch a worker without its deployment.
+                m_requestFailure = failure is OperationCanceledException
+                    ? $"Editor {(request.frame.HasValue ? "update" : "request")} exceeded {INTERACTIVE_TIMEOUT_SECONDS} seconds."
+                    : failure.Message;
+                throw;
             }
             finally
             {
@@ -582,7 +740,21 @@ public sealed class ScriptAuthoringSession : IDisposable
             }
         }
 
-        internal bool Revoke() => m_revoked.TrySetResult();
+        private async Task SendFrameAsync(AuthoringFrame frame)
+        {
+            try
+            {
+                await RequestAsync(new AuthoringRequest(frame: frame), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception failure)
+            {
+                if (isAvailable) m_requestFailure = failure.Message;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref m_pendingFrames);
+            }
+        }
 
         private async Task RetireAsync()
         {
@@ -594,7 +766,7 @@ public sealed class ScriptAuthoringSession : IDisposable
                 await m_requests.WaitAsync(timeout.Token).ConfigureAwait(false);
                 try
                 {
-                    if (m_manifest is null || !client.processID.HasValue) return;
+                    if (m_manifest is null || m_requestFailure is not null || !client.processID.HasValue) return;
 
                     byte[] release = JsonSerializer.SerializeToUtf8Bytes(new AuthoringRequest(retire: true));
                     byte[] bytes = await client.RequestAsync(revision, release, timeout.Token).ConfigureAwait(false);
@@ -612,21 +784,35 @@ public sealed class ScriptAuthoringSession : IDisposable
             }
             catch (OperationCanceledException exception) when (timeout.IsCancellationRequested)
             {
-                throw new TimeoutException(
+                stopError = new TimeoutException(
                     $"Authoring generation {revision} (process {processID}) exceeded its {RETIREMENT_SECONDS}-second retirement budget.",
                     exception
                 );
             }
+            catch (Exception exception)
+            {
+                stopError = exception;
+            }
             finally
             {
-                await client.DisposeAsync().ConfigureAwait(false);
+                // This shutdown job keeps ownership even if the caller's wait has expired.
                 try
                 {
-                    m_lease.Dispose();
+                    await client.DisposeAsync().ConfigureAwait(false);
                 }
                 finally
                 {
-                    m_claim.Dispose();
+                    if (!client.processID.HasValue)
+                    {
+                        try
+                        {
+                            m_lease.Dispose();
+                        }
+                        finally
+                        {
+                            m_claim.Dispose();
+                        }
+                    }
                 }
             }
         }
@@ -661,6 +847,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         public Publication Complete()
         {
             session.m_active = candidate;
+            session.m_workerFailure = null;
             session.Retire(previous);
             return this;
         }

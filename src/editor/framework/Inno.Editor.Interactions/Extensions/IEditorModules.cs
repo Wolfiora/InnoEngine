@@ -15,7 +15,7 @@ namespace Inno.Editor.Interactions;
 public interface IEditorModules
 {
     /// <summary>
-    /// Gets the first registered module implementing the requested type in identifier order.
+    /// Gets the unique available module implementing the requested type.
     /// </summary>
     /// <typeparam name="TModule">
     /// The requested module type or capability interface.
@@ -24,7 +24,7 @@ public interface IEditorModules
     /// The live module. Values retrieved during start may be cached until stop.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// No available module implements the requested type, or starting it would create a dependency cycle.
+    /// The match is missing or ambiguous, or starting it would create a dependency cycle.
     /// </exception>
     TModule Get<TModule>()
         where TModule : class;
@@ -42,7 +42,7 @@ public interface IEditorModules
     /// Whether a module was found in the current generation.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// Starting the requested module would create a dependency cycle.
+    /// The match is ambiguous or starting the requested module would create a dependency cycle.
     /// </exception>
     bool TryGet<TModule>([NotNullWhen(true)] out TModule? module)
         where TModule : class;

@@ -100,7 +100,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         var worker = new EditorPlayExecutionOptions
         {
             createSession = project.CreateSession,
-            createInput = source.CreateBackend,
+            inputBackend = new InputBackend(source.CreateBackend),
             encodeInput = new EditorExecutionInput().Encode,
             releaseOutput = static () => {}
         };
@@ -108,16 +108,25 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createBackends = (
-                session,
-                resources,
-                viewportID
+            openInput = (
+                viewportID,
+                resources
             ) =>
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-                return [input.CreateBackend(), new TransientApplicationStorage()];
-            }
+                return new InputBackend(input.CreateBackend);
+            },
+            createServices = (
+                _,
+                backend
+            ) =>
+            [
+                RuntimeModuleFactory.For<InputModule>(),
+                RuntimeModuleFactory.For<StorageModule>(),
+                Assert.IsType<InputBackend>(backend),
+                new TransientApplicationStorage()
+            ]
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
         runtime.Start();
         IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
@@ -161,6 +170,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).succeeded);
         Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
         Assert.DoesNotContain(viewportID, rendering.released);
+        EditorPreviewSnapshot beforeReload = Assert.Single(previews.Capture());
         version = 2;
         deferActivation = true;
         Install(fixture.projectRoot, fixture.host.serialization);
@@ -198,6 +208,15 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             EditorActionStatus.TargetUnavailable,
             client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).status
         );
+        PumpEditorUntil(fixture, runtime, () => previews.Capture().Count == 1, () => "Waiting for the new preview generation");
+        EditorPreviewSnapshot restored = Assert.Single(previews.Capture());
+        Assert.Equal(beforeReload.id, restored.id);
+        Assert.Equal(beforeReload.randomSeed, restored.randomSeed);
+        Assert.Equal(beforeReload.paused, restored.paused);
+        Assert.NotEqual(scene, restored.scene);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [restored.scene])).succeeded);
+        Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [restored.scene])).succeeded);
         VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
 
         ScriptCompilationResult AwaitCompilation(ScriptCompilationResult? previousResult)
@@ -519,6 +538,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         IEditorPreviewSessions previews
     ) {
         IEditorInteractionHost actions = runtime.interactions;
+        Assert.True(actions.TryGetModule(out IEditorAuthoring? extension));
+        using Process editing = Process.GetProcessById(Assert.IsType<int>(extension!.authoring.processID));
         EditorObjectReference running = Start(fixture, runtime, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
@@ -536,7 +557,9 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             runtime.Update(new EditorFrame());
             Thread.Sleep(5);
         }
-        Assert.Equal(EditorPlayModeState.Playing, playMode.state);
+        Assert.True(playMode.state == EditorPlayModeState.Playing, playMode.lastFailure ?? playMode.state.ToString());
+        Assert.Equal(editing.Id, extension.authoring.processID);
+        Assert.False(editing.HasExited);
         Assert.Equal(
             [
                 (EditorPlayModeState.Compiling, 1),
@@ -556,6 +579,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             runtime.Update(new EditorFrame());
         }
         Assert.Equal(EditorPlayModeState.Editing, playMode.state);
+        Assert.Equal(editing.Id, extension.authoring.processID);
+        Assert.False(editing.HasExited);
         AssertEditSceneBuild();
         EditorObjectReference restarted = Start(fixture, runtime, client);
         Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
@@ -641,13 +666,44 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
 
     private static string RuntimeSource(int version) => $$"""
         using InnoEngine.Input;
+        using InnoEngine.Runtime;
         using InnoEngine.Reflection;
         using InnoEngine.Scene;
+
+        [RuntimeModule("preview.broken", order = -100)]
+        public sealed class Broken : RuntimeModule
+        {
+            private int m_attempts;
+            internal static bool attempted;
+            internal static bool repeated;
+            protected override void OnUpdate(RuntimeContext context)
+            {
+                attempted = true;
+                repeated |= ++m_attempts > 1;
+                throw new System.InvalidOperationException("Preview service failure");
+            }
+        }
+
+        [RuntimeModule("preview.consumer", order = -99)]
+        public sealed class Consumer : RuntimeModule
+        {
+            internal static bool updated;
+            protected override void OnStart(RuntimeContext context) => context.modules.Get<Broken>();
+            protected override void OnUpdate(RuntimeContext context) => updated = true;
+        }
 
         [StableTypeID("3aa0522b-c5f2-4799-a15f-caa633b098b2")]
         public sealed class PreviewSystem : GameSystem
         {
-            protected override void OnUpdate() => scene.name = Input.snapshot.IsKeyDown(KeyCode.A) ? "Key {{version}}" : "Tick {{version}}";
+            protected override void OnUpdate()
+            {
+                if (!Broken.attempted || Broken.repeated || Consumer.updated)
+                {
+                    scene.name = "Fault isolation failed";
+                    return;
+                }
+                scene.name = Input.snapshot.IsKeyDown(KeyCode.A) ? "Key {{version}}" : "Tick {{version}}";
+            }
         }
         """;
 

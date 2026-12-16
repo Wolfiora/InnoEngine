@@ -132,7 +132,7 @@ internal sealed partial class EditorExtensionCatalog
         {
             return false;
         }
-        owner = snapshot.hostModules.Select(item => item.module).OfType<IEditorDataInspector>().SingleOrDefault();
+        owner = snapshot.localModules.Select(item => item.module).OfType<IEditorDataInspector>().SingleOrDefault();
         return owner is not null && m_dataInspectors.TryGetValue(owner.GetDataType(assetID), out fields);
     }
 

@@ -38,28 +38,72 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     }
 
     [Fact]
-    public void StartupLookupOrdersPhasesAndRejectsMissingBackend()
+    public void SessionsKeepSeparateModulesAndRetireWithTheirEngine()
+    {
+        List<string> stopped = [];
+        var options = new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Preview,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createServices = _ => [RuntimeModuleFactory.For<World>(), stopped]
+        };
+        using RuntimeSession first = m_host.CreateSession(options);
+        using RuntimeSession second = m_host.CreateSession(options);
+        World a = first.modules.Get<World>();
+        World b = second.modules.Get<World>();
+        Assert.NotSame(a, b);
+        Assert.Same(a, first.modules.Get<World>());
+        Assert.False(first.modules.TryGet(out List<string>? _));
+        Assert.Throws<InvalidOperationException>(() => StartSession([new World()]));
+        first.Dispose();
+        Assert.False(a.isStarted);
+        Assert.True(b.isStarted);
+        Assert.Equal(["world"], stopped);
+        m_host.Dispose();
+        Assert.False(b.isStarted);
+        Assert.Equal(["world", "world"], stopped);
+    }
+
+    [Fact]
+    public void StartupLookupOrdersPhasesAndRejectsMissingService()
     {
         var observers = new CollectibleObservers<Action>();
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => (
-            m_host.CreateHostPipeline([observers])
+            StartSession([RuntimeModuleFactory.For<Consumer>(), RuntimeModuleFactory.For<Provider>(), observers])
         ));
         Assert.Null(observers.snapshot);
         Assert.Contains(typeof(List<string>).FullName!, error.Message);
         List<string> events = [];
-        using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline([events, observers]);
+        using RuntimeSession session = StartSession(
+            [
+                RuntimeModuleFactory.For<Consumer>(),
+                RuntimeModuleFactory.For<Provider>(),
+                events,
+                observers
+            ]
+        );
+        RuntimeModulePipeline pipeline = session.modules;
         Provider original = pipeline.Get<Provider>();
+        RuntimeModuleDescriptor consumer = pipeline.descriptors.Single(static item => item.id.value == "test.consumer");
+        Assert.Equal("test.provider", Assert.Single(consumer.dependencies).value);
         Assert.DoesNotContain(pipeline.Describe(), static row => row.isModule);
-        RuntimeModuleInfo backend = Assert.Single(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
-        Assert.Equal(typeof(List<string>).Assembly.GetName().Name, backend.source);
+        RuntimeModuleInfo service = Assert.Single(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
+        Assert.Equal(typeof(List<string>).Assembly.GetName().Name, service.source);
         Assert.NotNull(observers.snapshot);
         pipeline.BeginFrame(default);
         pipeline.Update(default);
         pipeline.EndFrame(default);
-        pipeline.Dispose();
+        session.Dispose();
         Assert.Equal(["provider", "consumer", "consumer.stop", "provider.stop"], events);
-        using RuntimeModulePipeline replacement = m_host.CreateHostPipeline([events, observers]);
-        Assert.NotSame(original, replacement.Get<Provider>());
+        using RuntimeSession replacement = StartSession(
+            [
+                RuntimeModuleFactory.For<Consumer>(),
+                RuntimeModuleFactory.For<Provider>(),
+                events,
+                observers
+            ]
+        );
+        Assert.NotSame(original, replacement.modules.Get<Provider>());
         Assert.Single(observers.snapshot!.GetInvocationList());
     }
 
@@ -67,7 +111,12 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     public void MissingRequiredDependencyRejectsBeforeStartup()
     {
         var missing = new MissingRequired();
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline([missing]));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => StartSession(
+            [
+                RuntimeModuleFactory.For<MissingRequiredModule>(),
+                missing
+            ]
+        ));
         Assert.Contains("test.absent", error.Message);
         Assert.Equal(0, missing.startCount);
     }
@@ -78,7 +127,14 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         var first = new DuplicateFirst();
         var second = new DuplicateSecond();
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            m_host.CreateHostPipeline([first, second]));
+            StartSession(
+                [
+                    RuntimeModuleFactory.For<DuplicateFirstModule>(),
+                    RuntimeModuleFactory.For<DuplicateSecondModule>(),
+                    first,
+                    second
+                ]
+            ));
         Assert.Contains("test.duplicate", error.Message);
         Assert.Equal(0, first.startCount);
         Assert.Equal(0, second.startCount);
@@ -93,8 +149,18 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         unavailable.failStart = !missingDependency;
         var consumer = new OptionalConsumer();
         var available = new Available();
-        RuntimeModulePipeline pipeline = m_host.CreateHostPipeline([consumer, available, unavailable]);
-        Assert.Equal("test.available", Assert.Single(pipeline.descriptors).id.value);
+        using RuntimeSession session = StartSession(
+            [
+                RuntimeModuleFactory.For<OptionalConsumerModule>(),
+                RuntimeModuleFactory.For<AvailableModule>(),
+                missingDependency ? RuntimeModuleFactory.For<MissingOptionalModule>() : RuntimeModuleFactory.For<OptionalModule>(),
+                consumer,
+                available,
+                unavailable
+            ]
+        );
+        RuntimeModulePipeline pipeline = session.modules;
+        Assert.Equal(["inno.runtime.scene", "test.available"], pipeline.descriptors.Select(item => item.id.value).Order());
         Assert.Equal(2, pipeline.startupDiagnostics.Count);
         Assert.Equal(0, consumer.startCount);
         Assert.Equal(missingDependency ? 0 : 1, unavailable.releaseCount);
@@ -107,7 +173,14 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         var optional = new Optional();
         optional.failStart = true;
         var required = new RequiredConsumer();
-        Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline([required, optional]));
+        Assert.Throws<InvalidOperationException>(() => StartSession(
+            [
+                RuntimeModuleFactory.For<RequiredConsumerModule>(),
+                RuntimeModuleFactory.For<OptionalModule>(),
+                required,
+                optional
+            ]
+        ));
         Assert.Equal(0, required.startCount);
         Assert.Equal(1, optional.releaseCount);
     }
@@ -120,11 +193,12 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         var optional = new Optional();
         optional.failStart = !failAttach;
         optional.failAttach = failAttach;
-        RuntimeModulePipeline pipeline = m_host.CreateHostPipeline([optional]);
-        Assert.Empty(pipeline.descriptors);
+        using RuntimeSession session = StartSession([RuntimeModuleFactory.For<OptionalModule>(), optional]);
+        RuntimeModulePipeline pipeline = session.modules;
+        Assert.Equal("inno.runtime.scene", Assert.Single(pipeline.descriptors).id.value);
         Assert.Single(pipeline.startupDiagnostics);
         Assert.Equal(1, optional.releaseCount);
-        pipeline.Dispose();
+        session.Dispose();
         Assert.Equal(1, optional.releaseCount);
     }
 
@@ -134,10 +208,10 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         var optional = new Optional();
         optional.failStart = true;
         optional.failRelease = true;
-        Assert.Throws<AggregateException>(() => m_host.CreateHostPipeline([optional]));
+        Assert.Throws<AggregateException>(() => StartSession([RuntimeModuleFactory.For<OptionalModule>(), optional]));
         Assert.Equal(GenerationState.Faulted, m_host.generations.state);
         Assert.Equal(1, optional.releaseCount);
-        Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline([]));
+        Assert.Throws<InvalidOperationException>(() => StartSession([]));
         Assert.Throws<InvalidOperationException>(m_host.Dispose);
     }
 
@@ -145,18 +219,27 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     public void OptionalMissingDependencyIsDiagnosedButCyclesStillReject()
     {
         var missing = new MissingOptional();
-        Assert.Single(m_host.CreateHostPipeline([missing]).startupDiagnostics);
+        using (RuntimeSession session = StartSession([RuntimeModuleFactory.For<MissingOptionalModule>(), missing]))
+        {
+            Assert.Single(session.modules.startupDiagnostics);
+        }
         var a = new CycleA();
         var b = new CycleB();
-        Assert.Throws<InvalidOperationException>(() => m_host.CreateHostPipeline([a, b]));
+        Assert.Throws<InvalidOperationException>(() => StartSession(
+            [
+                RuntimeModuleFactory.For<CycleAModule>(),
+                RuntimeModuleFactory.For<CycleBModule>(),
+                a,
+                b
+            ]
+        ));
         Assert.Equal(0, a.startCount);
         Assert.Equal(0, b.startCount);
     }
 
     [Fact]
-    public void StartupTimeoutKeepsPendingHostPipelineAndPermanentlyFaultsAdmission()
+    public void StartupTimeoutRetainsPendingSessionAndPermanentlyFaultsAdmission()
     {
-        string root = Path.Combine(m_root, "Timeout");
         EngineHost host = new EngineHostBuilder()
             .UseMetadataSources(
                 new DotNetAssemblyCatalogSource(typeof(RuntimeModulePolicyTests).Assembly),
@@ -169,10 +252,16 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         var timeout = new TimeoutProbe();
         timeout.pending = pending.Task;
         timeout.failStart = true;
-        Assert.Throws<RetirementTimeoutException>(() => host.CreateHostPipeline([timeout]));
+        var options = new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Preview,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createServices = _ => [RuntimeModuleFactory.For<TimeoutProbeModule>(), timeout]
+        };
+        Assert.Throws<RetirementTimeoutException>(() => host.CreateSession(options));
         Assert.Equal(0, timeout.releaseCount);
         Assert.Equal(GenerationState.Faulted, host.generations.state);
-        Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([]));
+        Assert.Throws<InvalidOperationException>(() => host.CreateSession(options));
         pending.SetResult();
         Assert.Throws<RetirementTimeoutException>(host.Dispose);
         Assert.Throws<RetirementTimeoutException>(host.Dispose);
@@ -182,83 +271,103 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         host.logs.Dispose();
     }
 
-    [RuntimeModule("test.consumer", lifetime = RuntimeModuleLifetime.Host, order = -100, backend = typeof(CollectibleObservers<Action>))]
+    private RuntimeSession StartSession(IReadOnlyList<object> services)
+        => m_host.CreateSession(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Preview,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createServices = _ => services
+        });
+
+    private static void StartProbe<T>(
+        RuntimeContext context,
+        LifetimeScope lifetime
+    ) where T : Probe
+    {
+        T probe = context.services.Get<T>();
+        probe.startCount++;
+        LifetimeScope scope = probe.failAttach ? lifetime : context.resources;
+        scope.Own(new Resource(probe));
+        if (probe.pending is not null)
+        {
+            scope.Track(probe.pending);
+        }
+        if (probe.failStart || probe.failAttach)
+        {
+            throw new InvalidOperationException("startup failed");
+        }
+    }
+
+    [RuntimeModule("test.world")]
+    private sealed class World : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => Assert.False(context.modules.TryGet(out List<string>? _));
+
+        protected override void OnStop(RuntimeContext context) => context.services.Get<List<string>>().Add("world");
+    }
+
+    [RuntimeModule("test.consumer", order = -100)]
     private sealed class Consumer : RuntimeModule
     {
         protected override void OnStart(RuntimeContext context) => context.modules.Get<Provider>();
 
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("consumer");
+        protected override void OnUpdate(RuntimeContext context) => context.services.Get<List<string>>().Add("consumer");
 
         protected override void OnStop(RuntimeContext context)
         {
-            if (context.backends.TryGet(out List<string>? events)) events.Add("consumer.stop");
+            if (context.services.TryGet(out List<string>? events)) events.Add("consumer.stop");
         }
     }
 
-    [RuntimeModule("test.provider", lifetime = RuntimeModuleLifetime.Host, backend = typeof(CollectibleObservers<Action>))]
+    [RuntimeModule("test.provider")]
     private sealed class Provider : RuntimeModule
     {
         protected override void OnStart(RuntimeContext context)
         {
-            context.backends.Get<CollectibleObservers<Action>>().Add(static () => {});
-            context.backends.Get<List<string>>();
+            context.services.Get<CollectibleObservers<Action>>().Add(Observe);
+            context.services.Get<List<string>>();
         }
 
-        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<string>>().Add("provider");
+        protected override void OnUpdate(RuntimeContext context) => context.services.Get<List<string>>().Add("provider");
 
         protected override void OnStop(RuntimeContext context)
         {
-            if (context.backends.TryGet(out List<string>? events)) events.Add("provider.stop");
+            context.services.Get<CollectibleObservers<Action>>().Remove(Observe);
+            if (context.services.TryGet(out List<string>? events)) events.Add("provider.stop");
         }
+
+        private static void Observe() {}
     }
 
     private sealed class MissingRequired : Probe;
 
-    [RuntimeModule(
-        "test.required",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(MissingRequired),
-        dependencies = ["test.absent"]
-    )]
+    [RuntimeModule("test.required", dependencies = ["test.absent"])]
     private sealed class MissingRequiredModule : ProbeModule<MissingRequired>;
 
     private sealed class DuplicateFirst : Probe;
 
-    [RuntimeModule("test.duplicate", lifetime = RuntimeModuleLifetime.Host, backend = typeof(DuplicateFirst))]
+    [RuntimeModule("test.duplicate")]
     private sealed class DuplicateFirstModule : ProbeModule<DuplicateFirst>;
 
     private sealed class DuplicateSecond : Probe;
 
-    [RuntimeModule("test.duplicate", lifetime = RuntimeModuleLifetime.Host, backend = typeof(DuplicateSecond))]
+    [RuntimeModule("test.duplicate")]
     private sealed class DuplicateSecondModule : ProbeModule<DuplicateSecond>;
 
     private sealed class MissingOptional : Probe;
 
-    [RuntimeModule(
-        "test.optional",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(MissingOptional),
-        dependencies = ["test.absent"],
-        requirement = RuntimeModuleRequirement.Optional
-    )]
+    [RuntimeModule("test.optional", dependencies = ["test.absent"], requirement = RuntimeModuleRequirement.Optional)]
     private sealed class MissingOptionalModule : ProbeModule<MissingOptional>;
 
     private sealed class Optional : Probe;
 
-    [RuntimeModule(
-        "test.optional",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(Optional),
-        requirement = RuntimeModuleRequirement.Optional
-    )]
+    [RuntimeModule("test.optional", requirement = RuntimeModuleRequirement.Optional)]
     private sealed class OptionalModule : ProbeModule<Optional>;
 
     private sealed class OptionalConsumer : Probe;
 
     [RuntimeModule(
         "test.optional-consumer",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(OptionalConsumer),
         dependencies = ["test.optional"],
         requirement = RuntimeModuleRequirement.Optional
     )]
@@ -266,45 +375,31 @@ public sealed class RuntimeModulePolicyTests : IDisposable
 
     private sealed class Available : Probe;
 
-    [RuntimeModule("test.available", lifetime = RuntimeModuleLifetime.Host, backend = typeof(Available))]
+    [RuntimeModule("test.available")]
     private sealed class AvailableModule : ProbeModule<Available>;
 
     private sealed class RequiredConsumer : Probe;
 
-    [RuntimeModule(
-        "test.required",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(RequiredConsumer),
-        dependencies = ["test.optional"]
-    )]
+    [RuntimeModule("test.required", dependencies = ["test.optional"])]
     private sealed class RequiredConsumerModule : ProbeModule<RequiredConsumer>;
 
     private sealed class CycleA : Probe;
 
-    [RuntimeModule(
-        "test.a",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(CycleA),
-        dependencies = ["test.b"],
-        requirement = RuntimeModuleRequirement.Optional
-    )]
+    [RuntimeModule("test.a", dependencies = ["test.b"], requirement = RuntimeModuleRequirement.Optional)]
     private sealed class CycleAModule : ProbeModule<CycleA>;
 
     private sealed class CycleB : Probe;
 
-    [RuntimeModule(
-        "test.b",
-        lifetime = RuntimeModuleLifetime.Host,
-        backend = typeof(CycleB),
-        dependencies = ["test.a"],
-        requirement = RuntimeModuleRequirement.Optional
-    )]
+    [RuntimeModule("test.b", dependencies = ["test.a"], requirement = RuntimeModuleRequirement.Optional)]
     private sealed class CycleBModule : ProbeModule<CycleB>;
 
     private sealed class TimeoutProbe : Probe;
 
-    [RuntimeModule("test.timeout", lifetime = RuntimeModuleLifetime.Host, backend = typeof(TimeoutProbe))]
-    private sealed class TimeoutProbeModule : ProbeModule<TimeoutProbe>;
+    [RuntimeModule("test.timeout")]
+    private sealed class TimeoutProbeModule : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context) => StartProbe<TimeoutProbe>(context, lifetime);
+    }
 
     private abstract class Probe
     {
@@ -319,21 +414,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     private abstract class ProbeModule<T> : RuntimeModule
         where T : Probe
     {
-        protected override void OnStart(RuntimeContext context)
-        {
-            T probe = context.backends.Get<T>();
-            probe.startCount++;
-            LifetimeScope scope = probe.failAttach ? lifetime : context.resources;
-            scope.Own(new Resource(probe));
-            if (probe.pending is not null)
-            {
-                scope.Track(probe.pending);
-            }
-            if (probe.failStart || probe.failAttach)
-            {
-                throw new InvalidOperationException("startup failed");
-            }
-        }
+        protected override void OnStart(RuntimeContext context) => StartProbe<T>(context, lifetime);
     }
 
     private sealed class Resource(Probe probe) : IDisposable

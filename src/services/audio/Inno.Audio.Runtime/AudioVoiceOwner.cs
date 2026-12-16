@@ -10,6 +10,7 @@ namespace Inno.Audio.Runtime;
 
 internal sealed class AudioVoiceOwner
 {
+    private readonly Queue<AudioDeviceCompletion> m_completions = [];
     private readonly HashSet<AudioVoiceHandle> m_terminalVoices = [];
     private readonly Queue<AudioVoiceHandle> m_terminalVoiceOrder = [];
     private readonly Dictionary<AudioVoiceHandle, VoiceRecord> m_voices = [];
@@ -280,6 +281,13 @@ internal sealed class AudioVoiceOwner
         }
     }
 
+    internal bool RouteCompletion(AudioDeviceCompletion completion)
+    {
+        if (!m_voices.Values.Any(voice => voice.backendVoice == completion.voice)) return false;
+        m_completions.Enqueue(completion);
+        return true;
+    }
+
     internal void DrainCompletions()
     {
         foreach (VoiceRecord pending in m_voices.Values.Where(static voice => voice.finishingReason is not null).ToArray())
@@ -287,7 +295,7 @@ internal sealed class AudioVoiceOwner
             FinishVoice(pending, pending.finishingReason!.Value);
         }
         long budget = Math.Max(64L, 2L * m_options.maxVoices);
-        while (budget-- > 0 && m_device.TryDequeueCompletion(out AudioDeviceCompletion completion))
+        while (budget-- > 0 && m_completions.TryDequeue(out AudioDeviceCompletion completion))
         {
             VoiceRecord? voice = m_voices.Values.FirstOrDefault(candidate => candidate.backendVoice == completion.voice);
             if (voice is null)

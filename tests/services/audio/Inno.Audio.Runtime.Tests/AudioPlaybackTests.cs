@@ -34,7 +34,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     [Fact]
     public void InvalidPlaybackOptionsDoNotStealOrAcquireAnArtifact()
     {
-        using AudioRuntime runtime = CreateRuntime(maxVoices: 1);
+        using AudioModule runtime = CreateRuntime(maxVoices: 1);
         AudioVoiceHandle previous = runtime.Play(CreateClip(48_000), new AudioPlayOptions(loop: true));
         runtime.Update(0);
         AudioClipAsset next = CreateClip(48_000);
@@ -51,7 +51,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     [Fact]
     public void ArtifactAcquisitionRetirementBarrierDoesNotStealOrBecomeDecodeFailure()
     {
-        using AudioRuntime runtime = CreateRuntime(maxVoices: 1);
+        using AudioModule runtime = CreateRuntime(maxVoices: 1);
         AudioVoiceHandle previous = runtime.Play(CreateClip(48_000), new AudioPlayOptions(loop: true));
         runtime.Update(0);
         AudioClipAsset next = CreateClip(48_000);
@@ -70,11 +70,16 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
         var events = new EventDispatcher(queueCapacity: 1);
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.admission", "Admission"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
-            new Inno.Audio.Runtime.AudioBackend(_ => device, reporter: reporter, options: new AudioRuntimeOptions { maxVoices = 1 })
+            new Inno.Audio.Runtime.AudioBackend(
+                _ => device,
+                settings: new AudioProjectSettings { maxVoices = 1 },
+                reporter: reporter
+            )
         );
         using EventHub hub = events.CreateHub();
         List<AudioVoiceCompletedEvent> completions = [];
@@ -108,7 +113,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     [Fact]
     public void OrdinaryMissingMetadataStillCompletesThroughTheAsynchronousVoiceProtocol()
     {
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         using EventHub hub = m_events.CreateHub();
         List<AudioVoiceCompletedEvent> completed = [];
         hub.Listen<AudioVoiceCompletedEvent>(completed.Add);
@@ -124,7 +129,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     [Fact]
     public void UndefinedPreloadModeIsRejectedBeforeArtifactAcquisition()
     {
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         AudioClipAsset clip = CreateClip(48_000);
         Assert.Throws<ArgumentOutOfRangeException>(() => runtime.PreloadAsync(clip, (AudioClipLoadMode)999));
         Assert.Equal(0, m_artifacts.acquisitions);
@@ -166,7 +171,8 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     {
         var events = new EventDispatcher(queueCapacity: 1);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.completion", "Completion"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),
@@ -195,7 +201,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     public void PlayTransitionsFromPreparingToNaturalCompletionOnMainThread()
     {
         AudioClipAsset clip = CreateClip(frameCount: 4800);
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         using EventHub hub = m_events.CreateHub();
         List<AudioVoiceCompletedEvent> completions = [];
         hub.Listen<AudioVoiceCompletedEvent>(completions.Add);
@@ -220,7 +226,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     public void ScheduledLoopingVoiceSupportsPauseResumeAndSeek()
     {
         AudioClipAsset clip = CreateClip(frameCount: 4800);
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         AudioVoiceHandle voice = runtime.PlayScheduled(clip, 1d, new AudioPlayOptions(loop: true));
 
         runtime.Update(0.1f);
@@ -240,7 +246,7 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     public void VoiceBudgetStealsLowestPriorityThenOldestVoice()
     {
         AudioClipAsset clip = CreateClip(frameCount: 480_000);
-        using AudioRuntime runtime = CreateRuntime(maxVoices: 2);
+        using AudioModule runtime = CreateRuntime(maxVoices: 2);
         using EventHub hub = m_events.CreateHub();
         List<AudioVoiceCompletedEvent> completions = [];
         hub.Listen<AudioVoiceCompletedEvent>(completions.Add);
@@ -266,7 +272,8 @@ public sealed class AudioPlaybackTests : AudioRuntimeFixture
     {
         var device = new ReadyAudioDevice();
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.reuse", "Reuse"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => Inno.References.ContentReadScope.empty),

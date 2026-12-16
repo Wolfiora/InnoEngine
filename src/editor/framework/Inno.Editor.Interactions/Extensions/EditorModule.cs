@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Scripting.Api;
@@ -12,15 +11,13 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 /// <remarks>
 /// Declare a public parameterless constructor. Cache services and dependencies from OnStart only until OnStop.
-/// Host event subscriptions made during OnStart retire on failed startup or completed stop.
+/// Unsubscribe from events, stop background work and release resources acquired by the module in OnStop.
 /// The host discards stopped instances.
 /// Persistent <see cref="SerializablePropertyAttribute"/> members are restored before startup.
 /// The editor saves them under the module's declared ID in the project.
 /// </remarks>
 public abstract class EditorModule : IDisposable, ISerializable
 {
-    private readonly List<Exception> m_retirementFailures = [];
-    private LifetimeScope? m_subscriptions;
     private bool m_started;
     private bool m_disposed;
     private bool m_active;
@@ -61,18 +58,8 @@ public abstract class EditorModule : IDisposable, ISerializable
         }
         m_context = context;
         m_started = true;
-        m_subscriptions = new LifetimeScope();
-        try
-        {
-            using IDisposable binding = m_subscriptions.EnterObserverScope();
-            InvokeCallback(context, OnStart);
-            m_active = true;
-        }
-        catch
-        {
-            m_subscriptions.Dispose();
-            throw;
-        }
+        InvokeCallback(context, OnStart);
+        m_active = true;
     }
 
     /// <summary>
@@ -134,11 +121,7 @@ public abstract class EditorModule : IDisposable, ISerializable
         {
             InvokeCallback(context, OnStop);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             CompleteStop(context);
             throw;
@@ -154,39 +137,10 @@ public abstract class EditorModule : IDisposable, ISerializable
         }
         if (m_context is not null)
         {
-            try
-            {
-                Stop(m_context);
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                m_retirementFailures.Add(exception);
-            }
-        }
-        try
-        {
-            OnDispose();
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            m_retirementFailures.Add(exception);
+            Stop(m_context);
         }
         m_disposed = true;
         GC.SuppressFinalize(this);
-        if (m_retirementFailures.Count > 0)
-        {
-            var failure = new AggregateException("Editor module retirement failed.", m_retirementFailures);
-            m_retirementFailures.Clear();
-            throw failure;
-        }
     }
 
     /// <summary>
@@ -206,7 +160,8 @@ public abstract class EditorModule : IDisposable, ISerializable
     protected virtual void OnStart(EditorContext context) {}
 
     /// <summary>
-    /// Runs once per editor frame before views are drawn.
+    /// Receives each editor update. Project modules run asynchronously in their authoring worker.
+    /// A backlogged worker can receive a combined elapsed interval.
     /// </summary>
     /// <param name="context">
     /// The shared editor context containing the current frame state.
@@ -214,7 +169,8 @@ public abstract class EditorModule : IDisposable, ISerializable
     protected virtual void OnUpdate(EditorContext context) {}
 
     /// <summary>
-    /// Runs before the module generation is released and its disposable instances are destroyed.
+    /// Release resources acquired by this module, including those from partial startup.
+    /// Leave borrowed modules and services with their owners.
     /// </summary>
     /// <param name="context">
     /// The shared editor context for the runtime being stopped.
@@ -234,6 +190,7 @@ public abstract class EditorModule : IDisposable, ISerializable
     /// <remarks>
     /// Override this method for manual state in addition to persistent serialized members.
     /// </remarks>
+    [ScriptingApiIgnore]
     protected virtual void Capture(EditorState state) {}
 
     /// <summary>
@@ -247,20 +204,13 @@ public abstract class EditorModule : IDisposable, ISerializable
     /// This method is called only when <see cref="Capture"/> is overridden. It runs once after the
     /// module is started and before the module is allowed to capture replacement state.
     /// </remarks>
+    [ScriptingApiIgnore]
     protected virtual void Restore(EditorState state) {}
-
-    /// <summary>
-    /// Releases resources owned by this module after it has stopped and left the active extension
-    /// generation.
-    /// </summary>
-    protected virtual void OnDispose() {}
 
     internal void ConfigurationChanged(EditorContext context) => InvokeCallback(context, OnConfigurationChanged);
 
     private void CompleteStop(EditorContext context)
     {
-        m_subscriptions?.Dispose();
-        m_subscriptions = null;
         m_started = false;
         m_context = null;
         context.NotifyModuleStopped(this);

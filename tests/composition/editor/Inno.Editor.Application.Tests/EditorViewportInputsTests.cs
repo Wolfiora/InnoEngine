@@ -5,7 +5,6 @@ using System.Numerics;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Core.Events;
-using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Editor.PlayMode;
 using Inno.Input;
@@ -96,6 +95,8 @@ public sealed class EditorViewportInputsTests
         Assert.False(inactive.IsKeyDown(KeyCode.A));
         Assert.Null(inactive.composition);
         Assert.Equal(0, m_gamepad.GetValue(Assert.Single(inactive.devices), GamepadControl.South));
+        using var late = new Endpoint(inputs, "late");
+        Assert.Equal(0, m_gamepad.GetValue(Assert.Single(late.Capture().devices), GamepadControl.South));
 
         Focus(inputs, "second");
         inputs.ProcessEvent(new KeyPressedEvent(7, KeyCode.B));
@@ -114,6 +115,7 @@ public sealed class EditorViewportInputsTests
         inputs.ProcessEvent(new GamepadEvent(gamepad, GamepadEventKind.Disconnected));
         Assert.Empty(first.Capture().devices);
         Assert.Empty(second.Capture().devices);
+        Assert.Empty(late.Capture().devices);
     }
 
     [Fact]
@@ -211,11 +213,7 @@ public sealed class EditorViewportInputsTests
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
-        using InputRuntime fresh = ModuleFixture.Start<InputRuntime>(
-            endpoint.source.CreateBackend(),
-            new IdentityAllocator(),
-            new EventDispatcher()
-        );
+        using InputModule fresh = StartInput(endpoint.source);
         fresh.BeginFrame(default);
         Assert.Empty(fresh.snapshot.devices);
         fresh.EndFrame(default);
@@ -249,28 +247,26 @@ public sealed class EditorViewportInputsTests
         inputs.CompleteFrame();
     }
 
+    private static InputModule StartInput(IInputEventSource source)
+        => ModuleFixture.Start<InputModule>(new InputBackend(source.CreateBackend));
+
     private sealed class Endpoint : IDisposable
     {
         internal readonly EventInputSource source = new(0, supportsTextInput: true);
         internal readonly IDisposable registration;
-        internal readonly InputRuntime runtime;
+        internal readonly InputModule runtime;
 
         internal Endpoint(
             EditorViewportInputs inputs,
-            string id,
-            IInputEventSource? existing = null
+            string id
         ) {
-            foreach (Guid connection in existing?.connectedGamepads ?? [])
-            {
-                source.ProcessEvent(new GamepadEvent(connection, GamepadEventKind.Connected));
-            }
             this.registration = inputs.Register(
                 id,
                 source.ProcessEvent,
                 () => source.textInputRequest,
                 () => source.connectedGamepads
             );
-            this.runtime = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+            this.runtime = StartInput(source);
         }
 
         public void Dispose()

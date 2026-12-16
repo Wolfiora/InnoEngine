@@ -11,8 +11,6 @@ using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Platform;
 using Inno.Rendering;
-using Inno.Runtime;
-using Inno.Runtime.Contracts;
 
 namespace Inno.Shell;
 
@@ -32,7 +30,6 @@ public abstract class Shell : IDisposable
     private IPlatformWindow? m_primaryWindow;
     private IInputEventSource? m_inputSource;
     private IRenderDevice? m_renderDevice;
-    private RuntimeModulePipeline? m_subsystems;
     private bool m_exitRequested;
     private bool m_hasRun;
     private bool m_stoppingNotified;
@@ -254,25 +251,6 @@ public abstract class Shell : IDisposable
     protected bool hasCompletedFrame { get; private set; }
 
     /// <summary>
-    /// Borrows the EngineHost-owned pipeline used for application-wide output and services.
-    /// </summary>
-    /// <param name="pipeline">
-    /// The started pipeline; its EngineHost remains responsible for retirement.
-    /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// A host pipeline is already configured.
-    /// </exception>
-    protected void UseHostPipeline(RuntimeModulePipeline pipeline)
-    {
-        ArgumentNullException.ThrowIfNull(pipeline);
-        if (m_subsystems is not null)
-        {
-            throw new InvalidOperationException("The Shell already has a host subsystem pipeline.");
-        }
-        m_subsystems = pipeline;
-    }
-
-    /// <summary>
     /// Creates common adapter resources after a derived product has prepared its non-window bootstrap state.
     /// </summary>
     /// <exception cref="InvalidOperationException">
@@ -346,15 +324,7 @@ public abstract class Shell : IDisposable
     protected abstract void OnFrame(ShellFrame frame);
 
     /// <summary>
-    /// Submits product UI requests while the host output pipeline is open.
-    /// </summary>
-    /// <param name="frame">
-    /// The current application frame.
-    /// </param>
-    protected virtual void OnPresentation(ShellFrame frame) {}
-
-    /// <summary>
-    /// Commits product work after presentation and all host frame scopes have closed.
+    /// Commits product work after the product frame has completed.
     /// Runs on the shell owner thread after a successful frame, before the next event or frame.
     /// </summary>
     protected virtual void OnFrameCompleted() {}
@@ -561,34 +531,7 @@ public abstract class Shell : IDisposable
             double totalTime = m_timer!.Elapsed.TotalSeconds;
             float deltaTime = Math.Max(0f, (float)(totalTime - m_previousTime));
             var frame = new ShellFrame(m_frameCount, totalTime, deltaTime);
-            var runtimeFrame = new RuntimeFrame(
-                m_frameCount,
-                (float)totalTime,
-                (float)totalTime,
-                deltaTime,
-                deltaTime,
-                1f,
-                false
-            );
-            try
-            {
-                m_subsystems?.BeginFrame(runtimeFrame);
-                OnFrame(frame);
-                m_subsystems?.Update(runtimeFrame);
-                m_subsystems?.LateUpdate(runtimeFrame);
-                if (m_subsystems is not null)
-                {
-                    m_subsystems.RenderFrame(runtimeFrame, () => OnPresentation(frame));
-                }
-                else
-                {
-                    OnPresentation(frame);
-                }
-            }
-            finally
-            {
-                m_subsystems?.EndFrame(runtimeFrame);
-            }
+            OnFrame(frame);
             OnFrameCompleted();
             platformApplication.SetTextInput(GetTextInputRequest());
             m_previousTime = totalTime;

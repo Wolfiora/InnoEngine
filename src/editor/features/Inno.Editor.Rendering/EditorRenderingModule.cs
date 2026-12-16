@@ -795,22 +795,7 @@ public sealed class EditorRenderingModule : EditorModule
     {
         _ = context;
         m_context = null;
-        m_host.ReleaseAll();
-        m_navigationStates.Clear();
-        ClearContentScopes();
-        m_compositionErrors.Clear();
-        m_controllerIDs.Clear();
-        m_manipulationSpaces.Clear();
-        m_presentations.Clear();
-        m_outputInputs.Clear();
-        m_outputRoutes.Clear();
-    }
-
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose()
-    {
+        m_host?.ReleaseAll();
         m_contributors?.Dispose();
         m_gizmos?.Dispose();
         m_navigationStates.Clear();
@@ -821,7 +806,6 @@ public sealed class EditorRenderingModule : EditorModule
         m_presentations.Clear();
         m_outputInputs.Clear();
         m_outputRoutes.Clear();
-        m_host.ReleaseAll();
     }
 
     private void ClearContentScopes()

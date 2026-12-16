@@ -96,9 +96,9 @@ public sealed record RuntimeSessionOptions
     public int jobWorkerCount { get; init; }
 
     /// <summary>
-    /// Creates the fixed platform backends for one session.
+    /// Provides built-in module factories and services for one session.
     /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];
+    public Func<RuntimeSession, IReadOnlyList<object>> createServices { get; init; } = static _ => [];
 
     /// <summary>
     /// Gets or initializes the seed of the session's <see cref="Random"/> stream, or null to draw one from operating

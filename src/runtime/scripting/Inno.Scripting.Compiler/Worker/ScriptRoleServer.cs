@@ -78,14 +78,16 @@ public sealed class ScriptRoleServer(
         Console.SetOut(Console.Error);
         Console.SetIn(TextReader.Null);
         using var connection = new ScriptRoleConnection(input, output, role, projectDirectory, Convert.FromBase64String(launch));
+        // Authoring callbacks own thread-affine editor interactions across successive requests.
+        bool keepOwner = role == ScriptWorkerRole.Authoring;
         using (CancellationTokenSource handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
             handshake.CancelAfter(TimeSpan.FromSeconds(30));
-            await connection.AcceptAsync(handshake.Token).ConfigureAwait(false);
+            await connection.AcceptAsync(handshake.Token).ConfigureAwait(keepOwner);
         }
 
         long previous = 0;
-        while (await connection.ReceiveAsync(false, cancellationToken).ConfigureAwait(false) is { } request)
+        while (await connection.ReceiveAsync(false, cancellationToken).ConfigureAwait(keepOwner) is { } request)
         {
             if (request.ticket.revision < previous)
             {
@@ -95,8 +97,8 @@ public sealed class ScriptRoleServer(
             using CancellationTokenSource budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             budget.CancelAfter(TimeSpan.FromTicks(Math.Max(0, request.ticket.deadline - DateTime.UtcNow.Ticks)));
             ScriptRoleConnection.Ticket ticket = request.ticket;
-            byte[] result = await handler(previous, request.payload, ExchangeAsync, budget.Token).ConfigureAwait(false);
-            await connection.SendAsync(ticket, result, response: true, budget.Token).ConfigureAwait(false);
+            byte[] result = await handler(previous, request.payload, ExchangeAsync, budget.Token).ConfigureAwait(keepOwner);
+            await connection.SendAsync(ticket, result, response: true, budget.Token).ConfigureAwait(keepOwner);
 
             async Task<byte[]> ExchangeAsync(byte[] question)
             {

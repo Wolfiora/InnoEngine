@@ -8,7 +8,7 @@ using Inno.Scripting.Execution;
 namespace Inno.Editor.PlayMode;
 
 // The viewport owns a local text session. Worker tokens only distinguish controls within one execution world.
-internal sealed class EditorExecutionInputBridge(InputRuntime input) : IDisposable
+internal sealed class EditorExecutionInputBridge(InputModule input) : IDisposable
 {
     private TextInputSession? m_session;
     private ScriptExecutionTextInput? m_request;

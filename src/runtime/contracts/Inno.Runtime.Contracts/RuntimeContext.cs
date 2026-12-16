@@ -14,11 +14,11 @@ namespace Inno.Runtime.Contracts;
 public sealed class RuntimeContext
 {
     private readonly IRuntimeModules? m_modules;
-    private readonly IRuntimeBackends? m_backends;
+    private readonly IRuntimeServices? m_services;
     private readonly IRuntimeContent? m_content;
 
     /// <summary>
-    /// Creates the explicit construction boundary for a host or session pipeline.
+    /// Creates the explicit construction boundary for a session module.
     /// </summary>
     /// <param name="events">
     /// The owner event dispatcher.
@@ -35,17 +35,14 @@ public sealed class RuntimeContext
     /// <param name="resources">
     /// The pipeline-owned construction lifetime.
     /// </param>
-    /// <param name="lifetime">
-    /// The scope in which created modules will live.
-    /// </param>
     /// <param name="isEditMode">
     /// Whether simulation belongs to an authoring session.
     /// </param>
     /// <param name="modules">
     /// The pipeline lookup during callbacks.
     /// </param>
-    /// <param name="backends">
-    /// Fixed platform implementations for this owner.
+    /// <param name="services">
+    /// Services supplied by the composition root for this session.
     /// </param>
     /// <param name="content">
     /// The content deployment, when available.
@@ -60,10 +57,9 @@ public sealed class RuntimeContext
         IdentityAllocator identities,
         TypeCatalog types,
         LifetimeScope resources,
-        RuntimeModuleLifetime lifetime,
         bool isEditMode = false,
         IRuntimeModules? modules = null,
-        IRuntimeBackends? backends = null,
+        IRuntimeServices? services = null,
         IRuntimeContent? content = null
     ) {
         ArgumentNullException.ThrowIfNull(events);
@@ -72,14 +68,13 @@ public sealed class RuntimeContext
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(resources);
         m_modules = modules;
-        m_backends = backends;
+        m_services = services;
         m_content = content;
         this.events = events;
         this.diagnostics = diagnostics;
         this.identities = identities;
         this.types = types;
         this.resources = resources;
-        this.lifetime = lifetime;
         this.isEditMode = isEditMode;
     }
 
@@ -107,15 +102,10 @@ public sealed class RuntimeContext
     public TypeCatalog types { get; }
 
     /// <summary>
-    /// Gets resources owned by this pipeline, not by a global container.
+    /// Gets resources released with this module after its stop callback.
     /// </summary>
     [ScriptingApiIgnore]
     public LifetimeScope resources { get; }
-
-    /// <summary>
-    /// Gets the owner scope used to validate binding lifetimes.
-    /// </summary>
-    public RuntimeModuleLifetime lifetime { get; }
 
     /// <summary>
     /// Gets whether scaled simulation should be disabled for authoring.
@@ -123,14 +113,18 @@ public sealed class RuntimeContext
     public bool isEditMode { get; }
 
     /// <summary>
-    /// Gets modules, starting and tracking dependencies requested during startup.
+    /// Gets modules in this session, tracking dependencies requested during startup.
     /// </summary>
-    public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("No module owner.");
+    /// <exception cref="InvalidOperationException">
+    /// The context has no session lookup.
+    /// </exception>
+    public IRuntimeModules modules => m_modules ?? throw new InvalidOperationException("Module lookup requires a session.");
 
     /// <summary>
-    /// Gets fixed platform backends.
+    /// Gets the services available to this session.
     /// </summary>
-    public IRuntimeBackends backends => m_backends ?? throw new InvalidOperationException("No backend owner.");
+    [ScriptingApiIgnore]
+    public IRuntimeServices services => m_services ?? throw new InvalidOperationException("No runtime services are available.");
 
     /// <summary>
     /// Gets the content deployment for this owner.

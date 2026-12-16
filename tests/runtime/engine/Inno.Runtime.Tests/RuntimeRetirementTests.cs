@@ -15,14 +15,10 @@ namespace Inno.Runtime.Tests;
 public sealed class RuntimeRetirementTests
 {
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void FailedStartupDrainsBeforeReleasingStartupResources(
-        bool hostLifetime,
-        bool failAttach
-    ) {
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedStartupDrainsBeforeReleasingStartupResources(bool failAttach)
+    {
         string root = Path.Combine(Path.GetTempPath(), "InnoStartupTests", Guid.NewGuid().ToString("N"));
         using EngineHost host = new EngineHostBuilder()
             .UseMetadataSources(
@@ -35,16 +31,14 @@ public sealed class RuntimeRetirementTests
         var failure = new StartupFailure(resource, failAttach);
         try
         {
-            Exception error = hostLifetime
-                              ? Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([failure]))
-                              : Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
-                              {
-                                  applicationID = "startup.test",
-                                  kind = RuntimeSessionKind.Play,
-                                  createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
-                                  jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                                  createBackends = _ => [failure]
-                              }));
+            Exception error = Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
+            {
+                applicationID = "startup.test",
+                kind = RuntimeSessionKind.Play,
+                createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
+                jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+                createServices = _ => [RuntimeModuleFactory.For<SessionFailure>(), failure]
+            }));
             Assert.Equal("startup failure", error.Message);
             Assert.True(failure.observedRetainedResource);
             Assert.True(resource.disposed);
@@ -81,9 +75,9 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [new StopState(resource)]
+            createServices = _ => [RuntimeModuleFactory.For<StopPendingModule>(), new StopState(resource)]
         });
-        StopPendingSubsystem pending = session.modules.Get<StopPendingSubsystem>();
+        StopPendingModule pending = session.modules.Get<StopPendingModule>();
         Assert.Throws<RetirementPendingException>(session.Dispose);
         Assert.False(resource.disposed);
         pending.ready = true;
@@ -115,9 +109,9 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createBackends = _ => [work, resource]
+                createServices = _ => [RuntimeModuleFactory.For<PendingModule>(), work, resource]
             });
-            PendingSubsystem pending = session.modules.Get<PendingSubsystem>();
+            PendingModule pending = session.modules.Get<PendingModule>();
 
             Assert.Throws<RetirementPendingException>(session.Dispose);
             Assert.False(resource.disposed);
@@ -141,15 +135,26 @@ public sealed class RuntimeRetirementTests
         }
     }
 
-    [RuntimeModule("tests.pending", backend = typeof(TaskCompletionSource))]
-    private sealed class PendingSubsystem : RuntimeModule
+    private static void FailStartup(
+        RuntimeContext context,
+        LifetimeScope resources
+    ) {
+        StartupFailure failure = context.services.Get<StartupFailure>();
+        context.resources.Own(failure.resource);
+        LifetimeScope scope = failure.failAttach ? resources : context.resources;
+        scope.Track(failure.DrainAsync(scope.cancellationToken));
+        throw new InvalidOperationException("startup failure");
+    }
+
+    [RuntimeModule("tests.pending")]
+    private sealed class PendingModule : RuntimeModule
     {
         internal bool stopped { get; private set; }
 
         protected override void OnStart(RuntimeContext context)
         {
-            context.resources.Own(context.backends.Get<Resource>());
-            lifetime.Track(context.backends.Get<TaskCompletionSource>().Task);
+            context.resources.Own(context.services.Get<Resource>());
+            lifetime.Track(context.services.Get<TaskCompletionSource>().Task);
         }
 
         protected override void OnStop(RuntimeContext context) => stopped = true;
@@ -184,35 +189,23 @@ public sealed class RuntimeRetirementTests
         }
     }
 
-    [RuntimeModule("tests.failure.host", lifetime = RuntimeModuleLifetime.Host, backend = typeof(StartupFailure))]
-    private sealed class HostFailure : FailingSubsystem;
-
-    [RuntimeModule("tests.failure.session", backend = typeof(StartupFailure))]
-    private sealed class SessionFailure : FailingSubsystem;
-
-    private abstract class FailingSubsystem : RuntimeModule
+    [RuntimeModule("tests.failure.session")]
+    private sealed class SessionFailure : RuntimeModule
     {
-        protected override void OnStart(RuntimeContext context)
-        {
-            StartupFailure failure = context.backends.Get<StartupFailure>();
-            context.resources.Own(failure.resource);
-            LifetimeScope scope = failure.failAttach ? lifetime : context.resources;
-            scope.Track(failure.DrainAsync(scope.cancellationToken));
-            throw new InvalidOperationException("startup failure");
-        }
+        protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
 
-        protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
+        protected override void OnStop(RuntimeContext context) => Assert.False(context.services.Get<StartupFailure>().resource.disposed);
     }
 
     private sealed record StopState(Resource resource);
 
-    [RuntimeModule("tests.stop", backend = typeof(StopState))]
-    private sealed class StopPendingSubsystem : RuntimeModule
+    [RuntimeModule("tests.stop")]
+    private sealed class StopPendingModule : RuntimeModule
     {
         internal bool ready;
         internal int stopAttempts;
 
-        protected override void OnStart(RuntimeContext context) => context.resources.Own(context.backends.Get<StopState>().resource);
+        protected override void OnStart(RuntimeContext context) => context.resources.Own(context.services.Get<StopState>().resource);
 
         protected override void OnStop(RuntimeContext context)
         {

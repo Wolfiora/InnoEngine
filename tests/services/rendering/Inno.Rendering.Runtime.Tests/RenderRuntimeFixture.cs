@@ -21,7 +21,6 @@ using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
 using Inno.References;
 using Inno.Rendering.Assets;
-using Inno.Runtime.Contracts;
 using Inno.Testing.Source;
 
 namespace Inno.Rendering.Runtime.Tests;
@@ -92,14 +91,13 @@ public abstract class RenderRuntimeFixture : IDisposable
         scope = AssemblyScope.Runtime
     };
 
-    protected static void RunResourceFrame(RenderRuntime runtime)
+    protected static void RunResourceFrame(Renderer runtime)
     {
+        runtime.SetPrimaryModelOutputEnabled(false);
         runtime.Submit(
             CreateRequest("Resource ownership", new RenderPipelineAsset { pipelineTypeId = ResourceProbePipeline.EXTENSION_ID })
         );
-        BeginRenderFrame(runtime, 0f);
-        runtime.AfterRender(default);
-        runtime.EndFrame(default);
+        runtime.RenderFrame(0f);
     }
 
     protected static RenderRequest CreateRequest(
@@ -112,7 +110,7 @@ public abstract class RenderRuntimeFixture : IDisposable
     protected static (
         IAssemblyUnloadProbe monitor,
         IRenderRuntimeReloadTransaction transaction) RemoveRenderingPlugin(
-            RenderRuntime runtime,
+            Renderer runtime,
             ModuleHost modules,
             DotNetModuleSource plugin
         ) {
@@ -134,15 +132,6 @@ public abstract class RenderRuntimeFixture : IDisposable
             GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
             GC.WaitForPendingFinalizers();
         }
-    }
-
-    protected static void BeginRenderFrame(
-        RenderRuntime runtime,
-        float deltaTime
-    ) {
-        var frame = new RuntimeFrame(0, deltaTime, deltaTime, 0, 0, 1, false);
-        runtime.BeginFrame(frame);
-        runtime.BeforeRender(frame);
     }
 
     [RenderPipelineExtension(EXTENSION_ID)]

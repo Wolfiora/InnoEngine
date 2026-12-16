@@ -35,7 +35,7 @@ internal sealed class AvaloniaEditorModules : Grid
         RowDefinitions = new RowDefinitions("Auto,*");
         AutomationProperties.SetName(this, "Modules");
         AutomationProperties.SetName(m_scope, "Module scope");
-        AutomationProperties.SetName(m_search, "Search modules and host objects");
+        AutomationProperties.SetName(m_search, "Search modules and services");
         var toolbar = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
@@ -54,7 +54,6 @@ internal sealed class AvaloniaEditorModules : Grid
             _
         ) =>
         {
-            m_search.PlaceholderText = runtimeView ? "Search modules and backends" : "Search modules and services";
             m_search.Clear();
             m_rows = [];
             Rebuild();
@@ -85,10 +84,14 @@ internal sealed class AvaloniaEditorModules : Grid
         };
     }
 
-    internal bool runtimeView => m_scope.SelectedIndex == 1;
+    internal bool runtimeView => m_scope.SelectedIndex > 0;
 
     internal string KeyFor(EditorModuleInfo row)
-        => $"{ModulesPanel.SELECTION_PREFIX}{(runtimeView ? "runtime" : "editor")}/{(row.isModule ? "module" : "host")}/{row.id}";
+    {
+        string scope = runtimeView ? "session" : "editor";
+        string kind = row.isModule ? "module" : "service";
+        return $"{ModulesPanel.SELECTION_PREFIX}{scope}/{kind}/{row.id}";
+    }
 
     internal IReadOnlyList<EditorModuleInfo> Read() => m_read(runtimeView);
 
@@ -147,7 +150,7 @@ internal sealed class AvaloniaEditorModules : Grid
         string filter = m_search.Text?.Trim() ?? string.Empty;
         foreach (bool modules in new[] { true, false })
         {
-            var group = new TreeViewItem { Header = modules ? "Modules" : runtimeView ? "Backends" : "Services", IsExpanded = true };
+            var group = new TreeViewItem { Header = modules ? "Modules" : "Services", IsExpanded = true };
             m_tree.Items.Add(group);
             foreach (EditorModuleInfo row in m_rows.Where(row => row.isModule == modules).OrderBy(row => row.name, StringComparer.Ordinal))
             {

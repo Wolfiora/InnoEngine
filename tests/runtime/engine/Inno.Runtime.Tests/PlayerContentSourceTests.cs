@@ -47,7 +47,7 @@ public sealed class PlayerContentSourceTests
                 domain = AssemblyDomain.InnoScripting,
                 assemblies = [new GameRuntimeAssembly
                 {
-                    name = typeof(PlayerContentSourceTests).Assembly.GetName().Name!,
+                    name = typeof(ContentTestStore).Assembly.GetName().Name!,
                     contentFingerprint = new string('a', 64)
                 }]
             }]

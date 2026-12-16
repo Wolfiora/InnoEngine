@@ -4,7 +4,7 @@ using Inno.Core.Execution;
 namespace Inno.Audio;
 
 /// <summary>
-/// Binds one host-owned audio service to the current asynchronous execution context.
+/// Binds one session-owned audio service to the current asynchronous execution context.
 /// </summary>
 public sealed class AudioExecutionContext
 {
@@ -20,7 +20,7 @@ public sealed class AudioExecutionContext
     /// Binds an audio service until the returned strict last-in-first-out scope is disposed.
     /// </summary>
     /// <param name="audio">
-    /// Host-owned audio service exposed to script-facing operations.
+    /// Session-owned audio service exposed to script-facing operations.
     /// </param>
     /// <returns>
     /// A strict last-in-first-out scope owned by the caller.

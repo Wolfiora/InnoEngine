@@ -34,7 +34,7 @@ internal sealed class EditorTypeIcons : EditorModule
     internal long assetRevision => m_pipeline.revision;
 
     /// <inheritdoc/>
-    protected override void OnDispose() => m_fonts?.Dispose();
+    protected override void OnStop(EditorContext context) => m_fonts?.Dispose();
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)

@@ -103,7 +103,11 @@ internal sealed class PluginExecutionWorker(
         {
             kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [input.CreateBackend()]
+            createServices = _ =>
+            [
+                RuntimeModuleFactory.For<InputModule>(),
+                new InputBackend(input.CreateBackend)
+            ]
         });
         List<IModuleSource> sources = [];
         m_worker.LoadCompilation(channel, project, host.modules, Bind, cancellationToken);
@@ -252,7 +256,7 @@ internal sealed class PluginExecutionWorker(
                         kind = RuntimeSessionKind.Play,
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
-                        createBackends = _ => [new FileSystemApplicationStorage(storage)]
+                        createServices = _ => [RuntimeModuleFactory.For<StorageModule>(), new FileSystemApplicationStorage(storage)]
                     })
                 );
             }
@@ -281,7 +285,7 @@ internal sealed class PluginExecutionWorker(
         float deltaTime,
         string trace
     ) {
-        InputRuntime input = session.modules.Get<InputRuntime>();
+        InputModule input = session.modules.Get<InputModule>();
         session.Tick(deltaTime);
         if (scenario == "removed")
         {
@@ -308,7 +312,7 @@ internal sealed class PluginExecutionWorker(
 
     private void CheckRemoved(RuntimeSession session)
     {
-        Assert.Empty(session.modules.Get<InputRuntime>().snapshot.devices);
+        Assert.Empty(session.modules.Get<InputModule>().snapshot.devices);
         Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
         Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
     }

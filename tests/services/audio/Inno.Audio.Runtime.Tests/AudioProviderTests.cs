@@ -43,7 +43,8 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         diagnostics.RegisterSink(sink);
         using DiagnosticReporter reporter = diagnostics.CreateReporter(new DiagnosticSource("test.content", "Content"));
         var device = new ReadyAudioDevice();
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
@@ -78,7 +79,8 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         };
         content.third = context => context.Submit(second);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.duplicate", "Duplicate"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
@@ -113,7 +115,8 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         content.third = context => context.Submit(last);
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.capacity", "Capacity"));
         var options = new AudioRuntimeOptions { maxContentSnapshots = 2 };
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
@@ -148,7 +151,8 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
             capturedScope = context.content;
         };
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.scope", "Scope"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
@@ -176,7 +180,8 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
         };
         content.second = _ => nextInvoked = true;
         using DiagnosticReporter reporter = new DiagnosticHub().CreateReporter(new DiagnosticSource("test.pending-content", "Pending"));
-        using AudioRuntime runtime = ModuleFixture.Start<AudioRuntime>(
+        using AudioModule runtime = ModuleFixture.Start<AudioModule>(
+            new AudioOutput(),
             m_types,
             m_events,
             new Inno.Runtime.Contracts.RuntimeContent(m_artifacts, () => new ContentReadScope([content.identity])),
@@ -194,14 +199,14 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
     [InlineData(float.PositiveInfinity)]
     public void InvalidUpdateTimeIsRejectedBeforeProviderExecution(float deltaTime)
     {
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         Assert.Throws<ArgumentOutOfRangeException>(() => runtime.Update(deltaTime));
     }
 
     [Fact]
     public void PendingProviderIsRetriedBeforeItsGenerationIsReleased()
     {
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         runtime.Update(0);
         RetirementProviderFirst.disposals = 0;
         RetirementProviderFirst.pendingRetirements = 1;
@@ -220,7 +225,7 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
     [Fact]
     public void ProviderRetirementAttemptsEveryInstanceAndFaultsSharedGeneration()
     {
-        using AudioRuntime runtime = CreateRuntime();
+        using AudioModule runtime = CreateRuntime();
         runtime.Update(0);
         RetirementProviderFirst.disposals = 0;
         RetirementProviderSecond.disposals = 0;

@@ -16,14 +16,14 @@ internal sealed class ExecutionAnimationSnapshot(SerializationRegistry serializa
     public ReadOnlyMemory<byte> Capture(
         RuntimeSession world,
         int byteLimit
-    ) => world.modules.Get<AnimationRuntime>()
+    ) => world.modules.Get<AnimationModule>()
         .CapturePlayback(serialization, id => Resolve(world, id), byteLimit);
 
     /// <inheritdoc/>
     public void Restore(
         RuntimeSession world,
         ReadOnlyMemory<byte> snapshot
-    ) => world.modules.Get<AnimationRuntime>()
+    ) => world.modules.Get<AnimationModule>()
         .RestorePlayback(serialization, id => Resolve(world, id), snapshot);
 
     private static AnimationTarget Resolve(

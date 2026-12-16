@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -59,6 +60,9 @@ public sealed class ScriptAuthoringWorker
     /// <param name="createSource">
     /// Creates a platform source for a verified module.
     /// </param>
+    /// <param name="editorModules">
+    /// Isolated editor module lifecycle for the active authoring generation.
+    /// </param>
     /// <param name="cancellationToken">
     /// The entry cancellation token.
     /// </param>
@@ -68,12 +72,18 @@ public sealed class ScriptAuthoringWorker
         TypeCatalog types,
         SerializationRegistry serialization,
         Func<ScriptExecutionModule, string, IModuleSource> createSource,
+        IAuthoringModuleRuntime editorModules,
         CancellationToken cancellationToken
     ) {
         var server = new ScriptRoleServer(ScriptWorkerRole.Authoring, directory);
         try
         {
-            server.RunAsync(HandleAsync, cancellationToken).GetAwaiter().GetResult();
+            // Editor interactions must start, update and stop on the worker's owning thread.
+            new OwnerThreadExecution().Run(async () =>
+            {
+                await server.RunAsync(HandleAsync, cancellationToken);
+                return true;
+            });
         }
         finally
         {
@@ -82,6 +92,17 @@ public sealed class ScriptAuthoringWorker
 
         void ReleaseOwners()
         {
+            m_handlers.Clear();
+            m_importers.Clear();
+            m_typedImporters.Clear();
+            m_panels.Clear();
+            m_history.Clear();
+            m_languages.Clear();
+            m_elements.Clear();
+            m_actions.Clear();
+            m_queries.Clear();
+            m_contributors.Clear();
+            m_dataTypes.Clear();
             List<Exception> failures = [];
             while (m_owners.TryPop(out IDisposable? owner))
             {
@@ -110,7 +131,7 @@ public sealed class ScriptAuthoringWorker
                                        ?? throw new InvalidDataException("Missing authoring request.");
             if (m_revision is null && request.deployment is { } deployment)
             {
-                string root = await VerifyAsync(directory, deployment, cancellationToken).ConfigureAwait(false);
+                string root = await VerifyAsync(directory, deployment, cancellationToken);
                 TypeCacheSnapshot builtins = types.current;
                 IModuleSource[] sources = deployment.modules.Select(module => createSource(module, root)).ToArray();
                 if (sources.Length != 0)
@@ -123,6 +144,9 @@ public sealed class ScriptAuthoringWorker
                 try
                 {
                     AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory, deployment);
+                    m_owners.Push(editorModules);
+                    IReadOnlyList<AuthoringModule> active = editorModules.Start();
+                    manifest = manifest with { modules = [..manifest.modules, ..active] };
                     var activation = new AuthoringActivation(JsonSerializer.SerializeToUtf8Bytes(manifest), null);
                     return JsonSerializer.SerializeToUtf8Bytes(activation);
                 }
@@ -144,13 +168,6 @@ public sealed class ScriptAuthoringWorker
             }
             if (revision == m_revision && request.retire)
             {
-                m_handlers.Clear();
-                m_importers.Clear();
-                m_typedImporters.Clear();
-                m_panels.Clear();
-                m_history.Clear();
-                m_languages.Clear();
-                m_elements.Clear();
                 try
                 {
                     ReleaseOwners();
@@ -182,6 +199,11 @@ public sealed class ScriptAuthoringWorker
 
         byte[] Execute(AuthoringRequest request)
         {
+            if (request.frame is { } frame)
+            {
+                editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused);
+                return [];
+            }
             if (request.element is { } element && request.edits is { } edits)
             {
                 return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));

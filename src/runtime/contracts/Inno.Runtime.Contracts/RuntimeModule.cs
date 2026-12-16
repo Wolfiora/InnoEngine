@@ -6,20 +6,19 @@ using Inno.Scripting.Api;
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
-/// Enforces one control-thread lifecycle while derived runtimes compose their own domain services.
+/// Owns the state of one world and fixed simulation steps. Declare a stable ID with <see cref="RuntimeModuleAttribute"/>.
 /// </summary>
 /// <remarks>
-/// Provide a public parameterless constructor. Resolve backends and modules during OnStart and retain them
+/// Session modules require a public parameterless constructor. Resolve dependencies during OnStart and retain them
 /// only through OnStop. The owner discards stopped instances and starts replacements with a new context.
-/// Host event subscriptions made during OnStart retire on failed startup or completed stop.
+/// Unsubscribe from events, stop background work and release resources acquired by the module in OnStop.
 /// </remarks>
 public abstract class RuntimeModule : IDisposable
 {
-    private readonly List<IDisposable> m_frameScopes = [];
     private readonly LifetimeScope m_lifetime = new();
     private readonly List<Exception> m_retirementFailures = [];
-    private readonly LifetimeScope m_subscriptions = new();
     private RuntimeContext? m_context;
+    private IDisposable? m_frameScope;
     private bool m_started;
     private bool m_frameOpen;
     private bool m_disposed;
@@ -33,10 +32,10 @@ public abstract class RuntimeModule : IDisposable
     public bool isStarted => m_started && !m_disposed && !m_stopping;
 
     /// <summary>
-    /// Acquires session resources after every dependency has attached.
+    /// Acquires module resources after every dependency has attached.
     /// </summary>
     /// <param name="context">
-    /// The owner supplying infrastructure, content, backends and dependencies.
+    /// The owner supplying infrastructure, content, services and dependencies.
     /// </param>
     /// <exception cref="InvalidOperationException">
     /// The module is already started.
@@ -45,6 +44,7 @@ public abstract class RuntimeModule : IDisposable
     /// The caller must own this instance before attachment. Failed attachment stops admission but leaves partial
     /// resources with that owner, which must drive Dispose through any pending retirement.
     /// </remarks>
+    [ScriptingApiIgnore]
     public void Attach(RuntimeContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -58,12 +58,10 @@ public abstract class RuntimeModule : IDisposable
         m_started = true;
         try
         {
-            using IDisposable binding = m_subscriptions.EnterObserverScope();
             OnStart(this.context);
         }
         catch
         {
-            m_subscriptions.Dispose();
             // The enclosing owner was registered before Attach and retains this partial instance.
             m_stopping = true;
             throw;
@@ -76,6 +74,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void BeginFrame(RuntimeFrame frame)
     {
         EnsureStarted();
@@ -87,6 +86,7 @@ public abstract class RuntimeModule : IDisposable
         try
         {
             OnBeginFrame(context.SetFrame(frame));
+            m_frameScope = EnterFrameScope();
         }
         catch (Exception failure)
         {
@@ -108,6 +108,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable fixed-step state.
     /// </param>
+    [ScriptingApiIgnore]
     public void FixedUpdate(RuntimeFixedFrame frame)
     {
         EnsureFrame();
@@ -120,6 +121,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void Update(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -132,6 +134,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void LateUpdate(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -144,6 +147,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void BeforeRender(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -156,6 +160,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void Render(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -168,6 +173,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void AfterRender(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -180,6 +186,7 @@ public abstract class RuntimeModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void EndFrame(RuntimeFrame frame)
     {
         if (!m_frameOpen)
@@ -189,18 +196,19 @@ public abstract class RuntimeModule : IDisposable
         EnsureThread();
         List<Exception> failures = [];
         TryRelease(() => OnEndFrame(context.SetFrame(frame)), failures);
-        for (int index = m_frameScopes.Count - 1; index >= 0; index--)
+        if (m_frameScope is { } scope)
         {
-            TryRelease(m_frameScopes[index].Dispose, failures);
+            m_frameScope = null;
+            TryRelease(scope.Dispose, failures);
         }
-        m_frameScopes.Clear();
         m_frameOpen = false;
         ThrowFailures(failures);
     }
 
     /// <summary>
-    /// Releases attached session resources before dependencies detach.
+    /// Releases attached module resources before dependencies detach.
     /// </summary>
+    [ScriptingApiIgnore]
     public void Detach() => Dispose();
 
     /// <summary>
@@ -221,8 +229,9 @@ public abstract class RuntimeModule : IDisposable
         EnsureThread();
         m_stopping = true;
         TryRelease(() => EndFrame(default), m_retirementFailures);
-        TryRelease(m_lifetime.Cancel, m_retirementFailures);
-        if (!m_lifetime.isQuiescent)
+        TryRetire(m_lifetime.Cancel);
+        if (m_context is not null) TryRetire(m_context.resources.Cancel);
+        if (!m_lifetime.isQuiescent || m_context?.resources.isQuiescent == false)
         {
             throw new RetirementPendingException(
                 "Module retirement is pending: tracked work must finish before domain resources can be released."
@@ -233,8 +242,8 @@ public abstract class RuntimeModule : IDisposable
             TryRetire(() => OnStop(context));
             m_stopCompleted = true;
         }
-        TryRetire(m_subscriptions.Dispose);
         TryRetire(m_lifetime.Dispose);
+        if (m_context is not null) TryRetire(m_context.resources.Dispose);
         m_context = null;
         m_disposed = true;
         Exception[] failures = m_retirementFailures.ToArray();
@@ -260,20 +269,13 @@ public abstract class RuntimeModule : IDisposable
     protected RuntimeContext context => m_context ?? throw new InvalidOperationException("This module has no pipeline owner.");
 
     /// <summary>
-    /// Registers a binding that must close even when a frame hook fails.
+    /// Binds the engine service for the current frame after its snapshot has been captured.
     /// </summary>
-    /// <param name="scope">
-    /// The newly entered execution scope.
-    /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// No module frame is open.
-    /// </exception>
-    protected void OwnFrameScope(IDisposable scope)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        EnsureFrame();
-        m_frameScopes.Add(scope);
-    }
+    /// <returns>
+    /// A binding to unwind after the end callback, or null for modules with no ambient service.
+    /// </returns>
+    [ScriptingApiIgnore]
+    protected virtual IDisposable? EnterFrameScope() => null;
 
     /// <summary>
     /// Acquires this instance's resources on the owner thread after its dependencies have started.
@@ -352,12 +354,22 @@ public abstract class RuntimeModule : IDisposable
     protected virtual void OnEndFrame(RuntimeContext context) {}
 
     /// <summary>
-    /// Releases domain resources, including allocations made before attachment.
+    /// Release resources created by this instance, including any acquired during partial startup.
+    /// Leave borrowed modules and services with their owners.
     /// </summary>
     /// <param name="context">
     /// The active module owner.
     /// </param>
     protected virtual void OnStop(RuntimeContext context) {}
+
+    private void EnsureFrame()
+    {
+        EnsureStarted();
+        if (!m_frameOpen)
+        {
+            throw new InvalidOperationException("No module frame is active.");
+        }
+    }
 
     private void EnsureStarted()
     {
@@ -370,15 +382,6 @@ public abstract class RuntimeModule : IDisposable
         if (!m_started)
         {
             throw new InvalidOperationException("The module has not been attached.");
-        }
-    }
-
-    private void EnsureFrame()
-    {
-        EnsureStarted();
-        if (!m_frameOpen)
-        {
-            throw new InvalidOperationException("No module frame is active.");
         }
     }
 

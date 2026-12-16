@@ -40,7 +40,7 @@ public sealed class EditorPlayModeLoop
     public long acknowledgedFrame => m_owner?.world?.acknowledgedFrame ?? 0;
 
     /// <summary>
-    /// Describes the active Play worker's modules and backends.
+    /// Describes the active Play worker's modules and services.
     /// </summary>
     /// <returns>
     /// Detached schedule entries, or an empty list when the worker has no published hierarchy.
@@ -53,7 +53,7 @@ public sealed class EditorPlayModeLoop
             row.assembly,
             row.source,
             row.status,
-            row.lifetime,
+            row.owner,
             row.position,
             row.dependencies,
             row.isModule

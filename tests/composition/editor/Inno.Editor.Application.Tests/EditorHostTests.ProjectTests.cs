@@ -17,6 +17,7 @@ using Inno.Editor.Scene;
 using Inno.Editor.ScriptExecution;
 using Inno.Editor.Scripting;
 using Inno.Extensibility.Types;
+using Inno.Input.Runtime;
 using Inno.Scene;
 using Inno.Scripting.Reload;
 
@@ -405,7 +406,7 @@ public sealed partial class EditorHostTests
                 var execution = new EditorPlayExecutionOptions
                 {
                     createSession = () => new ScriptExecutionSession(product.project, product.execution!),
-                    createInput = gameInput.CreateBackend,
+                    inputBackend = new InputBackend(gameInput.CreateBackend),
                     encodeInput = new EditorExecutionInput().Encode,
                     releaseOutput = static () => {}
                 };
@@ -414,7 +415,8 @@ public sealed partial class EditorHostTests
                 var previews = new EditorPreviewOptions
                 {
                     execution = execution,
-                    createBackends = composition.createBackends
+                    openInput = composition.openInput,
+                    createServices = composition.createServices
                 };
                 return [previews, routing, play];
             }

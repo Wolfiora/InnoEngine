@@ -21,7 +21,6 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
-using Inno.Testing.Runtime;
 using Inno.Testing.Source;
 
 namespace Inno.Rendering.Runtime.Tests;
@@ -39,9 +38,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         var projectDiagnostics = new TestDiagnosticSink();
         var previewDiagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, projectDiagnostics, targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, projectDiagnostics, targetArtifacts: provider)
         );
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle canonical = default;
@@ -125,9 +124,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         var project = new TestDiagnosticSink();
         var preview = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, project, targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, project, targetArtifacts: provider)
         );
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle lastGood = default;
@@ -184,9 +183,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = shader };
         var provider = new PublicationProvider(m_serialization) { artifact = first };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         RenderMaterialPass Read()
         {
@@ -224,9 +223,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = shader };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         List<GraphicsPipelineHandle> resolved = [];
         ResourceProbePipeline.action = resources =>
@@ -267,9 +266,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         ResourceProbePipeline.action = resources =>
         {
@@ -301,9 +300,9 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using var runtime = new Renderer(
             m_types,
-            new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
+            new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         ResourceProbePipeline.action = resources =>
         {
@@ -323,7 +322,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         };
         RunResourceFrame(runtime);
         device.pendingProgramRetirements = 1;
-        // RuntimeModule.Dispose drains its retirement barrier on the owner thread. The first
+        // The renderer drains its retirement queue on the owner thread. The first
         // attempt is unfinished; the same retained program must be retried before teardown completes.
         runtime.Dispose();
         Assert.Equal(2, device.destroyedPrograms.Count);

@@ -11,15 +11,15 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Testing.Runtime;
 
-public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
+public sealed class ModuleFixture(params object[] services) : IRuntimeServices
 {
     public T Get<T>()
-        where T : class => backends.OfType<T>().Single();
+        where T : class => TryGet(out T? value) ? value : throw new InvalidOperationException($"Missing service '{typeof(T)}'.");
 
     public bool TryGet<T>([NotNullWhen(true)] out T? value)
         where T : class
     {
-        value = backends.OfType<T>().SingleOrDefault();
+        value = services.OfType<T>().SingleOrDefault();
         return value is not null;
     }
 
@@ -27,16 +27,24 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
         where T : RuntimeModule, new()
     {
         var runtime = new T();
-        runtime.Attach(CreateContext<T>(inputs));
-        return runtime;
+        try
+        {
+            runtime.Attach(CreateContext<T>(inputs));
+            return runtime;
+        }
+        catch
+        {
+            runtime.Dispose();
+            throw;
+        }
     }
 
     public static RuntimeContext CreateContext<T>(params object[] inputs)
         where T : RuntimeModule
     {
-        var backend = new ModuleFixture(inputs);
         var resources = new LifetimeScope();
-        if (!backend.TryGet(out TypeCatalog? types))
+        var services = new ModuleFixture(inputs);
+        if (!services.TryGet(out TypeCatalog? types))
         {
             ModuleHost host = resources.Own(
                 new ModuleHost(new ModuleHostOptions
@@ -47,13 +55,12 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
             types = resources.Own(new TypeCatalog(host, new ReflectionTypeCatalogSource()));
         }
         return new RuntimeContext(
-            inputs.OfType<EventDispatcher>().SingleOrDefault() ?? new EventDispatcher(),
+            inputs.OfType<EventDispatcher>().SingleOrDefault() ?? resources.Own(new EventDispatcher()),
             new Inno.Core.Diagnostics.DiagnosticHub(),
-            inputs.OfType<IdentityAllocator>().SingleOrDefault() ?? new IdentityAllocator(),
+            inputs.OfType<IdentityAllocator>().SingleOrDefault() ?? resources.Own(new IdentityAllocator()),
             types,
             resources,
-            RuntimeModuleLifetime.Session,
-            backends: backend,
+            services: services,
             content: inputs.OfType<IRuntimeContent>().SingleOrDefault()
         );
     }

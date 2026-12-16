@@ -53,8 +53,7 @@ public sealed class EditorPlayModeController :
     private IScriptCompilationTicket? m_compilationTicket;
     private IdentityAllocator? m_inputIdentities;
     private EventDispatcher? m_inputEvents;
-    private InputRuntime? m_inputRuntime;
-    private LifetimeScope? m_inputResources;
+    private InputModule? m_inputModule;
     private ScriptExecutionViewports m_requestedViewports;
     private ScriptExecutionIdentity? m_navigationIdentity;
     private ScriptExecutionSceneNavigation m_sceneNavigation;
@@ -630,20 +629,18 @@ public sealed class EditorPlayModeController :
             m_sceneLease = m_scenes.BeginPlayMode(m_execution);
             m_inputIdentities = new();
             m_inputEvents = new();
-            m_inputResources = new();
-            m_inputRuntime = new();
-            m_inputRuntime.Attach(
+            m_inputModule = new();
+            m_inputModule.Attach(
                 new RuntimeContext(
                     m_inputEvents,
                     m_engineHost.diagnostics,
                     m_inputIdentities,
                     m_engineHost.types,
-                    m_inputResources,
-                    RuntimeModuleLifetime.Session,
-                    backends: new RuntimeBackendSet([services.createInput()])
+                    new LifetimeScope(),
+                    services: new RuntimeServiceSet([services.inputBackend])
                 )
             );
-            m_input = new EditorExecutionInputBridge(m_inputRuntime);
+            m_input = new EditorExecutionInputBridge(m_inputModule);
             m_liveCompilation = liveCompilation.BindExecution(m_execution);
             if (services.beginPublishedPlay is { } beginPublishedPlay)
             {
@@ -734,8 +731,7 @@ public sealed class EditorPlayModeController :
             DisposeResource(ref m_liveCompilation, ref m_retirementFailures);
             execution!.releaseOutput();
             DisposeResource(ref m_input, ref m_retirementFailures);
-            DisposeResource(ref m_inputRuntime, ref m_retirementFailures);
-            DisposeResource(ref m_inputResources, ref m_retirementFailures);
+            DisposeResource(ref m_inputModule, ref m_retirementFailures);
             DisposeResource(ref m_inputEvents, ref m_retirementFailures);
             DisposeResource(ref m_inputIdentities, ref m_retirementFailures);
             m_requestedViewports = default;
