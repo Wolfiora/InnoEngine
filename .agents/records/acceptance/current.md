@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Explicit Host composition and bounded authoring
+
+Windows x64 Debug, source `0b7064051` after `70576121c`, PR #147 against `a96a3e4c6`. Local evidence is under `artifacts/module-boundaries-70576121c`. This supersedes earlier Host extension and cross-owner lookup descriptions.
+
+- The engine constructs Host services directly. No Host attribute, ID, script export, catalog discovery or Host dependency lookup remains. Runtime and Editor keep separate local graphs with unique provider lookup. Device backends mediate input connections, shared audio and render requests. Isolated viewport submissions no longer advance other services.
+- Interactive authoring calls have a two-second admission and execution budget. Old script cleanup errors are reported after release without blocking later reloads. Final shutdown faults remain observable. Worker admission and deployment ownership stay with the exit observer on late termination.
+- `dotnet test` with TRX output covered 549 distinct passing cases across Runtime, Editor, playback, isolated authoring, live reload, input, audio, rendering and MiniAudio offline shared output. The existing stall fixture gained one action case. An initial action-only timeout exposed reliance on module frames. The request path now retires failed workers directly. On the subsequent scripting run 15 of 18 passed. Two startup deadlines and a missing plugin retirement marker passed on a focused four-case rerun with the same binaries. See `scripts2` and `scripts3`. The direct MiniAudio invocation lacked a deployment index. Repeating with the official Windows x64 native target, tool target and Editor product properties passed in `nativeaudio`.
+- Player Runtime, Editor Interactive and Editor ProjectTests built successfully. `InnoEngine.Build verify --source-only` evaluated 266 projects and checked style, naming and XML on 159 current PR C# paths. `verify --metadata-only` passed on local compiled outputs for 30 affected source projects. `git diff --check` passed.
+- This was targeted functional acceptance. The complete validation plan, other platforms, long-running memory convergence, deliberate OS termination failure and physical audio hardware were not tested. A worker process reset cannot reclaim resources retained in other processes. Interactive and native device lifetimes remain distinct.
+
 ## Unified manual script reload
 
 Windows x64 Debug, source `d699adac0` after `5b3da5f75` on `refactor/split-module-ownership`, PR base `a96a3e4c6`. Evidence is under `artifacts/unify-reload-5b3da5f75`. This entry supersedes the previous menu layout and manual reload policy.
