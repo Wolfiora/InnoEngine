@@ -80,12 +80,12 @@ public sealed class AssetHistoryTests : IDisposable
             m_types,
             m_logs,
             [m_types, m_serialization, m_identities, m_assets, m_plugins],
-            builtIns: [
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetFallbackInspection()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetEditingModule()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetImportSettingsEdits()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.DataAssetDocuments()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.EditorModuleConfiguration())
+            moduleIDs: [
+                "assets.fallback-inspection",
+                "assets.editing",
+                "assets.import-settings-edits",
+                "assets.data-documents",
+                "assets.module-configuration"
             ]
         );
         m_runtime.Start();

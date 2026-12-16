@@ -944,11 +944,10 @@ public sealed partial class SceneHistoryTests : IDisposable
                 m_session.identities,
                 m_assets,
                 m_reloads,
-                m_settings,
-                new SceneDocumentStore()
+                m_settings
             ],
-            builtIns: [
-                ..Inno.Editor.Scene.SceneModuleRegistrations.modules
+            moduleIDs: [
+                "scene-workspace", "scene-queries", "scene-edits"
             ]
         );
         runtime.Start();

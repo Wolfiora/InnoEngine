@@ -55,7 +55,7 @@ public sealed class EditorLaunchOptions
     /// </summary>
     public required Func<
         IPresentationContext,
-        Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime>,
+        Func<IEnumerable<object>, EditorInteractionRuntime>,
         EditorPresentationRuntime
     >
         createPresentation { get; init; }

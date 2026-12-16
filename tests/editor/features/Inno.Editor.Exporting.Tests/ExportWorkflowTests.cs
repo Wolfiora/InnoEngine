@@ -27,10 +27,10 @@ public sealed class ExportWorkflowTests : BuildPipelineFixture
             m_engine.types,
             m_engine.logs,
             [m_pipeline, settings, m_settings, new EditorReloadCoordinator()],
-            builtIns: [
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Exporting.EditorExportService()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Exporting.ExportWindowModule()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Exporting.BuildSettingsEdits())
+            moduleIDs: [
+                "exporting",
+                "export.windows",
+                "build-settings"
             ]
         );
         runtime.Start();

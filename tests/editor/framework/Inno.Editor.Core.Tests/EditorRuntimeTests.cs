@@ -146,7 +146,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void BuiltInFactoriesReplaceInstancesWhenStartupRequestsAnotherGeneration()
+    public void DiscoveredModulesReplaceInstancesWhenStartupRequestsAnotherGeneration()
     {
         TestModule original = m_runtime.context.modules.Get<TestModule>();
         TestModule.rebuildDuringStart = true;
@@ -779,15 +779,15 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_types,
         m_logs,
         [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices],
-        builtIns: [
-            EditorModuleRegistration.Create(static () => new ADisposeObserverModule()),
-            EditorModuleRegistration.Create(static () => new ChainDependencyModule()),
-            EditorModuleRegistration.Create(static () => new ChainDependentModule()),
-            EditorModuleRegistration.Create(static () => new CycleSecondModule()),
-            EditorModuleRegistration.Create(static () => new FollowingUpdateModule()),
-            EditorModuleRegistration.Create(static () => new TestModule()),
-            EditorModuleRegistration.Create(static () => new UpdateBarrierModule()),
-            EditorModuleRegistration.Create(static () => new ZThrowingDisposeModule())
+        moduleIDs: [
+            "tests.dispose-observer",
+            "tests.chain-b",
+            "tests.chain-a",
+            "tests.cycle-b",
+            "tests.following-update",
+            "tests.state",
+            "tests.update-barrier",
+            "tests.throwing-dispose"
         ]
     );
 

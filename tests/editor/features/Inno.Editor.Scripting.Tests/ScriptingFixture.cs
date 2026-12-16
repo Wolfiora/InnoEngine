@@ -300,8 +300,6 @@ internal sealed class ScriptingFixture : IDisposable
             compiler,
             new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget),
             editorSession,
-            new Inno.Editor.Scene.SceneDocumentStore(),
-            new Inno.Editor.Graph.GraphDocumentStore(),
             reloads
         ];
         if (previews is not null)
@@ -315,27 +313,30 @@ internal sealed class ScriptingFixture : IDisposable
             host.types,
             host.logs,
             services.ToArray(),
-            builtIns: [
-                ..Inno.Editor.Scene.SceneModuleRegistrations.modules,
-                ..Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetEditingModule()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetSampleImportModule()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.DataAssetDocuments()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.EditorModuleConfiguration()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Icons.EditorTypeIconCatalog()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Settings.EditorSettings()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderGraphDefinitions()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderDocuments()),
-                EditorModuleRegistration.Create(static () => new SceneReloadProbe()),
-                EditorModuleRegistration.Create(static () => new ScriptingCompilationProbe()),
+            moduleIDs: [
+                "scene-workspace",
+                "scene-queries",
+                "scene-edits",
+                "editor-scripting",
+                "scripting.csharp-text-language",
+                "assets.editing",
+                "asset-sample-import",
+                "assets.data-documents",
+                "assets.module-configuration",
+                "graph.documents",
+                "type-icons",
+                "editor-settings",
+                "rendering.shader-definitions",
+                "rendering.shader-documents",
+                "tests.scene-reload-probe",
+                "tests.scripting-compilation-probe",
                 ..(previews is null
-                   ? Array.Empty<EditorModuleRegistration>()
+                   ? Array.Empty<string>()
                    : new[]
                    {
-                       EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.EditorRenderingModule()),
-                       Inno.Editor.PlayMode.PlayModeModuleRegistrations.play,
-                       Inno.Editor.PlayMode.PlayModeModuleRegistrations.preview
+                       "rendering.viewports",
+                       "play-mode",
+                       "preview-sessions"
                    })
             ]
         );

@@ -8,6 +8,7 @@ using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Interactions;
@@ -93,8 +94,8 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     /// <param name="enterExecution">
     /// Opens the owning product session for synchronous callbacks. Standalone catalogs may omit a session.
     /// </param>
-    /// <param name="builtIns">
-    /// The explicit built-in module set for this workspace.
+    /// <param name="moduleIDs">
+    /// Optional module IDs for a reduced host. Omit to discover all modules.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="context"/> or <paramref name="hostServices"/> is <see langword="null"/>.
@@ -105,7 +106,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         LogRouter logs,
         IEnumerable<object> hostServices,
         Func<IDisposable>? enterExecution = null,
-        IEnumerable<EditorModuleRegistration>? builtIns = null
+        IEnumerable<string>? moduleIDs = null
     ) : base(context)
     {
         ArgumentNullException.ThrowIfNull(types);
@@ -113,7 +114,18 @@ public sealed class EditorInteractionRuntime : EditorRuntime
         ArgumentNullException.ThrowIfNull(hostServices);
         m_enterExecution = enterExecution;
         Logger logger = logs.CreateLogger<EditorInteractionRuntime>();
-        object[] services = hostServices.ToArray();
+        TypeCacheSnapshot snapshot = types.current;
+        var classifier = new AssemblyClassifier();
+        IEnumerable<object> stores = snapshot.GetTypesImplementing<IEditorDocumentStore>()
+            .Select(reference => reference.Resolve(snapshot))
+            .Where(type => (
+                !type.IsAbstract
+                && !type.Assembly.IsCollectible
+                && classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                && domain == AssemblyDomain.InnoInternal
+            ))
+            .Select(snapshot.CreateInstance);
+        object[] services = [..hostServices, ..stores];
         m_shutdownParticipants = services.OfType<IEditorShutdownParticipant>().ToArray();
         m_interactions = new EditorInteractions(
             context,
@@ -130,7 +142,7 @@ public sealed class EditorInteractionRuntime : EditorRuntime
             logger,
             new object[] { logs }.Concat(services),
             InvalidateDescriptions,
-            builtIns
+            moduleIDs
         );
         m_interactions.Attach(m_catalog);
         AttachModuleLookup(m_catalog);

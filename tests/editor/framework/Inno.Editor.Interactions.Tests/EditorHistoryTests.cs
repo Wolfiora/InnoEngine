@@ -346,7 +346,8 @@ public sealed class EditorHistoryTests
                 new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
                 types,
                 m_logs,
-                [types]
+                [types],
+                moduleIDs: []
             );
             runtime.Start();
         }

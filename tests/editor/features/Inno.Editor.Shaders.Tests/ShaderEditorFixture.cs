@@ -173,20 +173,19 @@ public abstract class ShaderEditorFixture : IDisposable
                 m_assets,
                 m_sink,
                 new EditorReloadCoordinator(),
-                new Inno.Editor.Graph.GraphDocumentStore(),
                 new EditorShaderCompilation(m_artifacts, capabilities),
                 new EmptyPreviews()
             ],
-            builtIns: [
-                EditorModuleRegistration.Create(static () => new WorkflowProbe()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetImportSettingsEdits()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Rendering.PipelineDocuments()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.MaterialDocuments()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderGraphDefinitions()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderPreviewProviders()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderDocuments()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderFunctionDocuments())
+            moduleIDs: [
+                "tests.shader-workflow",
+                "assets.import-settings-edits",
+                "graph.documents",
+                "rendering.pipeline-documents",
+                "rendering.material-documents",
+                "rendering.shader-definitions",
+                "rendering.shader-preview-providers",
+                "rendering.shader-documents",
+                "rendering.shader-function-documents"
             ]
         );
         runtime.Start();

@@ -12,7 +12,6 @@ internal sealed class EditorExtensionActivator
     private readonly EditorContext m_context;
     private readonly TypeCacheSnapshot m_types;
     private readonly EditorInteractions m_interactions;
-    private readonly IReadOnlyDictionary<Type, EditorModuleRegistration>? m_builtIns;
     private readonly Type[] m_moduleTypes;
     private readonly EditorServiceCatalog m_services;
     private readonly Dictionary<Type, object> m_instances = [];
@@ -27,7 +26,6 @@ internal sealed class EditorExtensionActivator
         IEnumerable<Type> moduleTypes,
         IEnumerable<Type> activeTypes,
         EditorServiceCatalog services,
-        IReadOnlyDictionary<Type, EditorModuleRegistration>? builtIns,
         EditorExtensionCatalog.Snapshot? previous = null
     ) {
         ArgumentNullException.ThrowIfNull(context);
@@ -41,7 +39,6 @@ internal sealed class EditorExtensionActivator
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
         m_services = services;
-        m_builtIns = builtIns;
         if (previous is null)
         {
             return;
@@ -50,7 +47,7 @@ internal sealed class EditorExtensionActivator
         var retained = new HashSet<object>(
             previous.instances.Where(instance => (
                 activeTypeSet.Contains(instance.GetType())
-                && m_builtIns?.ContainsKey(instance.GetType()) != true
+                && instance is not EditorModule
             )),
             ReferenceEqualityComparer.Instance
         );
@@ -171,13 +168,6 @@ internal sealed class EditorExtensionActivator
 
         try
         {
-            if (m_builtIns is not null && m_builtIns.TryGetValue(type, out EditorModuleRegistration? registration))
-            {
-                EditorModule module = registration.factory();
-                m_instances.Add(type, module);
-                m_dependencies[module] = [];
-                return module;
-            }
             ConstructorInfo constructor = typeof(EditorModule).IsAssignableFrom(type)
                                           ? type.GetConstructor(Type.EmptyTypes)!
                                           : SelectConstructor(type);

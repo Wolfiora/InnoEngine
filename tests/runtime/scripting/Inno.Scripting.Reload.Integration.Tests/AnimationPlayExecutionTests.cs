@@ -91,12 +91,19 @@ public sealed class AnimationPlayExecutionTests
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
             using EditorInteractionRuntime runtime = product.CreateInteractionRuntime(
-                [loop, input, routing, audio, options, previews, new Inno.Editor.Scene.SceneDocumentStore()],
                 [
-                    .. Inno.Editor.Scene.SceneModuleRegistrations.modules,
-                    .. Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
-                    .. Inno.Editor.PlayMode.PlayModeModuleRegistrations.modules,
-                    EditorModuleRegistration.Create(static () => new AnimationDocuments())
+                    loop,
+                    input,
+                    routing,
+                    audio,
+                    options,
+                    previews
+                ],
+                [
+                    "scene-workspace", "scene-queries", "scene-edits",
+                    "editor-scripting", "scripting.csharp-text-language",
+                    "play-mode", "preview-sessions",
+                    "animation.documents"
                 ]
             );
             runtime.Start();

@@ -50,10 +50,10 @@ public sealed class GraphDocumentControllerTests : IDisposable
             new EditorContext(m_testRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_types,
             m_logs,
-            [m_serialization, m_sink, m_reloads, new GraphDocumentStore()],
-            builtIns: [
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
-                EditorModuleRegistration.Create(static () => new GraphModuleProbe())
+            [m_serialization, m_sink, m_reloads],
+            moduleIDs: [
+                "graph.documents",
+                "tests.graph.module-probe"
             ]
         );
         m_runtime.Start();

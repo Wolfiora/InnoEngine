@@ -220,49 +220,44 @@ public sealed partial class EditorHostTests : IDisposable
             // The fixture directly invokes module and scene APIs in the same scope as an Editor frame.
             _ = resources.Own(product.EnterExecutionScope());
             object[] services = compose?.Invoke(product, resources) ?? [];
-            List<EditorModuleRegistration> modules =
+            List<string> modules =
             [
-                ..SceneModuleRegistrations.modules,
-                ..ProjectTests.ProjectTestsModuleRegistrations.modules,
-                EditorModuleRegistration.Create(static () => new Assets.AssetEditingModule()),
-                EditorModuleRegistration.Create(static () => new Assets.AssetImportSettingsEdits()),
-                EditorModuleRegistration.Create(static () => new Settings.ProjectSettingsEditor()),
-                EditorModuleRegistration.Create(static () => new Graph.GraphEditorModule()),
-                EditorModuleRegistration.Create(static () => new Shaders.ShaderGraphDefinitions()),
-                EditorModuleRegistration.Create(static () => new Shaders.ShaderPreviewProviders()),
-                EditorModuleRegistration.Create(static () => new Shaders.ShaderDocuments()),
-                EditorModuleRegistration.Create(static () => new Shaders.ShaderFunctionDocuments()),
-                EditorModuleRegistration.Create(static () => new Shaders.MaterialDocuments()),
-                EditorModuleRegistration.Create(static () => new Rendering.PipelineDocuments())
+                "scene-workspace", "scene-queries", "scene-edits",
+                "project-tests",
+                "assets.editing",
+                "assets.import-settings-edits",
+                "project-settings-editor",
+                "graph.documents",
+                "rendering.shader-definitions",
+                "rendering.shader-preview-providers",
+                "rendering.shader-documents",
+                "rendering.shader-function-documents",
+                "rendering.material-documents",
+                "rendering.pipeline-documents"
             ];
             if (withRendering)
             {
-                modules.Add(EditorModuleRegistration.Create(static () => new Rendering.EditorRenderingModule()));
+                modules.Add("rendering.viewports");
             }
             if (services.OfType<Build.BuildSettingsStore>().Any())
             {
-                modules.Add(EditorModuleRegistration.Create(static () => new Exporting.BuildSettingsEdits()));
+                modules.Add("build-settings");
             }
-            if (services.OfType<EditorPreviewOptions>().Any()) modules.Add(PlayModeModuleRegistrations.preview);
+            if (services.OfType<EditorPreviewOptions>().Any()) modules.Add("preview-sessions");
             bool withPlay = services.OfType<EditorPlayModeLoop>().Any();
             if (withScripting || withPlay)
             {
-                modules.AddRange(Inno.Editor.Scripting.ScriptingModuleRegistrations.modules);
+                modules.AddRange(["editor-scripting", "scripting.csharp-text-language"]);
             }
             if (withPlay)
             {
-                modules.Add(PlayModeModuleRegistrations.play);
+                modules.Add("play-mode");
                 if (services.OfType<Diagnostics.IEditorConsole>().Any())
                 {
-                    modules.AddRange(ApplicationModuleRegistrations.modules);
+                    modules.AddRange(["play-log-retention"]);
                 }
             }
-            EditorInteractionRuntime runtime = resources.Own(
-                product.CreateInteractionRuntime(
-                    [..services, new SceneDocumentStore(), new Graph.GraphDocumentStore()],
-                    modules
-                )
-            );
+            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services, modules));
             runtime.Start();
             return new InteractionFixture(resources, product, runtime);
         }

@@ -38,7 +38,7 @@ internal sealed class EditorLayer : Layer
         LogRouter logs,
         Func<
             IPresentationContext,
-            Func<IEnumerable<object>, IReadOnlyList<EditorModuleRegistration>, EditorInteractionRuntime>,
+            Func<IEnumerable<object>, EditorInteractionRuntime>,
             EditorPresentationRuntime
         > createPresentation,
         IReadOnlyList<object> hostServices
@@ -55,18 +55,7 @@ internal sealed class EditorLayer : Layer
             m_runtime = m_resources.Own(
                 createPresentation(
                     presentation,
-                    (
-                        services,
-                        modules
-                    ) => productSession.CreateInteractionRuntime(
-                        [.. hostServices, m_playModeLoop, .. services],
-                        [
-                            ..modules,
-                            ..Inno.Editor.Application.ApplicationModuleRegistrations.modules,
-                            ..Inno.Editor.ProjectTests.ProjectTestsModuleRegistrations.modules,
-                            ..Inno.Editor.Automation.AutomationModuleRegistrations.modules
-                        ]
-                    )
+                    services => productSession.CreateInteractionRuntime([..hostServices, m_playModeLoop, ..services])
                 )
             );
             m_drawFrame = m_runtime.Draw;

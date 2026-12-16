@@ -18,7 +18,7 @@ public sealed partial class EditorHostTests
         EditorModuleInfo[] rows = [..host.interactions.DescribeModules()];
         Assert.Contains(rows, row => row.isModule && row.name == nameof(SceneQueries) && row.source == "Built-in");
         Assert.Contains(rows, row => row.isModule && row.name == nameof(SceneEdits) && row.source == "Built-in");
-        Assert.DoesNotContain(rows, row => row.name is nameof(SceneDocumentStore) or nameof(Graph.GraphDocumentStore));
+        Assert.DoesNotContain(rows, row => row.name is "SceneDocumentStore" or "GraphDocumentStore");
     }
 
     [Fact]

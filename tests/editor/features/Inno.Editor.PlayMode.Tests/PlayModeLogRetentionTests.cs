@@ -7,7 +7,6 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Events;
 using Inno.Core.Input;
 using Inno.Core.Logging;
-using Inno.Editor.Application;
 using Inno.Editor.Core;
 using Inno.Editor.Diagnostics;
 using Inno.Editor.Interactions;
@@ -38,7 +37,7 @@ public sealed partial class PlayModeLogRetentionTests : IDisposable
         m_console.Start();
         Directory.CreateDirectory(m_project);
         m_modules = new ModuleHost(
-            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorProductSession).Assembly) }
+            new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(PlayModeLogRetentionTests).Assembly) }
         );
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
         m_runtime = new EditorInteractionRuntime(
@@ -46,9 +45,9 @@ public sealed partial class PlayModeLogRetentionTests : IDisposable
             m_types,
             m_logRouter,
             [m_console],
-            builtIns: [
-                EditorModuleRegistration.Create(static () => new FakePlayMode()),
-                ..ApplicationModuleRegistrations.modules
+            moduleIDs: [
+                "test.play",
+                "play-log-retention"
             ]
         );
         m_runtime.Start();

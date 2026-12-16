@@ -108,15 +108,13 @@ public sealed class NativeProjectPanelHost : IDisposable
                 assets,
                 m_plugins,
                 m_settings,
-                new Inno.Editor.Scene.SceneDocumentStore(),
-                new Inno.Editor.Graph.GraphDocumentStore(),
                 reloads,
                 m_console
             ],
-            builtIns: [
-                ..Inno.Editor.Scene.SceneModuleRegistrations.modules,
-                EditorModuleRegistration.Create(static () => new NativeProjectPanelProbe()),
-                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule())
+            moduleIDs: [
+                "scene-workspace", "scene-queries", "scene-edits",
+                "tests.native-project-panels",
+                "graph.documents"
             ]
         );
         runtime.Start();

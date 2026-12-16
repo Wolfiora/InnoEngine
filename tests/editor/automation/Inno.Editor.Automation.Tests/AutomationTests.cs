@@ -346,10 +346,7 @@ public sealed partial class AutomationTests : IDisposable
         params object[] services
     ) {
         EditorInteractionRuntime runtime = resources.Own(
-            product.CreateInteractionRuntime(
-                [..services, new Inno.Editor.Scene.SceneDocumentStore()],
-                [..Inno.Editor.Scene.SceneModuleRegistrations.modules]
-            )
+            product.CreateInteractionRuntime(services, ["scene-workspace", "scene-queries", "scene-edits"])
         );
         runtime.Start();
         return runtime;

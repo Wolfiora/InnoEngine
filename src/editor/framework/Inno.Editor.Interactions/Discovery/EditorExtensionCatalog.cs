@@ -20,10 +20,9 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly Action m_extensionsChanged;
     private readonly EditorExtensionDiagnosticPublisher m_diagnostics = new();
     private readonly EditorInteractions m_interactions;
-    private readonly Dictionary<Type, EditorModuleRegistration> m_builtIns;
+    private readonly HashSet<string>? m_moduleIDs;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
-    private readonly Type[] m_visibleServiceTypes;
     private readonly EditorServiceCatalog m_services;
     private readonly EditorExtensionStateStore m_state;
     private readonly Dictionary<string, PanelState> m_panelStates = new(StringComparer.Ordinal);
@@ -40,14 +39,14 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         Logger log,
         IEnumerable<object> hostServices,
         Action extensionsChanged,
-        IEnumerable<EditorModuleRegistration>? builtIns
+        IEnumerable<string>? moduleIDs
     ) : base(types)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(extensionsChanged);
-        m_builtIns = (builtIns ?? []).ToDictionary(registration => registration.type);
+        m_moduleIDs = moduleIDs?.ToHashSet(StringComparer.Ordinal);
         m_context = context;
         m_interactions = interactions;
         m_log = log;
@@ -55,7 +54,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         m_hostServices = hostServices
             .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
             .ToArray();
-        m_visibleServiceTypes = m_hostServices.Select(static service => service.GetType()).Where(HasServiceApi).ToArray();
         m_services = new EditorServiceCatalog(interactions, m_hostServices);
         m_extensionsChanged = extensionsChanged;
         m_state = new EditorExtensionStateStore(
@@ -102,15 +100,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     protected override Snapshot Build(TypeCacheSnapshot types)
     {
         CapturePanelStates();
-        var classifier = new AssemblyClassifier();
         Type[] moduleTypes = types.GetTypesWithAttribute<EditorModuleAttribute>()
             .Select(typeRef => typeRef.Resolve(types))
             .Where(EditorExtensionActivator.CanDiscover)
-            .Where(type => (
-                !classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
-                || domain != AssemblyDomain.InnoInternal
-            ))
-            .Concat(m_builtIns.Keys)
+            .Where(type => m_moduleIDs is null || m_moduleIDs.Contains(type.GetCustomAttribute<EditorModuleAttribute>(false)!.id))
             .OrderBy(static type => type.FullName, StringComparer.Ordinal)
             .ToArray();
         var moduleIDs = new HashSet<string>(StringComparer.Ordinal);
@@ -130,7 +123,6 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             moduleTypes,
             types.types.Select(typeRef => typeRef.Resolve(types)).ToArray(),
             m_services,
-            m_builtIns,
             m_active
         );
         foreach (Type type in moduleTypes.Where(type => !activator.CanCreate(type)))
@@ -292,8 +284,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             );
         }
         var classifier = new AssemblyClassifier();
-        foreach (Type type in m_visibleServiceTypes)
+        foreach (object service in m_hostServices)
         {
+            Type type = service.GetType();
+            if (!type.IsVisible) continue;
             string assembly = type.Assembly.GetName().Name ?? string.Empty;
             bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
                            && domain == AssemblyDomain.InnoInternal;
@@ -604,15 +598,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             type.GetCustomAttribute<EditorModuleAttribute>(false)!,
             type,
             activator.CreateModule(type),
-            m_builtIns.ContainsKey(type),
+            classified && domain == AssemblyDomain.InnoInternal,
             pluginID
         );
     }
-
-    private static bool HasServiceApi(Type type)
-        => type.IsVisible && type.GetMembers(BindingFlags.Public | BindingFlags.Instance).Any(
-            static member => member.DeclaringType != typeof(object) && member is MethodInfo or PropertyInfo or FieldInfo or EventInfo
-        );
 
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)
     {

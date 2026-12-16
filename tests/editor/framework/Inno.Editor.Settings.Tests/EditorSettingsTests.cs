@@ -54,10 +54,11 @@ public sealed class EditorSettingsTests : IDisposable
             m_types,
             m_logs,
             [m_types, m_serialization, m_diagnostics, m_playMode, m_console],
-            builtIns: [
-                ..SettingsModuleRegistrations.consumers,
-                EditorModuleRegistration.Create(static () => new EditorSettings()),
-                EditorModuleRegistration.Create(static () => new SettingsCaptureModule())
+            moduleIDs: [
+                "diagnostics-logging",
+                "editor-job-budget",
+                "editor-settings",
+                "tests.settings-capture"
             ]
         );
         m_runtime.Start();

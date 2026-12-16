@@ -69,7 +69,7 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
                 types,
                 logs,
                 [identities, probe],
-                builtIns: [EditorModuleRegistration.Create(static () => new AutomationClientRetirementModule())]
+                moduleIDs: ["tests.automation.client-retirement"]
             )
         );
         runtime.Start();
