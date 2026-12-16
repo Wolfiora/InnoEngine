@@ -50,6 +50,11 @@ internal sealed class SerializedPropertyValueCodec
     ) {
         ArgumentNullException.ThrowIfNull(componentType);
         ArgumentNullException.ThrowIfNull(context);
+        // A missing behavior keeps its original properties in opaque serialized bytes.
+        if (componentType == typeof(MissingGameBehavior))
+        {
+            return [];
+        }
         const PropertyVisibility PERSISTENT = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
         return context.GetRequired<SerializationRegistry>()
             .GetMetadata(componentType).members

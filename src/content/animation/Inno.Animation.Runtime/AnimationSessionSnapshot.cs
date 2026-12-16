@@ -40,5 +40,32 @@ internal sealed class AnimationSessionSnapshot : ISerializable
 
         [SerializableProperty]
         internal AnimationEventMarker[] events { get; set; }
+
+        [SerializableProperty]
+        internal bool isController { get; set; }
+
+        [SerializableProperty]
+        internal Guid assetID { get; set; }
+
+        [SerializableProperty]
+        internal Guid defaultState { get; set; }
+
+        [SerializableProperty]
+        internal AnimationState[] states { get; set; }
+
+        [SerializableProperty]
+        internal AnimationParameter[] parameters { get; set; }
+
+        [SerializableProperty]
+        internal AnimationTransition[] transitions { get; set; }
+
+        [SerializableProperty]
+        internal AnimationBlendTree[] blendTrees { get; set; }
+
+        [SerializableProperty]
+        internal AnimationMotion[] motions { get; set; }
+
+        [SerializableProperty]
+        internal AnimationPlaybackSnapshot controller { get; set; }
     }
 }

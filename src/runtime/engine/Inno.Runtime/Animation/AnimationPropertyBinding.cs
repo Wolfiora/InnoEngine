@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using Inno.Animation;
 using Inno.Assets;
+using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.Scene;
@@ -110,6 +111,52 @@ public readonly record struct AnimationPropertyBinding(
     }
 
     /// <summary>
+    /// Decodes a captured property segment with its authored interpolation policy.
+    /// </summary>
+    /// <param name="types">
+    /// The active generation that supplies transition providers.
+    /// </param>
+    /// <param name="serialization">
+    /// The serialization owner for this generation.
+    /// </param>
+    /// <param name="assets">
+    /// The reference resolver belonging to the receiving world, if any.
+    /// </param>
+    /// <param name="valueType">
+    /// The exact declared property or channel value type previously resolved for this binding.
+    /// </param>
+    /// <param name="segment">
+    /// The borrowed key interval to evaluate.
+    /// </param>
+    /// <param name="value">
+    /// Receives the decoded property value.
+    /// </param>
+    /// <returns>
+    /// True when the interval has a value for this serialized property schema.
+    /// </returns>
+    public bool TryEvaluate(
+        TypeCatalog types,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver? assets,
+        Type valueType,
+        AnimationExtensionSegment segment,
+        out object? value
+    ) {
+        value = null;
+        if (segment.left?.value is not { } left || left.stableTypeID != componentTypeID)
+        {
+            return false;
+        }
+        value = Restore(serialization, assets, valueType, left);
+        if (segment.transitionID is { } id && segment.right?.value is { } right && right.stableTypeID == componentTypeID
+            && FindTransitions(types, valueType)?.TryGetValue(id, out AnimationPropertyTransition? transition) == true
+        ) {
+            value = transition.Evaluate(value, Restore(serialization, assets, valueType, right), segment.transitionProgress);
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Parses an extension binding identifier for a serialized member.
     /// </summary>
     /// <param name="id">
@@ -159,6 +206,26 @@ public readonly record struct AnimationPropertyBinding(
     /// </returns>
     public static bool IsEligible(SerializationMemberMetadata metadata)
         => (metadata.visibility & PropertyVisibility.Show) == PropertyVisibility.Show;
+
+    /// <summary>
+    /// Gets the numeric sample kind assignable to a Scene property or channel.
+    /// </summary>
+    /// <param name="valueType">
+    /// The declared value type.
+    /// </param>
+    /// <returns>
+    /// The supported numeric kind, or null for properties that require an extension payload.
+    /// </returns>
+    public static AnimationValueKind? GetNumericKind(Type valueType)
+        => valueType switch
+        {
+            _ when valueType == typeof(float) || valueType == typeof(double) => AnimationValueKind.Scalar,
+            _ when valueType == typeof(Vector2) => AnimationValueKind.Vector2,
+            _ when valueType == typeof(Vector3) => AnimationValueKind.Vector3,
+            _ when valueType == typeof(Vector4) => AnimationValueKind.Vector4,
+            _ when valueType == typeof(Quaternion) => AnimationValueKind.Quaternion,
+            _ => null
+        };
 
     /// <summary>
     /// Lists animatable channels supplied by the current generation for a property declaration.
@@ -251,40 +318,6 @@ public readonly record struct AnimationPropertyBinding(
     ) {
         SerializationContext context = references is null ? SerializationContext.empty : new AssetSerializationContext().Create(references);
         return serialization.Decode(key.data, reader => reader.Read("value", valueType), context);
-    }
-
-    internal void Apply(
-        GameObject owner,
-        TypeCatalog types,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver? assets,
-        AnimationExtensionSegment segment
-    ) {
-        if (segment.left?.value is not { } left || left.stableTypeID != componentTypeID
-            || Resolve(types, serialization) is not { } property
-        ) {
-            return;
-        }
-        GameBehavior? target = owner.GetComponents().FirstOrDefault(item => item.GetType() == property.component);
-        if (target is null)
-        {
-            return;
-        }
-        Type valueType = property.channel?.valueType ?? property.member.type;
-        object? value = Restore(serialization, assets, valueType, left);
-        if (segment.transitionID is { } id && segment.right?.value is { } right && right.stableTypeID == componentTypeID
-            && FindTransitions(types, valueType)?.TryGetValue(id, out AnimationPropertyTransition? transition) == true
-        ) {
-            value = transition.Evaluate(value, Restore(serialization, assets, valueType, right), segment.transitionProgress);
-        }
-        if (property.channel is { } channel)
-        {
-            channel.write(target, property.member, value);
-        }
-        else
-        {
-            property.member.SetValue(target, value);
-        }
     }
 
     private static Dictionary<string, AnimationPropertyTransition>? FindTransitions(

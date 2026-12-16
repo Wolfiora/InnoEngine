@@ -8,7 +8,6 @@ using Inno.Adapter.Audio;
 using Inno.Adapter.Input;
 using Inno.Adapter.Presentation;
 using Inno.Adapter.Storage;
-using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Audio;
@@ -427,6 +426,7 @@ internal sealed class EditorHost : ShellHost
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 new InputBackend(inputSource.CreateBackend),
                 owner,
+                productEngine ?? throw new InvalidOperationException("The Editor engine is not initialized."),
                 productProject ?? throw new InvalidOperationException("The Editor project is not initialized.")
             ),
             configureEditSession = options => options with
@@ -671,6 +671,7 @@ internal sealed class EditorHost : ShellHost
                         activeAudio,
                         input ?? throw new InvalidOperationException("Interactive previews require viewport input."),
                         owner,
+                        engineHost,
                         activeAuthoring
                     )
                 },
@@ -730,6 +731,7 @@ internal sealed class EditorHost : ShellHost
         IEditorAudioHost activeAudio,
         InputBackend inputBackend,
         RuntimeSession owner,
+        EngineHost engine,
         EditorProject activeAuthoring
     ) {
         ArgumentNullException.ThrowIfNull(activeAudio);
@@ -740,6 +742,7 @@ internal sealed class EditorHost : ShellHost
         return m_composition.CreateSessionServices(
             new EngineSessionComposition(
                 owner,
+                DefaultEngine.CreateAnimationOptions(owner, engine),
                 adapters,
                 adapterSelection,
                 inputBackend,

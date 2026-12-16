@@ -114,7 +114,7 @@ public sealed partial class AnimationDocuments : EditorModule
     public Guid GetRevision(Guid assetID) => drafts.GetDraft(assetID).revision;
 
     /// <summary>
-    /// Finds a detached sample of the selected animator playing the given animation.
+    /// Finds a detached sample of the selected scene object playing the given animation.
     /// </summary>
     /// <param name="context">
     /// The editor workspace supplying the active scenes and selection.
@@ -141,27 +141,24 @@ public sealed partial class AnimationDocuments : EditorModule
             interest.SetTargets([]);
             return null;
         }
-        Guid animatorTypeID = m_types.GetTypeRef(typeof(PropertyAnimator)).stableID;
-        EditorObjectReference[] animators = snapshot.kind switch
+        EditorObjectReference? owner = snapshot.kind switch
         {
-            SceneObjectKind.Component when snapshot.typeID == animatorTypeID => [selected],
-            SceneObjectKind.Object => [.. queries.GetComponents(selected, count: 1000)
-                .Where(component => component.typeID == animatorTypeID)
-                .Select(component => component.reference)],
-            _ => []
+            SceneObjectKind.Object => selected,
+            SceneObjectKind.Component => snapshot.parent,
+            _ => null
         };
-        interest.SetTargets(animators);
-        return animators.Select(reference => GetPlayback(queries, reference, assetID)).FirstOrDefault(static sample => sample is not null);
+        interest.SetTargets(owner.HasValue ? [owner.Value] : []);
+        return owner is { } reference ? GetPlayback(queries, reference, assetID) : null;
     }
 
     /// <summary>
-    /// Reads sampled playback for an exact animator without waiting for the worker.
+    /// Reads sampled playback for an exact scene object without waiting for the worker.
     /// </summary>
     /// <param name="queries">
     /// The current scene projection.
     /// </param>
     /// <param name="reference">
-    /// The exact animator reference.
+    /// The exact scene object reference.
     /// </param>
     /// <param name="assetID">
     /// The required controller asset.
@@ -175,22 +172,36 @@ public sealed partial class AnimationDocuments : EditorModule
         EditorObjectReference reference,
         Guid assetID
     ) {
-        if (queries.playPropertyVersion is null || queries.FindHierarchyTarget(reference) is not { isMissing: false } target
-            || target.typeID != m_types.GetTypeRef(typeof(PropertyAnimator)).stableID
+        if (queries.playPropertyVersion is null
+            || queries.FindHierarchyTarget(reference) is not { kind: SceneObjectKind.Object, isMissing: false }
         ) {
             return null;
         }
         ScenePropertySnapshot? row = queries.GetProperties(reference)
-            .FirstOrDefault(static member => member.inspection.name == nameof(PropertyAnimator.playbackProjection));
+            .FirstOrDefault(static member => member.inspection.name == nameof(AnimationPlaybackProjection));
         if (row?.json is not { } json || json == "null")
         {
             return null;
         }
         using SerializationGeneration generation = m_serialization.CaptureGeneration();
-        return m_editorValueCodec.ReadJson(json, typeof(AnimationPlaybackProjection), m_serialization)
-               is AnimationPlaybackProjection sample && sample.assetID == assetID
-               ? new AnimationPlaybackView(reference, sample)
-               : null;
+        if (m_editorValueCodec.ReadJson(json, typeof(AnimationPlaybackProjection[]), m_serialization)
+            is not AnimationPlaybackProjection[] samples
+        ) {
+            return null;
+        }
+        AnimationPlaybackView? match = null;
+        foreach (AnimationPlaybackProjection sample in samples)
+        {
+            if (sample.assetID == assetID)
+            {
+                if (match is not null)
+                {
+                    return null;
+                }
+                match = new AnimationPlaybackView(reference, sample);
+            }
+        }
+        return match;
     }
 
     /// <inheritdoc/>

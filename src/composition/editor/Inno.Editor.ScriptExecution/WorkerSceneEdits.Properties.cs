@@ -39,6 +39,11 @@ internal sealed partial class WorkerSceneEdits
             }
             rows.Add(Capture(property));
         }
+        if (target is GameObject gameObject && rows.Count < ScriptExecutionInspection.PROPERTY_LIMIT
+            && CaptureAnimation(gameObject) is { } animation
+        ) {
+            rows.Add(animation);
+        }
         return new(identity, address, rows.ToImmutable());
 
         ScriptExecutionProperty Capture(SerializedProperty property)

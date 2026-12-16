@@ -19,6 +19,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -183,7 +184,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RuntimeModuleFactory.For<RenderModule>(),
                         renderOutput,
                         new InputBackend(() => inputBackend),
-                        new AnimationRuntimeOptions()
+                        DefaultEngine.CreateAnimationOptions(session, host)
                     ];
                     if (kind == RuntimeSessionKind.Preview)
                     {

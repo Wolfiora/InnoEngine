@@ -9,6 +9,25 @@ namespace Inno.Animation;
 public sealed class AnimationBindingProviderAttribute : Attribute
 {
     /// <summary>
+    /// Declares a provider for an authored extension track.
+    /// </summary>
+    /// <param name="id">
+    /// Globally unique stable extension identifier.
+    /// </param>
+    /// <param name="bindingID">
+    /// Stable extension track binding protocol.
+    /// </param>
+    public AnimationBindingProviderAttribute(
+        string id,
+        string bindingID
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        this.id = id;
+        this.bindingID = new AnimationBindingID(bindingID);
+        this.isExtension = true;
+    }
+
+    /// <summary>
     /// Declares one provider and the value protocol it implements.
     /// </summary>
     /// <param name="id">
@@ -53,4 +72,9 @@ public sealed class AnimationBindingProviderAttribute : Attribute
     /// Gets the accepted value representation.
     /// </summary>
     public AnimationValueKind kind { get; }
+
+    /// <summary>
+    /// Gets whether the binding handles an extension segment instead of a numeric value kind.
+    /// </summary>
+    public bool isExtension { get; }
 }

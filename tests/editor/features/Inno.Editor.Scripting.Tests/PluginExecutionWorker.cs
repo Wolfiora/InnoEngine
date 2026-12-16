@@ -8,12 +8,14 @@ using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage.FileSystem;
+using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Input;
@@ -169,6 +171,10 @@ internal sealed class PluginExecutionWorker(
             else if (scenario == "scene")
             {
                 CheckScene(host, session, request.deltaTime);
+            }
+            else if (scenario == "animation")
+            {
+                RunAnimation(host, trace);
             }
             else
             {
@@ -338,5 +344,28 @@ internal sealed class PluginExecutionWorker(
 
         Assert.Equal(new TextInputArea(6f, 8f, 1f, 18f), input.textInputRequest!.area);
         Assert.Equal("input ready", scene.name);
+    }
+
+    private static void RunAnimation(
+        EngineHost host,
+        string trace
+    ) {
+        using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createServices = owner =>
+            [
+                RuntimeModuleFactory.For<AnimationModule>(),
+                DefaultEngine.CreateAnimationOptions(owner, host)
+            ]
+        });
+        using IDisposable scope = session.EnterExecutionScope();
+        TypeCacheSnapshot types = host.types.current;
+        Type driver = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "AnimationDriver");
+        GameObject owner = SceneManager.LoadNewScene("Animation").CreateObject("Before");
+        owner.AddComponent(driver);
+        session.Tick(0.1f);
+        File.WriteAllLines(trace + ".results", [owner.name]);
     }
 }
