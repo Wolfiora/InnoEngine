@@ -168,6 +168,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).succeeded);
         Assert.Equal("Tick 1", Assert.Single(previews.Capture()).name);
         Assert.DoesNotContain(viewportID, rendering.released);
+        EditorPreviewSnapshot beforeReload = Assert.Single(previews.Capture());
         version = 2;
         deferActivation = true;
         Install(fixture.projectRoot, fixture.host.serialization);
@@ -205,6 +206,15 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             EditorActionStatus.TargetUnavailable,
             client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [scene])).status
         );
+        PumpEditorUntil(fixture, runtime, () => previews.Capture().Count == 1, () => "Waiting for the new preview generation");
+        EditorPreviewSnapshot restored = Assert.Single(previews.Capture());
+        Assert.Equal(beforeReload.id, restored.id);
+        Assert.Equal(beforeReload.randomSeed, restored.randomSeed);
+        Assert.Equal(beforeReload.paused, restored.paused);
+        Assert.NotEqual(scene, restored.scene);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [restored.scene])).succeeded);
+        Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
+        Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [restored.scene])).succeeded);
         VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
 
         ScriptCompilationResult AwaitCompilation(ScriptCompilationResult? previousResult)
@@ -648,13 +658,44 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
 
     private static string RuntimeSource(int version) => $$"""
         using InnoEngine.Input;
+        using InnoEngine.Runtime;
         using InnoEngine.Reflection;
         using InnoEngine.Scene;
+
+        [RuntimeModule("preview.broken", order = -100)]
+        public sealed class Broken : RuntimeModule
+        {
+            private int m_attempts;
+            internal static bool attempted;
+            internal static bool repeated;
+            protected override void OnUpdate(RuntimeContext context)
+            {
+                attempted = true;
+                repeated |= ++m_attempts > 1;
+                throw new System.InvalidOperationException("Preview service failure");
+            }
+        }
+
+        [RuntimeModule("preview.consumer", order = -99)]
+        public sealed class Consumer : RuntimeModule
+        {
+            internal static bool updated;
+            protected override void OnStart(RuntimeContext context) => context.modules.Get<Broken>();
+            protected override void OnUpdate(RuntimeContext context) => updated = true;
+        }
 
         [StableTypeID("3aa0522b-c5f2-4799-a15f-caa633b098b2")]
         public sealed class PreviewSystem : GameSystem
         {
-            protected override void OnUpdate() => scene.name = Input.snapshot.IsKeyDown(KeyCode.A) ? "Key {{version}}" : "Tick {{version}}";
+            protected override void OnUpdate()
+            {
+                if (!Broken.attempted || Broken.repeated || Consumer.updated)
+                {
+                    scene.name = "Fault isolation failed";
+                    return;
+                }
+                scene.name = Input.snapshot.IsKeyDown(KeyCode.A) ? "Key {{version}}" : "Tick {{version}}";
+            }
         }
         """;
 

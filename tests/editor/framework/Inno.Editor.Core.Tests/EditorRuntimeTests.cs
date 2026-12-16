@@ -2,13 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
+using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Input;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
@@ -81,11 +85,10 @@ public sealed partial class EditorRuntimeTests : IDisposable
         MetadataAction.targetTypeReadCount = 0;
         MetadataAction.throwWhenRead = false;
         NeutralHistoryHandler.rejectUndo = false;
-        ADisposeObserverModule.historyAvailableDuringStop = false;
-        ADisposeObserverModule.historyDisposedDuringDispose = false;
-        ADisposeObserverModule.disposeCount = 0;
-        ZThrowingDisposeModule.disposeCount = 0;
-        ZThrowingDisposeModule.throwOnDispose = false;
+        AStopObserverModule.historyAvailableDuringStop = false;
+        AStopObserverModule.stopCount = 0;
+        ZThrowingStopModule.stopCount = 0;
+        ZThrowingStopModule.throwOnStop = false;
         ShutdownOrder.events.Clear();
         ChainDependentModule.startCycle = false;
         m_runtime = CreateRuntime(new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")));
@@ -195,7 +198,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void ModuleContextResolvesStartedDependenciesDuringStartupAndShutdown()
     {
         IEditorModules modules = m_runtime.context.modules;
-        ADisposeObserverModule consumer = modules.Get<ADisposeObserverModule>();
+        AStopObserverModule consumer = modules.Get<AStopObserverModule>();
         Assert.Same(modules.Get<TestModule>(), consumer.startedDependency);
         Assert.False(consumer.foundSelfDuringStart);
         Assert.False(modules.TryGet<IEditorModules>(out _));
@@ -594,16 +597,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void ShutdownDetachesPanelsBeforeStoppingModulesThenDisposesInteractionsAndExtensions()
     {
-        ZThrowingDisposeModule.throwOnDispose = true;
+        IEditorHistory history = m_runtime.interactions.history;
+        ZThrowingStopModule.throwOnStop = true;
         AggregateException failure = Assert.Throws<AggregateException>(m_runtime.Dispose);
-        Assert.Contains("Injected extension disposal failure", failure.ToString());
+        Assert.Contains("Injected module stop failure", failure.ToString());
         Assert.Equal(GenerationState.Faulted, m_modules.generations.state);
         Assert.Throws<InvalidOperationException>(() => m_modules.generations.EnsureReady("reload after failed extension retirement"));
-        Assert.True(ADisposeObserverModule.historyAvailableDuringStop);
-        Assert.True(ADisposeObserverModule.historyDisposedDuringDispose);
+        Assert.True(AStopObserverModule.historyAvailableDuringStop);
+        Assert.Throws<ObjectDisposedException>(() => history.BeginTransaction("Disposed probe"));
         Assert.True(ShutdownOrder.events.IndexOf("panel.detach") < ShutdownOrder.events.IndexOf("module.stop"));
-        Assert.Equal(1, ADisposeObserverModule.disposeCount);
-        Assert.Equal(1, ZThrowingDisposeModule.disposeCount);
+        Assert.Equal(1, AStopObserverModule.stopCount);
+        Assert.Equal(1, ZThrowingStopModule.stopCount);
     }
 
     [Fact]
@@ -664,7 +668,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
             Assert.Contains(panelFailure ? "Injected panel detach failure" : "Injected module stop failure", failure.ToString());
             Assert.Equal(1, TestModule.stopCount);
             Assert.Equal(1, TestPanel.detachCount);
-            Assert.Equal(1, ADisposeObserverModule.disposeCount);
+            Assert.Equal(1, AStopObserverModule.stopCount);
             Assert.Equal(GenerationState.Faulted, m_modules.generations.state);
             m_runtime.Dispose();
             Assert.Equal(1, TestModule.stopCount);
@@ -679,14 +683,15 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void PendingPanelAndModuleDrainBeforeHistoryAndExtensionResourcesAreDisposed()
     {
+        IEditorHistory history = m_runtime.interactions.history;
         TestPanel.pendingDetaches = 2;
         TestModule.pendingStops = 2;
         m_runtime.Dispose();
         Assert.Equal(3, TestPanel.detachCount);
         Assert.Equal(3, TestModule.stopCount);
-        Assert.True(ADisposeObserverModule.historyAvailableDuringStop);
-        Assert.True(ADisposeObserverModule.historyDisposedDuringDispose);
-        Assert.Equal(1, ADisposeObserverModule.disposeCount);
+        Assert.True(AStopObserverModule.historyAvailableDuringStop);
+        Assert.Throws<ObjectDisposedException>(() => history.BeginTransaction("Disposed probe"));
+        Assert.Equal(1, AStopObserverModule.stopCount);
         Assert.Equal(GenerationState.Ready, m_modules.generations.state);
         Assert.Equal(
             new[] { "panel.detach", "panel.detach", "panel.detach", "module.stop", "module.stop", "module.stop" },
@@ -771,6 +776,29 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.DoesNotContain("Payload=", document);
     }
 
+    [Fact]
+    public void UpdateWorkRetainsTheModuleUntilItDrainsAndDoesNotRepeatStop()
+    {
+        EditorContext context = m_runtime.context;
+        using var module = new WorkingModule();
+        module.Start(context);
+        module.Update(context);
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => module.running.Task.IsCompleted, TimeSpan.FromSeconds(5)));
+            Assert.Throws<RetirementPendingException>(() => module.Stop(context));
+            Assert.Equal(1, module.stops);
+        }
+        finally
+        {
+            module.release.TrySetResult();
+        }
+        Assert.True(SpinWait.SpinUntil(() => module.work!.IsCompleted, TimeSpan.FromSeconds(5)));
+        module.Stop(context);
+        Assert.Equal(1, module.stops);
+        Assert.Equal(0, module.notifications);
+    }
+
     private EditorInteractionRuntime CreateRuntime(
         EditorContext context,
         params object[] hostServices
@@ -780,14 +808,14 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_logs,
         [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices],
         moduleIDs: [
-            "tests.dispose-observer",
+            "tests.stop-observer",
             "tests.chain-b",
             "tests.chain-a",
             "tests.cycle-b",
             "tests.following-update",
             "tests.state",
             "tests.update-barrier",
-            "tests.throwing-dispose"
+            "tests.throwing-stop"
         ]
     );
 
@@ -796,6 +824,27 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         Assert.True(m_identities.Register(value));
         return value;
+    }
+
+    private sealed class WorkingModule : EditorModule
+    {
+        internal readonly TaskCompletionSource running = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int stops;
+        internal int notifications;
+        internal Task? work;
+
+        protected override void OnUpdate(EditorContext context)
+        {
+            context.moduleStopped += _ => notifications++;
+            work = JobResourceManager.instance.RunIOAsync(async () =>
+            {
+                running.SetResult();
+                await release.Task.ConfigureAwait(false);
+            });
+        }
+
+        protected override void OnStop(EditorContext context) => stops++;
     }
 
     private sealed class StopObserver : EditorModule

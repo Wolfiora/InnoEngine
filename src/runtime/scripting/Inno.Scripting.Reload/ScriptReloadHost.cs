@@ -47,6 +47,7 @@ public sealed class ScriptReloadHost : IDisposable
     private readonly CancellationToken m_lifetimeToken;
     private ScriptCodeDeployment[] m_activeModules = [];
     private ScriptCompilationResult? m_deployment;
+    private string? m_recoveredFingerprint;
     private Task m_discard = Task.CompletedTask;
     private Task<ScriptAuthoringSession.Worker>? m_staging;
     private PendingReload? m_stagingRequest;
@@ -351,6 +352,24 @@ public sealed class ScriptReloadHost : IDisposable
     public void ReconcileInputs()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_authoring.TakeUpdateFailure() is { } failure)
+        {
+            bool recover = failure.fingerprint is { } fingerprint && fingerprint != m_recoveredFingerprint
+                           && !isFaulted && !isCompilationPending && !isCompiling;
+            if (recover)
+            {
+                m_recoveredFingerprint = failure.fingerprint;
+                ReloadScripting();
+            }
+            m_activationDiagnostics.Publish(
+                new Diagnostic(
+                    "INNO-EXT-UPDATE",
+                    recover ? failure.message + " Restarting the authoring worker once." : failure.message,
+                    DiagnosticSeverity.Error,
+                    semanticID: "authoring"
+                )
+            );
+        }
         if (m_assets.isInitialized && m_options.autoCompile)
         {
             m_assets.Update();
@@ -807,7 +826,8 @@ public sealed class ScriptReloadHost : IDisposable
             .Where(report => report.source == m_activationSource)
             .SelectMany(static report => report.diagnostics)
         ) {
-            if (diagnostic.semanticID is { } owner && resolved.Contains(owner)
+            if (diagnostic.code == "INNO-EXT-UPDATE"
+                || diagnostic.semanticID is { } owner && resolved.Contains(owner)
                 || diagnostic.origin?.providerID is { } provider && !installed.Contains(provider)
             ) {
                 m_activationDiagnostics.Resolve(diagnostic.code, diagnostic.semanticID, diagnostic.objectID);
@@ -1182,7 +1202,7 @@ public sealed class ScriptReloadHost : IDisposable
         }
         ScriptCompilationResult candidate = pending.compilation;
         if (pending.request == ScriptReloadRequest.Recompile && activeCompilation?.outputDirectory == candidate.outputDirectory
-            && m_deployment is not null
+            && m_deployment is not null && m_authoring.processID.HasValue
         ) {
             return new ReloadPlan([], []);
         }

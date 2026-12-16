@@ -27,6 +27,7 @@ public sealed class ScriptAuthoringSession : IDisposable
     private readonly string? m_entryAssembly;
     private Task m_retirement = Task.CompletedTask;
     private volatile Worker? m_active;
+    private (string fingerprint, string message)? m_workerFailure;
     private long m_nextRevision;
     private volatile bool m_disposed;
 
@@ -126,15 +127,9 @@ public sealed class ScriptAuthoringSession : IDisposable
     ) {
         Worker? worker = m_active;
         if (worker is null || worker.revision != revision) return;
-        if (worker.frameFailure is { } failure)
+        if (RetireFailedWorker(worker) is { } failure)
         {
-            lock (m_sync)
-            {
-                if (m_active != worker) return;
-                m_active = null;
-                Retire(worker);
-            }
-            throw new InvalidOperationException($"Authoring generation {revision} stopped updating: {failure}");
+            throw new InvalidOperationException(failure);
         }
         worker.Advance(new AuthoringFrame(deltaTime, totalTime, isFocused));
     }
@@ -422,6 +417,21 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
     }
 
+    internal (string? fingerprint, string message)? TakeUpdateFailure()
+    {
+        lock (m_sync)
+        {
+            if (m_active is { } worker)
+            {
+                RetireFailedWorker(worker);
+                if (worker.TakeUpdateError() is { } error) return (null, error);
+            }
+            if (m_workerFailure is not { } failure) return null;
+            m_workerFailure = null;
+            return failure;
+        }
+    }
+
     private async Task<T> ReadAsync<T>(
         long generation,
         AuthoringRequest request,
@@ -438,6 +448,20 @@ public sealed class ScriptAuthoringSession : IDisposable
             throw new InvalidOperationException("The authoring provider retired during the operation.");
         }
         return JsonSerializer.Deserialize<T>(bytes) ?? throw new InvalidDataException("Missing authoring response.");
+    }
+
+    private string? RetireFailedWorker(Worker worker)
+    {
+        if (worker.failure is not { } reason) return null;
+        lock (m_sync)
+        {
+            if (m_active != worker) return null;
+            m_active = null;
+            string message = $"Authoring generation {worker.revision} stopped updating: {reason}";
+            m_workerFailure = (worker.fingerprint, message);
+            Retire(worker);
+            return message;
+        }
     }
 
     private void Retire(Worker? worker)
@@ -468,6 +492,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         private int m_pendingFrames;
         private float m_deferredTime;
         private volatile string? m_frameFailure;
+        private string? m_updateError;
 
         internal Worker(
             ScriptRoleClient client,
@@ -485,7 +510,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
 
         /// <inheritdoc/>
-        public bool isAvailable => !m_revoked.Task.IsCompleted && m_frameFailure is null;
+        public bool isAvailable => !m_revoked.Task.IsCompleted && failure is null;
 
         /// <inheritdoc/>
         public string fingerprint { get; private set; } = string.Empty;
@@ -526,7 +551,13 @@ public sealed class ScriptAuthoringSession : IDisposable
         internal ScriptRoleClient client { get; }
         internal long revision { get; }
         internal Task retirement { get; }
-        internal string? frameFailure => m_frameFailure;
+
+        internal string? failure
+            => m_frameFailure ?? (m_manifest is not null && !client.processID.HasValue
+                                  ? "The authoring process exited."
+                                  : null);
+
+        internal string? TakeUpdateError() => Interlocked.Exchange(ref m_updateError, null);
 
         internal void Advance(AuthoringFrame frame)
         {
@@ -636,9 +667,14 @@ public sealed class ScriptAuthoringSession : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
                 AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(result);
+                if (request.frame.HasValue && response?.error is { } message)
+                {
+                    Interlocked.CompareExchange(ref m_updateError, message, null);
+                    return [];
+                }
                 return response?.payload ?? throw new InvalidOperationException(response?.error ?? "Missing authoring response.");
             }
-            catch (Exception failure) when (request.frame.HasValue && isAvailable)
+            catch (Exception failure) when (request.frame.HasValue && !m_revoked.Task.IsCompleted)
             {
                 // Fence queued requests before the client can relaunch a worker without its deployment.
                 m_frameFailure = failure is OperationCanceledException
@@ -747,6 +783,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         public Publication Complete()
         {
             session.m_active = candidate;
+            session.m_workerFailure = null;
             session.Retire(previous);
             return this;
         }

@@ -32,9 +32,6 @@ internal sealed class EditorJobBudgetModule : EditorModule
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => Release();
 
-    /// <inheritdoc/>
-    protected override void OnDispose() => Release();
-
     private void Apply(EditorSettings current)
     {
         int capacity = m_budget.Resolve(

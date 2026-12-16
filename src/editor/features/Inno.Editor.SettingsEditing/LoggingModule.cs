@@ -37,11 +37,6 @@ internal sealed class LoggingModule : EditorModule
     /// </param>
     protected override void OnStop(EditorContext context) => m_settingsSubscription?.Dispose();
 
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose() => m_settingsSubscription?.Dispose();
-
     private void ApplySettings(EditorSettings settings)
         => m_console.clearOnPlay = ClearConsoleOnPlaySetting.Get(settings.Get(ClearConsoleOnPlaySetting.PATH));
 }

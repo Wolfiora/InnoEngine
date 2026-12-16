@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
 using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Editor.Core;
@@ -93,7 +94,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             {
                 return EditorScriptCompilationState.Compiling;
             }
-            if (m_activationFailure is not null)
+            if (m_activationFailure is not null || workerUnavailable)
             {
                 return EditorScriptCompilationState.Failed;
             }
@@ -139,7 +140,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     /// <inheritdoc/>
     public ScriptCompilationResult? authoringCompilation
-        => !m_stopping && m_manager is { isFaulted: false } && !isCompiling ? m_manager.activeCompilation : null;
+        => !m_stopping && m_manager is { isFaulted: false } && !isCompiling && !workerUnavailable ? m_manager.activeCompilation : null;
 
     /// <summary>
     /// Gets the ticket for the newest accepted compilation, or null when idle; rejected requests do not replace it.
@@ -356,11 +357,6 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// </param>
     protected override void OnStop(EditorContext context) => DisposeManager();
 
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose() => DisposeManager();
-
     internal void ReloadScripting()
     {
         if (canReload)
@@ -376,6 +372,9 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             QueueReload(static manager => manager.ReloadPlugins(), supersedeCurrentTicket: true);
         }
     }
+
+    private bool workerUnavailable
+        => m_manager?.activeCompilation is { moduleDeployments.Count: > 0 } && !m_authoring.processID.HasValue;
 
     private bool hasActiveWork
         => m_showCompilation || m_compilation is not null
@@ -636,18 +635,25 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         if (m_liveProjection is { } projection)
         {
             projection.cancellation.Cancel();
+            if (!projection.work.IsCompleted)
+            {
+                throw new RetirementPendingException("The live script projection is draining.");
+            }
             FinishLiveProjection(projection);
+        }
+        if (m_compilation is { IsCompleted: false })
+        {
+            manager.CancelCompilation(manager.progress.operationID);
+            throw new RetirementPendingException("The active script compilation is draining.");
+        }
+        manager.Dispose();
+        if (!manager.retirement.IsCompleted || !m_playRetirement.IsCompleted)
+        {
+            throw new RetirementPendingException("Script execution workers are retiring.");
         }
         try
         {
-            try
-            {
-                manager.Dispose();
-            }
-            finally
-            {
-                manager.retirement.GetAwaiter().GetResult();
-            }
+            Task.WhenAll(manager.retirement, m_playRetirement).GetAwaiter().GetResult();
         }
         finally
         {

@@ -12,7 +12,8 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 /// <remarks>
 /// Declare a public parameterless constructor. Cache services and dependencies from OnStart only until OnStop.
-/// Host event subscriptions made during OnStart retire on failed startup or completed stop.
+/// Callback subscriptions retire with the module. Core Jobs cancels waiting admissions and retains the
+/// module until admitted work finishes. Release script-owned resources and signal running work in OnStop.
 /// The host discards stopped instances.
 /// Persistent <see cref="SerializablePropertyAttribute"/> members are restored before startup.
 /// The editor saves them under the module's declared ID in the project.
@@ -22,6 +23,7 @@ public abstract class EditorModule : IDisposable, ISerializable
     private readonly List<Exception> m_retirementFailures = [];
     private LifetimeScope? m_subscriptions;
     private bool m_started;
+    private bool m_stopCompleted;
     private bool m_disposed;
     private bool m_active;
     private EditorContext? m_context;
@@ -70,7 +72,8 @@ public abstract class EditorModule : IDisposable, ISerializable
         }
         catch
         {
-            m_subscriptions.Dispose();
+            m_subscriptions.Cancel();
+            if (m_subscriptions.isQuiescent) m_subscriptions.Dispose();
             throw;
         }
     }
@@ -99,6 +102,7 @@ public abstract class EditorModule : IDisposable, ISerializable
         {
             throw new InvalidOperationException($"Editor module '{GetType().FullName}' is not started.");
         }
+        using IDisposable binding = m_subscriptions!.EnterObserverScope();
         InvokeCallback(context, OnUpdate);
     }
 
@@ -130,20 +134,24 @@ public abstract class EditorModule : IDisposable, ISerializable
             return;
         }
         m_active = false;
-        try
+        TryRetire(m_subscriptions!.Cancel);
+        if (!m_stopCompleted)
         {
-            InvokeCallback(context, OnStop);
+            TryRetire(() => InvokeCallback(context, OnStop));
+            m_stopCompleted = true;
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        TryRetire(m_subscriptions.Dispose);
+        m_subscriptions = null;
+        m_started = false;
+        m_stopCompleted = false;
+        m_context = null;
+        context.NotifyModuleStopped(this);
+        if (m_retirementFailures.Count > 0)
         {
-            throw;
+            var failure = new AggregateException("Editor module retirement failed.", m_retirementFailures);
+            m_retirementFailures.Clear();
+            throw failure;
         }
-        catch
-        {
-            CompleteStop(context);
-            throw;
-        }
-        CompleteStop(context);
     }
 
     void IDisposable.Dispose()
@@ -154,39 +162,10 @@ public abstract class EditorModule : IDisposable, ISerializable
         }
         if (m_context is not null)
         {
-            try
-            {
-                Stop(m_context);
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                m_retirementFailures.Add(exception);
-            }
-        }
-        try
-        {
-            OnDispose();
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            m_retirementFailures.Add(exception);
+            Stop(m_context);
         }
         m_disposed = true;
         GC.SuppressFinalize(this);
-        if (m_retirementFailures.Count > 0)
-        {
-            var failure = new AggregateException("Editor module retirement failed.", m_retirementFailures);
-            m_retirementFailures.Clear();
-            throw failure;
-        }
     }
 
     /// <summary>
@@ -253,21 +232,26 @@ public abstract class EditorModule : IDisposable, ISerializable
     [ScriptingApiIgnore]
     protected virtual void Restore(EditorState state) {}
 
-    /// <summary>
-    /// Releases resources owned by this module after it has stopped and left the active extension
-    /// generation.
-    /// </summary>
-    protected virtual void OnDispose() {}
-
-    internal void ConfigurationChanged(EditorContext context) => InvokeCallback(context, OnConfigurationChanged);
-
-    private void CompleteStop(EditorContext context)
+    internal void ConfigurationChanged(EditorContext context)
     {
-        m_subscriptions?.Dispose();
-        m_subscriptions = null;
-        m_started = false;
-        m_context = null;
-        context.NotifyModuleStopped(this);
+        using IDisposable? binding = m_subscriptions?.EnterObserverScope();
+        InvokeCallback(context, OnConfigurationChanged);
+    }
+
+    private void TryRetire(Action release)
+    {
+        try
+        {
+            release();
+        }
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            m_retirementFailures.Add(exception);
+        }
     }
 
     private void InvokeCallback(

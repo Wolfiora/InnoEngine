@@ -1291,6 +1291,64 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
 
     [Fact]
     [Trait("ProcessIsolation", "Required")]
+    public void IsolatedEditorModuleFaultStopsItsConsumersAndReportsOnce()
+    {
+        m_fixture.Write("Fault.editor.cs", """
+            using InnoEditor.Authoring;
+            using InnoEditor.Interactions;
+
+            [EditorModule("test.consumer")]
+            public sealed class Consumer : EditorModule
+            {
+                internal static int calls;
+                protected override void OnStart(EditorContext context) => context.modules.Get<Provider>();
+                protected override void OnUpdate(EditorContext context) => calls++;
+            }
+            [EditorModule("test.provider")]
+            public sealed class Provider : EditorModule
+            {
+                internal static int calls;
+                protected override void OnUpdate(EditorContext context)
+                {
+                    calls++;
+                    throw new System.InvalidOperationException("isolated provider failure");
+                }
+            }
+            [EditorModule("test.healthy")]
+            public sealed class Healthy : EditorModule
+            {
+                internal static int calls;
+                protected override void OnUpdate(EditorContext context) => calls++;
+            }
+            public sealed class FrameQuery : IAuthoringTextQuery
+            {
+                public AuthoringTextQuery query => new("test.frame", "Reads callback counts.");
+                public string Capture() => $"{Provider.calls}/{Consumer.calls}/{Healthy.calls}";
+            }
+            """);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+        using EditorInteractionRuntime runtime = CreateAuthoringWorkbench(reloads);
+        runtime.Start();
+        IEditorQueries queries = runtime.interactions;
+        var request = new EditorQueryRequest(Assert.Single(queries.DescribeQueries("test.frame")).query);
+        runtime.Update(new EditorFrame());
+        runtime.Update(new EditorFrame());
+        Assert.Equal("1/0/2", queries.CaptureQuery(request).value);
+        reload.ReconcileInputs();
+        Assert.Contains(
+            m_fixture.host.diagnostics.Capture().SelectMany(report => report.diagnostics),
+            item => item.code == "INNO-EXT-UPDATE" && item.message.Contains("test.provider", StringComparison.Ordinal)
+        );
+        Assert.False(reload.isCompilationPending);
+    }
+
+    [Fact]
+    [Trait("ProcessIsolation", "Required")]
     public void StalledEditorUpdateRetiresTheWorkerAndAllowsReplacement()
     {
         m_fixture.Write("Stalled.editor.cs", """
@@ -1348,12 +1406,14 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
             public abstract class Tool : EditorModule
             {
+                protected override void OnDispose() {}
                 protected void Register(System.IDisposable resource) => Own(resource);
             }
             """);
         ScriptCompilationResult result = m_fixture.Compile();
         Assert.False(result.success);
         Assert.Equal(3, result.diagnostics.Count(item => item.id == "CS0103" && item.message.Contains("Own", StringComparison.Ordinal)));
+        Assert.Contains(result.diagnostics, item => item.id == "CS0115" && item.message.Contains("OnDispose", StringComparison.Ordinal));
     }
 
     [Fact]

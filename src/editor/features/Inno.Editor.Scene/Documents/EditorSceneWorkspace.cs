@@ -256,33 +256,32 @@ internal sealed partial class EditorSceneWorkspace :
     /// </param>
     protected override void OnStop(EditorContext context)
     {
-        if (!m_isAttached)
-        {
-            return;
-        }
         try
         {
-            m_playModeSession?.Dispose();
+            if (!m_isAttached)
+            {
+                return;
+            }
+            try
+            {
+                m_playModeSession?.Dispose();
+            }
+            finally
+            {
+                Detach();
+                m_store.attachments--;
+                if (m_store.attachments == 0)
+                {
+                    Clear();
+                    m_runtimeSession.scenes.UnloadAllScenes();
+                }
+            }
         }
         finally
         {
-            Detach();
-            m_store.attachments--;
-            if (m_store.attachments == 0)
-            {
-                Clear();
-                m_runtimeSession.scenes.UnloadAllScenes();
-            }
+            m_retired = true;
+            m_diagnostics.Dispose();
         }
-    }
-
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose()
-    {
-        m_retired = true;
-        m_diagnostics.Dispose();
     }
 
     internal IDisposable EnterSceneExecutionScope()

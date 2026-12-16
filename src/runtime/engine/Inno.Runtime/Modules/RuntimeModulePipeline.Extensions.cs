@@ -51,8 +51,10 @@ public sealed partial class RuntimeModulePipeline
             {
                 RuntimeModuleID id = binding.descriptor.id;
                 oldBindings.TryGetValue(id, out Binding? prior);
-                if (prior?.implementation != binding.implementation || binding.descriptor.dependencies.Any(changed.Contains))
-                {
+                if (prior?.implementation != binding.implementation
+                    || active.GetValueOrDefault(id)?.quarantined == true
+                    || binding.descriptor.dependencies.Any(changed.Contains)
+                ) {
                     changed.Add(id);
                     if (active.ContainsKey(id) && (prior?.requiresRestart == true || binding.requiresRestart))
                     {
@@ -100,7 +102,15 @@ public sealed partial class RuntimeModulePipeline
         ) {
             if (previous is null || candidate.before is null) return;
             HashSet<Entry> retained = pipeline.m_entries.ToHashSet();
-            previous.release.AddRange(candidate.before.Where(entry => !retained.Contains(entry)));
+            foreach (Entry entry in candidate.before)
+            {
+                if (retained.Contains(entry)) continue;
+                if (entry.quarantined)
+                {
+                    pipeline.m_reporter!.Resolve("runtime.module.quarantined", entry.descriptor.id.value);
+                }
+                previous.release.Add(entry);
+            }
             candidate.before = null;
             candidate.release.Clear();
         }

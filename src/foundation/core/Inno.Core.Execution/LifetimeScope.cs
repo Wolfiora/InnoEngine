@@ -109,7 +109,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
     /// <returns>
     /// A nested binding. Leaving it restores the previous owner; disposing the lifetime removes the subscriptions.
     /// </returns>
-    public IDisposable EnterObserverScope() => ExecutionBindingManager.instance.Enter<ObserverKey, LifetimeScope>(this);
+    public IDisposable EnterObserverScope() => ExecutionBindingManager.instance.Enter<LifetimeScope, LifetimeScope>(this);
 
     /// <summary>
     /// Transfers disposal ownership of a resource to this lifetime.
@@ -338,7 +338,7 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
     }
 
     internal static LifetimeScope? GetObserverScope()
-        => ExecutionBindingManager.instance.TryGet<ObserverKey, LifetimeScope>(out var scope) ? scope : null;
+        => ExecutionBindingManager.instance.TryGet<LifetimeScope, LifetimeScope>(out var scope) ? scope : null;
 
     private void RetireResources()
     {
@@ -511,6 +511,4 @@ public sealed class LifetimeScope : IDisposable, IAsyncDisposable
             completion.SetException(exception);
         }
     }
-
-    private sealed class ObserverKey;
 }

@@ -1,3 +1,4 @@
+using System;
 using Inno.Scripting.Api;
 
 namespace Inno.Runtime.Contracts;
@@ -16,7 +17,7 @@ public abstract class RuntimeModule : EngineModule
     [ScriptingApiIgnore]
     public void FixedUpdate(RuntimeFixedFrame frame)
     {
-        EnsureFrame();
+        using IDisposable binding = EnterFrameCallback();
         OnFixedUpdate(context.SetFrame(frame));
     }
 

@@ -4,12 +4,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Core.Tests;
 
-[EditorModule("tests.dispose-observer", order = 900)]
-public sealed class ADisposeObserverModule : EditorModule
+[EditorModule("tests.stop-observer", order = 900)]
+public sealed class AStopObserverModule : EditorModule
 {
     public static bool historyAvailableDuringStop;
-    public static bool historyDisposedDuringDispose;
-    public static int disposeCount;
+    public static int stopCount;
 
     private IEditorInteractionHost? m_interactions;
 
@@ -22,35 +21,19 @@ public sealed class ADisposeObserverModule : EditorModule
     {
         m_interactions = context.services.Get<IEditorInteractionHost>();
         startedDependency = context.modules.Get<TestModule>();
-        foundSelfDuringStart = context.modules.TryGet<ADisposeObserverModule>(out _);
+        foundSelfDuringStart = context.modules.TryGet<AStopObserverModule>(out _);
     }
 
     protected override void OnStop(EditorContext context)
     {
+        stopCount++;
         foundDependencyDuringStop = ReferenceEquals(context.modules.Get<TestModule>(), startedDependency);
-        foundSelfDuringStop = ReferenceEquals(context.modules.Get<ADisposeObserverModule>(), this);
+        foundSelfDuringStop = ReferenceEquals(context.modules.Get<AStopObserverModule>(), this);
         if (m_interactions!.history.isFaulted)
         {
             return;
         }
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Shutdown probe");
         historyAvailableDuringStop = transaction.Rollback().succeeded;
-    }
-
-    protected override void OnDispose()
-    {
-        disposeCount++;
-        if (m_interactions is null)
-        {
-            return;
-        }
-        try
-        {
-            using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Disposed probe");
-        }
-        catch (ObjectDisposedException)
-        {
-            historyDisposedDuringDispose = true;
-        }
     }
 }

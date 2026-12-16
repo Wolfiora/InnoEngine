@@ -11,7 +11,8 @@ namespace Inno.Runtime.Contracts;
 /// <remarks>
 /// Provide a public parameterless constructor. Resolve backends and modules during OnStart and retain them
 /// only through OnStop. The owner discards stopped instances and starts replacements with a new context.
-/// Owner event subscriptions made during OnStart retire on failed startup or completed stop.
+/// Callback subscriptions retire with the module. Background and IO jobs submitted through Core Jobs
+/// stop accepting queued work on cancellation. Running jobs must finish before retirement can complete.
 /// </remarks>
 public abstract class EngineModule : IDisposable
 {
@@ -69,8 +70,9 @@ public abstract class EngineModule : IDisposable
         }
         catch
         {
-            m_subscriptions.Dispose();
             // The enclosing owner was registered before Attach and retains this partial instance.
+            m_subscriptions.Cancel();
+            if (m_subscriptions.isQuiescent) m_subscriptions.Dispose();
             m_stopping = true;
             throw;
         }
@@ -93,7 +95,10 @@ public abstract class EngineModule : IDisposable
         m_frameOpen = true;
         try
         {
-            OnBeginFrame(context.SetFrame(frame));
+            using (m_subscriptions.EnterObserverScope())
+            {
+                OnBeginFrame(context.SetFrame(frame));
+            }
             m_frameScope = EnterFrameScope();
         }
         catch (Exception failure)
@@ -119,7 +124,7 @@ public abstract class EngineModule : IDisposable
     [ScriptingApiIgnore]
     public void Update(RuntimeFrame frame)
     {
-        EnsureFrame();
+        using IDisposable binding = EnterFrameCallback();
         OnUpdate(context.SetFrame(frame));
     }
 
@@ -132,7 +137,7 @@ public abstract class EngineModule : IDisposable
     [ScriptingApiIgnore]
     public void LateUpdate(RuntimeFrame frame)
     {
-        EnsureFrame();
+        using IDisposable binding = EnterFrameCallback();
         OnLateUpdate(context.SetFrame(frame));
     }
 
@@ -145,7 +150,7 @@ public abstract class EngineModule : IDisposable
     [ScriptingApiIgnore]
     public void BeforeRender(RuntimeFrame frame)
     {
-        EnsureFrame();
+        using IDisposable binding = EnterFrameCallback();
         OnPrepareOutput(context.SetFrame(frame));
     }
 
@@ -158,7 +163,7 @@ public abstract class EngineModule : IDisposable
     [ScriptingApiIgnore]
     public void Render(RuntimeFrame frame)
     {
-        EnsureFrame();
+        using IDisposable binding = EnterFrameCallback();
         OnProduceOutput(context.SetFrame(frame));
     }
 
@@ -171,7 +176,7 @@ public abstract class EngineModule : IDisposable
     [ScriptingApiIgnore]
     public void AfterRender(RuntimeFrame frame)
     {
-        EnsureFrame();
+        using IDisposable binding = EnterFrameCallback();
         OnCompleteOutput(context.SetFrame(frame));
     }
 
@@ -190,7 +195,11 @@ public abstract class EngineModule : IDisposable
         }
         EnsureThread();
         List<Exception> failures = [];
-        TryRelease(() => OnEndFrame(context.SetFrame(frame)), failures);
+        TryRelease(() =>
+        {
+            using IDisposable binding = m_subscriptions.EnterObserverScope();
+            OnEndFrame(context.SetFrame(frame));
+        }, failures);
         if (m_frameScope is { } scope)
         {
             m_frameScope = null;
@@ -224,8 +233,10 @@ public abstract class EngineModule : IDisposable
         EnsureThread();
         m_stopping = true;
         TryRelease(() => EndFrame(default), m_retirementFailures);
-        TryRelease(m_lifetime.Cancel, m_retirementFailures);
-        if (!m_lifetime.isQuiescent)
+        TryRetire(m_subscriptions.Cancel);
+        TryRetire(m_lifetime.Cancel);
+        if (m_context is not null) TryRetire(m_context.resources.Cancel);
+        if (!m_lifetime.isQuiescent || m_context?.resources.isQuiescent == false)
         {
             throw new RetirementPendingException(
                 "Module retirement is pending: tracked work must finish before domain resources can be released."
@@ -352,16 +363,20 @@ public abstract class EngineModule : IDisposable
     /// <summary>
     /// Requires an active frame on the control thread before dispatching a simulation callback.
     /// </summary>
+    /// <returns>
+    /// The binding for observers and background jobs started by this callback.
+    /// </returns>
     /// <exception cref="InvalidOperationException">
     /// The module is inactive, the calling thread is incorrect or the frame is closed.
     /// </exception>
-    private protected void EnsureFrame()
+    private protected IDisposable EnterFrameCallback()
     {
         EnsureStarted();
         if (!m_frameOpen)
         {
             throw new InvalidOperationException("No module frame is active.");
         }
+        return m_subscriptions.EnterObserverScope();
     }
 
     private void EnsureStarted()

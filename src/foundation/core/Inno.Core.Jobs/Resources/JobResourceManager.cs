@@ -159,7 +159,12 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
     public Task<T> RunAsync<T>(
         Func<T> work,
         CancellationToken cancellationToken = default
-    ) => m_background.SubmitAsync(work, cancellationToken);
+    ) {
+        ArgumentNullException.ThrowIfNull(work);
+        return ExecutionBindingManager.instance.TryGet<LifetimeScope, LifetimeScope>(out var owner)
+               ? SubmitOwned(owner, token => m_background.SubmitAsync(work, token), cancellationToken)
+               : m_background.SubmitAsync(work, cancellationToken);
+    }
 
     /// <summary>
     /// Schedules a synchronous callback within the shared background limit.
@@ -195,7 +200,10 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(work);
-        return m_io.SubmitWaitAsync(m_processes.CarryRetention(work), cancellationToken);
+        Func<Task<T>> retained = m_processes.CarryRetention(work);
+        return ExecutionBindingManager.instance.TryGet<LifetimeScope, LifetimeScope>(out var owner)
+               ? SubmitOwned(owner, token => m_io.SubmitWaitAsync(retained, token), cancellationToken)
+               : m_io.SubmitWaitAsync(retained, cancellationToken);
     }
 
     /// <summary>
@@ -328,5 +336,20 @@ public sealed partial class JobResourceManager : IBackgroundJobs, IDedicatedThre
             m_state.Add(name, created);
             return created;
         }
+    }
+
+    private static Task<T> SubmitOwned<T>(
+        LifetimeScope owner,
+        Func<CancellationToken, Task<T>> submit,
+        CancellationToken cancellationToken
+    ) {
+        // Reserve the work before admission. The caller owns its outcome, including any handled fault.
+        // The module only needs to know when the lane has actually released the work.
+        return owner.RunAsync<Task<T>>(async token =>
+        {
+            Task<T> work = submit(token);
+            await ((Task)work).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            return work;
+        }, cancellationToken).Unwrap();
     }
 }

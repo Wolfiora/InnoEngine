@@ -78,7 +78,7 @@ public sealed partial class RuntimeModulePipeline
             }
             string? parent = starting;
             starting = id;
-            var entry = new Entry(descriptor);
+            var entry = new Entry(descriptor) { external = !registration.builtIn };
             release.Add(entry);
             try
             {

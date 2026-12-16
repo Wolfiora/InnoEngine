@@ -120,7 +120,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
                     type.FullName ?? type.Name,
                     assembly,
                     binding.builtIn ? "Built-in" : assembly,
-                    active is null ? "Unavailable" : "Started",
+                    active is null ? "Unavailable" : active.quarantined ? "Quarantined" : "Started",
                     owner,
                     position,
                     [..dependencies.Where(visible.ContainsKey)],
@@ -202,6 +202,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
         EnsureActive();
         TFeature[] matches = m_entries
+            .Where(static entry => !entry.quarantined)
             .Select(static entry => entry.module)
             .OfType<TFeature>()
             .ToArray();
@@ -233,7 +234,18 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         m_begunEntryCount = 0;
         for (int index = 0; index < m_entries.Count; index++)
         {
-            m_entries[index].module.BeginFrame(frame);
+            Entry entry = m_entries[index];
+            if (!entry.quarantined)
+            {
+                try
+                {
+                    entry.module.BeginFrame(frame);
+                }
+                catch (Exception exception) when (CanIsolate(entry, exception))
+                {
+                    Quarantine(entry, exception);
+                }
+            }
             m_begunEntryCount++;
         }
     }
@@ -304,7 +316,19 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             for (int index = 0; index < m_entries.Count; index++)
             {
-                m_entries[index].module.BeforeRender(frame);
+                Entry entry = m_entries[index];
+                if (!entry.quarantined)
+                {
+                    try
+                    {
+                        entry.module.BeforeRender(frame);
+                        entry.prepared = true;
+                    }
+                    catch (Exception exception) when (CanIsolate(entry, exception))
+                    {
+                        Quarantine(entry, exception);
+                    }
+                }
                 preparedCount++;
             }
             submit?.Invoke();
@@ -325,7 +349,8 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
                     state
                 ) => module.AfterRender(state),
                 frame,
-                preparedCount
+                preparedCount,
+                completeOutput: true
             );
         }
         catch (Exception failure)
@@ -507,27 +532,59 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         m_reporter!.Publish(diagnostic);
     }
 
+    private void Quarantine(
+        Entry failed,
+        Exception exception
+    ) {
+        var unavailable = new HashSet<string>(StringComparer.Ordinal) { failed.descriptor.id.value };
+        foreach (Entry entry in m_entries)
+        {
+            if (entry != failed && !entry.dependencies.Any(unavailable.Contains)) continue;
+            string id = entry.descriptor.id.value;
+            entry.quarantined = true;
+            unavailable.Add(id);
+            string reason = entry == failed ? exception.ToString() : $"Dependency '{failed.descriptor.id}' failed.";
+            m_reporter!.Publish(new Diagnostic("runtime.module.quarantined", reason, DiagnosticSeverity.Error, semanticID: id));
+        }
+    }
+
     private void ExecuteForward<TState>(
         Action<EngineModule, TState> action,
         TState state
     ) {
         foreach (Entry entry in m_entries)
         {
-            action(entry.module, state);
+            if (entry.quarantined) continue;
+            try
+            {
+                action(entry.module, state);
+            }
+            catch (Exception exception) when (CanIsolate(entry, exception))
+            {
+                Quarantine(entry, exception);
+            }
         }
     }
 
     private void ExecuteCleanup<TState>(
         Action<EngineModule, TState> action,
         TState state,
-        int count
+        int count,
+        bool completeOutput = false
     ) {
         List<Exception>? failures = null;
         for (int index = 0; index < count; index++)
         {
+            Entry entry = m_entries[index];
+            if (completeOutput && !entry.prepared) continue;
+            entry.prepared = false;
             try
             {
-                action(m_entries[index].module, state);
+                action(entry.module, state);
+            }
+            catch (Exception exception) when (CanIsolate(entry, exception))
+            {
+                Quarantine(entry, exception);
             }
             catch (Exception exception)
             {
@@ -562,6 +619,11 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             throw new InvalidOperationException("No runtime module frame is active.");
         }
     }
+
+    private static bool CanIsolate(
+        Entry entry,
+        Exception exception
+    ) => entry.external && RetirementPendingException.Find(exception) is null;
 
     private static DependencyGraph<string> BuildGraph(IReadOnlyList<Binding> bindings)
     {
@@ -627,5 +689,8 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         internal EngineModule module { get; set; } = null!;
 
         internal string[] dependencies { get; set; } = [];
+        internal bool external { get; init; }
+        internal bool quarantined { get; set; }
+        internal bool prepared { get; set; }
     }
 }

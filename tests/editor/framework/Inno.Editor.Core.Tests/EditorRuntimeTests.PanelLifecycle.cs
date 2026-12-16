@@ -167,7 +167,7 @@ public sealed partial class EditorRuntimeTests
         Assert.Equal(1, TestPanel.detachCount);
         Assert.True(ShutdownOrder.events.IndexOf("panel.close") < ShutdownOrder.events.IndexOf("panel.detach"));
         Assert.True(ShutdownOrder.events.IndexOf("panel.detach") < ShutdownOrder.events.IndexOf("module.stop"));
-        Assert.True(ADisposeObserverModule.historyAvailableDuringStop);
+        Assert.True(AStopObserverModule.historyAvailableDuringStop);
     }
 
     [Fact]

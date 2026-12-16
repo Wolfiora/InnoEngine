@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Input;
+using Inno.Core.Logging;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Modules;
@@ -26,6 +27,7 @@ public sealed class EditorAuthoringModules(
     string directory
 ) : IAuthoringModuleRuntime
 {
+    private readonly UpdateErrors m_errors = new();
     private EditorInteractionRuntime? m_runtime;
 
     /// <inheritdoc/>
@@ -71,6 +73,7 @@ public sealed class EditorAuthoringModules(
         {
             throw new InvalidOperationException("Every authoring module must be constructible in its worker.");
         }
+        host.logs.RegisterSink(m_errors);
         return modules;
     }
 
@@ -79,12 +82,37 @@ public sealed class EditorAuthoringModules(
         float deltaTime,
         float totalTime,
         bool isFocused
-    ) => m_runtime?.Update(new EditorFrame(deltaTime, totalTime, isFocused));
+    ) {
+        if (m_runtime is null) return;
+        m_runtime.Update(new EditorFrame(deltaTime, totalTime, isFocused));
+        if (m_errors.Take() is { } error)
+        {
+            // The catalog already isolated the failed modules. Relay the error without stopping the worker.
+            throw new InvalidOperationException(error);
+        }
+    }
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        m_runtime?.Dispose();
+        if (m_runtime is null) return;
+        host.logs.UnregisterSink(m_errors);
+        m_runtime.Dispose();
         m_runtime = null;
+    }
+
+    private sealed class UpdateErrors : ILogSink
+    {
+        private string? m_error;
+
+        void ILogSink.Receive(LogEntry entry)
+        {
+            if (entry.level == LogLevel.Error)
+            {
+                System.Threading.Interlocked.CompareExchange(ref m_error, entry.message, null);
+            }
+        }
+
+        internal string? Take() => System.Threading.Interlocked.Exchange(ref m_error, null);
     }
 }

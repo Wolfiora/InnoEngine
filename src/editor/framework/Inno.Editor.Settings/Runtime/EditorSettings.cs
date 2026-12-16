@@ -97,10 +97,8 @@ public sealed partial class EditorSettings : EditorModule
         }
     }
 
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose() => m_catalog?.Dispose();
+    /// <inheritdoc/>
+    protected override void OnStop(EditorContext context) => m_catalog?.Dispose();
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)

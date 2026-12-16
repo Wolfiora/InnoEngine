@@ -239,6 +239,53 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    [Trait("ProcessIsolation", "Required")]
+    public void EditorAutomaticallyReplacesAnExitedAuthoringProcessOnlyOncePerDeployment()
+    {
+        WriteVersion(m_fixture, 1);
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(m_fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
+        ScriptAuthoringSession session = GetAuthoring(runtime);
+        using Process original = Process.GetProcessById(Assert.IsType<int>(session.processID));
+        original.Kill();
+        Assert.True(original.WaitForExit(10_000));
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => session.processID is int id && id != original.Id && scripting.state == EditorScriptCompilationState.Ready,
+            () => scripting.progress.status
+        );
+        using Process replacement = Process.GetProcessById(Assert.IsType<int>(session.processID));
+        replacement.Kill();
+        Assert.True(replacement.WaitForExit(10_000));
+        PumpEditorUntil(m_fixture, runtime, () => session.manifest is null, () => scripting.progress.status);
+        Assert.True(SpinWait.SpinUntil(() => session.retirement.IsCompletedSuccessfully, TimeSpan.FromSeconds(12)));
+        runtime.Update(new EditorFrame());
+        Assert.Equal(0, session.workerCount);
+        Assert.Equal(EditorScriptCompilationState.Failed, scripting.state);
+        Assert.Contains(
+            m_fixture.host.diagnostics.Capture().SelectMany(report => report.diagnostics),
+            item => item.code == "INNO-EXT-UPDATE"
+        );
+        IScriptCompilationTicket ticket = scripting.RequestCompilation();
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready && ticket.isCompleted,
+            () => scripting.progress.status
+        );
+        Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
+        Assert.NotNull(session.processID);
+        Assert.DoesNotContain(
+            m_fixture.host.diagnostics.Capture().SelectMany(report => report.diagnostics),
+            item => item.code == "INNO-EXT-UPDATE"
+        );
+    }
+
+    [Fact]
     public void EditorAutomaticCompilationClosesModalAndTicketCompletesAtPublication()
     {
         WriteVersion(m_fixture, 1);

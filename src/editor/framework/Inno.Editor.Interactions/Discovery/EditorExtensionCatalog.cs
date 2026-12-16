@@ -370,6 +370,15 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             try
             {
                 registration.module.Update(m_context);
+            }
+            catch (Exception exception)
+            {
+                QuarantineModules(snapshot, registration);
+                LogError("Editor module '{0}' failed to update and was quarantined: {1}", registration.attribute.id, exception);
+                continue;
+            }
+            try
+            {
                 if (registration.module.blocksFollowingUpdates)
                 {
                     break;
@@ -378,8 +387,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             catch (Exception exception)
             {
                 snapshot.quarantinedModules.Add(registration.module);
-                LogError("Editor module '{0}' failed to update and was quarantined: {1}", registration.attribute.id, exception);
-                continue;
+                LogError("Editor module '{0}' failed to read its update barrier: {1}", registration.attribute.id, exception);
             }
         }
 
@@ -601,6 +609,24 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             classified && domain == AssemblyDomain.InnoInternal,
             pluginID
         );
+    }
+
+    private static void QuarantineModules(
+        Snapshot snapshot,
+        ModuleRegistration failed
+    ) {
+        // Activation sorted dependencies before their consumers, including those discovered during Start.
+        var unavailable = new HashSet<string>(StringComparer.Ordinal) { failed.attribute.id };
+        foreach (ModuleRegistration registration in snapshot.modules)
+        {
+            string id = registration.attribute.id;
+            if (registration != failed && !snapshot.moduleGraph.GetDependencies(id).Any(unavailable.Contains))
+            {
+                continue;
+            }
+            unavailable.Add(id);
+            snapshot.quarantinedModules.Add(registration.module);
+        }
     }
 
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)

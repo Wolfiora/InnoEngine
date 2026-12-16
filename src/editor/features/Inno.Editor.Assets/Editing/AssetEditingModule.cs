@@ -581,15 +581,11 @@ public sealed partial class AssetEditingModule : EditorModule
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    protected override void OnStop(EditorContext context) => m_context = null;
-
-    /// <summary>
-    /// Releases resources retained by this feature after it has stopped.
-    /// </summary>
-    protected override void OnDispose()
+    protected override void OnStop(EditorContext context)
     {
-        m_creations.Dispose();
-        m_editors.Dispose();
+        m_context = null;
+        m_creations?.Dispose();
+        m_editors?.Dispose();
     }
 
     internal bool Delete(AssetEditorContext context)
