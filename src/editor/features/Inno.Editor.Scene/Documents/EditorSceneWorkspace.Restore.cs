@@ -38,7 +38,7 @@ internal sealed partial class EditorSceneWorkspace
             state.Set(
                 "openScenes",
                 m_runtimeSession.scenes.loadedScenes
-                    .Select(scene => m_documents.GetValueOrDefault(scene.identity.persistentID)?.sourcePath)
+                    .Select(scene => m_store.documents.GetValueOrDefault(scene.identity.persistentID)?.sourcePath)
                     .OfType<string>()
                     .Where(static path => !string.IsNullOrEmpty(path))
                     .ToArray()
@@ -46,7 +46,7 @@ internal sealed partial class EditorSceneWorkspace
             Guid? activeID = m_runtimeSession.scenes.activeScene?.identity.persistentID;
             state.Set(
                 "activeScene",
-                activeID is Guid id ? m_documents.GetValueOrDefault(id)?.sourcePath ?? string.Empty : string.Empty
+                activeID is Guid id ? m_store.documents.GetValueOrDefault(id)?.sourcePath ?? string.Empty : string.Empty
             );
             return;
         }
@@ -75,6 +75,10 @@ internal sealed partial class EditorSceneWorkspace
     /// </param>
     protected override void Restore(EditorState state)
     {
+        if (m_store.documents.Count != 0)
+        {
+            return;
+        }
         string[] paths = state.Get("openScenes", Array.Empty<string>());
         m_pendingActivePath = state.Get("activeScene", string.Empty);
         if (paths.Length == 0)
@@ -171,14 +175,14 @@ internal sealed partial class EditorSceneWorkspace
         }
 
         m_runtimeSession.scenes.UnloadAllScenes();
-        m_documents.Clear();
+        m_store.documents.Clear();
         for (int i = 0; i < candidates.Count; i++)
         {
             (GameScene scene, string path, Guid assetID, byte[] hash) = candidates[i];
             m_runtimeSession.scenes.LoadSceneAdditive(scene, makeActive: false);
-            m_documents.Add(scene.identity.persistentID, new SceneDocument(scene, path, assetID, hash));
+            m_store.documents.Add(scene.identity.persistentID, new SceneDocument(scene, path, assetID, hash));
         }
-        SceneDocument? activeDocument = m_documents.Values.FirstOrDefault(document =>
+        SceneDocument? activeDocument = m_store.documents.Values.FirstOrDefault(document =>
             string.Equals(document.sourcePath, m_pendingActivePath, StringComparison.OrdinalIgnoreCase));
         if (activeDocument is not null && activeDocument.scene.isLoaded)
         {

@@ -353,7 +353,8 @@ public sealed partial class SceneHistoryTests : IDisposable
         SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
             queries.FindHierarchyTarget(EditorObjectReference.Capture(missing))
         );
-        Assert.Equal(SceneEditStatus.Applied, (await m_edits.SetComponentIndexAsync(snapshot, owner.GetComponents().Count - 1)).status);
+        SceneEdits edits = GetModule<SceneEdits>(m_runtime);
+        Assert.Equal(SceneEditStatus.Applied, (await edits.SetComponentIndexAsync(snapshot, owner.GetComponents().Count - 1)).status);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(initialIndex, owner.GetComponentIndex(missing));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
@@ -365,10 +366,10 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.False(documents.IsDirty(scene));
         ReloadHistoryModule(install: true);
         AssertRecoveredValue(id);
-        Assert.False(documents.IsDirty(scene));
+        Assert.False(GetModule<IEditorSceneWorkspace>(m_runtime).IsDirty(scene));
         ReloadHistoryModule(install: false);
         m_host.modules.generations.Wait();
-        Assert.False(documents.IsDirty(scene));
+        Assert.False(GetModule<IEditorSceneWorkspace>(m_runtime).IsDirty(scene));
     }
 
     [Fact]
@@ -936,7 +937,16 @@ public sealed partial class SceneHistoryTests : IDisposable
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
             m_host.types,
             m_host.logs,
-            [m_host.types, m_host.serialization, m_session, m_session.identities, m_assets, m_reloads, m_settings],
+            [
+                m_host.types,
+                m_host.serialization,
+                m_session,
+                m_session.identities,
+                m_assets,
+                m_reloads,
+                m_settings,
+                new SceneDocumentStore()
+            ],
             builtIns: [
                 ..Inno.Editor.Scene.SceneModuleRegistrations.modules
             ]

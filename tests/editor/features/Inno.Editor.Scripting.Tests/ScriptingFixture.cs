@@ -300,6 +300,8 @@ internal sealed class ScriptingFixture : IDisposable
             compiler,
             new ScriptAuthoringSession(projectRoot, typeof(AuthoringTestHost).Assembly.Location, workerBudget),
             editorSession,
+            new Inno.Editor.Scene.SceneDocumentStore(),
+            new Inno.Editor.Graph.GraphDocumentStore(),
             reloads
         ];
         if (previews is not null)

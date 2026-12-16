@@ -56,7 +56,7 @@ internal sealed partial class EditorSceneWorkspace
         world.SetSceneIndex(scene, snapshot.sceneIndex);
         if (canPersist)
         {
-            m_documents[scene.identity.persistentID] = new SceneDocument(
+            m_store.documents[scene.identity.persistentID] = new SceneDocument(
                 scene,
                 snapshot.sourcePath,
                 snapshot.sourceAssetID,
@@ -78,7 +78,7 @@ internal sealed partial class EditorSceneWorkspace
         bool closed = world.UnloadScene(scene);
         if (closed && canPersist)
         {
-            m_documents.Remove(sceneID);
+            m_store.documents.Remove(sceneID);
             m_diagnostics.ResolveSynchronization(sceneID);
             m_diagnostics.ResolveDirtyCheck(sceneID);
         }

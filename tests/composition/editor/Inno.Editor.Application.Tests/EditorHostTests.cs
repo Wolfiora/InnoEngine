@@ -257,7 +257,12 @@ public sealed partial class EditorHostTests : IDisposable
                     modules.AddRange(ApplicationModuleRegistrations.modules);
                 }
             }
-            EditorInteractionRuntime runtime = resources.Own(product.CreateInteractionRuntime(services, modules));
+            EditorInteractionRuntime runtime = resources.Own(
+                product.CreateInteractionRuntime(
+                    [..services, new SceneDocumentStore(), new Graph.GraphDocumentStore()],
+                    modules
+                )
+            );
             runtime.Start();
             return new InteractionFixture(resources, product, runtime);
         }

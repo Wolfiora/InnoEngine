@@ -173,6 +173,7 @@ public abstract class ShaderEditorFixture : IDisposable
                 m_assets,
                 m_sink,
                 new EditorReloadCoordinator(),
+                new Inno.Editor.Graph.GraphDocumentStore(),
                 new EditorShaderCompilation(m_artifacts, capabilities),
                 new EmptyPreviews()
             ],

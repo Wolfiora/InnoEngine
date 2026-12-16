@@ -90,12 +90,15 @@ public sealed class AnimationPlayExecutionTests
                 }
             };
             var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
-            using EditorInteractionRuntime runtime = product.CreateInteractionRuntime([loop, input, routing, audio, options, previews], [
-                .. Inno.Editor.Scene.SceneModuleRegistrations.modules,
-                .. Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
-                .. Inno.Editor.PlayMode.PlayModeModuleRegistrations.modules,
-                EditorModuleRegistration.Create(static () => new AnimationDocuments())
-            ]);
+            using EditorInteractionRuntime runtime = product.CreateInteractionRuntime(
+                [loop, input, routing, audio, options, previews, new Inno.Editor.Scene.SceneDocumentStore()],
+                [
+                    .. Inno.Editor.Scene.SceneModuleRegistrations.modules,
+                    .. Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
+                    .. Inno.Editor.PlayMode.PlayModeModuleRegistrations.modules,
+                    EditorModuleRegistration.Create(static () => new AnimationDocuments())
+                ]
+            );
             runtime.Start();
             IEditorInteractionHost actions = runtime.interactions;
             Assert.True(actions.TryGetModule(out IEditorScriptCompilation? scripting));

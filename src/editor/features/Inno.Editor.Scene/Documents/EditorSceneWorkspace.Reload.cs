@@ -33,8 +33,8 @@ internal sealed partial class EditorSceneWorkspace
             return new WorkspaceReloadTransaction(this, [], preserveDocumentBaselines: true);
         }
         ApplyPendingSourceChanges();
-        var documents = new List<ReloadDocumentState>(m_documents.Count);
-        foreach ((Guid sceneID, SceneDocument document) in m_documents)
+        var documents = new List<ReloadDocumentState>(m_store.documents.Count);
+        foreach ((Guid sceneID, SceneDocument document) in m_store.documents)
         {
             GameScene scene = document.scene;
             if (scene.isDestroyed)
@@ -81,7 +81,7 @@ internal sealed partial class EditorSceneWorkspace
             }
             foreach (ReloadDocumentState state in documents)
             {
-                if (!workspace.m_documents.TryGetValue(state.sceneID, out SceneDocument? document))
+                if (!workspace.m_store.documents.TryGetValue(state.sceneID, out SceneDocument? document))
                 {
                     continue;
                 }
@@ -119,7 +119,7 @@ internal sealed partial class EditorSceneWorkspace
             workspace.SynchronizeReplacedScenes();
             foreach (ReloadDocumentState state in documents)
             {
-                if (!workspace.m_documents.TryGetValue(state.sceneID, out SceneDocument? document))
+                if (!workspace.m_store.documents.TryGetValue(state.sceneID, out SceneDocument? document))
                 {
                     continue;
                 }

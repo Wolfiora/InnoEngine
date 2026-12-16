@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Collections;
-using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -20,9 +19,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
 {
     private const int DOCUMENT_CAPACITY = 128;
     private readonly GraphHistoryDocumentCodec m_graphHistoryDocumentCodec = new();
-    private readonly IdentityAllocator m_identities = new();
-    private readonly HashSet<Guid> m_documents = [];
-    private readonly List<GraphDocumentSession> m_ownedSessions = [];
+    private GraphDocumentStore m_store = null!;
     private EditorReloadCoordinator m_reloads = default!;
     private SerializationRegistry m_serialization = default!;
     private IDisposable? m_registration;
@@ -56,18 +53,18 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         }
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(history);
-        GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(documentID);
+        GraphDocumentSession? session = m_store.identities.Get<GraphDocumentSession>(documentID);
         if (session is null)
         {
-            if (m_documents.Count >= DOCUMENT_CAPACITY)
+            if (m_store.documents.Count >= DOCUMENT_CAPACITY)
             {
                 throw new InvalidOperationException("Graph document capacity has been reached; close unused documents explicitly.");
             }
             byte[] baseline = m_graphHistoryDocumentCodec.Encode(document, m_serialization);
             session = new GraphDocumentSession(document, baseline);
-            m_identities.Register(session, documentID);
-            m_documents.Add(documentID);
-            m_ownedSessions.Add(session);
+            m_store.identities.Register(session, documentID);
+            m_store.documents.Add(documentID);
+            m_store.sessions.Add(session);
         }
         // Reattaching presentation joins the existing authoring state, including unsaved Missing nodes.
         return new GraphDocumentController(session, history, m_serialization);
@@ -84,14 +81,14 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
     /// </returns>
     public bool CloseDocument(Guid documentID)
     {
-        GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(documentID);
+        GraphDocumentSession? session = m_store.identities.Get<GraphDocumentSession>(documentID);
         if (session is null)
         {
             return false;
         }
-        m_identities.Unregister(session);
-        m_documents.Remove(documentID);
-        m_ownedSessions.Remove(session);
+        m_store.identities.Unregister(session);
+        m_store.documents.Remove(documentID);
+        m_store.sessions.Remove(session);
         return true;
     }
 
@@ -116,7 +113,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         out GraphDocumentController? controller
     ) {
         ArgumentNullException.ThrowIfNull(history);
-        GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(documentID);
+        GraphDocumentSession? session = m_store.identities.Get<GraphDocumentSession>(documentID);
         controller = session is null ? null : new GraphDocumentController(session, history, m_serialization);
         return controller is not null;
     }
@@ -134,7 +131,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         Guid documentID,
         bool available
     ) {
-        GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(documentID);
+        GraphDocumentSession? session = m_store.identities.Get<GraphDocumentSession>(documentID);
         session?.available = available;
     }
 
@@ -159,7 +156,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             throw new ArgumentException("A graph document requires a persistent identity.", nameof(documentID));
         }
         ArgumentNullException.ThrowIfNull(document);
-        GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(documentID);
+        GraphDocumentSession? session = m_store.identities.Get<GraphDocumentSession>(documentID);
         if (session is null)
         {
             throw new InvalidOperationException($"Graph document '{documentID}' is not open.");
@@ -193,7 +190,9 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
         m_serialization = serialization;
         m_reloads = reloads;
+        m_store = context.services.Get<GraphDocumentStore>();
         m_registration = m_reloads.Register(this);
+        m_store.attachments++;
     }
 
     /// <summary>
@@ -204,32 +203,34 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
     /// </param>
     protected override void OnStop(EditorContext context)
     {
-        m_registration?.Dispose();
-        m_registration = null;
-    }
-
-    /// <summary>
-    /// Unregisters every document identity so issued controllers cannot resolve retired sessions.
-    /// </summary>
-    protected override void OnDispose()
-    {
-        foreach (Guid id in m_documents)
+        if (m_registration is null)
         {
-            GraphDocumentSession? session = m_identities.Get<GraphDocumentSession>(id);
+            return;
+        }
+        m_registration.Dispose();
+        m_registration = null;
+        m_store.attachments--;
+        if (m_store.attachments != 0)
+        {
+            return;
+        }
+        foreach (Guid id in m_store.documents)
+        {
+            GraphDocumentSession? session = m_store.identities.Get<GraphDocumentSession>(id);
             if (session is not null)
             {
-                m_identities.Unregister(session);
+                m_store.identities.Unregister(session);
             }
         }
-        m_documents.Clear();
-        m_ownedSessions.Clear();
+        m_store.documents.Clear();
+        m_store.sessions.Clear();
     }
 
     internal bool TryResolve(
         Guid documentID,
         out GraphDocumentSession? session
     ) {
-        session = m_identities.Get<GraphDocumentSession>(documentID);
+        session = m_store.identities.Get<GraphDocumentSession>(documentID);
         return session is not null && session.available;
     }
 
@@ -244,9 +245,9 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         /// </summary>
         public void PrepareForActivation()
         {
-            foreach (Guid id in owner.m_documents)
+            foreach (Guid id in owner.m_store.documents)
             {
-                GraphDocumentSession session = owner.m_identities.Get<GraphDocumentSession>(id)!;
+                GraphDocumentSession session = owner.m_store.identities.Get<GraphDocumentSession>(id)!;
                 m_previous.Add(
                     id,
                     new State(
@@ -271,7 +272,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             }
             foreach ((Guid id, GraphDocument document) in m_candidate)
             {
-                owner.m_identities.Get<GraphDocumentSession>(id)!.document = document;
+                owner.m_store.identities.Get<GraphDocumentSession>(id)!.document = document;
             }
         }
 
@@ -287,7 +288,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
             {
                 if (!state.bytes.AsSpan().SequenceEqual(
                     m_graphCodec.Encode(
-                        owner.m_identities.Get<GraphDocumentSession>(id)!.document,
+                        owner.m_store.identities.Get<GraphDocumentSession>(id)!.document,
                         owner.m_serialization
                     )
                 )) {
@@ -317,7 +318,7 @@ public sealed class GraphEditorModule : EditorModule, IEditorReloadParticipant
         {
             foreach ((Guid id, State state) in m_previous)
             {
-                GraphDocumentSession session = owner.m_identities.Get<GraphDocumentSession>(id)
+                GraphDocumentSession session = owner.m_store.identities.Get<GraphDocumentSession>(id)
                     ?? throw new InvalidOperationException("A captured Graph identity disappeared during recovery.");
                 session.document = m_graphCodec.Decode(state.bytes, owner.m_serialization);
                 session.savedContent = state.savedContent;

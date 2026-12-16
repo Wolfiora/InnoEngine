@@ -42,7 +42,7 @@ internal sealed partial class EditorSceneWorkspace
         {
             if (m_runtimeSession.scenes.loadedScenes.Contains(scene))
             {
-                return !m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? source)
+                return !m_store.documents.TryGetValue(scene.identity.persistentID, out SceneDocument? source)
                        || string.IsNullOrEmpty(source.sourcePath) || source.isDirty;
             }
             EnsureAuthoringScene(scene);
@@ -263,7 +263,7 @@ internal sealed partial class EditorSceneWorkspace
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         EnsureCanPersist();
         string normalizedPath = NormalizePath(relativePath);
-        SceneDocument? existing = m_documents.Values.FirstOrDefault(document => (
+        SceneDocument? existing = m_store.documents.Values.FirstOrDefault(document => (
             document.scene.isLoaded
             && !document.scene.isDestroyed
             && string.Equals(document.sourcePath, normalizedPath, StringComparison.OrdinalIgnoreCase)
@@ -279,7 +279,7 @@ internal sealed partial class EditorSceneWorkspace
         scene.name = GetAssetName(normalizedPath);
         byte[] savedHash = ComputeSceneHash(scene);
         m_runtimeSession.scenes.LoadSceneAdditive(scene);
-        m_documents.Add(
+        m_store.documents.Add(
             scene.identity.persistentID,
             new SceneDocument(scene, normalizedPath, asset.identity.persistentID, savedHash)
         );
@@ -355,13 +355,13 @@ internal sealed partial class EditorSceneWorkspace
     private SceneDocument GetOrCreateDocument(GameScene scene)
     {
         Guid sceneID = scene.identity.persistentID;
-        if (m_documents.TryGetValue(sceneID, out SceneDocument? document))
+        if (m_store.documents.TryGetValue(sceneID, out SceneDocument? document))
         {
             document.scene = scene;
             return document;
         }
         document = new SceneDocument(scene, string.Empty, Guid.Empty, []);
-        m_documents.Add(sceneID, document);
+        m_store.documents.Add(sceneID, document);
         return document;
     }
 
@@ -467,7 +467,7 @@ internal sealed partial class EditorSceneWorkspace
            ? string.Empty
            : path.Replace('\\', '/').Trim('/');
 
-    private sealed class SceneDocument(
+    internal sealed class SceneDocument(
         GameScene scene,
         string sourcePath,
         Guid sourceAssetID,

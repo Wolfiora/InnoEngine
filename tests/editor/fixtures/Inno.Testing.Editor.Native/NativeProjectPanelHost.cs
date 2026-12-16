@@ -108,6 +108,8 @@ public sealed class NativeProjectPanelHost : IDisposable
                 assets,
                 m_plugins,
                 m_settings,
+                new Inno.Editor.Scene.SceneDocumentStore(),
+                new Inno.Editor.Graph.GraphDocumentStore(),
                 reloads,
                 m_console
             ],

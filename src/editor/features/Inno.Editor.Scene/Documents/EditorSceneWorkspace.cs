@@ -40,10 +40,10 @@ internal sealed partial class EditorSceneWorkspace :
     private const string PREFAB_EXTENSION = ".iprefab";
     private readonly SceneContentSource m_sceneContentSource = new();
 
-    private readonly Dictionary<Guid, SceneDocument> m_documents = [];
     private readonly ConcurrentQueue<AssetChange> m_sourceChanges = new();
     private readonly EditorSceneDiagnosticPublisher m_diagnostics = new();
     private readonly SceneStateDiagnosticPublisher m_statePublisher = new();
+    private SceneDocumentStore m_store = new();
     private AssetPipeline m_assets = default!;
     private EditorReloadCoordinator m_reloads = default!;
     private Logger m_log = default!;
@@ -97,7 +97,7 @@ internal sealed partial class EditorSceneWorkspace :
         ) {
             return false;
         }
-        return !m_documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
+        return !m_store.documents.TryGetValue(scene.identity.persistentID, out SceneDocument? document)
                || string.IsNullOrEmpty(document.sourcePath)
                || AssetPath.Parse(document.sourcePath).source == AssetSourceID.project;
     }
@@ -207,6 +207,7 @@ internal sealed partial class EditorSceneWorkspace :
         LogRouter logs = context.services.Get<LogRouter>();
         context.services.TryGet(out IEditorSelectionCoordinator? selection);
         Initialize(runtimeSession, assets, settings, types, serialization, reloads, logs, selection);
+        m_store = context.services.Get<SceneDocumentStore>();
         m_retired = false;
         var integration = new SceneReloadIntegration(m_runtimeSession, m_serialization, m_assets, m_statePublisher);
         m_reloadIntegration = m_reloads.Register(integration);
@@ -219,6 +220,7 @@ internal sealed partial class EditorSceneWorkspace :
                 m_statePublisher.authoring = scripting!.authoring;
             }
             m_sceneStateDiagnostics.Reconcile(force: true);
+            m_store.attachments++;
             m_isAttached = true;
         }
         catch
@@ -265,7 +267,12 @@ internal sealed partial class EditorSceneWorkspace :
         finally
         {
             Detach();
-            m_runtimeSession.scenes.UnloadAllScenes();
+            m_store.attachments--;
+            if (m_store.attachments == 0)
+            {
+                Clear();
+                m_runtimeSession.scenes.UnloadAllScenes();
+            }
         }
     }
 
@@ -311,7 +318,7 @@ internal sealed partial class EditorSceneWorkspace :
         GameScene scene = world.LoadNewSceneAdditive(name);
         if (canPersist)
         {
-            m_documents.Add(scene.identity.persistentID, new SceneDocument(scene, string.Empty, Guid.Empty, []));
+            m_store.documents.Add(scene.identity.persistentID, new SceneDocument(scene, string.Empty, Guid.Empty, []));
         }
         return scene;
     }
@@ -326,7 +333,7 @@ internal sealed partial class EditorSceneWorkspace :
         ApplyPendingSourceChanges();
 
         var synchronizedScenes = new HashSet<Guid>();
-        foreach (SceneDocument document in m_documents.Values)
+        foreach (SceneDocument document in m_store.documents.Values)
         {
             if (document.scene.isDestroyed)
             {
@@ -372,7 +379,7 @@ internal sealed partial class EditorSceneWorkspace :
         bool closed = world.UnloadScene(scene);
         if (closed && canPersist)
         {
-            m_documents.Remove(sceneID);
+            m_store.documents.Remove(sceneID);
             m_diagnostics.ResolveSynchronization(sceneID);
             m_diagnostics.ResolveDirtyCheck(sceneID);
         }
@@ -384,7 +391,7 @@ internal sealed partial class EditorSceneWorkspace :
     /// </summary>
     internal void Clear()
     {
-        m_documents.Clear();
+        m_store.documents.Clear();
         m_diagnostics.RetainSynchronizationTargets(new HashSet<Guid>());
         while (m_sourceChanges.TryDequeue(out _))
         {
@@ -436,7 +443,6 @@ internal sealed partial class EditorSceneWorkspace :
         m_reloadIntegration = null;
         m_statePublisher.authoring = null;
         m_statePublisher.ClearAll();
-        Clear();
     }
 
     private void EnsureAvailable() => ObjectDisposedException.ThrowIf(m_retired, this);

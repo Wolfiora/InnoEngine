@@ -117,7 +117,14 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
             runtime?.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         ));
         runtime = createRuntime(
-            [projects, workbench, previews, context.theme],
+            [
+                projects,
+                workbench,
+                previews,
+                context.theme,
+                new Inno.Editor.Scene.SceneDocumentStore(),
+                new Inno.Editor.Graph.GraphDocumentStore()
+            ],
             [
                 EditorModuleRegistration.Create(static () => new Inno.Editor.Animation.AnimationDocuments()),
                 ..Inno.Editor.Assets.AssetsModuleRegistrations.modules,
