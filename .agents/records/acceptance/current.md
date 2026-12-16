@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Direct session input connections
+
+Windows x64 Debug on PR #147, source `4d4da39ea` following `a9a5fd653` against master `a96a3e4c6`. Local logs are under `artifacts/input-connections-a9a5fd653`.
+
+- DefaultEngine shares InputExecutionContext, AudioOutput and RenderOutput. Each Session receives an InputBackend with its own connection factory. InputModule opens the connection in OnStart and closes it in OnStop. The service factory receives the Session alone. The previous domain lookup and registration lifetime have been removed.
+- Game View and local previews use the same viewport source setup and focus arbitration. A preview owns its input source and endpoint before it creates the Session, so they remain available until that Session retires. Player, isolated workers, project tests and benchmarks use the same input configuration. No new test cases or scripting APIs were added.
+- 196 distinct targeted tests passed with no skips. They cover input, Runtime, Shell, storage, rendering, Editor, Play, preview retirement, scripting, isolated execution and offline MiniAudio. The first Play run rejected a stale translation handle after undo. The original binaries passed on rerun. The existing integration test now waits for the projected position after both the change and undo. The conflict assertions and deadlines are unchanged. See `live`, `liveSerial` and `liveFinal` for the respective results.
+- Source architecture passed for 266 projects with naming, formatting and XML checks on 171 changed C# files. Compiled API checks passed for 32 selected projects. See `archFinal.log` and `prmeta.log`. Git whitespace checks passed. Player Runtime, Editor Interactive, Editor Avalonia, Editor ProjectTests and the three affected benchmark projects built. The Runtime test build reported an unavailable NuGet audit feed and existing blocking task warnings.
+- The impact plan before the test synchronization change identified 65 affected owners and 108 required checks. This is targeted validation. The full product and platform plan, physical device tests, performance measurements and Docs export were not run.
+
 ## Shared input routing and viewport isolation
 
 Windows x64 Debug on PR #147, source `0b08a4e429a77ec22888392d312742d00d95f2b6` following `6ed8058d3` against master `a96a3e4c6`. Local evidence is under `artifacts/input-router-6ed8058d3`.
