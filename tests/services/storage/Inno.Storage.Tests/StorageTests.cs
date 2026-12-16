@@ -54,6 +54,7 @@ public sealed class StorageTests
         Assert.Equal(1, runtime.pendingOperations);
         Assert.Equal(1, runtime.rejectedOperations);
         backend.completion.SetResult();
+        Assert.True(SpinWait.SpinUntil(() => write.IsCompleted, TimeSpan.FromSeconds(5)));
         await write;
         Assert.False(await runtime.ExistsAsync(new StorageKey("save")));
         Assert.Equal(0, runtime.pendingOperations);
@@ -70,6 +71,7 @@ public sealed class StorageTests
         Assert.False(backend.disposed);
         Assert.Throws<InvalidOperationException>(() => runtime.WriteAsync(new StorageKey("later"), new byte[] { 2 }));
         backend.completion.SetResult();
+        Assert.True(SpinWait.SpinUntil(() => write.IsCompleted, TimeSpan.FromSeconds(5)));
         await write;
         runtime.Dispose();
         Assert.True(backend.disposed);
@@ -181,7 +183,10 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createModules = _ => [RuntimeModuleRegistration.Create(static () => new StorageRuntime())],
+                createModules = _ => [
+                    RuntimeModuleRegistration.Create(static () => new StorageRuntime()),
+                    RuntimeModuleRegistration.Create(static () => new StorageProbe())
+                ],
                 createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))]
             };
 
