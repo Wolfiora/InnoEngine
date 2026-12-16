@@ -8,4 +8,10 @@ namespace Inno.Input.Runtime;
 /// <param name="createConnection">
 /// Opens a connection during module startup. The input module disposes it when it stops.
 /// </param>
-public sealed record InputBackend(Func<IInputBackend> createConnection);
+/// <param name="profile">
+/// The action profile for this session, or null for raw input alone.
+/// </param>
+public sealed record InputBackend(
+    Func<IInputBackend> createConnection,
+    InputActionProfile? profile = null
+);

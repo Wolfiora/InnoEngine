@@ -30,6 +30,7 @@ public sealed class EditorViewportInputs : IDisposable
     private readonly Dictionary<string, Endpoint> m_endpoints = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_transitioning = new(StringComparer.Ordinal);
     private readonly HashSet<Guid> m_physicalGamepads = [];
+    private GamepadCapture? m_gamepadCapture;
     private string? m_presentationFocusedEndpointID;
     private uint m_presentationFocusedWindowID;
     private bool m_disposed;
@@ -132,6 +133,29 @@ public sealed class EditorViewportInputs : IDisposable
     {
         EnsureOwner();
         return m_endpoints.ContainsKey(viewportID);
+    }
+
+    /// <summary>
+    /// Captures the next physical gamepad activation for the focused Editor binding view.
+    /// </summary>
+    /// <param name="assign">
+    /// Receives the control once, on the owner thread, before delivery to a game view.
+    /// </param>
+    /// <returns>
+    /// A lease to cancel the capture when the binding view loses focus or closes.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// A view is already listening, or the calling thread is wrong.
+    /// </exception>
+    public IDisposable CaptureNextGamepadControl(Action<GamepadControl> assign)
+    {
+        EnsureOwner();
+        ArgumentNullException.ThrowIfNull(assign);
+        if (m_gamepadCapture is not null)
+        {
+            throw new InvalidOperationException("An Editor view is already capturing a gamepad control.");
+        }
+        return m_gamepadCapture = new GamepadCapture(this, assign);
     }
 
     /// <summary>
@@ -465,6 +489,14 @@ public sealed class EditorViewportInputs : IDisposable
         EnsureOwner();
         ArgumentNullException.ThrowIfNull(evnt);
         TrackPhysicalGamepad(evnt);
+        if (m_gamepadCapture is { } capture
+            && evnt is GamepadEvent { kind: GamepadEventKind.ValueChanged } gamepad
+            && m_physicalGamepads.Contains(gamepad.connection) && Math.Abs(gamepad.value) >= 0.65
+        ) {
+            capture.Dispose();
+            capture.assign(gamepad.control);
+            return;
+        }
         foreach (Endpoint endpoint in m_endpoints.Values)
         {
             bool losesFocusedWindow = endpoint.windowID != 0 && evnt switch
@@ -596,6 +628,7 @@ public sealed class EditorViewportInputs : IDisposable
     {
         if (m_disposed) return;
         EnsureOwner();
+        m_gamepadCapture?.Dispose();
 
         m_disposed = true;
         List<Exception>? failures = null;
@@ -867,6 +900,22 @@ public sealed class EditorViewportInputs : IDisposable
         internal string id { get; } = id;
 
         internal void Revoke() => m_owner = null;
+    }
+
+    private sealed class GamepadCapture(
+        EditorViewportInputs owner,
+        Action<GamepadControl> onControl
+    ) : IDisposable
+    {
+        internal readonly Action<GamepadControl> assign = onControl;
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (owner.m_disposed) return;
+            owner.EnsureOwner();
+            if (ReferenceEquals(owner.m_gamepadCapture, this)) owner.m_gamepadCapture = null;
+        }
     }
 
     private sealed class Endpoint(
