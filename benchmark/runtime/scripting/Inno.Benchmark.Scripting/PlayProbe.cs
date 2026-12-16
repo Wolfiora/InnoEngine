@@ -87,20 +87,21 @@ internal sealed class PlayProbe(
         );
         runtime.Start();
         IEditorInteractionHost actions = runtime.interactions;
-        if (!actions.TryGetModule(out IEditorScriptCompilation? scripting)
-            || !actions.TryGetModule(out SceneEdits? edits)
-        ) {
-            throw new InvalidOperationException("Missing Editor scripting or scene services.");
+        if (!actions.TryGetModule(out IEditorScriptCompilation? scripting))
+        {
+            throw new InvalidOperationException("Missing Editor scripting service.");
         }
 
         WaitUntil(() => scripting!.state == EditorScriptCompilationState.Ready);
         GameScene scene = product.scenes.LoadNewSceneAdditive();
-        GameObject owner = edits!.CreateGameObject(scene);
+        EditorActionResult created = Execute(
+            new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)])
+        );
         Execute(
             actions.CreateRequest(
                 SceneActionIDs.ADD_COMPONENT,
                 new TypeRef(new Guid(ScriptFixture.PROBE_ID)),
-                [EditorObjectReference.Capture(owner)]
+                created.objects
             )
         );
         long entered = Stopwatch.GetTimestamp();
@@ -121,10 +122,11 @@ internal sealed class PlayProbe(
         Execute(new EditorActionRequest("play-mode/exit"));
         WaitUntil(() => loop.generation == 0);
 
-        void Execute(EditorActionRequest request)
+        EditorActionResult Execute(EditorActionRequest request)
         {
             EditorActionResult result = actions.Execute(request);
             if (!result.succeeded) throw new InvalidOperationException(result.message);
+            return result;
         }
 
         void WaitUntil(Func<bool> complete)
