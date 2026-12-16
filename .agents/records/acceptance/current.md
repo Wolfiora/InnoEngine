@@ -2,6 +2,20 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Unified manual script reload
+
+Windows x64 Debug, source `d699adac0` after `5b3da5f75` on `refactor/split-module-ownership`, PR base `a96a3e4c6`. Evidence is under `artifacts/unify-reload-5b3da5f75`. This entry supersedes the previous menu layout and manual reload policy.
+
+- Tools / Scripting exposes Reload Scripts and Reload Plugins. The old third command and its API were removed. Reload Scripts requests a new isolated process for the project and enabled plugin scripts, including on an unchanged artifact cache hit. Ready waits for the outgoing worker to exit without blocking the editor thread. A newer compilation request preserves an unpublished explicit restart.
+- The editor checks for changes through RequestCompilation when starting Play and when synchronizing edits made during Play. An unchanged deployment retains a healthy editing worker. Automatic saves still follow the existing input observer and Play checkpoint paths. Plugin activation keeps its own command.
+- Authors remain responsible for cleanup. Process exit reclaims state in that worker. Files, external processes, host-owned resources and intentionally restored state are outside that guarantee. A failed compilation retains the previous working generation.
+
+### Acceptance
+
+- Source architecture passed for 266 projects. The 7 current C# files passed naming, style and XML checks. Compiled API checks passed for both source projects. The removed action and all callers were checked across the active tree.
+- 27 targeted tests passed in two projects. Evidence is in `reset`, `more` and `live`. The existing counter fixture checks both project and plugin statics, process exit and zero compiled assemblies across two manual reloads. The unchanged workflow fixture checks that its generation is preserved. One additional case covers a compilation request between preparation and publication.
+- The planner needed a temporary baseline checkout for the deleted file. Sandbox Git metadata permissions prevented the first attempt. The native rerun selected 44 checks across 26 owners. Local acceptance was targeted. The full plan, interactive visual checks, long-running memory stress, Docs export and other platforms were not executed.
+
 ## Manual module cleanup and explicit scripting resets
 
 Windows x64 Debug, source `e91a20826` following `8335c0f1e` on `refactor/split-module-ownership`, PR base `a96a3e4c6`. Evidence is under `artifacts/module-reset-8335c0f1e`. Earlier entries describe their identified revisions only. This revision supersedes the earlier automatic module subscription and job tracking policy.
