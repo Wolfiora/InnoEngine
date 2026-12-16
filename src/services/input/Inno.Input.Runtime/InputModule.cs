@@ -64,8 +64,10 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
             snapshot = snapshot.WithDevices(m_connections.Select(static device => device.Capture()), m_changes);
             m_changes.Clear();
         }
-        OwnFrameScope(m_inputExecutionContext.EnterScope(this));
     }
+
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => m_inputExecutionContext.EnterScope(this);
 
     /// <summary>
     /// Releases the input backend after its frame scope and owned work have quiesced.

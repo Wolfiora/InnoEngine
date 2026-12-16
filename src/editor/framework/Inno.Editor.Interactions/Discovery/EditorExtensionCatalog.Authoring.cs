@@ -73,6 +73,14 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         }
         List<ModuleRegistration> modules = [.. snapshot.modules[..snapshot.hostModules.Length]];
         var glyphs = new HashSet<string>(StringComparer.Ordinal);
+        // One request drives the entire worker graph, irrespective of its number of modules.
+        long revision = manifest.revision;
+        Action<EditorFrame>? advance = frame => session.AdvanceEditorFrame(
+            revision,
+            frame.deltaTime,
+            frame.totalTime,
+            frame.isFocused
+        );
         foreach (AuthoringModule declaration in manifest.modules)
         {
             EditorModule module;
@@ -89,7 +97,13 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             }
             else
             {
-                module = new ProjectModule();
+                var project = new ProjectModule();
+                if (declaration.dependencies is not null)
+                {
+                    project.advance = advance;
+                    advance = null;
+                }
+                module = project;
             }
             var attribute = new EditorModuleAttribute(declaration.id) { dependencies = declaration.dependencies ?? [] };
             modules.Add(new ModuleRegistration(attribute, module.GetType(), module, false, declaration.pluginID, declaration));
@@ -137,7 +151,16 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
 
     internal void AttachAuthoring() => m_hostServices.OfType<EditorReloadCoordinator>().SingleOrDefault()?.AttachAuthoring(this);
 
-    private sealed class ProjectModule : EditorModule;
+    private sealed class ProjectModule : EditorModule
+    {
+        internal Action<EditorFrame>? advance { get; set; }
+
+        /// <inheritdoc/>
+        protected override void OnUpdate(EditorContext context) => advance?.Invoke(context.frame);
+
+        /// <inheritdoc/>
+        protected override void OnStop(EditorContext context) => advance = null;
+    }
 
     private sealed class ProjectChange(
         EditorExtensionCatalog catalog,

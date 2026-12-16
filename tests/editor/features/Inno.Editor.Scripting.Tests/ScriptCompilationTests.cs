@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -17,10 +18,12 @@ using Inno.Assets.Pipeline;
 using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 using Inno.Core.IO;
+using Inno.Core.Input;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
+using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
@@ -1234,6 +1237,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     public void IsolatedEditorModulesResolveStartupDependenciesInTheAuthoringWorker()
     {
         m_fixture.Write("Modules.editor.cs", """
+            using InnoEditor.Authoring;
             using InnoEditor.Interactions;
 
             [EditorModule("test.consumer", order = -10)]
@@ -1243,9 +1247,27 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             }
 
             [EditorModule("test.provider")]
-            public sealed class Provider : EditorModule {}
+            public sealed class Provider : EditorModule
+            {
+                internal static int frames;
+                internal static bool matches;
+
+                protected override void OnUpdate(EditorContext context)
+                {
+                    frames++;
+                    matches = context.frame.deltaTime == 0.25f && context.frame.totalTime == 9f && context.isFocused;
+                }
+            }
+
+            public sealed class FrameQuery : IAuthoringTextQuery
+            {
+                public AuthoringTextQuery query => new("test.frame", "Reads the latest editor frame.");
+
+                public string Capture() => $"{Provider.frames}/{Provider.matches}";
+            }
             """);
-        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
         reload.Start();
         ScriptCompilationResult result = m_fixture.CompilePending(reload);
         Assert.True(result.success, FormatDiagnostics(result));
@@ -1253,6 +1275,85 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         IReadOnlyList<AuthoringModule> modules = reload.authoring.manifest!.modules;
         Assert.Equal(["test.provider", "test.consumer"], modules.Select(static module => module.id));
         Assert.Equal("test.provider", Assert.Single(modules[1].dependencies!));
+
+        using EditorInteractionRuntime runtime = CreateAuthoringWorkbench(reloads);
+        runtime.Start();
+        IEditorQueries queries = runtime.interactions;
+        var request = new EditorQueryRequest(Assert.Single(queries.DescribeQueries("test.frame")).query);
+        Assert.Equal("0/False", queries.CaptureQuery(request).value);
+        runtime.Update(new EditorFrame(0.125f, 8.75f, false));
+        runtime.Update(new EditorFrame(0.25f, 9f, true));
+        Assert.Equal("2/True", queries.CaptureQuery(request).value);
+        Assert.Equal("2/True", queries.CaptureQuery(request).value);
+        runtime.Update(new EditorFrame(0.125f, 9.125f, false));
+        Assert.Equal("3/False", queries.CaptureQuery(request).value);
+    }
+
+    [Fact]
+    [Trait("ProcessIsolation", "Required")]
+    public void StalledEditorUpdateRetiresTheWorkerAndAllowsReplacement()
+    {
+        m_fixture.Write("Stalled.editor.cs", """
+            using InnoEditor.Interactions;
+
+            [EditorModule("test.stalled")]
+            public sealed class Stalled : EditorModule
+            {
+                protected override void OnUpdate(EditorContext context) => System.Threading.Thread.Sleep(30000);
+            }
+            """);
+        var reloads = new EditorReloadCoordinator();
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost(reloads);
+        reload.Start();
+        ScriptCompilationResult first = m_fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        using EditorInteractionRuntime runtime = CreateAuthoringWorkbench(reloads);
+        runtime.Start();
+        Assert.Equal(1, reload.authoring.workerCount);
+        using Process stalled = Process.GetProcessById(Assert.IsType<int>(reload.authoring.processID));
+        runtime.Update(new EditorFrame(0.1f, 1f, true));
+        Assert.True(stalled.WaitForExit(10_000));
+        Assert.True(
+            SpinWait.SpinUntil(() =>
+            {
+                runtime.Update(new EditorFrame(0.1f, 1.1f, true));
+                return reload.authoring.manifest is null;
+            }, TimeSpan.FromSeconds(5))
+        );
+        Assert.True(SpinWait.SpinUntil(() => reload.authoring.retirement.IsCompletedSuccessfully, TimeSpan.FromSeconds(12)));
+        Assert.Equal(0, reload.authoring.workerCount);
+
+        m_fixture.Write("Stalled.editor.cs", "public sealed class Replacement {}");
+        ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
+        Assert.True(replacement.success, FormatDiagnostics(replacement));
+        Assert.True(reload.ApplyPendingReload());
+        Assert.Empty(reload.authoring.manifest!.modules);
+    }
+
+    [Fact]
+    public void ModuleScriptsCannotTransferArbitraryDisposablesToTheEngine()
+    {
+        m_fixture.Write("Ownership.editor.cs", """
+            using InnoEditor.Interactions;
+            using InnoEngine.Runtime;
+
+            public abstract class Shared : HostModule
+            {
+                protected void Register(System.IDisposable resource) => Own(resource);
+            }
+            public abstract class World : RuntimeModule
+            {
+                protected void Register(System.IDisposable resource) => Own(resource);
+            }
+            public abstract class Tool : EditorModule
+            {
+                protected void Register(System.IDisposable resource) => Own(resource);
+            }
+            """);
+        ScriptCompilationResult result = m_fixture.Compile();
+        Assert.False(result.success);
+        Assert.Equal(3, result.diagnostics.Count(item => item.id == "CS0103" && item.message.Contains("Own", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -1558,6 +1659,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         Assert.Empty(result.compiledAssemblyNames);
         Assert.Empty(result.reusedAssemblyNames);
     }
+
+    // The reload host already owns this project's script worker. A second scripting module
+    // would compile the same files again and reserve another slot in the shared worker budget.
+    private EditorInteractionRuntime CreateAuthoringWorkbench(EditorReloadCoordinator reloads)
+        => new(
+            new EditorContext(m_fixture.projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            m_fixture.host.types,
+            m_fixture.host.logs,
+            [reloads, m_fixture.host.serialization, m_fixture.host.diagnostics],
+            moduleIDs: []
+        );
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static AssetPath InvokePublicPathProbe(string assemblyPath)

@@ -109,13 +109,8 @@ public sealed class TextModule : RuntimeModule, ITextService
         m_artifacts = artifacts;
     }
 
-    /// <summary>
-    /// Binds the script-facing text facade for the complete runtime frame.
-    /// </summary>
-    /// <param name="context">
-    /// The current runtime context.frame.
-    /// </param>
-    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(EnterExecutionScope());
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => EnterExecutionScope();
 
     /// <summary>
     /// Releases every native face and retained immutable artifact before the backend.

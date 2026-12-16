@@ -485,11 +485,10 @@ public sealed class UIModule : RuntimeModule, IUIService
     /// <param name="context">
     /// The current runtime context.frame.
     /// </param>
-    protected override void OnBeginFrame(RuntimeContext context)
-    {
-        m_input = InputExecutionContext.current.snapshot;
-        OwnFrameScope(EnterExecutionScope());
-    }
+    protected override void OnBeginFrame(RuntimeContext context) => m_input = InputExecutionContext.current.snapshot;
+
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => EnterExecutionScope();
 
     /// <summary>
     /// Releases native UI state before releasing retained font artifacts.

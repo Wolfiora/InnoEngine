@@ -119,7 +119,8 @@ public sealed record AuthoringType(
 /// Simple name of the implementation assembly.
 /// </param>
 /// <param name="dependencies">
-/// Module identifiers resolved during startup in the isolated worker.
+/// Module identifiers resolved during startup in the isolated worker. An empty array denotes a running
+/// module without dependencies. Metadata-only declarations have no lifecycle and use null.
 /// </param>
 public sealed record AuthoringModule(
     string id,

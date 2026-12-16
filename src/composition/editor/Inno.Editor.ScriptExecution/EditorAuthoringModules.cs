@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using Inno.Core.Input;
 using Inno.Editor.Core;
@@ -27,9 +26,7 @@ public sealed class EditorAuthoringModules(
     string directory
 ) : IAuthoringModuleRuntime
 {
-    private readonly Stopwatch m_clock = new();
     private EditorInteractionRuntime? m_runtime;
-    private float m_lastTime;
 
     /// <inheritdoc/>
     public IReadOnlyList<AuthoringModule> Start()
@@ -51,7 +48,6 @@ public sealed class EditorAuthoringModules(
         var context = new EditorContext(directory, keyboard);
         m_runtime = new EditorInteractionRuntime(context, host.types, host.logs, [host.serialization, host.diagnostics], moduleIDs: ids);
         m_runtime.Start();
-        m_clock.Start();
         List<AuthoringModule> modules = [];
         foreach (EditorModuleInfo item in m_runtime.interactions.DescribeModules().Where(static row => row.isModule))
         {
@@ -79,14 +75,11 @@ public sealed class EditorAuthoringModules(
     }
 
     /// <inheritdoc/>
-    public void Update()
-    {
-        if (m_runtime is null) return;
-        float time = (float)m_clock.Elapsed.TotalSeconds;
-        float delta = time - m_lastTime;
-        m_lastTime = time;
-        m_runtime.Update(new EditorFrame(delta, time, false));
-    }
+    public void Update(
+        float deltaTime,
+        float totalTime,
+        bool isFocused
+    ) => m_runtime?.Update(new EditorFrame(deltaTime, totalTime, isFocused));
 
     /// <inheritdoc/>
     public void Dispose()

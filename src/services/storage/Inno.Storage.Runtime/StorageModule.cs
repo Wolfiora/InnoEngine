@@ -156,13 +156,8 @@ public sealed class StorageModule : RuntimeModule, IApplicationStorage
         }
     }
 
-    /// <summary>
-    /// Begins a frame-scoped operation and makes queued work visible.
-    /// </summary>
-    /// <param name="context">
-    /// The frame consumed by begin frame; ownership remains with the caller unless explicitly stated otherwise.
-    /// </param>
-    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(m_storageExecutionContext.EnterScope(this));
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => m_storageExecutionContext.EnterScope(this);
 
     /// <summary>
     /// Releases the storage backend after owned work has quiesced.

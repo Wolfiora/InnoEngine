@@ -198,21 +198,6 @@ public abstract class EditorModule : IDisposable, ISerializable
     protected virtual void OnConfigurationChanged(EditorContext context) {}
 
     /// <summary>
-    /// Registers a resource for reverse-order release when startup fails or this instance stops.
-    /// </summary>
-    /// <typeparam name="T">
-    /// The disposable resource type.
-    /// </typeparam>
-    /// <param name="resource">
-    /// The resource whose ownership transfers to this module.
-    /// </param>
-    /// <returns>
-    /// The registered resource.
-    /// </returns>
-    protected T Own<T>(T resource)
-        where T : IDisposable => (m_subscriptions ?? throw new InvalidOperationException("No active editor module.")).Own(resource);
-
-    /// <summary>
     /// Runs after the module generation becomes active and before its first update.
     /// </summary>
     /// <param name="context">
@@ -221,7 +206,8 @@ public abstract class EditorModule : IDisposable, ISerializable
     protected virtual void OnStart(EditorContext context) {}
 
     /// <summary>
-    /// Runs once per editor frame before views are drawn.
+    /// Receives each editor update. Project modules run asynchronously in their authoring worker.
+    /// A backlogged worker can receive a combined elapsed interval.
     /// </summary>
     /// <param name="context">
     /// The shared editor context containing the current frame state.
@@ -229,7 +215,8 @@ public abstract class EditorModule : IDisposable, ISerializable
     protected virtual void OnUpdate(EditorContext context) {}
 
     /// <summary>
-    /// Runs before the module generation is released and its disposable instances are destroyed.
+    /// Release resources acquired by this module, including those from partial startup.
+    /// Leave borrowed modules and services with their owners.
     /// </summary>
     /// <param name="context">
     /// The shared editor context for the runtime being stopped.

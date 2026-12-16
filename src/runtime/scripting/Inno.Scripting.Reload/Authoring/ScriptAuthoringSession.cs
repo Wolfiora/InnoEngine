@@ -103,6 +103,43 @@ public sealed class ScriptAuthoringSession : IDisposable
     }
 
     /// <summary>
+    /// Submits one editor tick to the published generation on the workbench thread.
+    /// When the worker is backlogged, elapsed time carries into its next admitted frame.
+    /// </summary>
+    /// <param name="revision">
+    /// The revision that supplied the workbench modules.
+    /// </param>
+    /// <param name="deltaTime">
+    /// Elapsed editor time in seconds.
+    /// </param>
+    /// <param name="totalTime">
+    /// Editor time in seconds.
+    /// </param>
+    /// <param name="isFocused">
+    /// Whether an editor viewport has focus.
+    /// </param>
+    public void AdvanceEditorFrame(
+        long revision,
+        float deltaTime,
+        float totalTime,
+        bool isFocused
+    ) {
+        Worker? worker = m_active;
+        if (worker is null || worker.revision != revision) return;
+        if (worker.frameFailure is { } failure)
+        {
+            lock (m_sync)
+            {
+                if (m_active != worker) return;
+                m_active = null;
+                Retire(worker);
+            }
+            throw new InvalidOperationException($"Authoring generation {revision} stopped updating: {failure}");
+        }
+        worker.Advance(new AuthoringFrame(deltaTime, totalTime, isFocused));
+    }
+
+    /// <summary>
     /// Computes an edit batch against a single published generation.
     /// </summary>
     /// <param name="id">
@@ -420,12 +457,17 @@ public sealed class ScriptAuthoringSession : IDisposable
     internal sealed class Worker : IAuthoringImportSource
     {
         private const int RETIREMENT_SECONDS = 10;
+        private const int FRAME_TIMEOUT_SECONDS = 2;
+        private const int MAX_PENDING_FRAMES = 8;
 
         private readonly SemaphoreSlim m_requests = new(1, 1);
         private readonly TaskCompletionSource m_revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly IDisposable m_lease;
         private readonly IDisposable m_claim;
         private byte[]? m_manifest;
+        private int m_pendingFrames;
+        private float m_deferredTime;
+        private volatile string? m_frameFailure;
 
         internal Worker(
             ScriptRoleClient client,
@@ -443,7 +485,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
 
         /// <inheritdoc/>
-        public bool isAvailable => !m_revoked.Task.IsCompleted;
+        public bool isAvailable => !m_revoked.Task.IsCompleted && m_frameFailure is null;
 
         /// <inheritdoc/>
         public string fingerprint { get; private set; } = string.Empty;
@@ -484,6 +526,21 @@ public sealed class ScriptAuthoringSession : IDisposable
         internal ScriptRoleClient client { get; }
         internal long revision { get; }
         internal Task retirement { get; }
+        internal string? frameFailure => m_frameFailure;
+
+        internal void Advance(AuthoringFrame frame)
+        {
+            if (!isAvailable) return;
+            if (Volatile.Read(ref m_pendingFrames) >= MAX_PENDING_FRAMES)
+            {
+                m_deferredTime += frame.deltaTime;
+                return;
+            }
+            AuthoringFrame tick = frame with { deltaTime = frame.deltaTime + m_deferredTime };
+            m_deferredTime = 0f;
+            Interlocked.Increment(ref m_pendingFrames);
+            _ = SendFrameAsync(tick);
+        }
 
         internal async Task InitializeAsync(
             AuthoringDeployment deployment,
@@ -570,11 +627,24 @@ public sealed class ScriptAuthoringSession : IDisposable
                 // Canceling the transport tears down the process. Drain an admitted call and discard its
                 // reply on caller cancellation so other extensions in the same generation stay available.
                 cancellationToken.ThrowIfCancellationRequested();
-                byte[] result = await client.RequestAsync(revision, bytes).ConfigureAwait(false);
+                // Only time the frame callback after admission. A concurrent import owns its own deadline.
+                using CancellationTokenSource? deadline = request.frame.HasValue
+                                                          ? new CancellationTokenSource(TimeSpan.FromSeconds(FRAME_TIMEOUT_SECONDS))
+                                                          : null;
+                byte[] result = await client.RequestAsync(revision, bytes, deadline?.Token ?? CancellationToken.None)
+                    .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
                 AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(result);
                 return response?.payload ?? throw new InvalidOperationException(response?.error ?? "Missing authoring response.");
+            }
+            catch (Exception failure) when (request.frame.HasValue && isAvailable)
+            {
+                // Fence queued requests before the client can relaunch a worker without its deployment.
+                m_frameFailure = failure is OperationCanceledException
+                                 ? $"Editor update exceeded {FRAME_TIMEOUT_SECONDS} seconds."
+                                 : failure.Message;
+                throw;
             }
             finally
             {
@@ -583,6 +653,22 @@ public sealed class ScriptAuthoringSession : IDisposable
         }
 
         internal bool Revoke() => m_revoked.TrySetResult();
+
+        private async Task SendFrameAsync(AuthoringFrame frame)
+        {
+            try
+            {
+                await RequestAsync(new AuthoringRequest(frame: frame), CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception failure)
+            {
+                if (isAvailable) m_frameFailure = failure.Message;
+            }
+            finally
+            {
+                Interlocked.Decrement(ref m_pendingFrames);
+            }
+        }
 
         private async Task RetireAsync()
         {

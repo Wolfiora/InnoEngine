@@ -23,12 +23,10 @@ public sealed partial class RenderHostModule
     /// The variable frame timing.
     /// </param>
     protected override void OnBeginFrame(RuntimeContext context)
-    {
-        m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input)
-                       ? input!.snapshot
-                       : InputSnapshot.empty;
-        OwnFrameScope(EnterExecutionScope());
-    }
+        => m_frameInput = m_inputExecutionContext.TryGet(out IInputService? input) ? input!.snapshot : InputSnapshot.empty;
+
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => EnterExecutionScope();
 
     /// <summary>
     /// Opens resources required for this frame's output.

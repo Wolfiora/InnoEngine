@@ -180,7 +180,6 @@ public sealed class ScriptAuthoringWorker
             }
             try
             {
-                editorModules.Update();
                 byte[] result = Execute(request);
                 return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse(result, null));
             }
@@ -194,6 +193,11 @@ public sealed class ScriptAuthoringWorker
 
         byte[] Execute(AuthoringRequest request)
         {
+            if (request.frame is { } frame)
+            {
+                editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused);
+                return [];
+            }
             if (request.element is { } element && request.edits is { } edits)
             {
                 return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));

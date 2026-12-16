@@ -18,7 +18,20 @@ public interface IAuthoringModuleRuntime : IDisposable
     IReadOnlyList<AuthoringModule> Start();
 
     /// <summary>
-    /// Advances the worker before processing an authoring request.
+    /// Advances the active editor modules with timing and focus supplied by the editor.
     /// </summary>
-    void Update();
+    /// <param name="deltaTime">
+    /// Elapsed editor time in seconds.
+    /// </param>
+    /// <param name="totalTime">
+    /// The editor clock in seconds.
+    /// </param>
+    /// <param name="isFocused">
+    /// Whether an editor viewport has focus.
+    /// </param>
+    void Update(
+        float deltaTime,
+        float totalTime,
+        bool isFocused
+    );
 }

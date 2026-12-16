@@ -647,13 +647,8 @@ public sealed class AudioModule : RuntimeModule, IAudioService
         backend.configure?.Invoke(this, context);
     }
 
-    /// <summary>
-    /// Captures snapshots and binds service façades.
-    /// </summary>
-    /// <param name="context">
-    /// The variable frame timing.
-    /// </param>
-    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(EnterExecutionScope());
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => EnterExecutionScope();
 
     /// <summary>
     /// Advances domain state on the variable clock.

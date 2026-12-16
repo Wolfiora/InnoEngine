@@ -335,13 +335,8 @@ public sealed partial class AnimationModule : RuntimeModule, IAnimationService
         m_maxPlaybacks = maxPlaybacks;
     }
 
-    /// <summary>
-    /// Captures snapshots and binds service façades.
-    /// </summary>
-    /// <param name="context">
-    /// The variable frame timing.
-    /// </param>
-    protected override void OnBeginFrame(RuntimeContext context) => OwnFrameScope(m_animationExecutionContext.EnterScope(this));
+    /// <inheritdoc/>
+    protected override IDisposable EnterFrameScope() => m_animationExecutionContext.EnterScope(this);
 
     /// <summary>
     /// Advances domain state on the variable clock.

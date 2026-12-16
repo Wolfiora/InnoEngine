@@ -15,11 +15,11 @@ namespace Inno.Runtime.Contracts;
 /// </remarks>
 public abstract class EngineModule : IDisposable
 {
-    private readonly List<IDisposable> m_frameScopes = [];
     private readonly LifetimeScope m_lifetime = new();
     private readonly List<Exception> m_retirementFailures = [];
     private readonly LifetimeScope m_subscriptions = new();
     private RuntimeContext? m_context;
+    private IDisposable? m_frameScope;
     private bool m_started;
     private bool m_frameOpen;
     private bool m_disposed;
@@ -94,6 +94,7 @@ public abstract class EngineModule : IDisposable
         try
         {
             OnBeginFrame(context.SetFrame(frame));
+            m_frameScope = EnterFrameScope();
         }
         catch (Exception failure)
         {
@@ -190,11 +191,11 @@ public abstract class EngineModule : IDisposable
         EnsureThread();
         List<Exception> failures = [];
         TryRelease(() => OnEndFrame(context.SetFrame(frame)), failures);
-        for (int index = m_frameScopes.Count - 1; index >= 0; index--)
+        if (m_frameScope is { } scope)
         {
-            TryRelease(m_frameScopes[index].Dispose, failures);
+            m_frameScope = null;
+            TryRelease(scope.Dispose, failures);
         }
-        m_frameScopes.Clear();
         m_frameOpen = false;
         ThrowFailures(failures);
     }
@@ -263,35 +264,13 @@ public abstract class EngineModule : IDisposable
     protected RuntimeContext context => m_context ?? throw new InvalidOperationException("This module has no pipeline owner.");
 
     /// <summary>
-    /// Registers a binding that must close even when a frame hook fails.
+    /// Binds the engine service for the current frame after its snapshot has been captured.
     /// </summary>
-    /// <param name="scope">
-    /// The newly entered execution scope.
-    /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// No module frame is open.
-    /// </exception>
-    protected void OwnFrameScope(IDisposable scope)
-    {
-        ArgumentNullException.ThrowIfNull(scope);
-        EnsureFrame();
-        m_frameScopes.Add(scope);
-    }
-
-    /// <summary>
-    /// Registers a resource for reverse-order release when startup fails or this instance stops.
-    /// </summary>
-    /// <typeparam name="T">
-    /// The disposable resource type.
-    /// </typeparam>
-    /// <param name="resource">
-    /// The resource whose ownership transfers to this module.
-    /// </param>
     /// <returns>
-    /// The registered resource.
+    /// A binding to unwind after the end callback, or null for modules with no ambient service.
     /// </returns>
-    protected T Own<T>(T resource)
-        where T : IDisposable => m_lifetime.Own(resource);
+    [ScriptingApiIgnore]
+    protected virtual IDisposable? EnterFrameScope() => null;
 
     /// <summary>
     /// Acquires this instance's resources on the owner thread after its dependencies have started.
@@ -362,7 +341,8 @@ public abstract class EngineModule : IDisposable
     protected virtual void OnEndFrame(RuntimeContext context) {}
 
     /// <summary>
-    /// Releases domain resources, including allocations made before attachment.
+    /// Release resources created by this instance, including any acquired during partial startup.
+    /// Leave borrowed modules and services with their owners.
     /// </summary>
     /// <param name="context">
     /// The active module owner.
