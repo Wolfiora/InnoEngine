@@ -260,6 +260,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     {
         if (m_active is not { } snapshot) return [];
         List<EditorModuleInfo> rows = [];
+        HashSet<string> visible = snapshot.modules
+            .Where(static registration => registration.type.IsVisible)
+            .Select(static registration => registration.attribute.id)
+            .ToHashSet(StringComparer.Ordinal);
         int position = 0;
         foreach (ModuleRegistration registration in snapshot.modules)
         {
@@ -268,6 +272,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             string status = snapshot.quarantinedModules.Contains(registration.module)
                             ? "Quarantined"
                             : IsModuleAvailable(snapshot, registration.module) ? "Started" : "Stopped";
+            int startPosition = status == "Started" ? ++position : 0;
+            if (!visible.Contains(id)) continue;
             rows.Add(
                 new EditorModuleInfo(
                     id,
@@ -277,8 +283,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                     registration.pluginID ?? (registration.isBuiltIn ? "Built-in" : "Project"),
                     status,
                     "Generation",
-                    status == "Started" ? ++position : 0,
-                    [..snapshot.moduleGraph.GetDependencies(id)],
+                    startPosition,
+                    [..snapshot.moduleGraph.GetDependencies(id).Where(visible.Contains)],
                     true
                 )
             );
@@ -286,6 +292,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         foreach (object service in m_hostServices)
         {
             Type type = service.GetType();
+            if (!type.IsVisible) continue;
             rows.Add(
                 new EditorModuleInfo(
                     type.FullName ?? type.Name,

@@ -68,7 +68,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     public IReadOnlyList<Diagnostic> startupDiagnostics => Array.AsReadOnly(m_startupDiagnostics.ToArray());
 
     /// <summary>
-    /// Captures active and unavailable modules and the backends owned by this scope.
+    /// Captures publicly visible modules, their visible dependencies and public backends owned by this scope.
     /// </summary>
     /// <returns>
     /// Detached rows safe to retain after this generation retires.
@@ -77,30 +77,43 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     {
         if (m_extensions is null) return [];
         List<RuntimeModuleInfo> rows = [];
+        var started = new Dictionary<RuntimeModuleID, (Entry entry, int position)>();
+        foreach (Entry entry in m_entries)
+        {
+            started.Add(entry.descriptor.id, (entry, started.Count + 1));
+        }
+        var visible = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach (RuntimeModuleRegistration binding in m_extensions.ordered)
+        {
+            RuntimeModuleID id = binding.descriptor.id;
+            Type? type = started.GetValueOrDefault(id).entry?.module.GetType() ?? binding.implementation;
+            if (type is { IsVisible: true }) visible.Add(id.value, type);
+        }
         foreach (RuntimeModuleRegistration binding in m_extensions.ordered)
         {
             RuntimeModuleDescriptor descriptor = binding.descriptor;
-            int index = m_entries.FindIndex(entry => entry.descriptor.id == descriptor.id);
-            Entry? active = index < 0 ? null : m_entries[index];
-            Type? type = active?.module.GetType() ?? binding.implementation;
-            string assembly = type?.Assembly.GetName().Name ?? string.Empty;
+            if (!visible.TryGetValue(descriptor.id.value, out Type? type)) continue;
+            (Entry? active, int position) = started.GetValueOrDefault(descriptor.id);
+            IEnumerable<string> dependencies = active?.dependencies ?? descriptor.dependencies.Select(item => item.value);
+            string assembly = type.Assembly.GetName().Name ?? string.Empty;
             rows.Add(
                 new RuntimeModuleInfo(
                     descriptor.id.value,
-                    type?.Name ?? descriptor.id.value,
-                    type?.FullName ?? string.Empty,
+                    type.Name,
+                    type.FullName ?? type.Name,
                     assembly,
                     m_extensions.IsBuiltIn(binding) ? "Built-in" : assembly,
                     active is null ? "Unavailable" : "Started",
                     descriptor.lifetime.ToString(),
-                    index + 1,
-                    active is null ? [..descriptor.dependencies.Select(item => item.value)] : [..active.dependencies],
+                    position,
+                    [..dependencies.Where(visible.ContainsKey)],
                     true
                 )
             );
         }
         foreach (Type type in m_backends.types)
         {
+            if (!type.IsVisible) continue;
             rows.Add(
                 new RuntimeModuleInfo(
                     type.FullName ?? type.Name,

@@ -60,6 +60,8 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         List<string> events = [];
         using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events, observers]);
         Provider original = pipeline.Get<Provider>();
+        Assert.DoesNotContain(pipeline.Describe(), static row => row.isModule);
+        Assert.Contains(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
         Assert.NotNull(observers.snapshot);
         pipeline.BeginFrame(default);
         pipeline.Update(default);
