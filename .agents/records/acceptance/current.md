@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Session services and input composition
+
+Windows x64 Debug on PR #147. Source `ce0b9f79be5ac4300a0ab2eb93210eda574bb59a` follows `534b8d68f` against master `a96a3e4c6`. Local logs and TRX files are under `artifacts/runtime-services-534b8d68f`.
+
+- Replaced the backend lookup with a fixed, read-only set of Session services. The eight default modules keep parameterless construction and resolve their supplied dependencies on startup. Module-to-module activation still uses the module graph. Service lookup remains outside script projection.
+- Local sessions receive their selected input source directly alongside the audio and render outputs. The input module owns its connection. The existing shared-source test now releases one reader before exercising focus and gamepad changes through the survivor. The render module resolves its optional destination once. The destination can still connect and disconnect renderers independently.
+- The final source verifier evaluated 266 project owners and checked naming, formatting and XML for 168 changed C# sources against master. Selected compiled API verification covered 33 projects. Git whitespace checks passed. See `archFinal.log` and `prmeta.log`.
+- Built Player Runtime, Editor Interactive, Editor Avalonia, Editor ProjectTests and the input and runtime benchmark projects. 193 distinct targeted tests passed, covering Runtime, input, presentation, storage, Shell, Editor application, Play Mode, audio, scripting and isolated execution. The MiniAudio test used offline output. No cases were skipped. The .NET logs include a NuGet vulnerability feed warning.
+- The change plan estimated 84 owners and 135 required checks before the final render lookup adjustment. It provided impact information only. This is targeted evidence. Full product and platform validation, physical device checks, benchmark measurements and Docs export remain unverified.
+
 ## Explicit device ownership and Session modules
 
 Windows x64 Debug, source `ceb913150` after `6471645f7` on PR #147 against `a96a3e4c6`. Local evidence is under `artifacts/engine-services-6471645f7`. This entry supersedes earlier descriptions of the Host pipeline.
