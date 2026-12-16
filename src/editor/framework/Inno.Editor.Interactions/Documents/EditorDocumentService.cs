@@ -319,7 +319,10 @@ internal sealed class EditorDocumentService : IEditorDocumentService
 
     internal void CompleteGeneration()
     {
-        foreach (EditorDocumentProvider provider in m_suspended) m_owners.Remove(provider);
+        foreach (EditorDocumentProvider provider in m_suspended)
+        {
+            m_owners.Remove(provider);
+        }
         m_suspended.Clear();
     }
 
