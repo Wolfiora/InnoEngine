@@ -361,18 +361,7 @@ internal sealed partial class EditorWorkbench : UserControl
         if (!runtime) return m_interactions.DescribeModules();
         if (context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
         {
-            return loop.modules?.Select(row => new EditorModuleInfo(
-                row.id,
-                row.name,
-                row.typeName,
-                row.assembly,
-                row.source,
-                row.status,
-                row.lifetime,
-                row.position,
-                row.dependencies,
-                row.isModule
-            )).ToArray() ?? [];
+            return loop.DescribeModules();
         }
         return context.services.Get<Inno.Runtime.RuntimeSession>().DescribeModules().Select(row => new EditorModuleInfo(
             row.id,

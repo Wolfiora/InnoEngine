@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using Inno.Editor.Interactions;
 using Inno.Input;
 using Inno.Scripting.Execution;
 
@@ -22,11 +25,6 @@ public sealed class EditorPlayModeLoop
     public InputSnapshot inputSnapshot => m_owner?.inputSnapshot ?? InputSnapshot.empty;
 
     /// <summary>
-    /// Gets the detached active worker schedule, or null outside Play.
-    /// </summary>
-    public System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo>? modules => m_owner?.world?.hierarchy?.modules;
-
-    /// <summary>
     /// Gets the current Play identity or the empty identity outside isolated Play.
     /// </summary>
     public Guid sessionID => m_owner?.world?.active?.sessionID ?? Guid.Empty;
@@ -40,6 +38,26 @@ public sealed class EditorPlayModeLoop
     /// Gets the last completed frame observed by the Editor.
     /// </summary>
     public long acknowledgedFrame => m_owner?.world?.acknowledgedFrame ?? 0;
+
+    /// <summary>
+    /// Describes the active Play worker's modules and backends.
+    /// </summary>
+    /// <returns>
+    /// Detached schedule entries, or an empty list when the worker has no published hierarchy.
+    /// </returns>
+    public IReadOnlyList<EditorModuleInfo> DescribeModules()
+        => m_owner?.world?.hierarchy?.modules.Select(static row => new EditorModuleInfo(
+            row.id,
+            row.name,
+            row.typeName,
+            row.assembly,
+            row.source,
+            row.status,
+            row.lifetime,
+            row.position,
+            row.dependencies,
+            row.isModule
+        )).ToArray() ?? [];
 
     /// <summary>
     /// Gets the last ready size of a Play viewport in device pixels.
