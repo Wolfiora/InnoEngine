@@ -66,7 +66,9 @@ internal sealed class Program
         if (!smoke || options.ContainsKey("--window-visible"))
         {
             start.ArgumentList.Add("--window-visible");
-            start.ArgumentList.Add(smoke ? options["--window-visible"] : "false");
+            // The Inspector only subscribes to Play property samples while visible.
+            string visible = scenario == "Workflows" ? "true" : "false";
+            start.ArgumentList.Add(smoke ? options["--window-visible"] : visible);
         }
         foreach (string key in new[] { "--graphics-api", "--native-dependencies" })
         {

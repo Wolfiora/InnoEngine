@@ -156,6 +156,7 @@ while (Console.ReadLine() is string line)
             case "scene/create-scene": data = new { objects = new[] { workflow && sceneIndex++ == 0 ? baseline : scene } }; break;
             case "scene/create-game-object": data = new { objects = new[] { objectIndex++ == 0 ? first : second } }; break;
             case "inspector/add-component": data = new { objects = new[] { componentIndex++ == 0 ? component : duplicate } }; break;
+            case "editor/select":
             case "editor/select-range": selection = step.GetProperty("targets").EnumerateArray().ToArray(); break;
             case "scene/set-property":
                 JsonElement json = JsonSerializer.Deserialize<JsonElement>(value.GetProperty("json").GetString()!);
@@ -171,7 +172,7 @@ while (Console.ReadLine() is string line)
             case "editor/redo": undo.Push(state); state = redo.Pop(); break;
             case "scene/set-enabled": state = state with { enabled = value.GetBoolean() }; break;
             case "scene/set-component-index":
-                if (value.GetInt32() < 0) status = "Unavailable";
+                if (value.GetInt32() < 0) status = "Rejected";
                 else state = state with { moved = true };
                 break;
             case "inspector/remove-component": state = state with { removed = true }; break;
