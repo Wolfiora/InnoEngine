@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
+using Inno.Audio.Runtime;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
 using Inno.Runtime;
@@ -74,11 +75,11 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         {
             return 2;
         }
-        if (arguments is ["--load-closure", string project, ScriptExecutionWorker.ARGUMENT])
+        if (arguments is [("--load-closure" or "--audition"), string project, ScriptExecutionWorker.ARGUMENT])
         {
             try
             {
-                RunClosure(project);
+                RunClosure(project, arguments[0] == "--audition");
                 return 0;
             }
             catch (Exception failure)
@@ -109,14 +110,22 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         }
     }
 
-    private static void RunClosure(string project)
-        => new EditorScriptExecution().Run(
-            buildID,
-            project,
-            CreateHost,
-            CreateModuleSource,
-            cancellationToken: CancellationToken.None
-        );
+    private static void RunClosure(
+        string project,
+        bool audition
+    ) => new EditorScriptExecution().Run(
+        buildID,
+        project,
+        CreateHost,
+        CreateModuleSource,
+        createPlayAudio: audition
+                         ? (_, settings) => new AudioBackend(
+                             _ => new AuditionTestDevice(Path.Combine(project, "processed-tone")),
+                             settings: settings
+                         )
+                         : null,
+        cancellationToken: CancellationToken.None
+    );
 
     private static IModuleSource CreateModuleSource(
         ScriptExecutionModule module,

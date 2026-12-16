@@ -617,6 +617,7 @@ public sealed class EditorPlayModeController :
             m_historyIsolation ??= m_history.BeginHistoryIsolation();
             if (m_execution is null)
             {
+                if (services.tryQuiesce?.Invoke() == false) return;
                 ScriptCompilationResult result = m_compilationTicket?.result
                                                  ?? throw new InvalidOperationException("Play requires a completed compilation.");
                 m_execution = services.createSession();

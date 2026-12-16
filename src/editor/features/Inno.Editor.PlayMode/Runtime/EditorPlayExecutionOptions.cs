@@ -27,6 +27,12 @@ public sealed class EditorPlayExecutionOptions
     public required Func<InputSnapshot, ReadOnlyMemory<byte>> encodeInput { get; init; }
 
     /// <summary>
+    /// Gets the optional retirement check for services sharing the execution budget.
+    /// Play preparation resumes on a later frame while this callback returns false.
+    /// </summary>
+    public Func<bool>? tryQuiesce { get; init; }
+
+    /// <summary>
     /// Gets the optional callback that suspends Edit-only services and registers each acquired lease
     /// with the Play lifetime before acquiring another. The lifetime releases those leases after the
     /// worker retires, including when the callback fails partway through.

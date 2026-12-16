@@ -22,10 +22,12 @@ public sealed record ScriptExecutionSceneSet(
 ) {
     private const byte RESTORE_SCENES = 3;
     private const byte SCENES_RESTORED = 4;
+    private const byte SEEDED = 1;
+    private const byte AUDIO_ONLY = 2;
     private const int ID_SIZE = 16;
     private const int STATE_LENGTH_OFFSET = 1 + ID_SIZE + sizeof(int);
-    private const int SEED_FLAG_OFFSET = STATE_LENGTH_OFFSET + sizeof(int);
-    private const int SEED_OFFSET = SEED_FLAG_OFFSET + 1;
+    private const int MODE_OFFSET = STATE_LENGTH_OFFSET + sizeof(int);
+    private const int SEED_OFFSET = MODE_OFFSET + 1;
     private const int VIEWPORTS_OFFSET = SEED_OFFSET + sizeof(int);
     private const int BASE_OFFSET = VIEWPORTS_OFFSET + ScriptExecutionViewports.SIZE;
     private const int REVISION_OFFSET = BASE_OFFSET + ID_SIZE;
@@ -59,6 +61,11 @@ public sealed record ScriptExecutionSceneSet(
     /// Gets the optional seed for a fresh world. A live checkpoint carries its own random stream state.
     /// </summary>
     public int? randomSeed { get; init; }
+
+    /// <summary>
+    /// Prepares an audio-only worker without restoring or advancing gameplay scenes.
+    /// </summary>
+    public bool audioOnly { get; init; }
 
     /// <summary>
     /// Gets the bounded simulation state carried by a live checkpoint. Authored scene sets carry no simulation state.
@@ -164,7 +171,9 @@ public sealed record ScriptExecutionSceneSet(
         int stateLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(STATE_LENGTH_OFFSET));
         int animationLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(ANIMATION_OFFSET));
         int inputLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(INPUT_OFFSET));
-        byte hasSeed = header[SEED_FLAG_OFFSET];
+        byte mode = header[MODE_OFFSET];
+        bool audioOnly = mode == AUDIO_ONLY;
+        bool hasSeed = mode == SEEDED;
         int seed = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SEED_OFFSET));
         ScriptExecutionViewports viewports = ScriptExecutionViewports.Read(header.AsSpan(VIEWPORTS_OFFSET));
         var active = new Guid(header.AsSpan(1, ID_SIZE));
@@ -178,7 +187,8 @@ public sealed record ScriptExecutionSceneSet(
             || basis != Guid.Empty && (revision == Guid.Empty || revision == basis)
             || revision != Guid.Empty && journal is null
             || count == 0 && active != Guid.Empty
-            || hasSeed > 1 || hasSeed == 0 && seed != 0 || hasSeed == 1 && stateLength != 0
+            || mode > AUDIO_ONLY || !hasSeed && seed != 0 || hasSeed && stateLength != 0
+            || audioOnly && (count != 0 || stateLength != 0 || viewports != default || revision != Guid.Empty)
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
         }
@@ -240,8 +250,9 @@ public sealed record ScriptExecutionSceneSet(
         }
         return new ScriptExecutionSceneSet(active == Guid.Empty ? null : active, scenes)
         {
-            randomSeed = hasSeed == 1 ? seed : null,
+            randomSeed = hasSeed ? seed : null,
             viewports = viewports,
+            audioOnly = audioOnly,
             simulationState = header.AsMemory(dataEnd, stateLength),
             animationState = header.AsMemory(dataEnd + stateLength, animationLength),
             inputState = header.AsMemory(dataEnd + stateLength + animationLength, inputLength)
@@ -280,6 +291,8 @@ public sealed record ScriptExecutionSceneSet(
             || simulationState.IsEmpty && (!animationState.IsEmpty || !inputState.IsEmpty)
             || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
             || randomSeed.HasValue && !simulationState.IsEmpty
+            || audioOnly && (scenes.Count != 0 || randomSeed.HasValue || !simulationState.IsEmpty
+                             || viewports != default || journal is not null)
             || !viewports.isValid
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
@@ -308,8 +321,12 @@ public sealed record ScriptExecutionSceneSet(
         viewports.Write(header.AsSpan(VIEWPORTS_OFFSET));
         if (randomSeed is int seed)
         {
-            header[SEED_FLAG_OFFSET] = 1;
+            header[MODE_OFFSET] = SEEDED;
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SEED_OFFSET), seed);
+        }
+        if (audioOnly)
+        {
+            header[MODE_OFFSET] = AUDIO_ONLY;
         }
         int cursor = maskOffset;
         for (int index = 0; index < scenes.Count; index++)

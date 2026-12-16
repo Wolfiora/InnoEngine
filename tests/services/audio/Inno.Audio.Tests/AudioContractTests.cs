@@ -80,6 +80,19 @@ public sealed class AudioContractTests
     }
 
     [Fact]
+    public void MetadataCodecPreservesRequiredExternalDecoderFlag()
+    {
+        var metadata = new AudioClipMetadata(new AudioCodecID("tests/external"), 1, 48_000, 100, 100)
+        {
+            requiresStreamDecoder = true
+        };
+
+        byte[] payload = m_audioClipMetadataCodec.Encode(metadata);
+
+        Assert.True(m_audioClipMetadataCodec.Decode(payload).requiresStreamDecoder);
+    }
+
+    [Fact]
     public void DeviceHandleGenerationRejectsStaleHandles()
     {
         var first = new FakeAudioService(41);

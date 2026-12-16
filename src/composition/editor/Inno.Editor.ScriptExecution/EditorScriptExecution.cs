@@ -15,6 +15,7 @@ using Inno.Audio.Runtime;
 using Inno.Content;
 using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Interactions;
@@ -78,7 +79,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     /// Preparation and completion run on the worker thread.
     /// </param>
     /// <param name="createPlayAudio">
-    /// Composes audio for this Play generation inside the worker. Non-audio execution hosts may omit it.
+    /// Composes session audio in the Play, Preview and audition workers. Non-audio execution hosts may omit it.
     /// </param>
     /// <param name="createUI">
     /// Creates the UI backend owned by each isolated Play or Preview session.
@@ -108,6 +109,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
+            using DiagnosticLogSink? audioDiagnostics = createPlayAudio is null
+                                                        ? null
+                                                        : new DiagnosticLogSink(host.diagnostics, host.logs);
+            if (createPlayAudio is not null)
+            {
+                host.logs.RegisterSink(new ConsoleLogSink(useColors: false));
+            }
             IExecutionAnimationSnapshot playback = animation ?? new ExecutionAnimationSnapshot(host.serialization);
             (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
@@ -136,6 +144,24 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
             var audioOutput = new AudioOutput();
             var renderOutput = new RenderOutput();
+            if (sceneSet.audioOnly)
+            {
+                if (createPlayAudio is null || content is null)
+                {
+                    throw new InvalidDataException("An audition worker requires audio composition and a runtime pack.");
+                }
+                using RuntimeSession audition = host.CreateSession(new RuntimeSessionOptions
+                {
+                    kind = RuntimeSessionKind.Preview,
+                    contentStore = content,
+                    discoverModules = false,
+                    createProjectSettings = CreateProjectSettings,
+                    createServices = session => [CreateContent(session), .. CreateAudioServices(session)]
+                });
+                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                ServeAudition(audition, channel, cancellationToken);
+                return;
+            }
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
             var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
@@ -171,6 +197,26 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
             }
 
+            RuntimeContent CreateContent(RuntimeSession session)
+                => new(
+                    content is null ? new EmptyAssetArtifactLookup() : session.assets,
+                    () => new SceneContentSource().CreateScope(session.scenes)
+                );
+
+            IReadOnlyList<object> CreateAudioServices(RuntimeSession session)
+            {
+                if (createPlayAudio is null)
+                {
+                    throw new InvalidOperationException("Audio composition is unavailable in this worker.");
+                }
+                return
+                [
+                    RuntimeModuleFactory.For<AudioModule>(),
+                    audioOutput,
+                    createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID))
+                ];
+            }
+
             RuntimeSession CreateWorld(
                 RuntimeSessionKind kind,
                 FrameInputBackend inputBackend,
@@ -195,14 +241,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         ),
                         DefaultEngine.CreateAnimationOptions(session, host)
                     ];
-                    if (createUI is not null || kind != RuntimeSessionKind.Preview && createPlayAudio is not null)
+                    if (createUI is not null || createPlayAudio is not null)
                     {
-                        services.Add(
-                            new RuntimeContent(
-                                content is null ? new EmptyAssetArtifactLookup() : session.assets,
-                                () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes)
-                            )
-                        );
+                        services.Add(CreateContent(session));
                     }
                     if (createUI is not null)
                     {
@@ -214,11 +255,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         services.Add(RuntimeModuleFactory.For<StorageModule>());
                         services.Add(new TransientApplicationStorage());
                     }
-                    else if (createPlayAudio is not null)
+                    if (createPlayAudio is not null)
                     {
-                        services.Add(RuntimeModuleFactory.For<AudioModule>());
-                        services.Add(audioOutput);
-                        services.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
+                        services.AddRange(CreateAudioServices(session));
                     }
                     return services;
                 }
@@ -238,6 +277,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
+                    using IDisposable? audio = candidate.modules.TryGet(out AudioModule? previewAudio)
+                                               ? previewAudio.EnterExecutionScope()
+                                               : null;
                     using IDisposable? ui = candidate.modules.TryGet(out UIModule? previewUI)
                                             ? previewUI.EnterExecutionScope()
                                             : null;
@@ -442,6 +484,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 try
                 {
+                    using IDisposable? audio = world.modules.TryGet(out AudioModule? playAudio)
+                                               ? playAudio.EnterExecutionScope()
+                                               : null;
                     using IDisposable? ui = world.modules.TryGet(out UIModule? playUI)
                                             ? playUI.EnterExecutionScope()
                                             : null;
@@ -743,6 +788,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         preparationJournal = null;
                         sceneSet = null;
                     }
+                    if (request.command == ScriptExecutionWorldCommand.AuditionAudio)
+                    {
+                        throw new InvalidDataException("Audio audition requires an audio-only worker.");
+                    }
                     if (request.command == ScriptExecutionWorldCommand.Control)
                     {
                         HandleControl(request.input);
@@ -765,6 +814,105 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         .GetResult();
                 }
             }
+        }
+    }
+
+    private void ServeAudition(
+        RuntimeSession session,
+        ScriptExecutionChannel channel,
+        CancellationToken cancellationToken
+    ) {
+        AudioModule audio = session.modules.Get<AudioModule>();
+        using IDisposable scope = session.EnterExecutionScope();
+        using IDisposable audioScope = audio.EnterExecutionScope();
+        var stateCodec = new EditorAuditionState();
+        AudioVoiceHandle voice = default;
+        Stopwatch clock = Stopwatch.StartNew();
+        while (true)
+        {
+            Task<(ScriptExecutionWorldCommand command, float deltaTime, ReadOnlyMemory<byte> input, (int width, int height) size)?>
+                pending = m_frames.ReceiveAsync(channel, cancellationToken).AsTask();
+            while (!pending.Wait(16, cancellationToken))
+            {
+                UpdateAudio();
+            }
+            if (pending.GetAwaiter().GetResult() is not { } request)
+            {
+                return;
+            }
+            if (request.command != ScriptExecutionWorldCommand.AuditionAudio)
+            {
+                throw new InvalidDataException("The audition worker cannot execute gameplay commands.");
+            }
+            UpdateAudio();
+            var id = new Guid(request.input.Span[1..]);
+            string? blocker = null;
+            bool accepted = request.input.Span[0] switch
+            {
+                0 when id == Guid.Empty => true,
+                1 when id != Guid.Empty => Play(id, out blocker),
+                2 when id != Guid.Empty => ApplyMixer(id),
+                3 when id == Guid.Empty => Stop(),
+                _ => throw new InvalidDataException("Invalid audition operation or asset identity.")
+            };
+            AudioPlaybackState state = audio.TryGetVoiceState(voice, out AudioPlaybackState current)
+                                       ? current
+                                       : AudioPlaybackState.Invalid;
+            byte[] response = stateCodec.Write(
+                accepted,
+                state,
+                (audio.deviceState, audio.statistics, audio.CaptureMixerBusStates()),
+                blocker
+            );
+            channel.WriteAsync(response, cancellationToken).AsTask().GetAwaiter().GetResult();
+        }
+
+        void UpdateAudio()
+        {
+            audio.Update((float)clock.Elapsed.TotalSeconds);
+            clock.Restart();
+        }
+
+        bool ApplyMixer(Guid id)
+        {
+            Stop();
+            return session.assets.TryLoad(id, out AudioMixerAsset? mixer)
+                   && mixer is { isMissing: false } && audio.ApplyMixer(mixer);
+        }
+
+        bool Play(
+            Guid id,
+            out string? blocker
+        ) {
+            Stop();
+            if (!session.assets.TryLoad(id, out AudioClipAsset? clip)
+                || clip is not { isMissing: false, metadata: { } metadata }
+            ) {
+                blocker = "The selected clip is not in the current runtime pack.";
+                return false;
+            }
+            blocker = audio.GetClipDecoderBlocker(metadata);
+            if (blocker is not null)
+            {
+                return false;
+            }
+            if (audio.deviceState is not (AudioDeviceState.Ready or AudioDeviceState.Offline))
+            {
+                blocker = $"Audio output is {audio.deviceState}.";
+                return false;
+            }
+            voice = audio.Play(clip);
+            return voice.isValid;
+        }
+
+        bool Stop()
+        {
+            if (voice.isValid)
+            {
+                _ = audio.Stop(voice);
+                voice = default;
+            }
+            return true;
         }
     }
 

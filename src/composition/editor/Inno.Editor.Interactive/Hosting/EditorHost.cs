@@ -31,6 +31,7 @@ using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Rendering;
 using Inno.Editor.ScriptExecution;
+using Inno.Editor.Scripting;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Input;
@@ -408,6 +409,7 @@ internal sealed class EditorHost : ShellHost
         EngineHost? productEngine = null;
         EditorProject? productProject = null;
         EditorAudioHost? productAudio = null;
+        EditorContext? auditionContext = null;
         var productOptions = new EditorHostOptions
         {
             projectDirectory = projectDirectory,
@@ -472,6 +474,21 @@ internal sealed class EditorHost : ShellHost
                         )
                     )
                 );
+                if (composition.execution is { } worker)
+                {
+                    productAudio.AttachAudition(
+                        new EditorAudioAudition(
+                            composition.project,
+                            composition.project.assets,
+                            worker,
+                            () => (
+                                auditionContext?.modules.TryGet(out IEditorLiveCompilation? scripting) == true
+                                ? scripting.authoringCompilation
+                                : null
+                            )
+                        )
+                    );
+                }
                 m_audio = productAudio;
                 return [productAudio];
             },
@@ -624,6 +641,7 @@ internal sealed class EditorHost : ShellHost
             static service => service.Dispose()
         );
         EditorContext editorContext = activeProduct.context;
+        auditionContext = editorContext;
         presentation.SetLayoutFile(null);
         presentation.LoadLayout(editorContext.presentationLayout);
         EditorConsole console = m_resources.Acquire(
@@ -645,6 +663,7 @@ internal sealed class EditorHost : ShellHost
                     return gameInputSource.CreateBackend();
                 }),
                 encodeInput = new EditorExecutionInput().Encode,
+                tryQuiesce = activeAudio.TryQuiesceAudition,
                 beginPublishedPlay = activeAudio.SuspendEditAudio,
                 releaseOutput = () =>
                 {

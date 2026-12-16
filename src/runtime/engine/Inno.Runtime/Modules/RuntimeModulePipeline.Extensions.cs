@@ -18,8 +18,10 @@ public sealed partial class RuntimeModulePipeline
         Func<RuntimeModule> create
     );
 
-    private sealed class ExtensionRegistry(RuntimeModulePipeline pipeline)
-        : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
+    private sealed class ExtensionRegistry(
+        RuntimeModulePipeline pipeline,
+        bool discoverModules
+    ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
         private readonly AssemblyClassifier m_classifier = new();
 
@@ -139,7 +141,8 @@ public sealed partial class RuntimeModulePipeline
                 Type type = factory.implementation;
                 Add(type, types.GetTypeRef(type), true, factory.create);
             }
-            foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
+            IEnumerable<TypeRef> external = discoverModules ? types.GetTypesWithAttribute<RuntimeModuleAttribute>() : [];
+            foreach (TypeRef reference in external)
             {
                 Type type = reference.Resolve(types);
                 if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out AssemblyScope scope)

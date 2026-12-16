@@ -41,6 +41,36 @@ public sealed class AssetRuntimeContentInfo
     }
 
     /// <summary>
+    /// Creates a runtime content summary with its exact asset inventory.
+    /// </summary>
+    /// <param name="sources">
+    /// Source identities represented by the deployed catalog.
+    /// </param>
+    /// <param name="entries">
+    /// Exported assets and their immutable authoring artifact identities.
+    /// </param>
+    /// <param name="artifactBundleCount">
+    /// Number of unique content-addressed bundles.
+    /// </param>
+    /// <param name="totalBytes">
+    /// Total bytes copied into the runtime content root.
+    /// </param>
+    public AssetRuntimeContentInfo(
+        IReadOnlyList<AssetSourceID> sources,
+        IReadOnlyList<AssetRuntimeEntry> entries,
+        int artifactBundleCount,
+        long totalBytes
+    ) : this(sources, entries.Count, artifactBundleCount, totalBytes)
+    {
+        this.entries = Array.AsReadOnly(entries.ToArray());
+    }
+
+    /// <summary>
+    /// Gets the exact asset inventory when produced by the asset pipeline.
+    /// </summary>
+    public IReadOnlyList<AssetRuntimeEntry> entries { get; } = [];
+
+    /// <summary>
     /// Gets the source identities represented by the deployed catalog.
     /// </summary>
     public IReadOnlyList<AssetSourceID> sources { get; }

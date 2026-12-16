@@ -71,6 +71,9 @@ internal sealed class AudioClipCache : IDisposable
     internal int count => m_clips.Count;
     internal long decodedBytes => m_clips.Values.Sum(static clip => clip.decodedByteLength);
 
+    internal string? GetDecoderBlocker(AudioClipMetadata metadata)
+        => GetDecoderBlocker(metadata, m_extensions.extensions.HasDecoder(metadata.codec));
+
     internal ValueTask PreloadAsync(
         AudioClipAsset clip,
         AudioClipLoadMode loadMode = AudioClipLoadMode.Automatic,
@@ -152,6 +155,10 @@ internal sealed class AudioClipCache : IDisposable
                                      ?? throw new InvalidOperationException("The audio clip has no imported runtime metadata.");
         AssetArtifactInfo artifact = clip.artifact;
         bool externalDecoder = m_extensions.extensions.HasDecoder(metadata.codec);
+        if (GetDecoderBlocker(metadata, externalDecoder) is { } blocker)
+        {
+            throw new NotSupportedException(blocker);
+        }
         if (externalDecoder && requestedMode == AudioClipLoadMode.Decode)
         {
             throw new NotSupportedException($"Decoder '{metadata.codec.value}' supports streamed playback.");
@@ -190,8 +197,7 @@ internal sealed class AudioClipCache : IDisposable
         );
         IAudioClipSource source = clip.source;
         AudioClipHandle handle = externalDecoder
-                                 ? (m_device as IAudioStreamClipDevice
-                                    ?? throw new NotSupportedException("This device does not support external audio decoders."))
+                                 ? ((IAudioStreamClipDevice)m_device)
                                      .CreateStreamClip(descriptor, () => m_extensions.OpenDecoder(descriptor, source))
                                  : m_device.CreateClip(descriptor, source);
         if (!handle.isValid)
@@ -269,6 +275,19 @@ internal sealed class AudioClipCache : IDisposable
             m_preloads.RemoveAt(index);
         }
         DrainRetiringClips();
+    }
+
+    private string? GetDecoderBlocker(
+        AudioClipMetadata metadata,
+        bool externalDecoder
+    ) {
+        if (metadata.requiresStreamDecoder && !externalDecoder)
+        {
+            return $"Enable a runtime audio stream decoder for codec '{metadata.codec.value}'.";
+        }
+        return externalDecoder && m_device is not IAudioStreamClipDevice
+               ? $"The audio device does not support stream decoder '{metadata.codec.value}'."
+               : null;
     }
 
     private ValueTask PreparePreloadAsync(

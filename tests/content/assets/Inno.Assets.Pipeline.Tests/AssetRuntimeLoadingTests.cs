@@ -68,7 +68,12 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.Equal(child.persistentID, Assert.Single(authoring.GetChildren(parentID)).persistentID);
 
         string contentRoot = Path.Combine(workspace.libraryRoot, "ChildRuntime");
-        _ = pipeline.ExportRuntimeArtifacts(contentRoot);
+        AssetRuntimeContentInfo exported = pipeline.ExportRuntimeArtifacts(contentRoot);
+        AssetRuntimeEntry entry = Assert.Single(exported.entries);
+        Assert.Equal(path, entry.path);
+        Assert.Equal(parentID, entry.persistentID);
+        using ArtifactLease sourceArtifact = pipeline.AcquireArtifact(parentID, "runtime");
+        Assert.Equal(sourceArtifact.info.key, entry.sourceArtifact);
         using ContentTestStore content = ContentTestStore.FromDirectory(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
