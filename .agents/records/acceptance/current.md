@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Explicit device ownership and Session modules
+
+Windows x64 Debug, source `ceb913150` after `6471645f7` on PR #147 against `a96a3e4c6`. Local evidence is under `artifacts/engine-services-6471645f7`. This entry supersedes earlier descriptions of the Host pipeline.
+
+- EngineHost retains foundation services and Session ownership. The Session pipeline is the only runtime module graph. Input connections are owned by their Session. AudioOutput shares a device and routes completion events to independent mixers. RenderOutput connects Session queues to the application renderer. Renderer retirement precedes destruction of its borrowed device. Editor and Runtime are the only module views.
+- The source verifier evaluated all 266 project owners and checked naming, formatting and XML on all 160 changed C# sources against master. Initial findings were missing audio client XML and a redundant member qualifier. The corrected source and selected compiled API checks passed for the final tree, with compiled evidence from 31 source projects. See `archFinal.log` and `prmeta.log`. Git whitespace checks passed.
+- Player Runtime, Editor Interactive, Editor Avalonia, Editor ProjectTests, Editor ScriptExecution and the three affected benchmark projects built successfully. No performance measurements were run.
+- Targeted TRX results cover 553 distinct passing cases. Runtime, input, audio, rendering, Shell, Editor Core, interactions, application, Play Mode, scripting, live replacement and MiniAudio offline output were exercised. The initial rendering pass reported unexpected primary-output diagnostics in two offscreen resource tests. Restricting their helper to explicit output preserved the diagnostic assertions. An in-flight scripting build used file paths from before the folder reorganization. A fresh build and the 18 selected scripting cases passed. The final worker and renderer changes were checked by rerunning live reload, audio, rendering and the five affected application cases.
+- These are bounded local checks. The initial validation plan preceded final file moves. Full product and cross-platform runs, physical audio and graphics devices, visual inspection, prolonged leak measurements, forced OS termination failure, standalone Docs export, site validation and publication were not performed. Process replacement reclaims process-local resources after exit. External state and arbitrary in-process callbacks still need owner cleanup.
+
 ## Explicit Host composition and bounded authoring
 
 Windows x64 Debug, source `0b7064051` after `70576121c`, PR #147 against `a96a3e4c6`. Local evidence is under `artifacts/module-boundaries-70576121c`. This supersedes earlier Host extension and cross-owner lookup descriptions.
