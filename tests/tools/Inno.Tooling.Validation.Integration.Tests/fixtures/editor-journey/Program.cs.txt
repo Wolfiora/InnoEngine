@@ -69,7 +69,7 @@ while (Console.ReadLine() is string line)
     if (operation == "describe")
     {
         bool argument = action is "editor/open-panel" or "editor/close-panel" or "scene/rename" or "scene/set-property"
-            or "scene/set-object-active" or "editor/select-range" or "inspector/add-component" or "scene/set-component-index"
+            or "scene/set-enabled" or "editor/select-range" or "inspector/add-component" or "scene/set-component-index"
             or "authoring/invoke" or "scene/save-scene-to-directory";
         data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
     }
@@ -148,7 +148,7 @@ while (Console.ReadLine() is string line)
         string contract = value.ValueKind == JsonValueKind.Null ? "" : "fixture";
         if (step.GetProperty("argumentContract").GetString() != contract) throw new InvalidOperationException("Wrong argument contract");
         if (operation == "execute" && step.GetProperty("operationID").GetGuid() == Guid.Empty
-            && name is "scene/set-component-index" or "inspector/remove-component" or "scene/set-object-active") undo.Push(state);
+            && name is "scene/set-component-index" or "inspector/remove-component" or "scene/set-enabled") undo.Push(state);
         switch (name)
         {
             case "editor/open-panel": panels[value.GetString()!] = true; break;
@@ -169,7 +169,7 @@ while (Console.ReadLine() is string line)
                 break;
             case "editor/undo": redo.Push(state); state = undo.Pop(); break;
             case "editor/redo": undo.Push(state); state = redo.Pop(); break;
-            case "scene/set-object-active": state = state with { enabled = value.GetBoolean() }; break;
+            case "scene/set-enabled": state = state with { enabled = value.GetBoolean() }; break;
             case "scene/set-component-index":
                 if (value.GetInt32() < 0) status = "Unavailable";
                 else state = state with { moved = true };
