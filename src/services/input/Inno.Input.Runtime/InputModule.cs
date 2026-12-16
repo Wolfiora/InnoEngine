@@ -12,7 +12,7 @@ namespace Inno.Input.Runtime;
 /// Captures one immutable input snapshot and binds it for the complete runtime frame.
 /// </summary>
 [RuntimeModule("inno.runtime.input", order = -1000)]
-public sealed partial class InputModule : RuntimeModule, IInputService, IInputDeviceSource
+public sealed partial class InputModule : RuntimeModule, IInputActionService, IInputDeviceSource
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
@@ -38,6 +38,11 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
         ArgumentNullException.ThrowIfNull(events);
         m_identities = identities;
         m_events = events;
+        if (backend.profile is { isMissing: true } profile)
+        {
+            throw new InvalidOperationException($"The project's input action profile '{profile.assetPath}' is missing.");
+        }
+        SetActionProfile(backend.profile);
         m_backend = backend.createConnection();
         m_backend.AttachDevices(this);
     }
@@ -64,6 +69,7 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
             snapshot = snapshot.WithDevices(m_connections.Select(static device => device.Capture()), m_changes);
             m_changes.Clear();
         }
+        EvaluateActions();
     }
 
     /// <inheritdoc/>
@@ -78,6 +84,10 @@ public sealed partial class InputModule : RuntimeModule, IInputService, IInputDe
     protected override void OnStop(RuntimeContext context)
     {
         m_accepting = false;
+        m_routeActions = null;
+        m_actionEvaluator.Retire();
+        snapshot = InputSnapshot.empty;
+        actions = InputActionFrame.empty;
         List<Exception>? failures = null;
         try
         {

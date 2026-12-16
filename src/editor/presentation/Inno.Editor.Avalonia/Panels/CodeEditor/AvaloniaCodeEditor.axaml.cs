@@ -61,6 +61,10 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
             }
         };
         Documents.SelectionChanged += OnDocumentChanged;
+        PreviewCode.Click += (
+            _,
+            _
+        ) => QueuePreview();
         AttachedToVisualTree += (
             _,
             _
@@ -105,6 +109,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
     public void Dispose()
     {
         m_disposed = true;
+        ClosePreview();
         m_completionIdle.Stop();
         CancelSemantic();
         m_completion?.Close();
@@ -155,6 +160,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
         if (selected == m_document) return;
 
         m_document = selected;
+        ClosePreview();
         m_completionIdle.Stop();
         m_completion?.Close();
         m_snapshot = null;
@@ -167,6 +173,7 @@ internal sealed partial class AvaloniaCodeEditor : UserControl, IDisposable
 
         EditorTextSnapshot? snapshot = null;
         EditorDocumentContext? document = FindDocument(m_document);
+        UpdatePreviewAvailability(document);
         try
         {
             if (document is not null)

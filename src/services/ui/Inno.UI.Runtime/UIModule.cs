@@ -1,14 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
-using System.Linq;
 using Inno.Assets;
 using Inno.Core.Mathematics;
 using Inno.Input;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
-using Inno.Text;
 
 namespace Inno.UI.Runtime;
 
@@ -19,12 +15,10 @@ namespace Inno.UI.Runtime;
 public sealed class UIModule : RuntimeModule, IUIService
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
-    private readonly Dictionary<FontRegistration, FontResidency> m_fonts = [];
-    private readonly Dictionary<DocumentKey, FontRegistration[]> m_documentFonts = [];
     private IUIBackend m_backend = null!;
-    private IAssetArtifactLookup m_artifacts = null!;
+    private UIDocumentResources m_documents = null!;
     private InputSnapshot m_input = InputSnapshot.empty;
-    private bool m_disposed;
+    private bool m_backendRetired;
 
     /// <summary>
     /// Binds this runtime to the current asynchronous execution context.
@@ -59,17 +53,7 @@ public sealed class UIModule : RuntimeModule, IUIService
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    public void DestroyContext(UIContextHandle context)
-    {
-        EnsureActive();
-        m_backend.DestroyContext(context);
-        foreach (DocumentKey key in m_documentFonts.Keys.Where(key => key.context == context).ToArray())
-        {
-            FontRegistration[] registrations = m_documentFonts[key];
-            m_documentFonts.Remove(key);
-            ReleaseFonts(registrations);
-        }
-    }
+    public void DestroyContext(UIContextHandle context) => m_documents.DestroyContext(context);
 
     /// <summary>
     /// Updates the viewport state and applies the resulting invariants.
@@ -114,7 +98,7 @@ public sealed class UIModule : RuntimeModule, IUIService
     ) {
         ArgumentNullException.ThrowIfNull(source);
         EnsureActive();
-        EnsureLanguageSupported(source.language);
+        m_documents.EnsureLanguageSupported(source.language);
         return m_backend.LoadDocument(context, source);
     }
 
@@ -142,49 +126,7 @@ public sealed class UIModule : RuntimeModule, IUIService
         }
         UIDocumentSource source = document.source
                                   ?? throw new InvalidOperationException("The UI document has no imported runtime payload.");
-        if (!string.Equals(document.implementationID, m_backend.implementationID, StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                $"UI document implementation '{document.implementationID}' cannot be loaded by selected backend '{m_backend.implementationID}'."
-            );
-        }
-        EnsureLanguageSupported(source.language);
-        string text = source.text;
-        var families = new Dictionary<string, string>(StringComparer.Ordinal);
-        var registrations = new List<FontRegistration>(document.fonts.Count);
-        try
-        {
-            foreach (UIDocumentFontFace face in document.fonts)
-            {
-                if (!families.TryGetValue(face.family, out string? versionedFamily))
-                {
-                    versionedFamily = face.family + "__v"
-                                      + document.contentVersion.ToString("x", CultureInfo.InvariantCulture);
-                    families.Add(face.family, versionedFamily);
-                    text = text.Replace(face.family, versionedFamily, StringComparison.Ordinal);
-                }
-                registrations.Add(RegisterDocumentFont(face, document.contentVersion, versionedFamily));
-            }
-            UIDocumentHandle handle = m_backend.LoadDocument(
-                context,
-                new UIDocumentSource(source.language, text, source.sourceUri)
-            );
-            if (registrations.Count > 0)
-            {
-                var key = new DocumentKey(context, handle);
-                if (!m_documentFonts.TryAdd(key, registrations.ToArray()))
-                {
-                    m_backend.CloseDocument(context, handle);
-                    throw new InvalidOperationException("The UI backend returned a document handle that is already in use.");
-                }
-            }
-            return handle;
-        }
-        catch
-        {
-            ReleaseFonts(registrations);
-            throw;
-        }
+        return m_documents.LoadDocument(context, source, document.implementationID, document.fonts);
     }
 
     /// <summary>
@@ -233,15 +175,7 @@ public sealed class UIModule : RuntimeModule, IUIService
     public void CloseDocument(
         UIContextHandle context,
         UIDocumentHandle document
-    ) {
-        EnsureActive();
-        m_backend.CloseDocument(context, document);
-        var key = new DocumentKey(context, document);
-        if (m_documentFonts.Remove(key, out FontRegistration[]? registrations))
-        {
-            ReleaseFonts(registrations);
-        }
-    }
+    ) => m_documents.CloseDocument(context, document);
 
     /// <summary>
     /// Updates the text state and applies the resulting invariants.
@@ -296,7 +230,7 @@ public sealed class UIModule : RuntimeModule, IUIService
         UIDocumentFragment content
     ) {
         EnsureActive();
-        EnsureLanguageSupported(content.language);
+        m_documents.EnsureLanguageSupported(content.language);
         return m_backend.SetContent(context, document, elementID, content);
     }
 
@@ -471,12 +405,8 @@ public sealed class UIModule : RuntimeModule, IUIService
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        IUIBackend backend = context.services.Get<IUIBackend>();
-        Inno.Assets.IAssetArtifactLookup artifacts = context.content.artifacts;
-        ArgumentNullException.ThrowIfNull(backend);
-        ArgumentNullException.ThrowIfNull(artifacts);
-        m_backend = backend;
-        m_artifacts = artifacts;
+        m_backend = context.services.Get<IUIBackend>();
+        m_documents = new UIDocumentResources(m_backend, context.content.artifacts);
     }
 
     /// <summary>
@@ -498,134 +428,10 @@ public sealed class UIModule : RuntimeModule, IUIService
     /// </param>
     protected override void OnStop(RuntimeContext context)
     {
-        if (m_disposed)
-        {
-            return;
-        }
-        List<Exception> failures = [];
-        try
-        {
-            m_backend.Dispose();
-        }
-        catch (Exception exception)
-        {
-            failures.Add(exception);
-        }
-        foreach ((FontRegistration registration, FontResidency residency) in m_fonts.ToArray())
-        {
-            try
-            {
-                residency.lease.Dispose();
-                m_fonts.Remove(registration);
-            }
-            catch (Exception exception)
-            {
-                failures.Add(exception);
-            }
-        }
-        m_documentFonts.Clear();
-        if (failures.Count > 0)
-        {
-            throw new AggregateException("UI runtime retirement failed.", failures);
-        }
-        m_disposed = true;
+        m_documents?.Dispose();
+        m_input = InputSnapshot.empty;
+        m_backendRetired = true;
     }
 
-    private void EnsureActive() => ObjectDisposedException.ThrowIf(m_disposed, this);
-
-    private void RegisterBackendFont(
-        ArtifactLease artifact,
-        FontRegistration registration
-    ) => m_backend.RegisterFont(
-        new UIFontRegistration(
-            artifact.ReadAllBytes(),
-            registration.faceIndex,
-            registration.family,
-            registration.style,
-            registration.weight
-        )
-    );
-
-    private FontRegistration RegisterDocumentFont(
-        UIDocumentFontFace face,
-        long documentVersion,
-        string family
-    ) {
-        var registration = new FontRegistration(face.assetID, documentVersion, 0, family, face.style, face.weight);
-        if (m_fonts.TryGetValue(registration, out FontResidency? existing))
-        {
-            RegisterBackendFont(existing.lease, registration);
-            existing.references++;
-            return registration;
-        }
-        ArtifactLease artifact = m_artifacts.AcquireArtifact(face.assetID, "font-data");
-        try
-        {
-            RegisterBackendFont(artifact, registration);
-            m_fonts.Add(registration, new FontResidency(artifact));
-            return registration;
-        }
-        catch
-        {
-            artifact.Dispose();
-            throw;
-        }
-    }
-
-    private void ReleaseFonts(IEnumerable<FontRegistration> registrations)
-    {
-        List<Exception>? failures = null;
-        foreach (FontRegistration registration in registrations)
-        {
-            FontResidency residency = m_fonts[registration];
-            if (--residency.references > 0)
-            {
-                continue;
-            }
-            try
-            {
-                residency.lease.Dispose();
-                m_fonts.Remove(registration);
-            }
-            catch (Exception exception)
-            {
-                (failures ??= []).Add(exception);
-            }
-        }
-        if (failures is not null)
-        {
-            throw new AggregateException("UI font artifact retirement is incomplete.", failures);
-        }
-    }
-
-    private void EnsureLanguageSupported(UIDocumentLanguageID language)
-    {
-        if (!m_backend.capabilities.Supports(language))
-        {
-            throw new NotSupportedException(
-                $"UI document language '{language}' is not supported by selected backend '{m_backend.implementationID}'."
-            );
-        }
-    }
-
-    private sealed class FontResidency(ArtifactLease lease)
-    {
-        internal int references = 1;
-
-        internal ArtifactLease lease { get; } = lease;
-    }
-
-    private readonly record struct DocumentKey(
-        UIContextHandle context,
-        UIDocumentHandle document
-    );
-
-    private readonly record struct FontRegistration(
-        Guid persistentID,
-        long version,
-        int faceIndex,
-        string family,
-        TextFontStyle style,
-        int weight
-    );
+    private void EnsureActive() => ObjectDisposedException.ThrowIf(m_backendRetired, this);
 }

@@ -160,6 +160,97 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         runtime.BeginExtensionReload().Rollback();
     }
 
+    [Fact]
+    public void InvalidFeatureAndMissingReplacementLeaveWorkingPassesAndConfigurationIntact()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, diagnostics));
+        using IDisposable executionScope = runtime.EnterExecutionScope();
+        var asset = new RenderPipelineAsset
+        {
+            pipelineTypeId = SideEffectPipeline.EXTENSION_ID,
+            features =
+            [
+                new RenderFeatureConfiguration(InvalidGraphFeature.EXTENSION_ID),
+                new RenderFeatureConfiguration(IndependentGraphFeature.EXTENSION_ID)
+            ]
+        };
+        Assert.True(runtime.TryActivateDefaultPipeline(asset));
+        RenderFrame();
+        Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_GRAPH_CYCLE");
+
+        asset.features = [new RenderFeatureConfiguration("tests.runtime.missing-feature")];
+        Assert.True(runtime.TryActivateDefaultPipeline(asset));
+        RenderFrame();
+        Assert.Contains(diagnostics.items, diagnostic => diagnostic.code == "RENDER_EXTENSION_GENERATION_FAILED");
+        proxy.ReleaseRecordedGraph();
+
+        void RenderFrame()
+        {
+            runtime.Submit(CreateRequest("Features", asset));
+            runtime.RenderFrame(0f);
+
+            Assert.Equal(
+                ["Request[0] Features/Visible", "Request[0] Features/Surviving Feature"],
+                Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes.Select(static pass => pass.name)
+            );
+        }
+    }
+
+    [Fact]
+    public void PipelineRecoveryResolvesOnlyThatAssetsGenerationFailure()
+    {
+        var diagnostics = new TestDiagnosticSink();
+        using var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out _), diagnostics));
+        var recovering = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
+        Assert.True(runtime.TryActivateDefaultPipeline(recovering));
+        recovering.pipelineTypeId = "tests.runtime.missing-pipeline";
+        var unavailable = new RenderPipelineAsset { pipelineTypeId = recovering.pipelineTypeId };
+
+        Assert.True(runtime.TryActivateDefaultPipeline(recovering));
+        Assert.False(runtime.TryActivateDefaultPipeline(unavailable));
+        recovering.pipelineTypeId = SideEffectPipeline.EXTENSION_ID;
+        Assert.True(runtime.TryActivateDefaultPipeline(recovering));
+
+        Diagnostic failure = Assert.Single(
+            diagnostics.items,
+            static diagnostic => diagnostic.code == "RENDER_EXTENSION_GENERATION_FAILED"
+        );
+        Assert.Equal(unavailable.identity.persistentID, failure.objectID);
+    }
+
+    [Fact]
+    public void TargetRetirementRetainsProgressAndOrdinaryErrorsAcrossPendingRetries()
+    {
+        IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
+        var targets = new RenderTargetStore(device);
+        device.BeginFrame();
+        var descriptor = new RenderTextureDescriptor(
+            16,
+            16,
+            RenderTextureFormat.RGBA8,
+            RenderTextureUsage.ColorAttachment
+        );
+        var graph = new RenderGraphBuilder(1, device.capabilities);
+        targets.Import(graph, new RenderTexture("First", descriptor));
+        targets.Import(graph, new RenderTexture("Second", descriptor));
+        targets.Import(graph, new RenderTexture("Third", descriptor));
+        proxy.failFirstTextureRetirement = true;
+        proxy.pendingTextureRetirement = proxy.createdTextures[1];
+
+        Assert.Throws<RetirementPendingException>(targets.Dispose);
+        Assert.Equal(2, proxy.textureRetirementAttempts);
+        Assert.True(proxy.frameOpen);
+        Assert.Throws<ObjectDisposedException>(() => targets.Import(graph, new RenderTexture("Late", descriptor)));
+        Assert.Throws<AggregateException>(targets.Dispose);
+        Assert.Equal(4, proxy.textureRetirementAttempts);
+        Assert.Equal(proxy.createdTextures.Skip(1), proxy.destroyedTextures);
+        targets.Dispose();
+        Assert.Equal(4, proxy.textureRetirementAttempts);
+        device.EndFrame();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -83,6 +83,10 @@ public sealed class RenderRequestProviderContext
     /// <summary>
     /// Gets the sink accepting requests for the current frame.
     /// </summary>
+    /// <remarks>
+    /// The sink may only be used on the rendering thread during the provider callback.
+    /// Requests from one callback are admitted together after it completes successfully.
+    /// </remarks>
     public IRenderRequestSink requests { get; }
 
     /// <summary>

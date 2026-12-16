@@ -218,14 +218,14 @@ public readonly record struct AnimationPropertyBinding(
     /// </returns>
     public static AnimationValueKind? GetNumericKind(Type valueType)
         => valueType switch
-        {
-            _ when valueType == typeof(float) || valueType == typeof(double) => AnimationValueKind.Scalar,
-            _ when valueType == typeof(Vector2) => AnimationValueKind.Vector2,
-            _ when valueType == typeof(Vector3) => AnimationValueKind.Vector3,
-            _ when valueType == typeof(Vector4) => AnimationValueKind.Vector4,
-            _ when valueType == typeof(Quaternion) => AnimationValueKind.Quaternion,
-            _ => null
-        };
+    {
+        _ when valueType == typeof(float) || valueType == typeof(double) => AnimationValueKind.Scalar,
+        _ when valueType == typeof(Vector2) => AnimationValueKind.Vector2,
+        _ when valueType == typeof(Vector3) => AnimationValueKind.Vector3,
+        _ when valueType == typeof(Vector4) => AnimationValueKind.Vector4,
+        _ when valueType == typeof(Quaternion) => AnimationValueKind.Quaternion,
+        _ => null
+    };
 
     /// <summary>
     /// Lists animatable channels supplied by the current generation for a property declaration.

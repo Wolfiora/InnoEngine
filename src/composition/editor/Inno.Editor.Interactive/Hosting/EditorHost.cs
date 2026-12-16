@@ -33,6 +33,7 @@ using Inno.Editor.Rendering;
 using Inno.Editor.ScriptExecution;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
+using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Platform;
 using Inno.Rendering;
@@ -681,6 +682,7 @@ internal sealed class EditorHost : ShellHost
                     discoveryDirectory = m_launch.automationDiscoveryDirectory
                 },
                 renderingHost,
+                adapters.ui,
                 viewportInputs,
                 new EditorShaderCompilation(renderArtifacts, renderingHost),
                 framePacing,
@@ -745,7 +747,10 @@ internal sealed class EditorHost : ShellHost
                 DefaultEngine.CreateAnimationOptions(owner, engine),
                 adapters,
                 adapterSelection,
-                inputBackend,
+                owner.options.kind == RuntimeSessionKind.Preview
+                && activeAuthoring.settings.TryGet(InputProjectSettings.settingID, out InputProjectSettings? input)
+                ? inputBackend with { profile = input?.profile }
+                : inputBackend,
                 activeAudio.CreateBackend(owner),
                 owner.options.kind == RuntimeSessionKind.Edit
                 ? activeAuthoring.assets

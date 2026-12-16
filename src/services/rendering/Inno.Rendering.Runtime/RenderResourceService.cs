@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -27,6 +28,7 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
     private readonly RenderReadbackOwner m_readbacks;
     private readonly HashSet<RenderPersistentResourceID> m_pendingReleases = [];
     private bool m_mutationAllowed;
+    private bool m_graphResourcesBorrowed;
     private RenderTargetArtifactStatus m_outputDependencies;
     private ulong m_frameIndex;
     private bool m_disposed;
@@ -44,19 +46,21 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_device = device;
         m_diagnostics = diagnostics;
         m_targetArtifacts = targetArtifacts;
+        Func<bool> deferRetirement = () => m_graphResourcesBorrowed;
         m_readbacks = new(device, limits.pendingReadbacks);
-        m_buffers = new(entry => m_device.DestroyBuffer(entry.handle), limits.resourcesPerKind);
-        m_textures = new(entry => m_device.DestroyTexture(entry.handle), limits.resourcesPerKind);
-        m_graphicsPipelines = new(entry => m_device.DestroyGraphicsPipeline(entry.handle), limits.resourcesPerKind);
-        m_computePipelines = new(entry => m_device.DestroyComputePipeline(entry.handle), limits.resourcesPerKind);
-        m_geometry = new(device, diagnostics, limits.resourcesPerKind);
+        m_buffers = new(entry => m_device.DestroyBuffer(entry.handle), limits.resourcesPerKind, deferRetirement);
+        m_textures = new(entry => m_device.DestroyTexture(entry.handle), limits.resourcesPerKind, deferRetirement);
+        m_graphicsPipelines = new(entry => m_device.DestroyGraphicsPipeline(entry.handle), limits.resourcesPerKind, deferRetirement);
+        m_computePipelines = new(entry => m_device.DestroyComputePipeline(entry.handle), limits.resourcesPerKind, deferRetirement);
+        m_geometry = new(device, diagnostics, limits.resourcesPerKind, deferRetirement);
         m_materials = new(
             device,
             diagnostics,
             targetArtifacts,
             TryResolveTextureArtifact,
             ObserveOutputDependency,
-            limits.resourcesPerKind
+            limits.resourcesPerKind,
+            deferRetirement
         );
     }
 
@@ -882,11 +886,40 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         m_pendingReleases.Clear();
     }
 
+    internal void BeginGraphResourceUse() => m_graphResourcesBorrowed = true;
+
+    internal void EndGraphResourceUse() => m_graphResourcesBorrowed = false;
+
     internal void EndMutation() => m_mutationAllowed = false;
 
     internal void BeginMutation() => m_mutationAllowed = true;
 
     internal void BeginOutput() => m_outputDependencies = RenderTargetArtifactStatus.Ready;
+
+    internal void RestoreOutputDependencies(RenderTargetArtifactStatus priorDependencies)
+        => m_outputDependencies = priorDependencies;
+
+    internal bool TryBorrowTexture(
+        RenderPersistentResourceID id,
+        long revision,
+        out PersistentTextureHandle texture,
+        [NotNullWhen(true)] out RenderTextureDescriptor? descriptor
+    ) {
+        ThrowIfDisposed();
+        if (m_textures.TryGetValue(id, out TextureEntry? entry)
+            && entry.kind == TextureEntryKind.Raw
+            && entry.revision == revision
+            && entry.descriptor is { } current
+        ) {
+            entry.lastUsedFrame = m_frameIndex;
+            texture = entry.handle;
+            descriptor = current;
+            return true;
+        }
+        texture = default;
+        descriptor = null;
+        return false;
+    }
 
     internal void SweepUnused()
     {
