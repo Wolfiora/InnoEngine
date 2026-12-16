@@ -283,8 +283,8 @@ public sealed class ScriptReloadHost : IDisposable
                 m_requestedReload = m_plugins.hasPendingActivation
                                     ? ScriptReloadRequest.ReloadPlugins
                                     : hasActiveScripting
-                                      ? ScriptReloadRequest.Recompile
-                                      : ScriptReloadRequest.ReloadScripting;
+                                      ? ScriptReloadRequest.Changes
+                                      : ScriptReloadRequest.Recompile;
                 m_compileWithoutDebounce = true;
                 m_lastCompileRequestTimestamp = Environment.TickCount64;
                 Volatile.Write(
@@ -339,7 +339,8 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
-    /// Queues an explicit incremental recompilation of changed script assemblies for the next eligible frame.
+    /// Queues a fresh scripting generation for the project and enabled plugins. A successful publication replaces
+    /// the isolated worker even when the compiler can reuse every assembly. Plugin settings are preserved.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
@@ -377,13 +378,13 @@ public sealed class ScriptReloadHost : IDisposable
     }
 
     /// <summary>
-    /// Queues a complete rebuild of both scripting load contexts while retaining the plugin generation.
-    /// Valid cached artifacts are reused.
+    /// Checks the current script inputs and publishes a replacement only when the deployment changed
+    /// or the previous worker is unavailable. Retains the active plugin selection.
     /// </summary>
     /// <exception cref="ObjectDisposedException">
     /// Thrown after the manager has been disposed.
     /// </exception>
-    public void ReloadScripting() => QueueReload(ScriptReloadRequest.ReloadScripting);
+    public void ReloadScripting() => QueueReload(ScriptReloadRequest.Changes, skipDebounce: true);
 
     /// <summary>
     /// Queues replacement of the unified plugin generation and both dependent scripting generations.
@@ -427,7 +428,7 @@ public sealed class ScriptReloadHost : IDisposable
                 return false;
             }
             // Only a debounced source recompile already has the observer's committed input baseline.
-            refreshInputs = m_compileWithoutDebounce || m_requestedReload != ScriptReloadRequest.Recompile;
+            refreshInputs = m_compileWithoutDebounce || m_requestedReload != ScriptReloadRequest.Changes;
         }
         if (m_assets.isInitialized)
         {
@@ -1066,7 +1067,7 @@ public sealed class ScriptReloadHost : IDisposable
                 request = ScriptReloadRequest.ReloadPlugins;
                 break;
             }
-            request = ScriptReloadRequest.Recompile;
+            request = ScriptReloadRequest.Changes;
         }
         m_inputs = next;
         if (request != ScriptReloadRequest.None)
@@ -1182,8 +1183,8 @@ public sealed class ScriptReloadHost : IDisposable
                     m_requestedReload switch
                     {
                         ScriptReloadRequest.ReloadPlugins => "Plugin and scripting reload queued.",
-                        ScriptReloadRequest.ReloadScripting => "Full scripting reload queued.",
-                        _ => "Scripting recompile queued."
+                        ScriptReloadRequest.Recompile => "Full scripting recompile queued.",
+                        _ => "Checking script changes."
                     },
                     false
                 )
@@ -1201,7 +1202,7 @@ public sealed class ScriptReloadHost : IDisposable
             );
         }
         ScriptCompilationResult candidate = pending.compilation;
-        if (pending.request == ScriptReloadRequest.Recompile && activeCompilation?.outputDirectory == candidate.outputDirectory
+        if (pending.request == ScriptReloadRequest.Changes && activeCompilation?.outputDirectory == candidate.outputDirectory
             && m_deployment is not null && m_authoring.processID.HasValue
         ) {
             return new ReloadPlan([], []);
@@ -1321,8 +1322,8 @@ public sealed class ScriptReloadHost : IDisposable
     private enum ScriptReloadRequest
     {
         None,
+        Changes,
         Recompile,
-        ReloadScripting,
         ReloadPlugins
     }
 }

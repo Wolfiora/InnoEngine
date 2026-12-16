@@ -312,7 +312,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
     {
         protected override void OnStart(RuntimeContext context)
         {
-            context.backends.Get<CollectibleObservers<Action>>().Add(static () => {});
+            context.backends.Get<CollectibleObservers<Action>>().Add(Observe);
             context.backends.Get<List<string>>();
         }
 
@@ -320,8 +320,11 @@ public sealed class RuntimeModulePolicyTests : IDisposable
 
         protected override void OnStop(RuntimeContext context)
         {
+            context.backends.Get<CollectibleObservers<Action>>().Remove(Observe);
             if (context.backends.TryGet(out List<string>? events)) events.Add("provider.stop");
         }
+
+        private static void Observe() {}
     }
 
     private sealed class MissingRequired : Probe;

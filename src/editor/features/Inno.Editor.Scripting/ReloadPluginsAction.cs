@@ -5,12 +5,12 @@ namespace Inno.Editor.Scripting;
 [EditorAction(
     EditorScripting.RELOAD_PLUGINS,
     EditorScripting.MAIN_MENU_AREA,
-    description = "Recompiles and reloads project plugins into a new extension generation."
+    description = "Applies pending plugin changes and reloads dependent scripts."
 )]
 [EditorMenu(
     EditorScripting.RELOAD_PLUGINS,
     EditorScripting.MAIN_MENU_AREA,
-    "Tools/Scripting/Reload Plugins",
+    "Tools/Scripting/Reload/Reload Plugins",
     order: 120
 )]
 internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAction

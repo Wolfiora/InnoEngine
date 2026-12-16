@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -77,7 +78,12 @@ public sealed class ScriptAuthoringWorker
         var server = new ScriptRoleServer(ScriptWorkerRole.Authoring, directory);
         try
         {
-            server.RunAsync(HandleAsync, cancellationToken).GetAwaiter().GetResult();
+            // Editor interactions must start, update and stop on the worker's owning thread.
+            new OwnerThreadExecution().Run(async () =>
+            {
+                await server.RunAsync(HandleAsync, cancellationToken);
+                return true;
+            });
         }
         finally
         {
@@ -125,7 +131,7 @@ public sealed class ScriptAuthoringWorker
                                        ?? throw new InvalidDataException("Missing authoring request.");
             if (m_revision is null && request.deployment is { } deployment)
             {
-                string root = await VerifyAsync(directory, deployment, cancellationToken).ConfigureAwait(false);
+                string root = await VerifyAsync(directory, deployment, cancellationToken);
                 TypeCacheSnapshot builtins = types.current;
                 IModuleSource[] sources = deployment.modules.Select(module => createSource(module, root)).ToArray();
                 if (sources.Length != 0)

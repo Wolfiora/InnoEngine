@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Scripting.Api;
@@ -12,18 +11,14 @@ namespace Inno.Editor.Interactions;
 /// </summary>
 /// <remarks>
 /// Declare a public parameterless constructor. Cache services and dependencies from OnStart only until OnStop.
-/// Callback subscriptions retire with the module. Core Jobs cancels waiting admissions and retains the
-/// module until admitted work finishes. Release script-owned resources and signal running work in OnStop.
+/// Unsubscribe from events, stop background work and release resources acquired by the module in OnStop.
 /// The host discards stopped instances.
 /// Persistent <see cref="SerializablePropertyAttribute"/> members are restored before startup.
 /// The editor saves them under the module's declared ID in the project.
 /// </remarks>
 public abstract class EditorModule : IDisposable, ISerializable
 {
-    private readonly List<Exception> m_retirementFailures = [];
-    private LifetimeScope? m_subscriptions;
     private bool m_started;
-    private bool m_stopCompleted;
     private bool m_disposed;
     private bool m_active;
     private EditorContext? m_context;
@@ -63,19 +58,8 @@ public abstract class EditorModule : IDisposable, ISerializable
         }
         m_context = context;
         m_started = true;
-        m_subscriptions = new LifetimeScope();
-        try
-        {
-            using IDisposable binding = m_subscriptions.EnterObserverScope();
-            InvokeCallback(context, OnStart);
-            m_active = true;
-        }
-        catch
-        {
-            m_subscriptions.Cancel();
-            if (m_subscriptions.isQuiescent) m_subscriptions.Dispose();
-            throw;
-        }
+        InvokeCallback(context, OnStart);
+        m_active = true;
     }
 
     /// <summary>
@@ -102,7 +86,6 @@ public abstract class EditorModule : IDisposable, ISerializable
         {
             throw new InvalidOperationException($"Editor module '{GetType().FullName}' is not started.");
         }
-        using IDisposable binding = m_subscriptions!.EnterObserverScope();
         InvokeCallback(context, OnUpdate);
     }
 
@@ -134,24 +117,16 @@ public abstract class EditorModule : IDisposable, ISerializable
             return;
         }
         m_active = false;
-        TryRetire(m_subscriptions!.Cancel);
-        if (!m_stopCompleted)
+        try
         {
-            TryRetire(() => InvokeCallback(context, OnStop));
-            m_stopCompleted = true;
+            InvokeCallback(context, OnStop);
         }
-        TryRetire(m_subscriptions.Dispose);
-        m_subscriptions = null;
-        m_started = false;
-        m_stopCompleted = false;
-        m_context = null;
-        context.NotifyModuleStopped(this);
-        if (m_retirementFailures.Count > 0)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
-            var failure = new AggregateException("Editor module retirement failed.", m_retirementFailures);
-            m_retirementFailures.Clear();
-            throw failure;
+            CompleteStop(context);
+            throw;
         }
+        CompleteStop(context);
     }
 
     void IDisposable.Dispose()
@@ -232,26 +207,13 @@ public abstract class EditorModule : IDisposable, ISerializable
     [ScriptingApiIgnore]
     protected virtual void Restore(EditorState state) {}
 
-    internal void ConfigurationChanged(EditorContext context)
-    {
-        using IDisposable? binding = m_subscriptions?.EnterObserverScope();
-        InvokeCallback(context, OnConfigurationChanged);
-    }
+    internal void ConfigurationChanged(EditorContext context) => InvokeCallback(context, OnConfigurationChanged);
 
-    private void TryRetire(Action release)
+    private void CompleteStop(EditorContext context)
     {
-        try
-        {
-            release();
-        }
-        catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            m_retirementFailures.Add(exception);
-        }
+        m_started = false;
+        m_context = null;
+        context.NotifyModuleStopped(this);
     }
 
     private void InvokeCallback(

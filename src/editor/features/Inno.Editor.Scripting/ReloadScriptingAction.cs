@@ -5,12 +5,12 @@ namespace Inno.Editor.Scripting;
 [EditorAction(
     EditorScripting.RELOAD_SCRIPTING,
     EditorScripting.MAIN_MENU_AREA,
-    description = "Recompiles and reloads project scripts."
+    description = "Checks for changed scripts and reloads the affected deployment."
 )]
 [EditorMenu(
     EditorScripting.RELOAD_SCRIPTING,
     EditorScripting.MAIN_MENU_AREA,
-    "Tools/Scripting/Reload Scripts",
+    "Tools/Scripting/Reload/Reload Scripts",
     order: 100
 )]
 internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorAction

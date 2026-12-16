@@ -9,7 +9,6 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Adapter.Serialization.DotNet;
 using Inno.Core.Diagnostics;
 using Inno.Core.Events;
-using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Jobs;
@@ -209,7 +208,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void StartupObserversRetireIndependentlyOfAssemblyUnload()
+    public void ModulesReleaseTheirOwnObserversAfterStartupAndFailure()
     {
         EditorContext context = m_runtime.context;
         int hostCalls = 0;
@@ -777,7 +776,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     }
 
     [Fact]
-    public void UpdateWorkRetainsTheModuleUntilItDrainsAndDoesNotRepeatStop()
+    public void StopDoesNotWaitForUserJobsOrRepeatAfterTheyFinish()
     {
         EditorContext context = m_runtime.context;
         using var module = new WorkingModule();
@@ -786,7 +785,8 @@ public sealed partial class EditorRuntimeTests : IDisposable
         try
         {
             Assert.True(SpinWait.SpinUntil(() => module.running.Task.IsCompleted, TimeSpan.FromSeconds(5)));
-            Assert.Throws<RetirementPendingException>(() => module.Stop(context));
+            module.Stop(context);
+            Assert.False(module.work!.IsCompleted);
             Assert.Equal(1, module.stops);
         }
         finally
@@ -836,7 +836,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
 
         protected override void OnUpdate(EditorContext context)
         {
-            context.moduleStopped += _ => notifications++;
+            context.moduleStopped += Observe;
             work = JobResourceManager.instance.RunIOAsync(async () =>
             {
                 running.SetResult();
@@ -844,7 +844,13 @@ public sealed partial class EditorRuntimeTests : IDisposable
             });
         }
 
-        protected override void OnStop(EditorContext context) => stops++;
+        protected override void OnStop(EditorContext context)
+        {
+            context.moduleStopped -= Observe;
+            stops++;
+        }
+
+        private void Observe(EditorModule module) => notifications++;
     }
 
     private sealed class StopObserver : EditorModule
@@ -854,8 +860,16 @@ public sealed partial class EditorRuntimeTests : IDisposable
 
         protected override void OnStart(EditorContext context)
         {
-            context.moduleStopped += _ => calls++;
-            if (fail) throw new InvalidOperationException();
+            context.moduleStopped += Observe;
+            if (fail)
+            {
+                context.moduleStopped -= Observe;
+                throw new InvalidOperationException();
+            }
         }
+
+        protected override void OnStop(EditorContext context) => context.moduleStopped -= Observe;
+
+        private void Observe(EditorModule module) => calls++;
     }
 }

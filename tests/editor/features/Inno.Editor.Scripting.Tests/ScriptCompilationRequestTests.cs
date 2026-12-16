@@ -583,6 +583,114 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    [Trait("ProcessIsolation", "Required")]
+    public void RecompileScriptingReplacesTheProcessAndReusesArtifacts()
+    {
+        WriteVersion(m_fixture, 1);
+        WritePluginPackage(
+            m_fixture.projectRoot,
+            "counter.iplugin",
+            m_fixture.host.serialization,
+            new PluginManifest { pluginId = "tests.counter", displayName = "Counter" },
+            new Dictionary<string, byte[]>
+            {
+                ["Assets/PluginCounter.editor.cs"] = Encoding.UTF8.GetBytes("""
+                    using InnoEditor.Authoring;
+
+                    public sealed class PluginCounter : IAuthoringTextQuery
+                    {
+                        private static int value;
+                        public AuthoringTextQuery query => new("test.plugin-next", "Increments the plugin counter.");
+                        public string Capture() => (++value).ToString();
+                    }
+                    """),
+                ["Assets/PluginCounter.editor.cs.imeta"] = CreateScriptSourceMeta(m_fixture.host.serialization, Guid.NewGuid())
+            }
+        );
+        m_fixture.Write("Counter.editor.cs", """
+            using InnoEditor.Authoring;
+            using InnoEditor.Interactions;
+
+            [EditorModule("test.counter")]
+            public sealed class Counter : EditorModule
+            {
+                private static event System.Action? increment;
+                private static int value;
+
+                protected override void OnStart(EditorContext context) => increment += Increment;
+
+                private void Increment() => value++;
+
+                internal static string Next()
+                {
+                    increment?.Invoke();
+                    return value.ToString();
+                }
+            }
+
+            public sealed class CounterQuery : IAuthoringTextQuery
+            {
+                public AuthoringTextQuery query => new("test.next", "Increments the module counter.");
+                public string Capture() => Counter.Next();
+            }
+            """);
+        m_fixture.Rescan();
+        Assert.True(m_fixture.RefreshPlugins());
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready && scripting.lastCompilation is not null,
+            () => scripting.progress.status
+        );
+        ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
+        Assert.True(initial.success, FormatDiagnostics(initial));
+        Assert.Equal(1, ReadLatestVersion(m_fixture, runtime));
+        ScriptAuthoringSession session = GetAuthoring(runtime);
+        IEditorActions actions = runtime.interactions;
+        IEditorQueries queries = runtime.interactions;
+        EditorMenuModel menu = runtime.interactions.For("editor/main-menu").BuildMenu();
+        EditorMenuItem tools = Assert.Single(menu.items, item => item.label == "Tools");
+        EditorMenuItem scripts = Assert.Single(tools.children, item => item.label == "Scripting");
+        Assert.Contains(scripts.children, item => item.label == "Recompile Scripts");
+        EditorMenuItem reload = Assert.Single(scripts.children, item => item.label == "Reload");
+        Assert.Equal(["Reload Scripts", "Reload Plugins"], reload.children.Select(item => item.label));
+        Assert.Equal("1", Next("test.next"));
+        Assert.Equal("1", Next("test.plugin-next"));
+        for (int cycle = 0; cycle < 2; cycle++)
+        {
+            Assert.Equal("2", Next("test.next"));
+            Assert.Equal("2", Next("test.plugin-next"));
+            using Process previous = Process.GetProcessById(Assert.IsType<int>(session.processID));
+            long revision = session.manifest!.revision;
+            EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/recompile"));
+            Assert.True(actions.Execute(new EditorActionRequest(action.action, area: action.area)).succeeded);
+            PumpEditorUntil(
+                m_fixture,
+                runtime,
+                () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
+                () => scripting.progress.status
+            );
+            ScriptCompilationResult reused = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
+            Assert.True(reused.success, FormatDiagnostics(reused));
+            Assert.Empty(reused.compiledAssemblyNames);
+            Assert.Equal(initial.outputDirectory, reused.outputDirectory);
+            Assert.True(previous.HasExited);
+            Assert.NotEqual(previous.Id, session.processID);
+            Assert.Equal(1, session.workerCount);
+            Assert.True(session.manifest!.revision > revision);
+            Assert.Equal("1", Next("test.next"));
+            Assert.Equal("1", Next("test.plugin-next"));
+            initial = reused;
+        }
+
+        object? Next(string id)
+            => queries.CaptureQuery(new EditorQueryRequest(Assert.Single(queries.DescribeQueries(id)).query)).value;
+    }
+
+    [Fact]
     [Trait("Acceptance", "Lifecycle")]
     [Trait("ProcessIsolation", "Required")]
     public void NeutralSnapshotSurvivesRetirementWithoutKeepingTheScriptGenerationAlive()

@@ -536,6 +536,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         IEditorPreviewSessions previews
     ) {
         IEditorInteractionHost actions = runtime.interactions;
+        Assert.True(actions.TryGetModule(out IEditorAuthoring? extension));
+        using Process editing = Process.GetProcessById(Assert.IsType<int>(extension!.authoring.processID));
         EditorObjectReference running = Start(fixture, runtime, client);
         Assert.Single(previews.Capture());
         Assert.True(actions.TryGetModule(out IEditorPlayMode? playMode));
@@ -554,6 +556,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             Thread.Sleep(5);
         }
         Assert.True(playMode.state == EditorPlayModeState.Playing, playMode.lastFailure ?? playMode.state.ToString());
+        Assert.Equal(editing.Id, extension.authoring.processID);
+        Assert.False(editing.HasExited);
         Assert.Equal(
             [
                 (EditorPlayModeState.Compiling, 1),
@@ -573,6 +577,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             runtime.Update(new EditorFrame());
         }
         Assert.Equal(EditorPlayModeState.Editing, playMode.state);
+        Assert.Equal(editing.Id, extension.authoring.processID);
+        Assert.False(editing.HasExited);
         AssertEditSceneBuild();
         EditorObjectReference restarted = Start(fixture, runtime, client);
         Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
