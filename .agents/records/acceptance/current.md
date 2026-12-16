@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Module ownership and product audio configuration
+
+Windows x64 Debug on PR #147, source `f75197e70` following `c28019fb1` against master `a96a3e4c6`. Evidence is under `artifacts/module-ownership-c28019fb1`.
+
+- InputModule owns its execution binding. Game View and local previews use the same viewport input routing. Products supply a concrete AudioBackend. The audio runtime applies project limits once unless explicit options are provided. RenderModule owns the published request buffer. Isolated rendering selects the current world's buffer. Stopping a Session discards its outstanding requests without releasing another world's output.
+- The first Editor Play run failed because option validation had moved before audio acquisition. Restoring validation to its original point after connection exercises partial startup retirement. The same test passed for normal playback, invalid settings and re-entry without changing its assertions or timeout. See `app/result.trx` and `appFinal/result.trx`.
+- 211 distinct targeted tests passed with no skips. Existing audio and rendering tests exercise project voice limits, interleaved presentation, and an aborted frame following an earlier publication. No new test cases were added. The rendering test project reported an existing unused field warning.
+- Source architecture passed for 266 projects and naming, formatting and XML checks covered 173 changed C# files. Compiled API checks passed for 32 selected projects. See `archFinal.log` and `prmetaFinal.log`. Git whitespace checks passed. Player Runtime, Editor Interactive, Avalonia, ProjectTests, the Windows Editor entry and the input, scripting and rendering benchmarks built. The Editor build deferred automatic cache maintenance after its inventory time budget elapsed. The installed debug symbols matched the current source checksums for eight key files including the corrected AudioModule. See `entry.log` and `product-sources.log`.
+- The initial impact planner lacked baseline checkout permission. The retry selected 41 owners and 71 required checks before the audio ordering fix. This is targeted verification. The full product and platform validation plan, physical device tests, interactive UI review, performance measurements and Docs export remain unverified.
+
 ## Session render requests and shared renderer
 
 Windows x64 Debug on PR #147, source `a76072c5c` following `87152425e` against master `a96a3e4c6`. Logs and source excerpts are under `artifacts/render-connections-87152425e`.
