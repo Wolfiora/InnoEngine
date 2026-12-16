@@ -108,7 +108,11 @@ public sealed class EditorAudioHostTests : IDisposable
             CreateOptions(host, RuntimeSessionKind.Edit, "preview-edit")
         );
         using RuntimeSession play = m_engine.CreateSession(
-            CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with { createModules = static _ => [] }
+            CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with
+            {
+                createModules = static _ => [],
+                createBackends = static _ => []
+            }
         );
         Assert.Throws<ArgumentException>(() => host.CreateBackend(play));
         AudioClipAsset clip = CreateClip();

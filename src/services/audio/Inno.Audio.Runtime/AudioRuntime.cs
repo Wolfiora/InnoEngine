@@ -702,19 +702,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         m_deviceRecoveryFactory = deviceRecoveryFactory;
         m_extensions = new AudioExtensionRegistry(types);
         m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);
-        try
-        {
-            m_mixer = new AudioMixerOwner(m_device, m_extensions, m_extensions.Fault, m_extensions.RetireBackend);
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch
-        {
-            m_extensions.Dispose();
-            throw;
-        }
+        m_mixer = new AudioMixerOwner(m_device, m_extensions, m_extensions.Fault, m_extensions.RetireBackend);
         m_voices = new AudioVoiceOwner(
             m_device,
             m_artifacts,
@@ -768,12 +756,12 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
             return;
         }
         m_stopping = true;
-        m_events.dispatched -= OnEventDispatched;
+        if (m_events is not null) m_events.dispatched -= OnEventDispatched;
         if (!m_extensionsRetired)
         {
             try
             {
-                m_extensions.Dispose();
+                m_extensions?.Dispose();
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -855,19 +843,19 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
                 switch (m_retirementStage)
                 {
                     case 0:
-                        m_voices.CompleteAll(reason);
+                        m_voices?.CompleteAll(reason);
                         break;
                     case 1:
-                        m_content.Dispose();
+                        m_content?.Dispose();
                         break;
                     case 2:
-                        m_clipCache.Dispose();
+                        m_clipCache?.Dispose();
                         break;
                     case 3:
-                        m_mixer.Dispose();
+                        m_mixer?.Dispose();
                         break;
                     case 4:
-                        m_device.Dispose();
+                        m_device?.Dispose();
                         break;
                 }
             }
