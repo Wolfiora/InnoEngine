@@ -138,7 +138,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
             ScriptExecutionHierarchy? previousHierarchy = null;
             var clock = new Stopwatch();
-            var hostClock = Stopwatch.StartNew();
+            Stopwatch hostClock = Stopwatch.StartNew();
             float lastHostTime = 0;
             long hostFrame = 0;
             bool running = false;
@@ -571,8 +571,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void ServeFrames()
             {
-                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> ReadSchedule() =>
-                [
+                System.Collections.Immutable.ImmutableArray<ScriptExecutionModuleInfo> ReadSchedule()
+                    => [
                     ..world.DescribeModules().Select(row => new ScriptExecutionModuleInfo(
                         row.id,
                         row.name,

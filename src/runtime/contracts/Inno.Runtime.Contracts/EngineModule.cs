@@ -27,6 +27,9 @@ public abstract class EngineModule : IDisposable
     private bool m_stopCompleted;
     private int m_ownerThread;
 
+    /// <summary>
+    /// Initializes the common lifecycle used by the session and host module contracts.
+    /// </summary>
     private protected EngineModule() {}
 
     /// <summary>
@@ -341,6 +344,21 @@ public abstract class EngineModule : IDisposable
     /// </param>
     protected virtual void OnStop(RuntimeContext context) {}
 
+    /// <summary>
+    /// Requires an active frame on the control thread before dispatching a simulation callback.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The module is inactive, the calling thread is incorrect or the frame is closed.
+    /// </exception>
+    private protected void EnsureFrame()
+    {
+        EnsureStarted();
+        if (!m_frameOpen)
+        {
+            throw new InvalidOperationException("No module frame is active.");
+        }
+    }
+
     private void EnsureStarted()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -352,15 +370,6 @@ public abstract class EngineModule : IDisposable
         if (!m_started)
         {
             throw new InvalidOperationException("The module has not been attached.");
-        }
-    }
-
-    private protected void EnsureFrame()
-    {
-        EnsureStarted();
-        if (!m_frameOpen)
-        {
-            throw new InvalidOperationException("No module frame is active.");
         }
     }
 

@@ -8,7 +8,16 @@ namespace Inno.Runtime.Contracts;
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public abstract class EngineModuleAttribute : Attribute
 {
-    private protected EngineModuleAttribute(string id) => this.id = new RuntimeModuleID(id).value;
+    /// <summary>
+    /// Validates the identifier for a host or session module declaration.
+    /// </summary>
+    /// <param name="id">
+    /// The stable identifier within the module's owner.
+    /// </param>
+    private protected EngineModuleAttribute(string id)
+    {
+        this.id = new RuntimeModuleID(id).value;
+    }
 
     /// <summary>
     /// Gets the module ID used by dependencies and diagnostics.

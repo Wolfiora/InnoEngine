@@ -404,6 +404,7 @@ public sealed class EngineHost : IDisposable
 
     private sealed class BackendLease(EngineHost host) : IDisposable
     {
+        /// <inheritdoc/>
         public void Dispose()
         {
             lock (host.m_sync)

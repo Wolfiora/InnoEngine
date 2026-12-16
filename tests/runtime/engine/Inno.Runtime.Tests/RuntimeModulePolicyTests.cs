@@ -276,11 +276,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
 
     private sealed class MissingRequired : Probe;
 
-    [HostModule(
-        "test.required",
-        backend = typeof(MissingRequired),
-        dependencies = ["test.absent"]
-    )]
+    [HostModule("test.required", backend = typeof(MissingRequired), dependencies = ["test.absent"])]
     private sealed class MissingRequiredModule : ProbeModule<MissingRequired>;
 
     private sealed class DuplicateFirst : Probe;
@@ -305,11 +301,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
 
     private sealed class Optional : Probe;
 
-    [HostModule(
-        "test.optional",
-        backend = typeof(Optional),
-        requirement = RuntimeModuleRequirement.Optional
-    )]
+    [HostModule("test.optional", backend = typeof(Optional), requirement = RuntimeModuleRequirement.Optional)]
     private sealed class OptionalModule : ProbeModule<Optional>;
 
     private sealed class OptionalConsumer : Probe;
@@ -329,11 +321,7 @@ public sealed class RuntimeModulePolicyTests : IDisposable
 
     private sealed class RequiredConsumer : Probe;
 
-    [HostModule(
-        "test.required",
-        backend = typeof(RequiredConsumer),
-        dependencies = ["test.optional"]
-    )]
+    [HostModule("test.required", backend = typeof(RequiredConsumer), dependencies = ["test.optional"])]
     private sealed class RequiredConsumerModule : ProbeModule<RequiredConsumer>;
 
     private sealed class CycleA : Probe;

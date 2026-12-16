@@ -141,6 +141,17 @@ public sealed class RuntimeRetirementTests
         }
     }
 
+    private static void FailStartup(
+        RuntimeContext context,
+        LifetimeScope resources
+    ) {
+        StartupFailure failure = context.backends.Get<StartupFailure>();
+        context.resources.Own(failure.resource);
+        LifetimeScope scope = failure.failAttach ? resources : context.resources;
+        scope.Track(failure.DrainAsync(scope.cancellationToken));
+        throw new InvalidOperationException("startup failure");
+    }
+
     [RuntimeModule("tests.pending", backend = typeof(TaskCompletionSource))]
     private sealed class PendingSubsystem : RuntimeModule
     {
@@ -198,17 +209,6 @@ public sealed class RuntimeRetirementTests
         protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
 
         protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
-    }
-
-    private static void FailStartup(
-        RuntimeContext context,
-        LifetimeScope resources
-    ) {
-        StartupFailure failure = context.backends.Get<StartupFailure>();
-        context.resources.Own(failure.resource);
-        LifetimeScope scope = failure.failAttach ? resources : context.resources;
-        scope.Track(failure.DrainAsync(scope.cancellationToken));
-        throw new InvalidOperationException("startup failure");
     }
 
     private sealed record StopState(Resource resource);

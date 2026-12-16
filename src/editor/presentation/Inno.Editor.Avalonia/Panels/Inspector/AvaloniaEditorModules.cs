@@ -87,8 +87,6 @@ internal sealed class AvaloniaEditorModules : Grid
 
     internal bool runtimeView => m_scope.SelectedIndex > 0;
 
-    private string selectedOwner => m_scope.SelectedIndex == 2 ? "Host" : "Session";
-
     internal string KeyFor(EditorModuleInfo row)
     {
         string scope = runtimeView ? selectedOwner.ToLowerInvariant() : "editor";
@@ -138,6 +136,8 @@ internal sealed class AvaloniaEditorModules : Grid
         Rebuild();
         return true;
     }
+
+    private string selectedOwner => m_scope.SelectedIndex == 2 ? "Host" : "Session";
 
     private void SyncSelection()
     {
