@@ -2,6 +2,14 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Editor frames and manual resource cleanup
+
+Windows x64 Debug, source `1c70ead4d` following `fe6e4df35`. This replaces the request-driven update behavior described below. Editor frames now supply time and focus to the isolated generation. Each admitted tick updates its dependency graph once. Eight pending frames bound queue growth and excess elapsed time carries forward. A two-second deadline starts after admission to the worker channel. A stalled worker loses its entire generation. A replacement can start after the failed process exits. Module authors release their own resources in OnStop, including partial startup. The engine still unwinds its service bindings, subscriptions and tracked work.
+
+337 distinct focused tests passed, including 10 scripting cases, 68 editor interaction cases, 74 runtime cases, 68 rendering cases, 53 audio cases, 23 input cases, 23 animation cases, 16 storage cases and two UI cases. The negative compilation test covers all three module bases. Two consecutive updates, repeated queries, time and focus were checked through the real worker. The initial stalled-worker fixture started a second scripting service and counted its separate claim. The isolated workbench now asserts one worker before the stall and zero after retirement, then publishes replacement code. Shutdown tests cover blocked requests, stalled cleanup and explicit cleanup failures.
+
+Source architecture passed for 266 projects with style, naming and XML checks on 17 changed C# files. Compiled API checks passed for all 11 affected source projects. Logs are under `artifacts/editor-frames-fe6e4df35`. Native tests, full product builds, frame saturation under sustained load, the cross-platform suite and Docs export were not repeated. Unmanaged resources, third-party subscriptions and untracked threads in a surviving process still require explicit cleanup.
+
 ## Shared devices and startup dependencies
 
 Windows x64 Debug on `refactor/split-module-ownership`, source `69395fb78` against `a96a3e4c6`. This supersedes the earlier module ownership entry. Input, audio and rendering each have one Host owner per EngineHost and one Runtime owner per participating Session. Scene, storage, UI, text and animation keep per-session state. The composition supplies built-in factories. External declarations select their owner by base class and attribute. The backend selector is gone. Host and Runtime record lookups during startup, detect cycles and retire dependents first. The isolated editor worker uses the editor activation graph and publishes detached descriptions. Its update hook runs on authoring requests.
