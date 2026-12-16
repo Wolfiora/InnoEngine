@@ -166,7 +166,7 @@ public interface IEditorInteractionHost : IEditorActions, IEditorQueries, IEdito
         where TModule : class;
 
     /// <summary>
-    /// Captures the publicly visible modules, dependencies and host services of this generation.
+    /// Captures all external modules, public built-in modules, visible dependencies and exposed services.
     /// </summary>
     /// <returns>
     /// Detached descriptions that cannot retain retiring instances.

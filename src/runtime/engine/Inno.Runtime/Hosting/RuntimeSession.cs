@@ -142,7 +142,7 @@ public sealed partial class RuntimeSession : IDisposable
         );
 
     /// <summary>
-    /// Captures the publicly visible host and session schedules on the owner thread.
+    /// Captures external modules and publicly visible built-ins in both schedules on the owner thread.
     /// </summary>
     /// <returns>
     /// Detached module and backend descriptions for inspection.

@@ -449,7 +449,16 @@ public sealed class ScriptAuthoringWorker
                     item => item.plugin && (item.primary == file || item.preload.Contains(file))
                 );
                 string? pluginID = origin?.name["Plugin.".Length..];
-                modules.Add(new AuthoringModule(module.id, type.Name, pluginID, module.icon));
+                modules.Add(
+                    new AuthoringModule(
+                        module.id,
+                        type.Name,
+                        pluginID,
+                        module.icon,
+                        type.FullName ?? type.Name,
+                        type.Assembly.GetName().Name ?? string.Empty
+                    )
+                );
             }
             if (instance is IAuthoringInspector inspector)
             {

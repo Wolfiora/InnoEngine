@@ -92,7 +92,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
                 module = new ProjectModule();
             }
             var attribute = new EditorModuleAttribute(declaration.id);
-            modules.Add(new ModuleRegistration(attribute, module.GetType(), module, false, declaration.pluginID, declaration.name));
+            modules.Add(new ModuleRegistration(attribute, module.GetType(), module, false, declaration.pluginID, declaration));
         }
         List<PanelRegistration> panels = [.. snapshot.hostPanels];
         foreach (AuthoringPanel panel in manifest.panels)

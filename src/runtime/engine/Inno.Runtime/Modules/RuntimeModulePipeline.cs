@@ -69,7 +69,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     public IReadOnlyList<Diagnostic> startupDiagnostics => Array.AsReadOnly(m_startupDiagnostics.ToArray());
 
     /// <summary>
-    /// Captures publicly visible modules, their visible dependencies and public backends owned by this scope.
+    /// Captures all external modules, public built-in modules, visible dependencies and public backends.
     /// </summary>
     /// <returns>
     /// Detached rows safe to retain after this generation retires.
@@ -88,7 +88,10 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             RuntimeModuleID id = binding.descriptor.id;
             Type? type = started.GetValueOrDefault(id).entry?.module.GetType() ?? binding.implementation;
-            if (type is { IsVisible: true }) visible.Add(id.value, type);
+            if (type is not null && (!m_extensions.IsBuiltIn(binding) || type.IsVisible))
+            {
+                visible.Add(id.value, type);
+            }
         }
         foreach (RuntimeModuleRegistration binding in m_extensions.ordered)
         {

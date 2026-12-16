@@ -4,6 +4,7 @@ using System.Linq;
 using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Interactions;
 
@@ -58,7 +59,7 @@ internal sealed partial class EditorExtensionCatalog
         EditorModule module,
         bool isBuiltIn,
         string? pluginID,
-        string? projectName = null
+        AuthoringModule? authoring = null
     );
 
     internal sealed record TextLanguageRegistration(

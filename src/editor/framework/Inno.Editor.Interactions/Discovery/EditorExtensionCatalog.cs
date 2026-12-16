@@ -23,6 +23,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly Dictionary<Type, EditorModuleRegistration> m_builtIns;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
+    private readonly Type[] m_visibleServiceTypes;
     private readonly EditorServiceCatalog m_services;
     private readonly EditorExtensionStateStore m_state;
     private readonly Dictionary<string, PanelState> m_panelStates = new(StringComparer.Ordinal);
@@ -54,6 +55,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         m_hostServices = hostServices
             .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
             .ToArray();
+        m_visibleServiceTypes = m_hostServices.Select(static service => service.GetType()).Where(HasServiceApi).ToArray();
         m_services = new EditorServiceCatalog(interactions, m_hostServices);
         m_extensionsChanged = extensionsChanged;
         m_state = new EditorExtensionStateStore(
@@ -261,7 +263,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         if (m_active is not { } snapshot) return [];
         List<EditorModuleInfo> rows = [];
         HashSet<string> visible = snapshot.modules
-            .Where(static registration => registration.type.IsVisible)
+            .Where(static registration => !registration.isBuiltIn || registration.type.IsVisible)
             .Select(static registration => registration.attribute.id)
             .ToHashSet(StringComparer.Ordinal);
         int position = 0;
@@ -277,9 +279,9 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             rows.Add(
                 new EditorModuleInfo(
                     id,
-                    registration.projectName ?? type.Name,
-                    type.FullName ?? type.Name,
-                    type.Assembly.GetName().Name ?? string.Empty,
+                    registration.authoring?.name ?? type.Name,
+                    registration.authoring?.typeName ?? type.FullName ?? type.Name,
+                    registration.authoring?.assembly ?? type.Assembly.GetName().Name ?? string.Empty,
                     registration.pluginID ?? (registration.isBuiltIn ? "Built-in" : "Project"),
                     status,
                     "Generation",
@@ -290,10 +292,8 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             );
         }
         var classifier = new AssemblyClassifier();
-        foreach (object service in m_hostServices)
+        foreach (Type type in m_visibleServiceTypes)
         {
-            Type type = service.GetType();
-            if (!type.IsVisible) continue;
             string assembly = type.Assembly.GetName().Name ?? string.Empty;
             bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
                            && domain == AssemblyDomain.InnoInternal;
@@ -320,7 +320,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
            ? snapshot.modules.Where(registration => IsModuleAvailable(snapshot, registration.module))
                .Select(static registration => (
                    registration.attribute.id,
-                   registration.projectName ?? registration.type.Name,
+                   registration.authoring?.name ?? registration.type.Name,
                    registration.isBuiltIn,
                    registration.pluginID
                ))
@@ -608,6 +608,11 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
             pluginID
         );
     }
+
+    private static bool HasServiceApi(Type type)
+        => type.IsVisible && type.GetMembers(BindingFlags.Public | BindingFlags.Instance).Any(
+            static member => member.DeclaringType != typeof(object) && member is MethodInfo or PropertyInfo or FieldInfo or EventInfo
+        );
 
     private static EditorPanelModes GetPanelMode(Snapshot snapshot)
     {
