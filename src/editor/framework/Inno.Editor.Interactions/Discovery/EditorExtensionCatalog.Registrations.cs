@@ -47,7 +47,7 @@ internal sealed partial class EditorExtensionCatalog
         internal Dictionary<EditorPanelContent, (object extension, Func<bool> isCurrent)> openDrawers { get; } = [];
         internal HashSet<object> quarantinedInspectors { get; } = new(ReferenceEqualityComparer.Instance);
         internal HashSet<EditorModule> startedModules { get; } = new(ReferenceEqualityComparer.Instance);
-        internal DependencyGraph<string> moduleGraph { get; } = CreateGraph(hostModules);
+        internal DependencyGraph<string> moduleGraph { get; set; } = CreateGraph(hostModules);
         internal string? starting { get; set; }
         internal HashSet<EditorPanel> attachedPanels { get; } = new(ReferenceEqualityComparer.Instance);
     }

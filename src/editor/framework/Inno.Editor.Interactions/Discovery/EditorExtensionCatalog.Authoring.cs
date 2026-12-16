@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
+using Inno.Core.Collections;
 using Inno.Editor.Core;
 using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
@@ -155,6 +156,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         private readonly Guid m_generation = snapshot.generation;
         private readonly ActionRegistration[] m_previousActions = snapshot.actions;
         private readonly QueryRegistration[] m_previousQueries = snapshot.queries;
+        private readonly DependencyGraph<string> m_previousGraph = snapshot.moduleGraph;
         private readonly ModuleRegistration[] m_previousModules = snapshot.modules;
         private readonly StateRegistration[] m_previousState = snapshot.state;
         private readonly PanelRegistration[] m_previous = snapshot.panels;
@@ -188,6 +190,12 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             snapshot.generation = Guid.NewGuid();
             snapshot.actions = actions;
             snapshot.queries = queries;
+            snapshot.moduleGraph = CreateGraph(modules);
+            foreach (ModuleRegistration host in snapshot.hostModules)
+            {
+                string id = host.attribute.id;
+                snapshot.moduleGraph.ReplaceDependencies(id, m_previousGraph.GetDependencies(id));
+            }
             snapshot.modules = modules;
             snapshot.state = [.. snapshot.hostState, .. state];
             for (int index = snapshot.hostModules.Length; index < modules.Length; index++)
@@ -234,6 +242,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             snapshot.actions = m_previousActions;
             snapshot.queries = m_previousQueries;
             snapshot.panels = m_previous;
+            snapshot.moduleGraph = m_previousGraph;
             snapshot.modules = m_previousModules;
             snapshot.state = m_previousState;
             catalog.m_projectLanguages = m_languages;

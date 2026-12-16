@@ -316,6 +316,15 @@ internal sealed class ScriptingFixture : IDisposable
             builtIns: [
                 ..Inno.Editor.Scene.SceneModuleRegistrations.modules,
                 ..Inno.Editor.Scripting.ScriptingModuleRegistrations.modules,
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetEditingModule()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.AssetSampleImportModule()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.DataAssetDocuments()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Assets.EditorModuleConfiguration()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Graph.GraphEditorModule()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Icons.EditorTypeIconCatalog()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Settings.EditorSettings()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderGraphDefinitions()),
+                EditorModuleRegistration.Create(static () => new Inno.Editor.Shaders.ShaderDocuments()),
                 EditorModuleRegistration.Create(static () => new SceneReloadProbe()),
                 EditorModuleRegistration.Create(static () => new ScriptingCompilationProbe()),
                 ..(previews is null

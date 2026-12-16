@@ -297,7 +297,9 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         runtime.Update(new EditorFrame());
         VerifyCaptureOutcome(completion, EditorActionStatus.Succeeded);
         Assert.Equal(png, File.ReadAllBytes(path));
+        rendering.readiness = RenderTargetArtifactStatus.Pending;
         VerifyCaptureHandoff(fixture, runtime, client, scene, path, artifact);
+        rendering.readiness = RenderTargetArtifactStatus.Ready;
         return new WeakReference(artifact);
     }
 
@@ -419,7 +421,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         runtime.Update(new EditorFrame());
         Assert.True(rendering.readbackCancellation.IsCancellationRequested);
         barrier.SetResult();
-        runtime.Update(new EditorFrame());
+        PumpEditorUntil(fixture, runtime, () => canceled.IsCompleted, () => "Waiting for canceled capture completion");
         VerifyCaptureOutcome(canceled, EditorActionStatus.Canceled);
         Assert.Equal(previous, File.ReadAllBytes(canceledPath));
         Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(canceledPath)!, "canceled.png*"));
@@ -457,10 +459,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
                 );
             }
             Task<EditorActionResult> rejectedCompletion = Assert.IsAssignableFrom<Task<EditorActionResult>>(rejected.completion);
-            for (int frame = 0; frame < 5 && !rejectedCompletion.IsCompleted; frame++)
-            {
-                runtime.Update(new EditorFrame());
-            }
+            PumpEditorUntil(fixture, runtime, () => rejectedCompletion.IsCompleted, () => "Waiting for capture rejection");
             VerifyCaptureOutcome(rejectedCompletion, EditorActionStatus.Unavailable);
             Assert.Equal(previous, File.ReadAllBytes(canceledPath));
         }
@@ -509,12 +508,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         runtime.Update(new EditorFrame());
         Assert.DoesNotContain(retiringViewportID, rendering.released);
         barrier.SetResult();
-        Thread.Sleep(1);
-        for (int frame = 0; previews.Capture().Count != 0 && frame < 20; frame++)
-        {
-            runtime.Update(new EditorFrame());
-            Thread.Sleep(1);
-        }
+        PumpEditorUntil(fixture, runtime, () => previews.Capture().Count == 0, () => "Waiting for stopped preview retirement");
 
         VerifyCaptureOutcome(completion, EditorActionStatus.TargetUnavailable);
         Assert.Empty(previews.Capture());
