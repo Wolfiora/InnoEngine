@@ -14,7 +14,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     private RenderViewport ResolvePrimaryPresentationViewport(RenderPresentationSize size)
     {
@@ -46,7 +46,7 @@ public sealed partial class RenderRuntime
                     "RENDER_PRESENTATION_VIEWPORT_FAILED",
                     $"The primary presentation viewport was invalid and the complete surface was used: {exception.Message}",
                     DiagnosticSeverity.Error,
-                    "RenderRuntime"
+                    "RenderHostModule"
                 )
             );
             return fullViewport;

@@ -110,7 +110,7 @@ public sealed partial class EditorHostTests
         bool disconnectOwnerPipe,
         bool prepareColdTexture
     ) {
-        RenderRuntime? runtime = null;
+        RenderHostModule? runtime = null;
         EditorRenderingHostService? renderingHost = null;
         FailOncePresentationContext? presentation = null;
         EditorAutomationServer? server = null;
@@ -143,7 +143,7 @@ public sealed partial class EditorHostTests
                 );
                 EditorViewportInputs inputs = viewportInputs;
                 IRenderTargetArtifactProvider runtimeArtifacts = prepareColdTexture ? new ReadyTextureArtifacts() : artifacts;
-                RenderRuntime renderRuntime = ModuleFixture.Start<RenderRuntime>(
+                RenderHostModule renderRuntime = ModuleFixture.Start<RenderHostModule>(
                     composition.engine.types,
                     new Inno.Rendering.Runtime.RenderBackend(
                         composition.resources.Own(device),
@@ -151,7 +151,7 @@ public sealed partial class EditorHostTests
                         targetArtifacts: runtimeArtifacts
                     )
                 );
-                RenderRuntime rendering = composition.resources.Own(renderRuntime);
+                RenderHostModule rendering = composition.resources.Own(renderRuntime);
                 runtime = rendering;
                 if (failFirstPresentationRegistration)
                 {
@@ -177,7 +177,7 @@ public sealed partial class EditorHostTests
 
         void AdvanceFrame()
         {
-            RenderRuntime rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
+            RenderHostModule rendering = runtime ?? throw new InvalidOperationException("Rendering was not composed.");
             if (!rendering.isStarted)
             {
             }

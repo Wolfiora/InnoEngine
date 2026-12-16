@@ -369,7 +369,7 @@ public sealed class RuntimeSessionTests : IDisposable
             createLogSink = baseline.createLogSink,
             fixedDeltaTime = baseline.fixedDeltaTime,
             jobExecutionMode = baseline.jobExecutionMode,
-            createBackends = _ => [events]
+            createBackends = _ => [EngineModuleFactory.For<FirstProbe>(), EngineModuleFactory.For<SecondProbe>(), events]
         };
         RuntimeSession session = host.CreateSession(options);
 
@@ -482,10 +482,10 @@ public sealed class RuntimeSessionTests : IDisposable
         public void Dispose() => disposed = true;
     }
 
-    [RuntimeModule("tests.first", backend = typeof(List<string>))]
+    [RuntimeModule("tests.first")]
     private sealed class FirstProbe() : ProbeFeature("tests.first");
 
-    [RuntimeModule("tests.second", backend = typeof(List<string>), order = -1, dependencies = ["tests.first"])]
+    [RuntimeModule("tests.second", order = -1, dependencies = ["tests.first"])]
     private sealed class SecondProbe() : ProbeFeature("tests.second");
 
     private abstract class ProbeFeature(string id) : RuntimeModule

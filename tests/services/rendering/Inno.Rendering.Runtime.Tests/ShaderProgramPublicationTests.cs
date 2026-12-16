@@ -39,7 +39,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         var projectDiagnostics = new TestDiagnosticSink();
         var previewDiagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, projectDiagnostics, targetArtifacts: provider)
         );
@@ -125,7 +125,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice();
         var project = new TestDiagnosticSink();
         var preview = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, project, targetArtifacts: provider)
         );
@@ -184,7 +184,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = shader };
         var provider = new PublicationProvider(m_serialization) { artifact = first };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
@@ -224,7 +224,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = shader };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
@@ -267,7 +267,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
@@ -301,7 +301,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         var material = new MaterialAsset { shader = PublicationShader("main", "shadow") };
         var provider = new PublicationProvider(m_serialization) { artifact = Publication("main", "shadow") };
         var device = new RecordingRenderDevice();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );

@@ -14,7 +14,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     /// <summary>
     /// Registers frame-final work without transferring frame ownership.

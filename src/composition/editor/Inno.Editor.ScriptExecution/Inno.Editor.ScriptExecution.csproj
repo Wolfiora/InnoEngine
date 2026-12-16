@@ -10,6 +10,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../editor/framework/Inno.Editor.Core/Inno.Editor.Core.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/core/Inno.Core.Logging/Inno.Core.Logging.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Inspection/Inno.Editor.Inspection.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/framework/Inno.Editor.Interactions/Inno.Editor.Interactions.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" PrivateAssets="compile" />
@@ -30,7 +32,6 @@
     <ProjectReference Include="../../../content/animation/Inno.Animation/Inno.Animation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/deployment/Inno.Content/Inno.Content.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
@@ -45,5 +46,6 @@
     <ProjectReference Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" />
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Execution.Contracts/Inno.Scripting.Execution.Contracts.csproj" />
+    <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
   </ItemGroup>
 </Project>

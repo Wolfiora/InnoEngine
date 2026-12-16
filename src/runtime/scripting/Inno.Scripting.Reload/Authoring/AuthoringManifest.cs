@@ -118,11 +118,15 @@ public sealed record AuthoringType(
 /// <param name="assembly">
 /// Simple name of the implementation assembly.
 /// </param>
+/// <param name="dependencies">
+/// Module identifiers resolved during startup in the isolated worker.
+/// </param>
 public sealed record AuthoringModule(
     string id,
     string name,
     string? pluginID,
     AuthoringIcon? icon,
     string typeName,
-    string assembly
+    string assembly,
+    string[]? dependencies = null
 );

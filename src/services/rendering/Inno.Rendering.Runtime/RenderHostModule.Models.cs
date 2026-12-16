@@ -14,7 +14,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     /// <summary>
     /// Sets the explicit model composition route at a frame boundary.

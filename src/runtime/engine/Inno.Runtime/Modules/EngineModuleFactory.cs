@@ -1,0 +1,35 @@
+using System;
+using Inno.Runtime.Contracts;
+
+namespace Inno.Runtime;
+
+/// <summary>
+/// Supplies a fresh built-in module for each activation. The declaration stays on the module type.
+/// External modules are discovered from the active script catalog.
+/// </summary>
+public sealed class EngineModuleFactory
+{
+    private EngineModuleFactory(
+        Type implementation,
+        Func<EngineModule> create
+    ) {
+        this.implementation = implementation;
+        this.create = create;
+    }
+
+    /// <summary>
+    /// Registers a built-in module without acquiring its resources during composition.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The concrete annotated module with a public parameterless constructor.
+    /// </typeparam>
+    /// <returns>
+    /// A stateless factory for the selected composition.
+    /// </returns>
+    public static EngineModuleFactory For<T>()
+        where T : EngineModule, new() => new(typeof(T), static () => new T());
+
+    internal Type implementation { get; }
+
+    internal Func<EngineModule> create { get; }
+}

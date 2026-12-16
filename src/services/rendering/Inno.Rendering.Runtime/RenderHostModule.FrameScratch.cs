@@ -4,7 +4,7 @@ using Inno.Rendering.Assets;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     private sealed class RenderFrameScratch
     {

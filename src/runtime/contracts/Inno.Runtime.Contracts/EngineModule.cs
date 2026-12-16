@@ -50,6 +50,7 @@ public abstract class EngineModule : IDisposable
     /// The caller must own this instance before attachment. Failed attachment stops admission but leaves partial
     /// resources with that owner, which must drive Dispose through any pending retirement.
     /// </remarks>
+    [ScriptingApiIgnore]
     public void Attach(RuntimeContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -81,6 +82,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void BeginFrame(RuntimeFrame frame)
     {
         EnsureStarted();
@@ -113,6 +115,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void Update(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -125,6 +128,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void LateUpdate(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -137,6 +141,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void BeforeRender(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -149,6 +154,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void Render(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -161,6 +167,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void AfterRender(RuntimeFrame frame)
     {
         EnsureFrame();
@@ -173,6 +180,7 @@ public abstract class EngineModule : IDisposable
     /// <param name="frame">
     /// The immutable variable-frame state.
     /// </param>
+    [ScriptingApiIgnore]
     public void EndFrame(RuntimeFrame frame)
     {
         if (!m_frameOpen)
@@ -194,6 +202,7 @@ public abstract class EngineModule : IDisposable
     /// <summary>
     /// Releases attached module resources before dependencies detach.
     /// </summary>
+    [ScriptingApiIgnore]
     public void Detach() => Dispose();
 
     /// <summary>
@@ -228,6 +237,7 @@ public abstract class EngineModule : IDisposable
         }
         TryRetire(m_subscriptions.Dispose);
         TryRetire(m_lifetime.Dispose);
+        if (m_context is not null) TryRetire(m_context.resources.Dispose);
         m_context = null;
         m_disposed = true;
         Exception[] failures = m_retirementFailures.ToArray();
@@ -267,6 +277,21 @@ public abstract class EngineModule : IDisposable
         EnsureFrame();
         m_frameScopes.Add(scope);
     }
+
+    /// <summary>
+    /// Registers a resource for reverse-order release when startup fails or this instance stops.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The disposable resource type.
+    /// </typeparam>
+    /// <param name="resource">
+    /// The resource whose ownership transfers to this module.
+    /// </param>
+    /// <returns>
+    /// The registered resource.
+    /// </returns>
+    protected T Own<T>(T resource)
+        where T : IDisposable => m_lifetime.Own(resource);
 
     /// <summary>
     /// Acquires this instance's resources on the owner thread after its dependencies have started.

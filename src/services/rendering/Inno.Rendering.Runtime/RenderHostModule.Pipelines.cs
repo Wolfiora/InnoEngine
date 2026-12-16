@@ -14,7 +14,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     /// <summary>
     /// Validates and selects a project default while preserving its last-good generation.
@@ -287,7 +287,7 @@ public sealed partial class RenderRuntime
 
     internal sealed class RenderRuntimeReloadSession : IRenderRuntimeReloadTransaction
     {
-        private readonly RenderRuntime m_owner;
+        private readonly RenderHostModule m_owner;
         private readonly Dictionary<RenderPipelineAsset, GenerationState> m_candidates = [];
         private IReadOnlyDictionary<RenderPipelineAsset, GenerationState>? m_previous;
         private RenderExtensionRegistry.RequestProviderGeneration? m_previousRequestProviders;
@@ -301,7 +301,7 @@ public sealed partial class RenderRuntime
         private bool m_finished;
 
         private RenderRuntimeReloadSession(
-            RenderRuntime owner,
+            RenderHostModule owner,
             IReadOnlyDictionary<RenderPipelineAsset, GenerationState> previous,
             RenderExtensionRegistry.RequestProviderGeneration? previousRequestProviders,
             RenderRequest[] previousPendingRequests,
@@ -483,7 +483,7 @@ public sealed partial class RenderRuntime
             Finish();
         }
 
-        internal static RenderRuntimeReloadSession Create(RenderRuntime owner)
+        internal static RenderRuntimeReloadSession Create(RenderHostModule owner)
         {
             // Disposed sessions must not contribute obsolete assets to the next extension generation.
             owner.PruneRetiredAssets();

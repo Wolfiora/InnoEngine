@@ -15,7 +15,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     private bool m_resourceServiceNeedsFrameProgress;
     private bool m_retirementFrameOpen;
@@ -93,6 +93,12 @@ public sealed partial class RenderRuntime
         {
             return;
         }
+        if (m_extensions is null)
+        {
+            m_contributors.Clear();
+            m_disposed = true;
+            return;
+        }
         if (m_retirement is null)
         {
             lock (m_requestLock)
@@ -106,7 +112,7 @@ public sealed partial class RenderRuntime
             m_retirement.Add(m_extensions.Dispose);
             m_retirement.Add(() =>
             {
-                m_graphicsSettings.Retire();
+                m_graphicsSettings?.Retire();
                 m_requestProviders = null;
                 lock (m_requestLock)
                 {
@@ -126,16 +132,16 @@ public sealed partial class RenderRuntime
             });
             m_retirement.Add(() =>
             {
-                if (!m_frameOpen)
+                if (!m_frameOpen && m_resourceService is not null)
                 {
                     m_device.BeginFrame();
                     m_frameOpen = true;
                 }
             });
-            m_retirement.Add(targets.Dispose);
-            m_retirement.Add(m_compositor.Dispose);
-            m_retirement.Add(m_uploads.Dispose);
-            m_retirement.Add(DisposeResourcesDuringRetirement);
+            if (targets is not null) m_retirement.Add(targets.Dispose);
+            if (m_compositor is not null) m_retirement.Add(m_compositor.Dispose);
+            if (m_uploads is not null) m_retirement.Add(m_uploads.Dispose);
+            if (m_resourceService is not null) m_retirement.Add(DisposeResourcesDuringRetirement);
             m_retirement.Add(() =>
             {
                 if (m_frameOpen)
@@ -147,7 +153,7 @@ public sealed partial class RenderRuntime
                 }
                 m_frameOpen = false;
             });
-            m_retirement.Add(m_uploads.EndFrame);
+            if (m_uploads is not null) m_retirement.Add(m_uploads.EndFrame);
         }
         try
         {

@@ -35,6 +35,7 @@ public sealed class EditorAudioHostTests : IDisposable
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
+        m_engine.ConfigureHostModules(EngineModuleFactory.For<AudioHostModule>());
     }
 
     public void Dispose()
@@ -49,11 +50,18 @@ public sealed class EditorAudioHostTests : IDisposable
     [Fact]
     public void EditAndPreviewSessionsOwnIndependentExecutionScopesAndLifetimes()
     {
+        int opened = 0;
+        var original = new MutedAudioDevice();
+        var replacement = new MutedAudioDevice();
         using var host = new EditorAudioHost(
             m_engine.types,
             m_artifacts,
             m_engine.diagnostics,
-            deviceFactory: static () => new MutedAudioDevice()
+            deviceFactory: () =>
+            {
+                opened++;
+                return original;
+            }
         );
         using RuntimeSession edit = m_engine.CreateSession(CreateOptions(host, RuntimeSessionKind.Edit, "edit"));
         using (host.EnterExecutionScope(edit))
@@ -67,6 +75,11 @@ public sealed class EditorAudioHostTests : IDisposable
             {
                 Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
             }
+            Assert.Equal(1, opened);
+            Assert.NotSame(edit.modules.Get<AudioModule>(), preview.modules.Get<AudioModule>());
+            preview.modules.Get<AudioModule>().ReplaceDevice(replacement);
+            Assert.Equal(AudioDeviceState.Disposed, original.state);
+            Assert.Equal(AudioDeviceState.Muted, edit.modules.Get<AudioModule>().deviceState);
             preview.Tick(0.016f);
         }
 
@@ -75,6 +88,9 @@ public sealed class EditorAudioHostTests : IDisposable
             Assert.Equal(AudioDeviceState.Muted, RuntimeAudio.deviceState);
         }
         edit.Tick(0.016f);
+        Assert.Equal(AudioDeviceState.Muted, replacement.state);
+        edit.Dispose();
+        Assert.Equal(AudioDeviceState.Disposed, replacement.state);
     }
 
     [Fact]
@@ -133,7 +149,7 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createBackends = owner => [host.CreateBackend(owner), host.CreateContent(owner)]
+        createBackends = owner => [EngineModuleFactory.For<AudioModule>(), host.CreateBackend(owner), host.CreateContent(owner)]
     };
 
     private AudioClipAsset CreateClip()

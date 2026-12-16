@@ -23,6 +23,7 @@ using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.Rendering;
+using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
@@ -100,6 +101,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
+            host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>(), EngineModuleFactory.For<AudioHostModule>());
             IExecutionAnimationSnapshot playback = animation ?? new ExecutionAnimationSnapshot(host.serialization);
             (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
@@ -174,9 +176,17 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 createProjectSettings = content is null ? null : CreateProjectSettings,
                 createBackends = session =>
                 {
-                    List<object> backends = [backend, new AnimationRuntimeOptions()];
+                    List<object> backends =
+                    [
+                        EngineModuleFactory.For<InputModule>(),
+                        EngineModuleFactory.For<AnimationModule>(),
+                        EngineModuleFactory.For<RenderModule>(),
+                        new InputRoute(() => backend),
+                        new AnimationRuntimeOptions()
+                    ];
                     if (kind == RuntimeSessionKind.Preview)
                     {
+                        backends.Add(EngineModuleFactory.For<StorageModule>());
                         backends.Add(new TransientApplicationStorage());
                     }
                     else if (createPlayAudio is not null)
@@ -184,6 +194,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         backends.Add(
                             new RuntimeContent(session.assets, () => new Inno.Scene.SceneContentSource().CreateScope(session.scenes))
                         );
+                        backends.Add(EngineModuleFactory.For<AudioModule>());
                         backends.Add(createPlayAudio(session, Settings.Get<AudioProjectSettings>(AudioProjectSettings.settingID)));
                     }
                     return backends;

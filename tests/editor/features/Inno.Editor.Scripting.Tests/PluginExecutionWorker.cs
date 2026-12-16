@@ -99,11 +99,12 @@ internal sealed class PluginExecutionWorker(
         CancellationToken cancellationToken
     ) {
         using var input = new EventInputSource(1, supportsTextInput: true);
+        host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
         using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
         {
             kind = scenario is "input" or "scene" ? RuntimeSessionKind.Play : RuntimeSessionKind.Edit,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [input.CreateBackend()]
+            createBackends = _ => [EngineModuleFactory.For<InputModule>(), new InputRoute(input.CreateBackend)]
         });
         List<IModuleSource> sources = [];
         m_worker.LoadCompilation(channel, project, host.modules, Bind, cancellationToken);
@@ -252,7 +253,7 @@ internal sealed class PluginExecutionWorker(
                         kind = RuntimeSessionKind.Play,
                         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
                         referenceResolvers = [assets],
-                        createBackends = _ => [new FileSystemApplicationStorage(storage)]
+                        createBackends = _ => [EngineModuleFactory.For<StorageModule>(), new FileSystemApplicationStorage(storage)]
                     })
                 );
             }
@@ -281,7 +282,7 @@ internal sealed class PluginExecutionWorker(
         float deltaTime,
         string trace
     ) {
-        InputRuntime input = session.modules.Get<InputRuntime>();
+        InputModule input = session.modules.Get<InputModule>();
         session.Tick(deltaTime);
         if (scenario == "removed")
         {
@@ -308,7 +309,7 @@ internal sealed class PluginExecutionWorker(
 
     private void CheckRemoved(RuntimeSession session)
     {
-        Assert.Empty(session.modules.Get<InputRuntime>().snapshot.devices);
+        Assert.Empty(session.modules.Get<InputModule>().snapshot.devices);
         Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.controller");
         Assert.DoesNotContain(session.modules.descriptors, static descriptor => descriptor.id.value == "fixture.consumer");
     }

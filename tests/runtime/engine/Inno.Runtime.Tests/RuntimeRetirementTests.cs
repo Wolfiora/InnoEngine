@@ -36,14 +36,19 @@ public sealed class RuntimeRetirementTests
         try
         {
             Exception error = hostLifetime
-                              ? Assert.Throws<InvalidOperationException>(() => host.BindHostBackends([failure]))
+                              ? Assert.Throws<InvalidOperationException>(() => host.BindHostBackends(
+                                  [
+                                      EngineModuleFactory.For<HostFailure>(),
+                                      failure
+                                  ]
+                              ))
                               : Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
                               {
                                   applicationID = "startup.test",
                                   kind = RuntimeSessionKind.Play,
                                   createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
                                   jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                                  createBackends = _ => [failure]
+                                  createBackends = _ => [EngineModuleFactory.For<SessionFailure>(), failure]
                               }));
             Assert.Equal("startup failure", error.Message);
             Assert.True(failure.observedRetainedResource);
@@ -81,7 +86,7 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [new StopState(resource)]
+            createBackends = _ => [EngineModuleFactory.For<StopPendingSubsystem>(), new StopState(resource)]
         });
         StopPendingSubsystem pending = session.modules.Get<StopPendingSubsystem>();
         Assert.Throws<RetirementPendingException>(session.Dispose);
@@ -115,7 +120,7 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createBackends = _ => [work, resource]
+                createBackends = _ => [EngineModuleFactory.For<PendingSubsystem>(), work, resource]
             });
             PendingSubsystem pending = session.modules.Get<PendingSubsystem>();
 
@@ -152,7 +157,7 @@ public sealed class RuntimeRetirementTests
         throw new InvalidOperationException("startup failure");
     }
 
-    [RuntimeModule("tests.pending", backend = typeof(TaskCompletionSource))]
+    [RuntimeModule("tests.pending")]
     private sealed class PendingSubsystem : RuntimeModule
     {
         internal bool stopped { get; private set; }
@@ -195,7 +200,7 @@ public sealed class RuntimeRetirementTests
         }
     }
 
-    [HostModule("tests.failure.host", backend = typeof(StartupFailure))]
+    [HostModule("tests.failure.host")]
     private sealed class HostFailure : HostModule
     {
         protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
@@ -203,7 +208,7 @@ public sealed class RuntimeRetirementTests
         protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
     }
 
-    [RuntimeModule("tests.failure.session", backend = typeof(StartupFailure))]
+    [RuntimeModule("tests.failure.session")]
     private sealed class SessionFailure : RuntimeModule
     {
         protected override void OnStart(RuntimeContext context) => FailStartup(context, lifetime);
@@ -213,7 +218,7 @@ public sealed class RuntimeRetirementTests
 
     private sealed record StopState(Resource resource);
 
-    [RuntimeModule("tests.stop", backend = typeof(StopState))]
+    [RuntimeModule("tests.stop")]
     private sealed class StopPendingSubsystem : RuntimeModule
     {
         internal bool ready;

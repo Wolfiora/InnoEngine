@@ -20,7 +20,7 @@ public sealed class UIRuntimeTests
     public void FrameScopeCapturesInputAndBindsTheScriptFacade()
     {
         var backend = new CapturingBackend();
-        using UIRuntime runtime = ModuleFixture.Start<UIRuntime>(
+        using UIModule runtime = ModuleFixture.Start<UIModule>(
             backend,
             new Inno.Runtime.Contracts.RuntimeContent(new RejectingArtifacts(), () => Inno.References.ContentReadScope.empty)
         );

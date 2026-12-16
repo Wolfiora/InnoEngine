@@ -19,7 +19,11 @@ public sealed partial class InputRuntimeTests
         using var source = new EventInputSource(1);
         var events = new EventDispatcher();
         using EventHub hub = events.CreateHub();
-        using InputRuntime runtime = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), events);
+        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(source.CreateBackend),
+            new IdentityAllocator(),
+            events
+        );
         int observed = 0;
         using IDisposable listener = hub.Listen<InputDeviceEvent>(evnt =>
         {
@@ -45,8 +49,8 @@ public sealed partial class InputRuntimeTests
         Guid first = Guid.NewGuid();
         Guid second = Guid.NewGuid();
         source.ProcessEvent(new GamepadEvent(first, GamepadEventKind.Connected));
-        using InputRuntime runtime = ModuleFixture.Start<InputRuntime>(
-            source.CreateBackend(),
+        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -78,13 +82,13 @@ public sealed partial class InputRuntimeTests
     public void FocusLossClearsGamepadsAndSourceRetirementDisconnectsThem()
     {
         using var source = new EventInputSource(1);
-        using InputRuntime first = ModuleFixture.Start<InputRuntime>(
-            source.CreateBackend(),
+        using InputModule first = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );
-        using InputRuntime second = ModuleFixture.Start<InputRuntime>(
-            source.CreateBackend(),
+        using InputModule second = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );

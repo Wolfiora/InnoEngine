@@ -19,6 +19,7 @@ using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Project;
 using Inno.Editor.Scene;
+using Inno.Input.Runtime;
 using Inno.Runtime;
 using Inno.Scene;
 using Inno.Scene.Layers;
@@ -192,6 +193,7 @@ public sealed partial class EditorHostTests : IDisposable
                 new ReflectionTypeCatalogSource(),
                 new ReflectionSerializationMetadataSource()
             ).Build();
+            engine.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
             observeEngine?.Invoke(engine);
             return engine;
         }

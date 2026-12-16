@@ -10,8 +10,8 @@ namespace Inno.Text.Runtime;
 /// <summary>
 /// Owns imported font leases and a replaceable Unicode shaping backend for one runtime session.
 /// </summary>
-[RuntimeModule("inno.runtime.text", order = -800, backend = typeof(ITextBackend))]
-public sealed class TextRuntime : RuntimeModule, ITextService
+[RuntimeModule("inno.runtime.text", order = -800)]
+public sealed class TextModule : RuntimeModule, ITextService
 {
     private readonly TextExecutionContext m_textExecutionContext = new();
     private readonly Dictionary<FontKey, LoadedFont> m_fonts = [];

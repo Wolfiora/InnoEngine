@@ -14,7 +14,7 @@ using Inno.Runtime.Contracts;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     /// <summary>
     /// Captures snapshots and binds service façades.
@@ -197,7 +197,7 @@ public sealed partial class RenderRuntime
                     "RENDER_CONTENT_SCOPE_FAILED",
                     $"The host content scope failed and an empty scope was used for this frame: {exception}",
                     DiagnosticSeverity.Error,
-                    "RenderRuntime"
+                    "RenderHostModule"
                 )
             );
             return ContentReadScope.empty;

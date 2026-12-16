@@ -150,7 +150,7 @@ public sealed partial class PlayerWithoutFileSystemTests
                     domain = AssemblyDomain.InnoScripting,
                     assemblies = [new GameRuntimeAssembly
                     {
-                        name = typeof(PlayerWithoutFileSystemTests).Assembly.GetName().Name!,
+                        name = typeof(ContentTestStore).Assembly.GetName().Name!,
                         contentFingerprint = new string('a', 64)
                     }]
                 }]

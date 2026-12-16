@@ -5,7 +5,7 @@ using Inno.Core.Identity;
 
 namespace Inno.Input.Runtime;
 
-public sealed partial class InputRuntime
+public sealed partial class InputModule
 {
     private readonly List<Connection> m_connections = [];
     private readonly List<InputDeviceChange> m_changes = [];
@@ -80,13 +80,13 @@ public sealed partial class InputRuntime
     }
 
     private sealed class Connection(
-        InputRuntime source,
+        InputModule source,
         string typeID,
         Dictionary<string, double> controls
     ) : InputDeviceConnection
     {
         private readonly Dictionary<string, double> m_controls = controls;
-        private InputRuntime? m_source = source;
+        private InputModule? m_source = source;
         private InputDeviceState? m_cached;
 
         /// <inheritdoc/>
@@ -96,7 +96,7 @@ public sealed partial class InputRuntime
         ) {
             ArgumentException.ThrowIfNullOrWhiteSpace(controlID);
             if (!double.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
-            InputRuntime owner = m_source ?? throw new ObjectDisposedException(nameof(InputDeviceConnection));
+            InputModule owner = m_source ?? throw new ObjectDisposedException(nameof(InputDeviceConnection));
             owner.EnsureInputThread();
             m_controls[controlID] = value;
             m_cached = null;

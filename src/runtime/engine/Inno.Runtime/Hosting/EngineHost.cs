@@ -21,6 +21,7 @@ public sealed class EngineHost : IDisposable
 {
     private readonly object m_sync = new();
     private readonly HashSet<RuntimeSession> m_sessions = [];
+    private IReadOnlyList<EngineModuleFactory> m_sharedFactories = [];
     private RuntimeModulePipeline? m_hostModules;
     private BackendLease? m_backendLease;
     private bool m_changingModules;
@@ -114,6 +115,26 @@ public sealed class EngineHost : IDisposable
     }
 
     /// <summary>
+    /// Selects persistent application modules before the first session or device binding.
+    /// </summary>
+    /// <param name="factories">
+    /// Fresh module constructors that remain available across device changes.
+    /// </param>
+    public void ConfigureHostModules(params EngineModuleFactory[] factories)
+    {
+        ArgumentNullException.ThrowIfNull(factories);
+        lock (m_sync)
+        {
+            EnsureAdmission();
+            if (m_hostModules is not null || m_sharedFactories.Count != 0)
+            {
+                throw new InvalidOperationException("Host modules have already been configured or started.");
+            }
+            m_sharedFactories = [.. factories];
+        }
+    }
+
+    /// <summary>
     /// Creates an isolated Edit, Play, or Player runtime session.
     /// </summary>
     /// <param name="options">
@@ -159,7 +180,7 @@ public sealed class EngineHost : IDisposable
     /// Binds application devices to the shared modules before startup or between frames.
     /// </summary>
     /// <param name="backends">
-    /// Platform services borrowed until the binding is released. Only one binding can be active.
+    /// Device-bound Host module factories and borrowed platform services. Only one binding can be active.
     /// </param>
     /// <returns>
     /// A lease that retires device-dependent modules before their devices are released.
@@ -251,8 +272,15 @@ public sealed class EngineHost : IDisposable
 
     private RuntimeModulePipeline StartHostModules(IReadOnlyList<object> backends)
     {
-        var context = new RuntimeContext(new EventDispatcher(), diagnostics, new IdentityAllocator(), types, new LifetimeScope());
-        var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations, hostModules: null);
+        var resources = new LifetimeScope();
+        var context = new RuntimeContext(
+            resources.Own(new EventDispatcher()),
+            diagnostics,
+            resources.Own(new IdentityAllocator()),
+            types,
+            resources
+        );
+        var pipeline = new RuntimeModulePipeline(context, retirementTimeout, generations, hostModules: null, m_sharedFactories);
         m_changingModules = true;
         m_hostModules = pipeline;
         try
@@ -328,6 +356,7 @@ public sealed class EngineHost : IDisposable
             }
         }
         m_sessions.Clear();
+        m_sharedFactories = [];
         m_hostModules = null;
         m_backendLease = null;
         m_disposed = true;

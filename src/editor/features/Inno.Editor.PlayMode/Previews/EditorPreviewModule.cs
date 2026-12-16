@@ -159,7 +159,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             }
             RuntimeSession session = owned.session!;
             using IDisposable execution = session.EnterExecutionScope();
-            using IDisposable? audio = session.modules.TryGet(out AudioRuntime? runtimeAudio)
+            using IDisposable? audio = session.modules.TryGet(out AudioModule? runtimeAudio)
                                        ? runtimeAudio!.EnterExecutionScope()
                                        : null;
             using var ui = new RuntimeUIScope(session);
@@ -583,7 +583,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             if (m_options.execution is not null)
             {
                 preview.presentationSuspension = session.scenes.SuspendLifecycle();
-                InputRuntime input = session.modules.Get<InputRuntime>();
+                InputModule input = session.modules.Get<InputModule>();
                 preview.input = preview.resources.Own(new EditorExecutionInputBridge(input));
             }
             using IDisposable operation = m_engine.types.AcquireOperation("initialize an isolated preview");
@@ -937,7 +937,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                 preview.viewportID,
                 m_options.inputs?.GetOutputInput(
                     preview.viewportID,
-                    preview.session.modules.Get<InputRuntime>().snapshot,
+                    preview.session.modules.Get<InputModule>().snapshot,
                     preview.pixelWidth,
                     preview.pixelHeight
                 ) ?? RenderOutputInput.suspended

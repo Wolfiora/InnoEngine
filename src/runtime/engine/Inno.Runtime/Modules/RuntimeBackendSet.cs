@@ -14,7 +14,7 @@ namespace Inno.Runtime;
 /// </param>
 public sealed class RuntimeBackendSet(IEnumerable<object> backends) : IRuntimeBackends
 {
-    private readonly object[] m_backends = backends.ToArray();
+    private readonly object[] m_backends = backends.Where(static item => item is not EngineModuleFactory).ToArray();
 
     /// <inheritdoc/>
     public T Get<T>()
@@ -34,6 +34,8 @@ public sealed class RuntimeBackendSet(IEnumerable<object> backends) : IRuntimeBa
         };
         return value is not null;
     }
+
+    internal IReadOnlyList<EngineModuleFactory> factories { get; } = backends.OfType<EngineModuleFactory>().ToArray();
 
     internal IEnumerable<Type> types => m_backends.Select(static backend => backend.GetType());
 }

@@ -14,6 +14,7 @@ using Inno.Editor.Application;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Input.Runtime;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Storage.Runtime;
@@ -276,7 +277,13 @@ public sealed partial class EditorHostTests
             resources.Own(routing.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
         }
         created?.Invoke(input);
-        return [input.CreateBackend(), new TransientApplicationStorage()];
+        return
+        [
+            EngineModuleFactory.For<InputModule>(),
+            EngineModuleFactory.For<StorageModule>(),
+            new InputRoute(input.CreateBackend),
+            new TransientApplicationStorage()
+        ];
     }
     };
 }

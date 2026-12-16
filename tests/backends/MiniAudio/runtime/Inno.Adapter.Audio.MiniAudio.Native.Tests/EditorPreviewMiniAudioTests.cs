@@ -22,7 +22,7 @@ namespace Inno.Adapter.Audio.MiniAudio.Native.Tests;
 public sealed class EditorPreviewMiniAudioTests
 {
     [Fact]
-    public void PreviewSessionRendersRealSamplesWithoutSharingTheEditAudioOwner()
+    public void EditAndPreviewMixIndependentlyOnOneSharedOutput()
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoPreviewMiniAudio", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -39,6 +39,7 @@ public sealed class EditorPreviewMiniAudioTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
+        engine.ConfigureHostModules(EngineModuleFactory.For<AudioHostModule>());
         var artifacts = new AudioArtifactLookup();
         List<MiniAudioDevice> devices = [];
         using var audio = new EditorAudioHost(
@@ -55,10 +56,10 @@ public sealed class EditorPreviewMiniAudioTests
         );
         using RuntimeSession edit = engine.CreateSession(CreateOptions(audio, root, RuntimeSessionKind.Edit, "edit"));
         using RuntimeSession preview = engine.CreateSession(CreateOptions(audio, root, RuntimeSessionKind.Preview, "preview"));
-        Assert.Equal(2, devices.Count);
+        Assert.Single(devices);
         Assert.NotSame(edit.modules, preview.modules);
-        Assert.True(edit.modules.TryGet(out AudioRuntime? editAudio));
-        Assert.True(preview.modules.TryGet(out AudioRuntime? previewAudio));
+        Assert.True(edit.modules.TryGet(out AudioModule? editAudio));
+        Assert.True(preview.modules.TryGet(out AudioModule? previewAudio));
         Assert.NotSame(editAudio, previewAudio);
         Assert.Equal(AudioDeviceState.Offline, editAudio!.deviceState);
         Assert.Equal(AudioDeviceState.Offline, previewAudio!.deviceState);
@@ -79,21 +80,31 @@ public sealed class EditorPreviewMiniAudioTests
         Assert.True(editVoice.isValid);
         Assert.True(previewVoice.isValid);
 
-        var editSamples = new float[4096];
-        var previewSamples = new float[4096];
-        float editPeak = 0f;
-        float previewPeak = 0f;
-        for (int attempt = 0; attempt < 32 && (editPeak == 0f || previewPeak == 0f); attempt++)
+        float MeasurePeak()
         {
-            edit.Tick(0f);
-            preview.Tick(0f);
-            Thread.Sleep(2);
-            editAudio.RenderOffline(editSamples);
-            previewAudio.RenderOffline(previewSamples);
-            editPeak = Math.Max(editPeak, Peak(editSamples));
-            previewPeak = Math.Max(previewPeak, Peak(previewSamples));
+            var samples = new float[4096];
+            float peak = 0f;
+            for (int attempt = 0; attempt < 32 && peak == 0f; attempt++)
+            {
+                edit.Tick(0f);
+                preview.Tick(0f);
+                Thread.Sleep(2);
+                editAudio.RenderOffline(samples);
+                peak = Math.Max(peak, Peak(samples));
+            }
+            return peak;
         }
 
+        float editPeak;
+        float previewPeak;
+        using (previewAudio.SuspendOutput())
+        {
+            editPeak = MeasurePeak();
+        }
+        using (editAudio.SuspendOutput())
+        {
+            previewPeak = MeasurePeak();
+        }
         Assert.True(editPeak > 0.01f, $"Edit MiniAudio output was silent: {editPeak}.");
         Assert.True(previewPeak > 0.001f, $"Preview MiniAudio output was silent: {previewPeak}.");
         Assert.True(previewPeak < editPeak * 0.5f, $"Preview gain leaked into Edit: edit={editPeak}, preview={previewPeak}.");
@@ -110,7 +121,7 @@ public sealed class EditorPreviewMiniAudioTests
         applicationID = "tests.preview.audio." + name,
         createLogSink = _ => new FileLogSink(Path.Combine(root, name, "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createBackends = session => [audio.CreateBackend(session), audio.CreateContent(session)]
+        createBackends = session => [EngineModuleFactory.For<AudioModule>(), audio.CreateBackend(session), audio.CreateContent(session)]
     };
 
     private static AudioClipAsset CreateClip(

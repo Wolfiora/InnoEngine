@@ -11,12 +11,12 @@ namespace Inno.Input.Runtime;
 /// <summary>
 /// Captures one immutable input snapshot and binds it for the complete runtime frame.
 /// </summary>
-[RuntimeModule("inno.runtime.input", order = -1000, backend = typeof(IInputBackend))]
-public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputDeviceSource
+[RuntimeModule("inno.runtime.input", order = -1000)]
+public sealed partial class InputModule : RuntimeModule, IInputService, IInputDeviceSource
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
-    private IInputBackend m_backend = null!;
+    private InputHostModule m_host = null!;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
 
@@ -31,16 +31,15 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
     /// <inheritdoc/>
     protected override void OnStart(RuntimeContext context)
     {
-        IInputBackend backend = context.backends.Get<IInputBackend>();
+        InputRoute route = context.backends.Get<InputRoute>();
         IdentityAllocator identities = context.identities;
         EventDispatcher events = context.events;
-        ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(events);
-        m_backend = backend;
+        m_host = context.hostModules.Get<InputHostModule>();
         m_identities = identities;
         m_events = events;
-        m_backend.AttachDevices(this);
+        m_host.Connect(route, this);
     }
 
     /// <summary>
@@ -54,7 +53,7 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
         m_capturingBackend = true;
         try
         {
-            snapshot = m_backend.Capture(context.frame.frameIndex);
+            snapshot = m_host.Capture(this, context.frame.frameIndex);
         }
         finally
         {
@@ -99,7 +98,7 @@ public sealed partial class InputRuntime : RuntimeModule, IInputService, IInputD
         }
         try
         {
-            m_backend?.Dispose();
+            m_host?.Disconnect(this);
         }
         catch (Exception exception)
         {

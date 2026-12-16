@@ -21,6 +21,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     private readonly LifetimeScope m_resources;
     private readonly RuntimeContext m_context;
     private readonly IRuntimeModules? m_hostModules;
+    private readonly IReadOnlyList<EngineModuleFactory> m_sharedFactories;
     private readonly List<Exception> m_retirementFailures = [];
     private readonly List<Diagnostic> m_startupDiagnostics = [];
     private readonly TimeSpan m_retirementTimeout;
@@ -51,11 +52,15 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     /// <param name="hostModules">
     /// The shared services for a session, or null when constructing the host itself.
     /// </param>
+    /// <param name="sharedFactories">
+    /// Device-independent Host factories retained across output changes.
+    /// </param>
     internal RuntimeModulePipeline(
         RuntimeContext context,
         TimeSpan retirementTimeout,
         GenerationCoordinator generations,
-        IRuntimeModules? hostModules
+        IRuntimeModules? hostModules,
+        IReadOnlyList<EngineModuleFactory>? sharedFactories = null
     ) {
         ArgumentNullException.ThrowIfNull(context);
         m_context = context;
@@ -63,6 +68,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         m_retirementTimeout = retirementTimeout;
         m_generations = generations;
         m_hostModules = hostModules;
+        m_sharedFactories = sharedFactories ?? [];
     }
 
     /// <summary>
@@ -395,6 +401,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             m_retirementFailures.Add(exception);
         }
+        m_backends = new RuntimeBackendSet([]);
         m_disposed = true;
         if (m_retirementFailures.Count > 0)
         {
@@ -444,22 +451,21 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         Binding binding
     ) {
         // Device-independent host modules survive rebinding and must not retain the old device set.
-        RuntimeBackendSet backends = isHost && !binding.usesBackend ? new RuntimeBackendSet([]) : m_backends;
+        RuntimeBackendSet backends = isHost && !binding.deviceBound ? new RuntimeBackendSet([]) : m_backends;
+        entry.module = binding.create();
         var context = new RuntimeContext(
             m_context.events,
             m_context.diagnostics,
             m_context.identities,
             m_context.types,
-            entry.resources,
+            new LifetimeScope(),
             m_context.isEditMode,
             this,
             backends,
             backends.TryGet(out IRuntimeContent? content) ? content : null,
             m_hostModules ?? this
         );
-        entry.module = (EngineModule)binding.catalog.CreateInstance(binding.implementation);
         entry.module.Attach(context);
-        entry.isAttached = true;
     }
 
     private void Release()
@@ -610,69 +616,16 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 
     private static void RetireEntry(Entry entry)
     {
-        if (entry.isAttached)
-        {
-            try
-            {
-                entry.module.Detach();
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                entry.failures.Add(exception);
-            }
-            entry.isAttached = false;
-        }
-        if (entry.module is not null)
-        {
-            try
-            {
-                entry.module.Dispose();
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception exception)
-            {
-                entry.failures.Add(exception);
-            }
-            entry.module = null!;
-        }
-        try
-        {
-            entry.resources.Dispose();
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            entry.failures.Add(exception);
-        }
-        if (entry.failures.Count > 0)
-        {
-            var failure = new AggregateException($"Module '{entry.descriptor.id}' failed to retire.", entry.failures);
-            entry.failures.Clear();
-            throw failure;
-        }
+        entry.module?.Dispose();
+        entry.module = null!;
     }
 
     private sealed class Entry(RuntimeModuleDescriptor descriptor)
     {
-        internal RuntimeModuleDescriptor descriptor { get; } = descriptor;
+        internal RuntimeModuleDescriptor descriptor { get; set; } = descriptor;
 
         internal EngineModule module { get; set; } = null!;
 
-        internal LifetimeScope resources { get; } = new();
-
-        internal List<Exception> failures { get; } = [];
-
         internal string[] dependencies { get; set; } = [];
-        internal bool isAttached { get; set; }
     }
 }

@@ -5,7 +5,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Animation.Runtime;
 
-public sealed partial class AnimationRuntime
+public sealed partial class AnimationModule
 {
     /// <summary>
     /// Gets the logical playback identity for a live generation-local handle.

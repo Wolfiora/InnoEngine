@@ -1,3 +1,5 @@
+using Inno.Scripting.Api;
+
 namespace Inno.Runtime.Contracts;
 
 /// <summary>
@@ -11,6 +13,7 @@ public abstract class RuntimeModule : EngineModule
     /// <param name="frame">
     /// The immutable fixed-step state.
     /// </param>
+    [ScriptingApiIgnore]
     public void FixedUpdate(RuntimeFixedFrame frame)
     {
         EnsureFrame();

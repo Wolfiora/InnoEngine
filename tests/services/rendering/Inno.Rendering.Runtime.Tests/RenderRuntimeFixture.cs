@@ -92,7 +92,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         scope = AssemblyScope.Runtime
     };
 
-    protected static void RunResourceFrame(RenderRuntime runtime)
+    protected static void RunResourceFrame(RenderHostModule runtime)
     {
         runtime.Submit(
             CreateRequest("Resource ownership", new RenderPipelineAsset { pipelineTypeId = ResourceProbePipeline.EXTENSION_ID })
@@ -112,7 +112,7 @@ public abstract class RenderRuntimeFixture : IDisposable
     protected static (
         IAssemblyUnloadProbe monitor,
         IRenderRuntimeReloadTransaction transaction) RemoveRenderingPlugin(
-            RenderRuntime runtime,
+            RenderHostModule runtime,
             ModuleHost modules,
             DotNetModuleSource plugin
         ) {
@@ -137,7 +137,7 @@ public abstract class RenderRuntimeFixture : IDisposable
     }
 
     protected static void BeginRenderFrame(
-        RenderRuntime runtime,
+        RenderHostModule runtime,
         float deltaTime
     ) {
         var frame = new RuntimeFrame(0, deltaTime, deltaTime, 0, 0, 1, false);

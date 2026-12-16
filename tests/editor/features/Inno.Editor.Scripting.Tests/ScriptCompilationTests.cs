@@ -1231,7 +1231,32 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void AuthoringSourcesCannotRegisterInProcessEditorExtensions()
+    public void IsolatedEditorModulesResolveStartupDependenciesInTheAuthoringWorker()
+    {
+        m_fixture.Write("Modules.editor.cs", """
+            using InnoEditor.Interactions;
+
+            [EditorModule("test.consumer", order = -10)]
+            public sealed class Consumer : EditorModule
+            {
+                protected override void OnStart(EditorContext context) => context.modules.Get<Provider>();
+            }
+
+            [EditorModule("test.provider")]
+            public sealed class Provider : EditorModule {}
+            """);
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+        IReadOnlyList<AuthoringModule> modules = reload.authoring.manifest!.modules;
+        Assert.Equal(["test.provider", "test.consumer"], modules.Select(static module => module.id));
+        Assert.Equal("test.provider", Assert.Single(modules[1].dependencies!));
+    }
+
+    [Fact]
+    public void AuthoringSourcesCannotAccessDesktopInteractionServices()
     {
         m_fixture.Write("Legacy.editor.cs", """
             using InnoEditor.Interactions;
@@ -1252,15 +1277,11 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 public abstract AssetImportSettingsEdits Importers();
                 public abstract SceneQueries Scenes();
                 public abstract AssetEditorContext Assets();
-                public abstract EditorContext Editor();
                 public abstract IEditorActions Actions();
-                public abstract IEditorModules Modules();
                 public abstract EditorDocumentProvider Provider();
                 public abstract EditorShortcutContext Shortcut();
             }
             public abstract class HostPanel : EditorContentPanel {}
-            [EditorModuleAttribute("legacy")]
-            public abstract class HostModule : EditorModule {}
             public abstract class HostImporter : AssetImporter {}
             public abstract class HostInspector : EditorInspector {}
             public abstract class HostHandler : EditorHistoryHandler {}
@@ -1282,11 +1303,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             "SceneQueries",
             "AssetEditorContext",
             "EditorContentPanel",
-            "EditorModuleAttribute",
-            "EditorModule",
-            "EditorContext",
             "IEditorActions",
-            "IEditorModules",
             "EditorDocumentProvider",
             "EditorShortcutContext",
             "AssetImporter",
@@ -1300,7 +1317,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         {
             Assert.Contains(
                 result.diagnostics,
-                item => item.id == "CS0246" && item.message.Contains($"'{name}'", StringComparison.Ordinal)
+                item => (
+                    item.id == "CS0246" && (item.message.Contains($"'{name}'", StringComparison.Ordinal)
+                                            || item.message.Contains($"“{name}”", StringComparison.Ordinal))
+                )
             );
         }
     }

@@ -35,7 +35,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void ShutdownReadbackDrainRetriesAnUnsubmittedDeviceFrame()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(backend, new TestDiagnosticSink())
         );
@@ -52,7 +52,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void GeometryCandidatePublishesACompletePairAndPreservesOldPairAfterPartialAllocationFailure()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(backend, new TestDiagnosticSink())
         );
@@ -101,7 +101,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void PersistentResourceAdmissionAndReplacementStayBoundedAcrossFrames()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 backend,
@@ -141,7 +141,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public async Task ReadbackAdmissionIsRejectedBeforeAllocatingASecondNativeOperation()
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 device,
@@ -205,7 +205,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public void UploadAdmissionResetsEachFrameWithoutGrowingResidentPages()
     {
         IRenderDevice backend = TestDeviceProxy.Create(out TestDeviceProxy device);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 backend,
@@ -235,7 +235,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -271,7 +271,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
         ReadbackPipeline.texture = device.textureHandle;
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -304,7 +304,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         ReadbackPipeline.texture = device.textureHandle;
         ReadbackPipeline.cancellationToken = cancellation.Token;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );

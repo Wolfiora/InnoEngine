@@ -397,7 +397,7 @@ public sealed partial class RuntimeSession : IDisposable
             options.kind == RuntimeSessionKind.Edit
         );
         m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations, hostModules);
-        m_modules.Start([scenes, ..options.createBackends(this)]);
+        m_modules.Start([EngineModuleFactory.For<SceneModule>(), scenes, ..options.createBackends(this)]);
     }
 
     internal void DisposeFromHost() => Retire();

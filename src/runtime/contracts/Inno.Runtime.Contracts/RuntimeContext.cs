@@ -108,7 +108,7 @@ public sealed class RuntimeContext
     public TypeCatalog types { get; }
 
     /// <summary>
-    /// Gets resources owned by this pipeline, not by a global container.
+    /// Gets resources released with this module after its stop callback.
     /// </summary>
     [ScriptingApiIgnore]
     public LifetimeScope resources { get; }
@@ -134,6 +134,7 @@ public sealed class RuntimeContext
     /// <summary>
     /// Gets fixed platform backends.
     /// </summary>
+    [ScriptingApiIgnore]
     public IRuntimeBackends backends => m_backends ?? throw new InvalidOperationException("No backend owner.");
 
     /// <summary>

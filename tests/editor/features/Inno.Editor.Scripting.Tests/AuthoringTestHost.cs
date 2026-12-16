@@ -53,6 +53,7 @@ internal sealed class AuthoringTestHost
             host.types,
             host.serialization,
             CreateModuleSource,
+            new EditorAuthoringModules(host, directory),
             cancellationToken
         );
         return 0;

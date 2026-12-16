@@ -286,8 +286,8 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
         Assert.Empty(gameInput.connectedGamepads);
-        using InputRuntime freshInput = ModuleFixture.Start<InputRuntime>(
-            gameInput.CreateBackend(),
+        using InputModule freshInput = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(gameInput.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );

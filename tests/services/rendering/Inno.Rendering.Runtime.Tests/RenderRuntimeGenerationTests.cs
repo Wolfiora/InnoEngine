@@ -32,7 +32,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void SuccessfulTypeCacheChangeRetiresUnrequestedPipelineAtFrameBoundary()
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -55,7 +55,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [Fact]
     public void PendingProviderRetirementIsRetriedBeforeTheSnapshotIsReleased()
     {
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
@@ -75,7 +75,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     {
         var contributor = new SideEffectContributor();
         IRenderFrameGraphContributor[] contributors = duplicate ? [contributor, contributor] : [null!];
-        Assert.Throws<ArgumentException>(() => ModuleFixture.Start<RenderRuntime>(
+        Assert.Throws<ArgumentException>(() => ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out _),
@@ -90,7 +90,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [Fact]
     public void PendingFeatureRetirementKeepsItsPipelineAliveUntilQuiescent()
     {
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out TestDeviceProxy device),
@@ -120,7 +120,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [Fact]
     public void RejectedPipelineWaitsForItsCandidateToRetireBeforeKeepingLastGood()
     {
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
@@ -142,7 +142,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     [InlineData(true)]
     public void ReloadRetirementDrainsPendingBeforeFinishingTheTransaction(bool commit)
     {
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
@@ -176,7 +176,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             catalogSource = new DotNetAssemblyCatalogSource(typeof(EmptyRenderingKernelTests).Assembly)
         });
         var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             types,
             new Inno.Rendering.Runtime.RenderBackend(
                 TestDeviceProxy.Create(out TestDeviceProxy device),
@@ -231,7 +231,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         AssemblyModuleHandle activeModule = m_modules.Load(plugin);
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var diagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, diagnostics)
         );
@@ -363,7 +363,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
     public void DetachUsesADeviceSafetyFrameToReleaseResidentTargets()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -400,7 +400,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void QueueCollectiblePayload(
-        RenderRuntime runtime,
+        RenderHostModule runtime,
         TypeCatalog types,
         RenderPipelineAsset pipeline
     ) {

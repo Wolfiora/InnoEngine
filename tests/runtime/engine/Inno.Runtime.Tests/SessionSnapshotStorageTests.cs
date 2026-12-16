@@ -56,7 +56,7 @@ public sealed class SessionSnapshotStorageTests : IDisposable
     {
         var key = new StorageKey("saves/slot-1.bin");
         using RuntimeSession session = CreateSession("first");
-        using IDisposable storage = m_storageExecutionContext.EnterScope(session.modules.Get<StorageRuntime>());
+        using IDisposable storage = m_storageExecutionContext.EnterScope(session.modules.Get<StorageModule>());
         var current = new SavedProgress
         {
             inventory = [new SavedItem { name = "Lamp", count = 2 }],
@@ -97,8 +97,8 @@ public sealed class SessionSnapshotStorageTests : IDisposable
         var key = new StorageKey("saves/slot.bin");
         using RuntimeSession first = CreateSession("first");
         using RuntimeSession second = CreateSession("second");
-        StorageRuntime firstStorage = first.modules.Get<StorageRuntime>();
-        StorageRuntime secondStorage = second.modules.Get<StorageRuntime>();
+        StorageModule firstStorage = first.modules.Get<StorageModule>();
+        StorageModule secondStorage = second.modules.Get<StorageModule>();
         firstStorage
             .WriteAsync(key, Capture(first, new SavedProgress { quests = new() { ["First"] = 1 } }))
             .AsTask()
@@ -137,7 +137,11 @@ public sealed class SessionSnapshotStorageTests : IDisposable
             kind = RuntimeSessionKind.Play,
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
             referenceResolvers = [m_assets],
-            createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(m_root, storage))]
+            createBackends = _ =>
+            [
+                EngineModuleFactory.For<StorageModule>(),
+                new FileSystemApplicationStorage(Path.Combine(m_root, storage))
+            ]
         });
 
     private static byte[] Capture(

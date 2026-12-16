@@ -25,13 +25,6 @@ public abstract class EngineModuleAttribute : Attribute
     public string id { get; }
 
     /// <summary>
-    /// Gets or sets the backend contract that selects this module for an owner.
-    /// Host modules without this selector run independently of device bindings and receive no devices.
-    /// Session modules without this selector run in every session.
-    /// </summary>
-    public Type? backend { get; set; }
-
-    /// <summary>
     /// Gets or sets module IDs that must attach before this instance.
     /// </summary>
     public string[] dependencies { get; set; } = [];

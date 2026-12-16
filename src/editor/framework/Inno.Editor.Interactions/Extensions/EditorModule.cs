@@ -198,6 +198,21 @@ public abstract class EditorModule : IDisposable, ISerializable
     protected virtual void OnConfigurationChanged(EditorContext context) {}
 
     /// <summary>
+    /// Registers a resource for reverse-order release when startup fails or this instance stops.
+    /// </summary>
+    /// <typeparam name="T">
+    /// The disposable resource type.
+    /// </typeparam>
+    /// <param name="resource">
+    /// The resource whose ownership transfers to this module.
+    /// </param>
+    /// <returns>
+    /// The registered resource.
+    /// </returns>
+    protected T Own<T>(T resource)
+        where T : IDisposable => (m_subscriptions ?? throw new InvalidOperationException("No active editor module.")).Own(resource);
+
+    /// <summary>
     /// Runs after the module generation becomes active and before its first update.
     /// </summary>
     /// <param name="context">
@@ -234,6 +249,7 @@ public abstract class EditorModule : IDisposable, ISerializable
     /// <remarks>
     /// Override this method for manual state in addition to persistent serialized members.
     /// </remarks>
+    [ScriptingApiIgnore]
     protected virtual void Capture(EditorState state) {}
 
     /// <summary>
@@ -247,6 +263,7 @@ public abstract class EditorModule : IDisposable, ISerializable
     /// This method is called only when <see cref="Capture"/> is overridden. It runs once after the
     /// module is started and before the module is allowed to capture replacement state.
     /// </remarks>
+    [ScriptingApiIgnore]
     protected virtual void Restore(EditorState state) {}
 
     /// <summary>

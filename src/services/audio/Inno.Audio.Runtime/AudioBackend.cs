@@ -26,6 +26,6 @@ public sealed record AudioBackend(
     Func<IDiagnosticReporter, IAudioDevice> createDevice,
     Func<IAudioDevice>? recover = null,
     AudioRuntimeOptions? options = null,
-    Action<AudioRuntime, RuntimeContext>? configure = null,
+    Action<AudioModule, RuntimeContext>? configure = null,
     IDiagnosticReporter? reporter = null
 );

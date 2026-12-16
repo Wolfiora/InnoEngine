@@ -6,7 +6,7 @@ using Inno.Scripting.Api;
 
 namespace Inno.Rendering.Runtime;
 
-public sealed partial class RenderRuntime
+public sealed partial class RenderHostModule
 {
     private TaskCompletionSource<RenderGraphSnapshot>? m_graphCapture;
 

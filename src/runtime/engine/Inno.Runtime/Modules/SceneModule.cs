@@ -4,7 +4,7 @@ using Inno.Scene;
 namespace Inno.Runtime;
 
 [RuntimeModule("inno.runtime.scene")]
-internal sealed class SceneRuntimeModule : RuntimeModule
+internal sealed class SceneModule : RuntimeModule
 {
     private SceneWorld m_scenes = null!;
 

@@ -28,7 +28,7 @@ public class RenderResourceBenchmarks
     private readonly RenderTextureDescriptor m_descriptor = new(320, 256, RenderTextureFormat.RGBA8, RenderTextureUsage.Sampled);
     private BenchmarkServices m_services = null!;
     private DiagnosticReporter m_reporter = null!;
-    private RenderRuntime m_runtime = null!;
+    private RenderHostModule m_runtime = null!;
     private CountingStore m_content = null!;
     private CountingRenderDevice m_device = null!;
     private TextureAsset m_texture = null!;
@@ -83,7 +83,7 @@ public class RenderResourceBenchmarks
             )] = m_renderShaderArtifactCodec.Encode(artifact)
         };
         m_content = new CountingStore(new ContentTestStore(payloads));
-        m_runtime = ModuleFixture.Start<RenderRuntime>(
+        m_runtime = ModuleFixture.Start<RenderHostModule>(
             m_services.types,
             new Inno.Rendering.Runtime.RenderBackend(
                 m_device,

@@ -20,7 +20,7 @@ public sealed class AnimationRestoreTests
     {
         using var modules = new ModuleHost(new ModuleHostOptions
         {
-            catalogSource = new DotNetAssemblyCatalogSource(typeof(AnimationAsset).Assembly, typeof(AnimationRuntime).Assembly)
+            catalogSource = new DotNetAssemblyCatalogSource(typeof(AnimationAsset).Assembly, typeof(AnimationModule).Assembly)
         });
         using var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
         using var serialization = new SerializationRegistry(types, new ReflectionSerializationMetadataSource());
@@ -30,13 +30,13 @@ public sealed class AnimationRestoreTests
         var destination = new Destination();
         sourceObjects.Register(source);
         destinationObjects.Register(destination, source.identity.persistentID);
-        using AnimationRuntime original = ModuleFixture.Start<AnimationRuntime>(new EventDispatcher(), new Sink());
+        using AnimationModule original = ModuleFixture.Start<AnimationModule>(new EventDispatcher(), new Sink());
         var events = new EventDispatcher();
         using EventHub hub = events.CreateHub();
         AnimationMarkerEvent? marker = null;
         using IDisposable listener = hub.Listen<AnimationMarkerEvent>(value => marker = value);
         var sink = new Sink();
-        using AnimationRuntime candidate = ModuleFixture.Start<AnimationRuntime>(events, sink);
+        using AnimationModule candidate = ModuleFixture.Start<AnimationModule>(events, sink);
         var clip = new AnimationClipAsset
         {
             duration = 1f,

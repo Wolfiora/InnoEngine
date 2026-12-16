@@ -16,14 +16,15 @@ namespace Inno.Audio.Runtime;
 /// <summary>
 /// Owns playback scheduling, clip retention, mixer generations, and content synchronization.
 /// </summary>
-[RuntimeModule("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"], backend = typeof(AudioBackend))]
-public sealed class AudioRuntime : RuntimeModule, IAudioService
+[RuntimeModule("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
+public sealed class AudioModule : RuntimeModule, IAudioService
 {
     private readonly AudioExecutionContext m_audioExecutionContext = new();
     private readonly List<Exception> m_retirementFailures = [];
     private IAssetArtifactLookup m_artifacts = null!;
     private Func<ContentReadScope>? m_contentScopeProvider;
-    private Func<IAudioDevice>? m_deviceRecoveryFactory;
+    private AudioHostModule m_host = null!;
+    private AudioBackend m_backend = null!;
     private IDiagnosticReporter m_diagnostics = null!;
     private EventDispatcher m_events = null!;
     private AudioExtensionRegistry m_extensions = null!;
@@ -35,7 +36,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     private AudioMixerOwner m_mixer = null!;
     private string? m_mixerDiagnosticSource;
     private long m_stolenVoiceCount;
-    private float m_deviceRecoveryElapsed;
     private bool m_deviceLossReported;
     private bool m_applicationSuspended;
     private int m_outputSuspensions;
@@ -43,7 +43,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     private bool m_stopping;
     private bool m_extensionsRetired;
     private int m_retirementStage;
-    private AudioDeviceCandidate? m_candidateRetirement;
 
     /// <summary>
     /// Gets immutable capabilities for the current backend generation.
@@ -435,87 +434,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(replacement);
-        if (ReferenceEquals(replacement, m_device))
-        {
-            throw new ArgumentException("The replacement must be a different device instance.", nameof(replacement));
-        }
-        AudioMixerOwner replacementMixer;
-        m_candidateRetirement = new AudioDeviceCandidate(replacement);
-        try
-        {
-            replacementMixer = m_candidateRetirement.Prepare(m_mixer);
-        }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-        {
-            throw;
-        }
-        catch (Exception failure)
-        {
-            try
-            {
-                m_extensions.RetireBackend(m_candidateRetirement.Dispose);
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception cleanup)
-            {
-                m_extensions.Fault(cleanup);
-                throw new AggregateException("Audio device preparation and candidate retirement failed.", failure, cleanup);
-            }
-            m_candidateRetirement = null;
-            throw;
-        }
-        List<Exception> failures = [];
-        m_extensions.RetireBackend(() => failures = RetireBackend(AudioCompletionReason.DeviceLost));
-        if (failures.Count > 0)
-        {
-            try
-            {
-                m_extensions.RetireBackend(m_candidateRetirement.Dispose);
-            }
-            catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                failures.Add(error);
-            }
-            m_candidateRetirement = null;
-            var failure = new AggregateException(
-                "Audio device retirement failed; the previous generation cannot resume.",
-                failures
-            );
-            m_extensions.Fault(failure);
-            throw failure;
-        }
-        string? previousSource = m_device.GetType().FullName;
-        m_candidateRetirement.Commit();
-        m_candidateRetirement = null;
-        m_retirementStage = 0;
-        m_stolenVoiceCount += m_voices.stolenCount;
-        m_device = replacement;
-        m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);
-        m_mixer = replacementMixer;
-        m_voices = new AudioVoiceOwner(
-            m_device,
-            m_artifacts,
-            m_clipCache,
-            m_mixer,
-            m_events,
-            m_diagnostics,
-            m_options,
-            m_extensions.RetireBackend,
-            m_voices
-        );
-        m_content = new AudioContentOwner(m_device, m_voices, m_diagnostics, m_contentScopeProvider, m_options.maxContentSnapshots);
-        m_deviceRecoveryElapsed = 0f;
-        m_deviceLossReported = false;
-        m_diagnostics.Resolve("AUDIO_NO_DEVICE", previousSource);
-        m_diagnostics.Resolve("AUDIO_DEVICE_LOST", previousSource);
-        m_diagnostics.Resolve("AUDIO_DEVICE_RECOVERY_FAILED", "AudioRuntime");
+        m_host.ReplaceDevice(replacement, m_extensions);
     }
 
     /// <summary>
@@ -559,7 +478,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
                     "AUDIO_DEVICE_RECOVERY_FAILED",
                     "The replacement audio device did not reach a usable state; muted playback remains active.",
                     DiagnosticSeverity.Warning,
-                    "AudioRuntime"
+                    "AudioModule"
                 );
                 return false;
             }
@@ -602,7 +521,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
                 "AUDIO_DEVICE_RECOVERY_FAILED",
                 $"The audio output recovery candidate failed; muted playback remains active: {exception.Message}",
                 DiagnosticSeverity.Warning,
-                "AudioRuntime"
+                "AudioModule"
             );
             return false;
         }
@@ -645,7 +564,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         }
         m_content.Update(m_extensions.extensions.providers, deltaTime);
         m_voices.PrepareVoices();
-        m_device.Update(deltaTime);
+        m_host.Advance(this, deltaTime, m_backend.recover, m_options.deviceRecoveryIntervalSeconds, m_options.maxVoices);
         m_clipCache.CompletePreloads();
         m_voices.DrainCompletions();
         m_voices.RefreshStates();
@@ -666,8 +585,9 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
             m_voices.CompleteAll(AudioCompletionReason.DeviceLost);
             m_content.ClearEmitters();
         }
-        AdvanceDeviceRecovery(deltaTime);
     }
+
+    internal AudioMixerOwner mixer => m_mixer;
 
     /// <param name="context">
     /// The active module owner.
@@ -684,10 +604,11 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
                 new DiagnosticSource($"inno.audio.{context.identities.domainID}", "Audio")
             )
         );
-        IAudioDevice device = backend.createDevice(diagnostics);
+        m_host = context.hostModules.Get<AudioHostModule>();
+        m_backend = backend;
+        IAudioDevice device = m_host.Connect(this, backend, diagnostics);
         AudioRuntimeOptions? options = backend.options;
         Func<ContentReadScope> contentScopeProvider = context.content.OpenReadScope;
-        Func<IAudioDevice>? deviceRecoveryFactory = backend.recover;
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(artifacts);
@@ -699,7 +620,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         m_diagnostics = diagnostics;
         m_options = (options ?? new AudioRuntimeOptions()).Validate();
         m_contentScopeProvider = contentScopeProvider;
-        m_deviceRecoveryFactory = deviceRecoveryFactory;
         m_extensions = new AudioExtensionRegistry(types);
         m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);
         m_mixer = new AudioMixerOwner(m_device, m_extensions, m_extensions.Fault, m_extensions.RetireBackend);
@@ -744,7 +664,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
     protected override void OnUpdate(RuntimeContext context) => Update(context.frame.unscaledDeltaTime);
 
     /// <summary>
-    /// Stops voices and releases providers, cache entries, mixer generations, and the owned backend device.
+    /// Stops voices and releases providers, cache entries, mixer generations, and this session’s connection to the output.
     /// </summary>
     /// <param name="context">
     /// The active module owner.
@@ -776,22 +696,54 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         List<Exception> failures = RetireBackend(AudioCompletionReason.Stopped);
         try
         {
-            m_candidateRetirement?.Dispose();
+            m_host?.Disconnect(this);
         }
-        catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
         {
+            m_retirementFailures.AddRange(failures);
             throw;
         }
-        catch (Exception exception)
+        catch (Exception failure)
         {
-            failures.Add(exception);
+            failures.Add(failure);
         }
-        m_candidateRetirement = null;
         m_disposed = true;
         if (failures.Count > 0)
         {
             throw new AggregateException("Audio retirement failed after all resource owners were attempted.", failures);
         }
+    }
+
+    internal List<Exception> RetireOutput() => RetireBackend(AudioCompletionReason.DeviceLost);
+
+    internal bool RouteCompletion(AudioDeviceCompletion completion) => m_voices.RouteCompletion(completion);
+
+    internal void InstallOutput(
+        IAudioDevice replacement,
+        AudioMixerOwner replacementMixer
+    ) {
+        string? previousSource = m_device.GetType().FullName;
+        m_retirementStage = 0;
+        m_stolenVoiceCount += m_voices.stolenCount;
+        m_device = replacement;
+        m_clipCache = new AudioClipCache(m_device, m_artifacts, m_options, m_extensions, m_extensions.RetireBackend);
+        m_mixer = replacementMixer;
+        m_voices = new AudioVoiceOwner(
+            m_device,
+            m_artifacts,
+            m_clipCache,
+            m_mixer,
+            m_events,
+            m_diagnostics,
+            m_options,
+            m_extensions.RetireBackend,
+            m_voices
+        );
+        m_content = new AudioContentOwner(m_device, m_voices, m_diagnostics, m_contentScopeProvider, m_options.maxContentSnapshots);
+        m_deviceLossReported = false;
+        m_diagnostics.Resolve("AUDIO_NO_DEVICE", previousSource);
+        m_diagnostics.Resolve("AUDIO_DEVICE_LOST", previousSource);
+        m_diagnostics.Resolve("AUDIO_DEVICE_RECOVERY_FAILED", "AudioModule");
     }
 
     private void OnEventDispatched(Event e)
@@ -836,7 +788,7 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
 
     private List<Exception> RetireBackend(AudioCompletionReason reason)
     {
-        while (m_retirementStage < 5)
+        while (m_retirementStage < 4)
         {
             try
             {
@@ -854,9 +806,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
                     case 3:
                         m_mixer?.Dispose();
                         break;
-                    case 4:
-                        m_device?.Dispose();
-                        break;
                 }
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
@@ -872,27 +821,6 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         List<Exception> failures = [.. m_retirementFailures];
         m_retirementFailures.Clear();
         return failures;
-    }
-
-    private void AdvanceDeviceRecovery(float deltaTime)
-    {
-        if (m_device.state is AudioDeviceState.Ready or AudioDeviceState.Offline)
-        {
-            m_deviceRecoveryElapsed = 0f;
-            m_deviceLossReported = false;
-            return;
-        }
-        if (m_deviceRecoveryFactory is null)
-        {
-            return;
-        }
-        m_deviceRecoveryElapsed += deltaTime;
-        if (m_deviceRecoveryElapsed < m_options.deviceRecoveryIntervalSeconds)
-        {
-            return;
-        }
-        m_deviceRecoveryElapsed = 0f;
-        _ = TryRecoverDevice(m_deviceRecoveryFactory);
     }
 
     private void Publish(
@@ -912,9 +840,9 @@ public sealed class AudioRuntime : RuntimeModule, IAudioService
         m_extensions.EnsureHealthy();
     }
 
-    private sealed class OutputSuspension(AudioRuntime owner) : IDisposable
+    private sealed class OutputSuspension(AudioModule owner) : IDisposable
     {
-        private AudioRuntime? m_owner = owner;
+        private AudioModule? m_owner = owner;
 
         /// <inheritdoc/>
         public void Dispose()

@@ -4,8 +4,14 @@ using Inno.Animation.Runtime;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
+using Inno.Input.Runtime;
+using Inno.Rendering.Runtime;
+using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
+using Inno.Storage.Runtime;
+using Inno.Text.Runtime;
+using Inno.UI.Runtime;
 
 namespace Inno.Engine.Default;
 
@@ -15,17 +21,33 @@ namespace Inno.Engine.Default;
 public sealed class DefaultEngine
 {
     /// <summary>
-    /// Creates the platform objects consumed by the default session modules.
+    /// Installs input routing and audio output once before application sessions start.
+    /// </summary>
+    /// <param name="host">
+    /// The engine that owns the shared devices.
+    /// </param>
+    public void ConfigureHost(EngineHost host)
+        => host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>(), EngineModuleFactory.For<AudioHostModule>());
+
+    /// <summary>
+    /// Composes the default session modules and their platform services.
     /// </summary>
     /// <param name="context">
     /// The selected platform adapters and session resources.
     /// </param>
     /// <returns>
-    /// The fixed backend set for the session.
+    /// Built-in module factories and the services they consume during startup.
     /// </returns>
     public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context)
         => [
-            context.inputSource.CreateBackend(),
+            EngineModuleFactory.For<InputModule>(),
+            EngineModuleFactory.For<AnimationModule>(),
+            EngineModuleFactory.For<StorageModule>(),
+            EngineModuleFactory.For<TextModule>(),
+            EngineModuleFactory.For<UIModule>(),
+            EngineModuleFactory.For<AudioModule>(),
+            EngineModuleFactory.For<RenderModule>(),
+            new InputRoute(context.inputSource.CreateBackend),
             new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),

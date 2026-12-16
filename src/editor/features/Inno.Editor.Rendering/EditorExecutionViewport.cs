@@ -115,7 +115,7 @@ public sealed class EditorExecutionViewport : IDisposable
     /// Whether a contributor submitted a frame.
     /// </returns>
     public bool TrySubmit(
-        RenderRuntime runtime,
+        RenderHostModule runtime,
         string viewportID,
         ContentReadScope content,
         RenderOutputInput input,

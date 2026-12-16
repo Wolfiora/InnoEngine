@@ -11,8 +11,8 @@ namespace Inno.Animation.Runtime;
 /// <summary>
 /// Owns animation playback, sampling, blending, and marker dispatch for one runtime session.
 /// </summary>
-[RuntimeModule("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"], backend = typeof(AnimationRuntimeOptions))]
-public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
+[RuntimeModule("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
+public sealed partial class AnimationModule : RuntimeModule, IAnimationService
 {
     private readonly AnimationExecutionContext m_animationExecutionContext = new();
     private readonly AnimationSampling m_animationSampling = new();

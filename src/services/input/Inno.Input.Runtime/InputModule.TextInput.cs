@@ -3,7 +3,7 @@ using Inno.Core.Input;
 
 namespace Inno.Input.Runtime;
 
-public sealed partial class InputRuntime : ITextInputService
+public sealed partial class InputModule : ITextInputService
 {
     /// <inheritdoc/>
     public TextInputSession BeginTextInput(TextInputArea area)
@@ -19,7 +19,7 @@ public sealed partial class InputRuntime : ITextInputService
         m_identities.Register(request);
         try
         {
-            m_backend.SetTextInput(new TextInputRequest(request.identity.runtimeIdentity!.Value, area));
+            m_host.SetTextInput(this, new TextInputRequest(request.identity.runtimeIdentity!.Value, area));
             m_textRequest = request;
             return request;
         }
@@ -30,26 +30,26 @@ public sealed partial class InputRuntime : ITextInputService
         }
     }
 
-    private sealed class TextRequest(InputRuntime owner) : TextInputSession
+    private sealed class TextRequest(InputModule owner) : TextInputSession
     {
-        private InputRuntime? m_owner = owner;
+        private InputModule? m_owner = owner;
 
         /// <inheritdoc/>
         public override void Update(TextInputArea area)
         {
             ArgumentNullException.ThrowIfNull(area);
-            InputRuntime owner = m_owner ?? throw new ObjectDisposedException(nameof(TextInputSession));
+            InputModule owner = m_owner ?? throw new ObjectDisposedException(nameof(TextInputSession));
             owner.EnsureInputThread();
-            owner.m_backend.SetTextInput(new TextInputRequest(identity.runtimeIdentity!.Value, area));
+            owner.m_host.SetTextInput(owner, new TextInputRequest(identity.runtimeIdentity!.Value, area));
         }
 
         /// <inheritdoc/>
         public override void Dispose()
         {
-            InputRuntime? owner = m_owner;
+            InputModule? owner = m_owner;
             if (owner is null) return;
             owner.EnsureInputThread();
-            owner.m_backend.SetTextInput(null);
+            owner.m_host.SetTextInput(owner, null);
             owner.m_textRequest = null;
             m_owner = null;
             owner.m_identities.Unregister(this);

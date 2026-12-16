@@ -356,7 +356,7 @@ public sealed class EditorProductSession : IDisposable
     {
         EnsureOwner();
         EnsureActive();
-        return m_session.modules.Get<UIRuntime>().EnterExecutionScope();
+        return m_session.modules.Get<UIModule>().EnterExecutionScope();
     }
 
     /// <summary>

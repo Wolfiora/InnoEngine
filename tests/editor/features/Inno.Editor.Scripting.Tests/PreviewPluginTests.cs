@@ -68,6 +68,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             }
         );
         using var fixture = new ScriptingFixture(Install);
+        fixture.host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
         bool deferActivation = false;
         Action? pendingActivation = null;
         var reloads = new EditorReloadCoordinator(activate =>
@@ -116,7 +117,13 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             {
                 EventInputSource input = resources.Own(new EventInputSource(0));
                 resources.Own(inputs.Register(viewportID, input.ProcessEvent, () => input.textInputRequest));
-                return [input.CreateBackend(), new TransientApplicationStorage()];
+                return
+                [
+                    EngineModuleFactory.For<InputModule>(),
+                    EngineModuleFactory.For<StorageModule>(),
+                    new InputRoute(input.CreateBackend),
+                    new TransientApplicationStorage()
+                ];
             }
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
         runtime.Start();
@@ -536,7 +543,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             runtime.Update(new EditorFrame());
             Thread.Sleep(5);
         }
-        Assert.Equal(EditorPlayModeState.Playing, playMode.state);
+        Assert.True(playMode.state == EditorPlayModeState.Playing, playMode.lastFailure ?? playMode.state.ToString());
         Assert.Equal(
             [
                 (EditorPlayModeState.Compiling, 1),

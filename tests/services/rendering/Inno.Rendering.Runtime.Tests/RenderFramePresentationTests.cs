@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -21,6 +22,7 @@ using Inno.Input;
 using Inno.References;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
+using Inno.Runtime.Contracts;
 using Inno.Testing.Runtime;
 using Inno.Testing.Source;
 
@@ -29,6 +31,34 @@ namespace Inno.Rendering.Runtime.Tests;
 [Collection(nameof(RenderRuntimeFixture))]
 public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 {
+    [Fact]
+    public void SessionForwardsEachRequestOnceAndDiscardsAbortedFrames()
+    {
+        List<RenderRequest> submitted = [];
+        using RenderModule session = ModuleFixture.Start<RenderModule, Output>(submitted);
+        var asset = new RenderPipelineAsset { pipelineTypeId = StatisticsPipeline.EXTENSION_ID };
+        RenderRequest current = CreateRequest("Current", asset);
+        RenderRequest next = CreateRequest("Next", asset);
+        session.BeginFrame(default);
+        session.Submit(CreateRequest("Aborted", asset));
+        session.EndFrame(default);
+        session.BeginFrame(default);
+        session.Submit(current);
+        Assert.Empty(submitted);
+        session.BeforeRender(default);
+        session.Render(default);
+        session.AfterRender(default);
+        session.Submit(next);
+        session.EndFrame(default);
+        Assert.Same(current, Assert.Single(submitted));
+        session.BeginFrame(default);
+        session.BeforeRender(default);
+        session.Render(default);
+        session.AfterRender(default);
+        session.EndFrame(default);
+        Assert.Equal([current, next], submitted);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -39,7 +69,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.allocationCounters = reportsAllocations
                                    ? new RenderDeviceAllocationCounters(device.generation, 17, 23, 11)
                                    : null;
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -83,7 +113,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public async Task GraphCaptureCapturesOneCompilationAndCancelsPendingRequestOnRetirementAsync()
     {
         IRenderDevice device = TestDeviceProxy.Create(out _);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -130,7 +160,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     [Fact]
     public void RetiringTheBoundRendererRevokesReadsAndWritesUntilTheScopeCloses()
     {
-        using RenderRuntime renderer = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule renderer = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(new RecordingRenderDevice(), new TestDiagnosticSink())
         );
@@ -152,11 +182,11 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice secondDevice = TestDeviceProxy.Create(out TestDeviceProxy secondProxy);
         firstProxy.frameCounters = new RenderDeviceFrameCounters(2, 0);
         secondProxy.frameCounters = new RenderDeviceFrameCounters(7, 1);
-        using RenderRuntime first = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule first = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(firstDevice, new TestDiagnosticSink())
         );
-        using RenderRuntime second = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule second = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(secondDevice, new TestDiagnosticSink())
         );
@@ -202,7 +232,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         TestRequestProvider.pipeline = asset;
         TestRequestProvider.enabled = true;
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -225,7 +255,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = new RenderPresentationSize(1000, 1000);
         TestRequestProvider.enabled = true;
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 device,
@@ -271,7 +301,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.presentationSize = new RenderPresentationSize(1000, 1000);
         FirstTestRenderModel.enabled = true;
         SecondTestRenderModel.enabled = true;
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 device,
@@ -337,7 +367,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             new RenderTextureDescriptor(64, 32, RenderTextureFormat.RGBA8Srgb, RenderTextureUsage.ColorAttachment)
         );
         var diagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, diagnostics, modelOutputTarget: target)
         );
@@ -361,7 +391,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void OutputWithoutAnApplicableModelReportsItsMissingRenderer()
     {
         var diagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(new RecordingRenderDevice(), diagnostics)
         );
@@ -385,7 +415,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         FirstTestRenderModel.enabled = true;
         SecondTestRenderModel.enabled = true;
         var diagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 device,
@@ -434,7 +464,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         FirstTestRenderModel.enabled = true;
         FirstTestRenderModel.requiresTextureTarget = requiresTextureTarget;
         var diagnostics = new TestDiagnosticSink();
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(
                 device,
@@ -477,7 +507,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public void ReplacingAQueuedOutputKeepsTheLatestRevisionAndIndependentRequests()
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -502,7 +532,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
         var contributor = new SideEffectContributor();
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink(), [contributor])
         );
@@ -532,7 +562,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var asset = new RenderPipelineAsset { pipelineTypeId = PresentationPipeline.EXTENSION_ID };
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -562,7 +592,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var diagnostics = new TestDiagnosticSink();
         var failed = new RenderPipelineAsset { pipelineTypeId = ThrowingPipeline.EXTENSION_ID };
         var valid = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
-        RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, diagnostics)
         );
@@ -619,7 +649,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = null;
         var artifacts = new DelayedArtifactProvider(compiler) { shaderStatus = shaderStatus };
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, diagnostics, targetArtifacts: artifacts)
         );
@@ -654,7 +684,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = null;
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -687,7 +717,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = null;
         proxy.failNextEndFrame = true;
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -713,7 +743,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         proxy.presentationSize = null;
         FirstTestRenderModel.enabled = true;
         TestRequestProvider.enabled = true;
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
@@ -737,13 +767,18 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = default(RenderPresentationSize);
-        using RenderRuntime runtime = ModuleFixture.Start<RenderRuntime>(
+        using RenderHostModule runtime = ModuleFixture.Start<RenderHostModule>(
             m_types,
             new Inno.Rendering.Runtime.RenderBackend(device, new TestDiagnosticSink())
         );
         Assert.Throws<InvalidOperationException>(() => BeginRenderFrame(runtime, 0f));
         Assert.False(proxy.frameOpen);
         Assert.Equal(1, proxy.endFrameCount);
+    }
+
+    private sealed class Output : HostModule, IRenderRequestSink
+    {
+        public void Submit(RenderRequest request) => context.backends.Get<List<RenderRequest>>().Add(request);
     }
 
     private sealed class TestContent : IdentityObject;

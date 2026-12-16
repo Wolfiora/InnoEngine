@@ -65,6 +65,7 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
                 host.types,
                 host.serialization,
                 CreateModuleSource,
+                new EditorAuthoringModules(host, directory),
                 CancellationToken.None
             );
             return 0;

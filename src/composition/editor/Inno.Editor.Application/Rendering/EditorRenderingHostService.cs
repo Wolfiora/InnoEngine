@@ -34,7 +34,7 @@ public sealed class EditorRenderingHostService :
 {
     private const int CAPTURE_COPY_FRAMES = 3;
 
-    private readonly RenderRuntime m_runtime;
+    private readonly RenderHostModule m_runtime;
     private readonly EditorRenderTargetArtifactProvider m_targetArtifacts;
     private readonly IPresentationContext? m_presentation;
     private readonly EditorViewportInputs m_inputs;
@@ -73,7 +73,7 @@ public sealed class EditorRenderingHostService :
     /// The shared viewport input router.
     /// </param>
     public EditorRenderingHostService(
-        RenderRuntime runtime,
+        RenderHostModule runtime,
         IPresentationContext? presentation,
         EditorRenderTargetArtifactProvider targetArtifacts,
         EditorReloadCoordinator reloads,

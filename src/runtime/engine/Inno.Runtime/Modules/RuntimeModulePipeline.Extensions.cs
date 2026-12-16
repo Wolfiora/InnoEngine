@@ -14,9 +14,9 @@ public sealed partial class RuntimeModulePipeline
         RuntimeModuleDescriptor descriptor,
         Type implementation,
         bool builtIn,
-        bool usesBackend,
+        bool deviceBound,
         bool requiresRestart,
-        TypeCacheSnapshot catalog
+        Func<EngineModule> create
     );
 
     private sealed class ExtensionRegistry(RuntimeModulePipeline pipeline)
@@ -73,6 +73,10 @@ public sealed partial class RuntimeModulePipeline
                 .ToDictionary(entry => entry.descriptor.id.value);
             while (retained.Values.FirstOrDefault(entry => entry.dependencies.Any(id => !retained.ContainsKey(id))) is { } dependent)
             {
+                if (oldBindings[dependent.descriptor.id].requiresRestart)
+                {
+                    throw new InvalidOperationException($"Replacing module '{dependent.descriptor.id}' requires a host restart.");
+                }
                 retained.Remove(dependent.descriptor.id.value);
             }
             List<Entry> entries = pipeline.Activate(candidate.ordered, retained, candidate.release);
@@ -169,22 +173,51 @@ public sealed partial class RuntimeModulePipeline
             where TModule : EngineModule
         {
             List<Binding> bindings = [];
+            foreach (EngineModuleFactory factory in pipeline.m_sharedFactories)
+            {
+                Register(factory, false);
+            }
+            foreach (EngineModuleFactory factory in pipeline.m_backends.factories)
+            {
+                Register(factory, pipeline.isHost);
+            }
             foreach (TypeRef reference in types.GetTypesWithAttribute<TDeclaration>())
             {
                 Type type = reference.Resolve(types);
-                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)) continue;
-                TDeclaration declaration = types.GetAttribute<TDeclaration>(reference, inherit: false)!;
-                if (declaration.backend is { } contract && !pipeline.m_backends.types.Any(contract.IsAssignableFrom))
-                {
+                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out AssemblyScope scope)
+                    || domain == AssemblyDomain.InnoInternal || scope == AssemblyScope.Editor
+                ) {
                     continue;
                 }
+                if (!types.CanCreateInstance(reference))
+                {
+                    throw new InvalidOperationException($"Module '{type.FullName}' requires a public parameterless constructor.");
+                }
+                Add(type, reference, false, false, () => (EngineModule)types.CreateInstance(type));
+            }
+            Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
+            Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
+            return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray());
+
+            void Register(
+                EngineModuleFactory factory,
+                bool deviceBound
+            ) {
+                Type type = factory.implementation;
+                Add(type, types.GetTypeRef(type), true, deviceBound, factory.create);
+            }
+
+            void Add(
+                Type type,
+                TypeRef reference,
+                bool builtIn,
+                bool deviceBound,
+                Func<EngineModule> create
+            ) {
                 if (!typeof(TModule).IsAssignableFrom(type)
-                    || type.GetConstructor(Type.EmptyTypes) is null
-                    || !types.CanCreateInstance(reference)
+                    || types.GetAttribute<TDeclaration>(reference, inherit: false) is not { } declaration
                 ) {
-                    throw new InvalidOperationException(
-                        $"Module '{type.FullName}' must derive from {typeof(TModule).Name} and have a public parameterless constructor."
-                    );
+                    throw new InvalidOperationException($"Module '{type.FullName}' requires {typeof(TModule).Name} and its declaration.");
                 }
                 var descriptor = new RuntimeModuleDescriptor(
                     new RuntimeModuleID(declaration.id),
@@ -192,20 +225,8 @@ public sealed partial class RuntimeModulePipeline
                     declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),
                     declaration.requirement
                 );
-                bindings.Add(
-                    new Binding(
-                        descriptor,
-                        type,
-                        domain == AssemblyDomain.InnoInternal,
-                        declaration.backend is not null,
-                        declaration.requiresRestart,
-                        types
-                    )
-                );
+                bindings.Add(new Binding(descriptor, type, builtIn, deviceBound, declaration.requiresRestart, create));
             }
-            Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
-            Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
-            return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray());
         }
     }
 

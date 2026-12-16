@@ -23,12 +23,28 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
         return value is not null;
     }
 
+    public static T Start<T, THost>(params object[] inputs)
+        where T : RuntimeModule, new()
+        where THost : HostModule, new()
+    {
+        THost host = Start<THost>(inputs);
+        return Start<T>([..inputs, new SharedModules(host)]);
+    }
+
     public static T Start<T>(params object[] inputs)
         where T : EngineModule, new()
     {
         var runtime = new T();
-        runtime.Attach(CreateContext<T>(inputs));
-        return runtime;
+        try
+        {
+            runtime.Attach(CreateContext<T>(inputs));
+            return runtime;
+        }
+        catch
+        {
+            runtime.Dispose();
+            throw;
+        }
     }
 
     public static RuntimeContext CreateContext<T>(params object[] inputs)
@@ -46,14 +62,32 @@ public sealed class ModuleFixture(params object[] backends) : IRuntimeBackends
             );
             types = resources.Own(new TypeCatalog(host, new ReflectionTypeCatalogSource()));
         }
+        SharedModules? shared = inputs.OfType<SharedModules>().SingleOrDefault();
+        if (shared is not null) resources.Own(shared);
         return new RuntimeContext(
-            inputs.OfType<EventDispatcher>().SingleOrDefault() ?? new EventDispatcher(),
+            inputs.OfType<EventDispatcher>().SingleOrDefault() ?? resources.Own(new EventDispatcher()),
             new Inno.Core.Diagnostics.DiagnosticHub(),
-            inputs.OfType<IdentityAllocator>().SingleOrDefault() ?? new IdentityAllocator(),
+            inputs.OfType<IdentityAllocator>().SingleOrDefault() ?? resources.Own(new IdentityAllocator()),
             types,
             resources,
             backends: backend,
-            content: inputs.OfType<IRuntimeContent>().SingleOrDefault()
+            content: inputs.OfType<IRuntimeContent>().SingleOrDefault(),
+            hostModules: shared
         );
+    }
+
+    private sealed class SharedModules(HostModule host) : IRuntimeModules, IDisposable
+    {
+        public T Get<T>()
+            where T : class => (host as T) ?? throw new InvalidOperationException();
+
+        public bool TryGet<T>([NotNullWhen(true)] out T? value)
+            where T : class
+        {
+            value = host as T;
+            return value is not null;
+        }
+
+        public void Dispose() => host.Dispose();
     }
 }

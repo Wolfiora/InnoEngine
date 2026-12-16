@@ -76,6 +76,7 @@ public sealed class ProjectTestWorker
         ScriptTestLoader loader,
         CancellationToken cancellationToken
     ) {
+        host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>(), EngineModuleFactory.For<AudioHostModule>());
         var server = new ScriptRoleServer(ScriptWorkerRole.ProjectTests, directory);
         var catalog = new ProjectTestCatalog();
         ProjectTestDescriptor[]? tests = null;
@@ -152,15 +153,21 @@ public sealed class ProjectTestWorker
             referenceResolvers = [assets],
             createBackends = owner => (
                 audio is null ? [] : [
+                    EngineModuleFactory.For<AudioModule>(),
                     audio.CreateBackend(owner),
                     audio.CreateContent(owner),
-                    .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [m_createInput(), m_createUI()]
+                    .. m_createInput is null || m_createUI is null ? Array.Empty<object>() : [
+                        EngineModuleFactory.For<InputModule>(),
+                        EngineModuleFactory.For<UIModule>(),
+                        new InputRoute(m_createInput),
+                        m_createUI()
+                    ]
                 ]
             )
         });
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable? audioScope = audio?.EnterExecutionScope(session);
-        using IDisposable? uiScope = session.modules.TryGet(out UIRuntime? ui) ? ui!.EnterExecutionScope() : null;
+        using IDisposable? uiScope = session.modules.TryGet(out UIModule? ui) ? ui!.EnterExecutionScope() : null;
         using IDisposable suspension = session.scenes.SuspendLifecycle();
         SerializationContext context = m_serializationContext.Create(assets);
         foreach (byte[] bytes in invocation.scenes)

@@ -25,8 +25,8 @@ public sealed partial class InputRuntimeTests
     [Fact]
     public void CapturedFrameCannotReadTheNextFrameAfterItsScopeRetires()
     {
-        using InputRuntime runtime = ModuleFixture.Start<InputRuntime>(
-            new EventInputBackend(0),
+        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(() => new EventInputBackend(0)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -127,8 +127,12 @@ public sealed partial class InputRuntimeTests
     {
         using var source = new EventInputSource(windowID: 0);
         using IInputBackend retired = source.CreateBackend();
-        using InputRuntime previous = ModuleFixture.Start<InputRuntime>(retired, new IdentityAllocator(), new EventDispatcher());
-        Assert.Throws<InvalidOperationException>(() => previous.Attach(ModuleFixture.CreateContext<InputRuntime>(retired)));
+        using InputModule previous = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(() => retired),
+            new IdentityAllocator(),
+            new EventDispatcher()
+        );
+        Assert.Throws<InvalidOperationException>(() => previous.Attach(ModuleFixture.CreateContext<InputModule>(retired)));
         source.ProcessEvent(new KeyPressedEvent(42, KeyCode.Space));
         previous.BeginFrame(default);
         Assert.True(Input.IsKeyDown(KeyCode.Space));
@@ -136,8 +140,8 @@ public sealed partial class InputRuntimeTests
         previous.EndFrame(default);
         previous.Detach();
 
-        using InputRuntime reopened = ModuleFixture.Start<InputRuntime>(
-            source.CreateBackend(),
+        using InputModule reopened = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -217,13 +221,20 @@ public sealed partial class InputRuntimeTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
+        host.ConfigureHostModules(EngineModuleFactory.For<InputHostModule>());
         var options = new RuntimeSessionOptions
         {
             kind = RuntimeSessionKind.Play,
             applicationID = "tests.input",
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.input"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [source.CreateBackend(), observations]
+            createBackends = _ =>
+            [
+                EngineModuleFactory.For<InputModule>(),
+                EngineModuleFactory.For<InputProbe>(),
+                new InputRoute(source.CreateBackend),
+                observations
+            ]
         };
 
         using (RuntimeSession session = host.CreateSession(options))
@@ -247,7 +258,11 @@ public sealed partial class InputRuntimeTests
         using EventHub hub = events.CreateHub();
         List<InputDeviceChange> observed = [];
         using IDisposable subscription = hub.Listen<InputDeviceEvent>(evnt => observed.Add(evnt.change));
-        using InputRuntime runtime = ModuleFixture.Start<InputRuntime>(new EventInputBackend(0), new IdentityAllocator(), events);
+        using InputModule runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(() => new EventInputBackend(0)),
+            new IdentityAllocator(),
+            events
+        );
 
         using InputDeviceConnection first = runtime.ConnectDevice("fixture.dial");
         using InputDeviceConnection second = runtime.ConnectDevice("fixture.dial");
@@ -275,13 +290,13 @@ public sealed partial class InputRuntimeTests
     [Fact]
     public void ReconnectingADeviceOnlyChangesItsOwningSession()
     {
-        using InputRuntime first = ModuleFixture.Start<InputRuntime>(
-            new EventInputBackend(1),
+        using InputModule first = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(() => new EventInputBackend(1)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
-        using InputRuntime second = ModuleFixture.Start<InputRuntime>(
-            new EventInputBackend(1),
+        using InputModule second = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(() => new EventInputBackend(1)),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -314,7 +329,7 @@ public sealed partial class InputRuntimeTests
         Assert.Equal(1, prior.controls["position"]);
     }
 
-    [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"], backend = typeof(List<bool>))]
+    [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"])]
     private sealed class InputProbe : RuntimeModule
     {
         protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<bool>>().Add(Input.IsKeyDown(KeyCode.Enter));

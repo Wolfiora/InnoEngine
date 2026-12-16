@@ -72,7 +72,7 @@ internal sealed class EditorHost : ShellHost
     private IPresentationContext? m_presentation;
     private EditorProductSession? m_productSession;
     private IEditorAudioHost? m_audio;
-    private RenderRuntime? m_rendering;
+    private RenderHostModule? m_rendering;
     private LayerStack? m_layers;
     private EditorLayer? m_editorLayer;
     private EditorViewportInputs? m_viewportInputs;
@@ -373,7 +373,7 @@ internal sealed class EditorHost : ShellHost
 
     private IEditorAudioHost audio => m_audio ?? throw new InvalidOperationException("The Editor audio host is not initialized.");
 
-    private RenderRuntime rendering
+    private RenderHostModule rendering
         => m_rendering ?? throw new InvalidOperationException("The Editor rendering runtime is not initialized.");
 
     private LayerStack layers => m_layers ?? throw new InvalidOperationException("The Editor layer stack is not initialized.");
@@ -402,7 +402,12 @@ internal sealed class EditorHost : ShellHost
             presentationCompiler = m_launch.presentationCompiler,
             keyboard = m_launch.keyboard,
             initialLayoutDocument = m_launch.initialLayoutDocument,
-            createEngineHost = () => m_launch.createEngineHost(),
+            createEngineHost = () =>
+            {
+                EngineHost engine = m_launch.createEngineHost();
+                m_composition.ConfigureHost(engine);
+                return engine;
+            },
             executionWorker = m_launch.executionWorker,
             createPlayContentCompiler = m_launch.createPlayContentCompiler is { } createPlayContentCompiler
                                         ? (
@@ -591,9 +596,9 @@ internal sealed class EditorHost : ShellHost
             targetArtifacts: renderArtifacts,
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        m_resources.Register(engineHost.BindHostBackends([renderBackend]).Dispose);
+        m_resources.Register(engineHost.BindHostBackends([EngineModuleFactory.For<RenderHostModule>(), renderBackend]).Dispose);
         RuntimeModulePipeline hostPipeline = engineHost.hostModules;
-        RenderRuntime renderingLayer = hostPipeline.Get<RenderRuntime>();
+        RenderHostModule renderingLayer = hostPipeline.Get<RenderHostModule>();
         m_rendering = renderingLayer;
         UseHostPipeline(hostPipeline);
         EditorReloadCoordinator reloadCoordinator = activeProduct.reloads;

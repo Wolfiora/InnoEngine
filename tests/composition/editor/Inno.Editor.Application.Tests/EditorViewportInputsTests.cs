@@ -211,8 +211,8 @@ public sealed class EditorViewportInputsTests
         Assert.False(released.IsKeyDown(KeyCode.A));
         Assert.True(released.WasMouseButtonReleased(MouseButton.Right));
         Assert.Empty(endpoint.source.connectedGamepads);
-        using InputRuntime fresh = ModuleFixture.Start<InputRuntime>(
-            endpoint.source.CreateBackend(),
+        using InputModule fresh = ModuleFixture.Start<InputModule, InputHostModule>(
+            new InputRoute(endpoint.source.CreateBackend),
             new IdentityAllocator(),
             new EventDispatcher()
         );
@@ -253,7 +253,7 @@ public sealed class EditorViewportInputsTests
     {
         internal readonly EventInputSource source = new(0, supportsTextInput: true);
         internal readonly IDisposable registration;
-        internal readonly InputRuntime runtime;
+        internal readonly InputModule runtime;
 
         internal Endpoint(
             EditorViewportInputs inputs,
@@ -270,7 +270,11 @@ public sealed class EditorViewportInputsTests
                 () => source.textInputRequest,
                 () => source.connectedGamepads
             );
-            this.runtime = ModuleFixture.Start<InputRuntime>(source.CreateBackend(), new IdentityAllocator(), new EventDispatcher());
+            this.runtime = ModuleFixture.Start<InputModule, InputHostModule>(
+                new InputRoute(source.CreateBackend),
+                new IdentityAllocator(),
+                new EventDispatcher()
+            );
         }
 
         public void Dispose()
