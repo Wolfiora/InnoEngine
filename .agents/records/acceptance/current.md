@@ -2,6 +2,15 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Session render requests and shared renderer
+
+Windows x64 Debug on PR #147, source `a76072c5c` following `87152425e` against master `a96a3e4c6`. Logs and source excerpts are under `artifacts/render-connections-87152425e`.
+
+- The renderer borrows its device through RendererOptions. DefaultEngine and the isolated execution worker register RenderOutput and a distinct RenderBackend per Session. RenderModule requires both on startup. The worker supplies the selected backend to RenderFrame. Player and local Editor frames can combine their pending requests. Module shutdown, renderer disconnection and completed extension reload discard the corresponding pending work.
+- The existing frame test now checks actual graph passes for two interleaved Sessions, late and aborted requests, missing presentation and preview retirement. No additional cases were added. The final 204 distinct targeted tests passed without skips across rendering, input, audio, Shell, Editor, Play Mode, isolated Play and plugin scripts. Rendering tests reported an existing unused codec field warning.
+- Player Runtime, Editor Interactive, Editor Avalonia, Editor ProjectTests and the rendering benchmark built. Source architecture checked 266 projects. Style, naming and XML checks covered 172 changed C# sources. Selected compiled API verification covered 32 projects. See `arch2.log` and `prmeta.log`. Git whitespace checks passed.
+- The impact plan selected 16 owners and 30 required checks. These results cover targeted validation. Full product and native validation, physical devices, interactive presentation, performance measurements and Docs export remain unverified.
+
 ## Direct session input connections
 
 Windows x64 Debug on PR #147, source `4d4da39ea` following `a9a5fd653` against master `a96a3e4c6`. Local logs are under `artifacts/input-connections-a9a5fd653`.
