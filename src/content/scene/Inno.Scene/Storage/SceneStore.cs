@@ -21,7 +21,7 @@ internal sealed class SceneStore
     private readonly IndexedObjectKey<long> m_objectOrderKey;
 
     private readonly IndexedObjectStore<ComponentEntry> m_components = new();
-    private readonly IndexedObjectKey<GameComponent> m_componentKey;
+    private readonly IndexedObjectKey<GameBehavior> m_componentKey;
     private readonly IndexedObjectKey<Guid> m_componentPersistentIDKey;
     private readonly IndexedObjectKey<SceneObjectRecord> m_componentOwnerKey;
     private readonly IndexedObjectKey<int> m_componentTypeKey;
@@ -31,7 +31,7 @@ internal sealed class SceneStore
     private readonly List<PendingObjectRemoval> m_pendingObjectRemovals = [];
     private readonly List<PendingComponentAddition> m_pendingComponentAdditions = [];
     private readonly List<PendingComponentRemoval> m_pendingComponentRemovals = [];
-    private readonly Dictionary<int, GameComponent[]> m_componentQueryCache = [];
+    private readonly Dictionary<int, GameBehavior[]> m_componentQueryCache = [];
     private readonly Dictionary<int, object> m_typedComponentQueryCache = [];
     private readonly Dictionary<ComponentQueryKey, ReadOnlyCollection<GameObject>> m_objectQueryCache = [];
     private IReadOnlyList<GameObject>? m_objectSnapshotCache;
@@ -59,7 +59,7 @@ internal sealed class SceneStore
             Comparer<long>.Default
         );
 
-        m_componentKey = m_components.DefineKey<GameComponent>("scene.component", IndexedObjectKeyFlags.Unique);
+        m_componentKey = m_components.DefineKey<GameBehavior>("scene.component", IndexedObjectKeyFlags.Unique);
         m_componentPersistentIDKey = m_components.DefineKey<Guid>(
             "scene.component.persistent-id",
             IndexedObjectKeyFlags.Unique
@@ -120,7 +120,7 @@ internal sealed class SceneStore
 
     internal void AddComponent(
         GameObject owner,
-        GameComponent component,
+        GameBehavior component,
         SceneComponentTypeDescriptor descriptor,
         bool allowsMultiple
     ) {
@@ -130,7 +130,7 @@ internal sealed class SceneStore
         if (TryGetEntry(component, out _))
         {
             throw new InvalidOperationException(
-                $"GameComponent '{descriptor.displayName}' is already owned by this scene store."
+                $"GameBehavior '{descriptor.displayName}' is already owned by this scene store."
             );
         }
 
@@ -176,7 +176,7 @@ internal sealed class SceneStore
 
     internal SceneStoreRemovalKind RemoveComponent(
         GameObject owner,
-        GameComponent component
+        GameBehavior component
     ) {
         if (!TryGetRecord(owner, out SceneObjectRecord? record)
             || !record!.isAlive
@@ -208,8 +208,8 @@ internal sealed class SceneStore
     }
 
     internal void ReplaceComponent(
-        GameComponent previous,
-        GameComponent replacement,
+        GameBehavior previous,
+        GameBehavior replacement,
         int replacementRuntimeTypeID
     ) {
         ArgumentNullException.ThrowIfNull(previous);
@@ -251,7 +251,7 @@ internal sealed class SceneStore
 
         record.isAlive = false;
         gameObject.ReleaseRecord(record);
-        GameComponent[] attached = [.. record.components];
+        GameBehavior[] attached = [.. record.components];
         var removed = new SceneStoreRemovedComponent[attached.Length];
         for (int i = 0; i < attached.Length; i++)
         {
@@ -284,7 +284,7 @@ internal sealed class SceneStore
     internal bool ContainsCommitted(GameObject gameObject)
         => gameObject.GetAttachment(this) is { isAlive: true, isCommitted: true };
 
-    internal bool ContainsCommitted(GameComponent component)
+    internal bool ContainsCommitted(GameBehavior component)
         => TryGetEntry(component, out ComponentEntry? entry) && IsVisible(entry!);
 
     internal IReadOnlyList<GameObject> GetObjects()
@@ -381,24 +381,24 @@ internal sealed class SceneStore
             .Select(static record => record.gameObject)
             .ToArray();
 
-    internal GameComponent? FindComponent(Guid persistentID)
+    internal GameBehavior? FindComponent(Guid persistentID)
     {
         ComponentEntry? entry = m_components.First(m_componentPersistentIDKey, persistentID);
         return entry is { isAlive: true } && entry.owner.isAlive ? entry.component : null;
     }
 
-    internal IReadOnlyList<GameComponent> GetComponents(GameObject owner)
+    internal IReadOnlyList<GameBehavior> GetComponents(GameObject owner)
         => GetAliveRecord(owner).components.Where(IsLocallyVisible).ToArray();
 
-    internal IReadOnlyList<TComponent> GetComponents<TComponent>(
-        SceneComponentTypeDescriptor requestedType) where TComponent : GameComponent
+    internal IReadOnlyList<TComponent> GetComponents<TComponent>(SceneComponentTypeDescriptor requestedType)
+        where TComponent : GameBehavior
     {
         if (m_typedComponentQueryCache.TryGetValue(requestedType.runtimeTypeID, out object? cached))
         {
             return (ReadOnlyCollection<TComponent>)cached;
         }
 
-        GameComponent[] untyped = GetCommittedComponents(requestedType);
+        GameBehavior[] untyped = GetCommittedComponents(requestedType);
         var typed = new TComponent[untyped.Length];
         for (int i = 0; i < untyped.Length; i++)
         {
@@ -412,13 +412,13 @@ internal sealed class SceneStore
     internal IReadOnlyList<TComponent> GetComponents<TComponent>(
         GameObject owner,
         SceneComponentTypeDescriptor requestedType
-    ) where TComponent : GameComponent
+    ) where TComponent : GameBehavior
     {
         SceneObjectRecord record = GetAliveRecord(owner);
         var result = new List<TComponent>(record.components.Count);
         for (int i = 0; i < record.components.Count; i++)
         {
-            GameComponent candidate = record.components[i];
+            GameBehavior candidate = record.components[i];
             if (TryGetEntry(candidate, out ComponentEntry? entry)
                 && entry!.isAlive
                 && requestedType.IsAssignableFrom(entry.runtimeTypeID)
@@ -433,12 +433,12 @@ internal sealed class SceneStore
         GameObject owner,
         SceneComponentTypeDescriptor requestedType,
         out TComponent? component
-    ) where TComponent : GameComponent
+    ) where TComponent : GameBehavior
     {
         SceneObjectRecord record = GetAliveRecord(owner);
         for (int i = 0; i < record.components.Count; i++)
         {
-            GameComponent candidate = record.components[i];
+            GameBehavior candidate = record.components[i];
             if (TryGetEntry(candidate, out ComponentEntry? entry)
                 && entry!.isAlive
                 && requestedType.IsAssignableFrom(entry.runtimeTypeID)
@@ -454,12 +454,12 @@ internal sealed class SceneStore
     internal bool TryGetComponent(
         GameObject owner,
         SceneComponentTypeDescriptor requestedType,
-        out GameComponent? component
+        out GameBehavior? component
     ) {
         SceneObjectRecord record = GetAliveRecord(owner);
         for (int i = 0; i < record.components.Count; i++)
         {
-            GameComponent candidate = record.components[i];
+            GameBehavior candidate = record.components[i];
             if (TryGetEntry(candidate, out ComponentEntry? entry)
                 && entry!.isAlive
                 && requestedType.IsAssignableFrom(entry.runtimeTypeID)
@@ -474,7 +474,7 @@ internal sealed class SceneStore
 
     internal int GetComponentIndex(
         GameObject owner,
-        GameComponent component
+        GameBehavior component
     ) {
         ArgumentNullException.ThrowIfNull(component);
         SceneObjectRecord record = GetAliveRecord(owner);
@@ -486,7 +486,7 @@ internal sealed class SceneStore
 
     internal void SetComponentIndex(
         GameObject owner,
-        GameComponent component,
+        GameBehavior component,
         int componentIndex
     ) {
         SceneObjectRecord record = GetAliveRecord(owner);
@@ -580,10 +580,10 @@ internal sealed class SceneStore
         SceneComponentTypeDescriptor? third = query.count >= 3
                                               ? m_types.GetComponent(query.third)
                                               : null;
-        GameComponent[] candidates = GetCommittedComponents(first);
+        GameBehavior[] candidates = GetCommittedComponents(first);
         if (second is not null)
         {
-            GameComponent[] secondCandidates = GetCommittedComponents(second);
+            GameBehavior[] secondCandidates = GetCommittedComponents(second);
             if (secondCandidates.Length < candidates.Length)
             {
                 candidates = secondCandidates;
@@ -591,7 +591,7 @@ internal sealed class SceneStore
         }
         if (third is not null)
         {
-            GameComponent[] thirdCandidates = GetCommittedComponents(third);
+            GameBehavior[] thirdCandidates = GetCommittedComponents(third);
             if (thirdCandidates.Length < candidates.Length)
             {
                 candidates = thirdCandidates;
@@ -602,7 +602,7 @@ internal sealed class SceneStore
         List<GameObject> result = [];
         for (int i = 0; i < candidates.Length; i++)
         {
-            GameComponent candidate = candidates[i];
+            GameBehavior candidate = candidates[i];
             if (!TryGetEntry(candidate, out ComponentEntry? entry)
                 || !IsVisible(entry!)
                 || !seen.Add(entry!.owner.gameObject)
@@ -623,14 +623,14 @@ internal sealed class SceneStore
         return cached;
     }
 
-    private GameComponent[] GetCommittedComponents(SceneComponentTypeDescriptor requestedType)
+    private GameBehavior[] GetCommittedComponents(SceneComponentTypeDescriptor requestedType)
     {
-        if (m_componentQueryCache.TryGetValue(requestedType.runtimeTypeID, out GameComponent[]? cached))
+        if (m_componentQueryCache.TryGetValue(requestedType.runtimeTypeID, out GameBehavior[]? cached))
         {
             return cached;
         }
 
-        List<GameComponent> result = [];
+        List<GameBehavior> result = [];
         int[] concreteTypes = requestedType.assignableConcreteRuntimeTypeIDs;
         for (int i = 0; i < concreteTypes.Length; i++)
         {
@@ -666,7 +666,7 @@ internal sealed class SceneStore
 
     private bool IsVisible(ComponentEntry entry) => entry.isAlive && entry.isCommitted && entry.owner.isAlive && entry.owner.isCommitted;
 
-    private bool IsLocallyVisible(GameComponent component)
+    private bool IsLocallyVisible(GameBehavior component)
         => TryGetEntry(component, out ComponentEntry? entry) && entry!.isAlive && entry.owner.isAlive;
 
     private SceneObjectRecord GetAliveRecord(GameObject owner)
@@ -690,7 +690,7 @@ internal sealed class SceneStore
     }
 
     private bool TryGetEntry(
-        GameComponent component,
+        GameBehavior component,
         out ComponentEntry? entry
     ) {
         entry = m_components.First(m_componentKey, component);
@@ -699,7 +699,7 @@ internal sealed class SceneStore
 
     private void RemoveComponentEntry(
         SceneObjectRecord record,
-        GameComponent component
+        GameBehavior component
     ) {
         if (!TryGetEntry(component, out ComponentEntry? entry) || !entry!.isAlive)
         {
@@ -858,7 +858,7 @@ internal sealed class SceneStore
     {
         internal ComponentEntry(
             SceneObjectRecord owner,
-            GameComponent component,
+            GameBehavior component,
             int runtimeTypeID
         ) {
             this.owner = owner;
@@ -867,7 +867,7 @@ internal sealed class SceneStore
         }
 
         internal SceneObjectRecord owner { get; }
-        internal GameComponent component { get; set; }
+        internal GameBehavior component { get; set; }
         internal int runtimeTypeID { get; set; }
         internal bool isAlive { get; set; } = true;
         internal bool isCommitted { get; set; }
@@ -976,6 +976,6 @@ internal enum SceneStoreRemovalKind
 }
 
 internal readonly record struct SceneStoreRemovedComponent(
-    GameComponent component,
+    GameBehavior component,
     bool wasCommitted
 );

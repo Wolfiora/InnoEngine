@@ -120,6 +120,26 @@ public sealed class SceneFacadeTests : IDisposable
     }
 
     [Fact]
+    public void TransformCannotBeDisabledOrRemovedIndependently()
+    {
+        var scene = new GameScene("Transform");
+        GameObject owner = scene.CreateObject("Actor");
+        GameBehavior behavior = owner.GetComponent<GameBehavior>();
+
+        Assert.Same(owner.transform, behavior);
+        Assert.Throws<InvalidOperationException>(() => behavior.enabled = false);
+        Assert.Throws<InvalidOperationException>(() => owner.RemoveComponent(behavior));
+        Assert.Throws<InvalidOperationException>(() => owner.AddComponent<Transform>());
+
+        owner.SetActive(false);
+        Assert.True(behavior.enabled);
+        Assert.False(behavior.isActiveAndEnabled);
+        Assert.Same(behavior, Assert.Single(owner.GetComponents()));
+        Assert.True(scene.DestroyObject(owner));
+        Assert.True(behavior.isDestroyed);
+    }
+
+    [Fact]
     public void DestroyObjectInvalidatesFacade()
     {
         var scene = new GameScene("Test");
@@ -265,7 +285,7 @@ public sealed class SceneFacadeTests : IDisposable
     }
 
     // Open: DerivedResetComponent derives from it.
-    private class BaseResetComponent : GameComponent
+    private class BaseResetComponent : GameBehavior
     {
         public int baseResetCount;
 

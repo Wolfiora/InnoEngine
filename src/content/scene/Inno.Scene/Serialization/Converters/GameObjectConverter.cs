@@ -151,7 +151,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
                 {
                     connection.MapObject(sourceObjectID, gameObject);
                 }
-                foreach ((Guid sourceComponentID, GameComponent component) in restored.components)
+                foreach ((Guid sourceComponentID, GameBehavior component) in restored.components)
                 {
                     connection.MapComponent(sourceComponentID, component);
                 }
@@ -167,7 +167,7 @@ internal sealed class GameObjectConverter : SerializationConverter<GameObject>
                     }
                     foreach ((Guid sourceComponentID, Guid runtimeID) in embeddedConnection.componentIdentities)
                     {
-                        GameComponent? mappedComponent = scene.FindComponent(runtimeID);
+                        GameBehavior? mappedComponent = scene.FindComponent(runtimeID);
                         if (mappedComponent is not null)
                         {
                             connection.MapComponent(sourceComponentID, mappedComponent);

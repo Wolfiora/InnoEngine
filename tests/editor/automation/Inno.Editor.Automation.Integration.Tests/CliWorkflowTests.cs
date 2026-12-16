@@ -173,7 +173,7 @@ public sealed partial class CliWorkflowTests : IDisposable
             using InnoEngine.Serialization;
 
             [StableTypeID("f5c983a8-84d5-4e56-b39d-9cefa9d2bce9")]
-            public sealed class CliCounter : GameComponent
+            public sealed class CliCounter : GameBehavior
             {
                 [SerializableProperty]
                 public int value { get; set; }

@@ -14,7 +14,7 @@ internal sealed class SceneElementReferenceResolver(
     ReferenceResolution IReferenceResolver.Resolve(ReferenceDescriptor descriptor)
     {
         EngineObject? target = world.Find<EngineObject>(descriptor.targetPersistentID);
-        if (target is null || target.isDestroyed || target is MissingGameComponent or MissingGameSystem)
+        if (target is null || target.isDestroyed || target is MissingGameBehavior or MissingGameSystem)
         {
             return new ReferenceResolution(
                 descriptor,

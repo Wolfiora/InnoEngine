@@ -143,7 +143,7 @@ public sealed partial class SceneSerializationTests
         Exception failure = Assert.ThrowsAny<Exception>(
             () => m_scenePropertySerialization.RestoreProperties(probe, payload, m_serialization, assets)
         );
-        Assert.Contains("not a GameComponent reference", failure.ToString());
+        Assert.Contains("not a GameBehavior reference", failure.ToString());
         Assert.Null(probe.targetComponent);
     }
 }

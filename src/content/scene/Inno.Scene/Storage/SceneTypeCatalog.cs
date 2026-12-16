@@ -49,7 +49,7 @@ internal sealed class SceneTypeCatalog : IDisposable
             return descriptor!;
         }
         throw new InvalidOperationException(
-            $"GameComponent type '{type.FullName}' is not part of the active TypeCache generation."
+            $"GameBehavior type '{type.FullName}' is not part of the active TypeCache generation."
         );
     }
 
@@ -113,7 +113,7 @@ internal sealed class SceneTypeCatalog : IDisposable
         {
             Type[] componentTypes = types.types
                 .Select(typeRef => typeRef.Resolve(types))
-                .Where(static type => typeof(GameComponent).IsAssignableFrom(type))
+                .Where(static type => typeof(GameBehavior).IsAssignableFrom(type))
                 .ToArray();
             Type[] concreteComponentTypes = componentTypes
                 .Where(static type => type.IsClass && !type.IsAbstract)
@@ -205,11 +205,6 @@ internal sealed class SceneTypeCatalog : IDisposable
 
         private static GameBehaviorLifecyclePhase GetBehaviorPhases(TypeCatalogMetadata metadata)
         {
-            if (!typeof(GameBehavior).IsAssignableFrom(metadata.type))
-            {
-                return GameBehaviorLifecyclePhase.None;
-            }
-
             GameBehaviorLifecyclePhase phases = GameBehaviorLifecyclePhase.None;
             AddOverride("Awake", GameBehaviorLifecyclePhase.Awake);
             AddOverride("Start", GameBehaviorLifecyclePhase.Start);

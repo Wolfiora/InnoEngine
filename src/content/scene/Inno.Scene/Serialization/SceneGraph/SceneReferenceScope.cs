@@ -92,7 +92,7 @@ internal abstract class SceneReferenceScope
         GameScene ownerScene = engineObject switch
         {
             GameObject gameObject => gameObject.scene,
-            GameComponent component => component.gameObject.scene,
+            GameBehavior component => component.gameObject.scene,
             GameSystem system => system.ownerScene
                                  ?? throw new InvalidOperationException($"Detached GameSystem reference at '{path}' cannot be serialized."),
             _ => throw new InvalidOperationException(
@@ -106,7 +106,7 @@ internal abstract class SceneReferenceScope
         EngineReferenceKind kind = engineObject switch
         {
             GameObject => EngineReferenceKind.GameObject,
-            GameComponent => EngineReferenceKind.GameComponent,
+            GameBehavior => EngineReferenceKind.GameBehavior,
             GameSystem => EngineReferenceKind.GameSystem,
             _ => throw new InvalidOperationException($"Unsupported scene reference at '{path}'.")
         };

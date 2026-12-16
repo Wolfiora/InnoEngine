@@ -89,7 +89,7 @@ public sealed partial class SceneEdits
     {
         GameScene scene => scene,
         GameObject gameObject => gameObject.scene,
-        GameComponent component => component.gameObject.scene,
+        GameBehavior component => component.gameObject.scene,
         GameSystem system => m_workspace.scenes.FirstOrDefault(scene => scene.GetSystems().Contains(system))
                              ?? throw new InvalidOperationException("The system has no loaded scene."),
         _ => throw new InvalidOperationException("The object has no loaded scene.")

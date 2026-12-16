@@ -232,7 +232,7 @@ public sealed partial class SceneSerializationTests : IDisposable
         (
             WeakReference<GameScene> scene,
             WeakReference<GameObject> gameObject,
-            WeakReference<GameComponent> component
+            WeakReference<GameBehavior> component
         ) = CreateAndUnloadCyclicGraph();
 
         for (int i = 0; i < 8; i++)
@@ -250,7 +250,7 @@ public sealed partial class SceneSerializationTests : IDisposable
     private static (
         WeakReference<GameScene> scene,
         WeakReference<GameObject> gameObject,
-        WeakReference<GameComponent> component) CreateAndUnloadCyclicGraph()
+        WeakReference<GameBehavior> component) CreateAndUnloadCyclicGraph()
     {
         var scene = new GameScene("GC");
         GameObject first = scene.CreateObject("First");
@@ -265,7 +265,7 @@ public sealed partial class SceneSerializationTests : IDisposable
 
         var sceneReference = new WeakReference<GameScene>(scene);
         var objectReference = new WeakReference<GameObject>(first);
-        var componentReference = new WeakReference<GameComponent>(firstReference);
+        var componentReference = new WeakReference<GameBehavior>(firstReference);
         SceneManager.LoadScene(scene);
         Assert.True(SceneManager.UnloadScene(scene));
         return (sceneReference, objectReference, componentReference);

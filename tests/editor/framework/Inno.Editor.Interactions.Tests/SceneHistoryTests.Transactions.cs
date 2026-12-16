@@ -40,7 +40,7 @@ public sealed partial class SceneHistoryTests
         Assert.Null(m_session.identities.Get<GameObject>(objectID));
         EditorHistoryResult redo = m_runtime.interactions.history.Redo();
         Assert.True(redo.succeeded, redo.message);
-        HistoryComponent componentAfter = Assert.IsType<HistoryComponent>(m_session.identities.Get<GameComponent>(componentID));
+        HistoryComponent componentAfter = Assert.IsType<HistoryComponent>(m_session.identities.Get<GameBehavior>(componentID));
         Assert.Equal(objectID, componentAfter.gameObject.identity.persistentID);
         Assert.Equal(27, componentAfter.value);
         Assert.Equal(7, source.GetComponent<HistoryComponent>()!.value);
@@ -70,7 +70,7 @@ public sealed partial class SceneHistoryTests
             Assert.True(result.statePreserved, result.message);
             Assert.False(m_runtime.interactions.history.isFaulted);
             Assert.Null(m_session.identities.Get<GameObject>(objectID));
-            Assert.Null(m_session.identities.Get<GameComponent>(componentID));
+            Assert.Null(m_session.identities.Get<GameBehavior>(componentID));
             Assert.Equal("Create configured object", m_runtime.interactions.history.redoName);
         }
         finally
@@ -79,7 +79,7 @@ public sealed partial class SceneHistoryTests
         }
         EditorHistoryResult retry = m_runtime.interactions.history.Redo();
         Assert.True(retry.succeeded, retry.message);
-        RejectedHistoryComponent restored = Assert.IsType<RejectedHistoryComponent>(m_session.identities.Get<GameComponent>(componentID));
+        RejectedHistoryComponent restored = Assert.IsType<RejectedHistoryComponent>(m_session.identities.Get<GameBehavior>(componentID));
         Assert.Equal(objectID, restored.gameObject.identity.persistentID);
         Assert.Equal(42, restored.value);
     }
@@ -121,7 +121,7 @@ public sealed partial class SceneHistoryTests
         EditorHistoryResult result = m_runtime.interactions.history.Redo();
         Assert.True(result.succeeded, result.message);
         GameObject restored = Assert.IsType<GameObject>(m_session.identities.Get<GameObject>(objectID));
-        HistoryComponent restoredComponent = Assert.IsType<HistoryComponent>(m_session.identities.Get<GameComponent>(componentID));
+        HistoryComponent restoredComponent = Assert.IsType<HistoryComponent>(m_session.identities.Get<GameBehavior>(componentID));
         Assert.Same(restored, restoredComponent.gameObject);
         Assert.Equal(42, restoredComponent.value);
         Assert.Same(restoredComponent, references.targetComponent);

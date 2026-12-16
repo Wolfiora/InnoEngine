@@ -43,12 +43,12 @@ internal sealed partial class WorkerSceneEdits
         if (edit.operation == ScriptExecutionSceneEditOperation.RemoveElement)
         {
             ScriptExecutionSceneTarget target = edit.targets[1];
-            EngineObject? entry = component ? Resolve<GameComponent>(target) : Resolve<GameSystem>(target);
+            EngineObject? entry = component ? Resolve<GameBehavior>(target) : Resolve<GameSystem>(target);
             if (entry is null)
             {
                 return Reply(ScriptExecutionSceneEditState.TargetUnavailable);
             }
-            if (entry is Transform or MissingGameComponent or MissingGameSystem)
+            if (entry is Transform or MissingGameBehavior or MissingGameSystem)
             {
                 return Reply(ScriptExecutionSceneEditState.Rejected);
             }
@@ -117,10 +117,10 @@ internal sealed partial class WorkerSceneEdits
             return Reply(ScriptExecutionSceneEditState.Conflict);
         }
         var declaration = new TypeRef(element.typeID);
-        Type baseType = component ? typeof(GameComponent) : typeof(GameSystem);
+        Type baseType = component ? typeof(GameBehavior) : typeof(GameSystem);
         if (!types.TryResolve(declaration, out Type? type) || type is not { IsAbstract: false, ContainsGenericParameters: false }
             || !type.IsSubclassOf(baseType) || type == typeof(Transform)
-            || type == typeof(MissingGameComponent) || type == typeof(MissingGameSystem)
+            || type == typeof(MissingGameBehavior) || type == typeof(MissingGameSystem)
         ) {
             return Reply(ScriptExecutionSceneEditState.Rejected);
         }
@@ -193,7 +193,7 @@ internal sealed partial class WorkerSceneEdits
         IReadOnlyList<EngineObject> Members() => component ? gameObject!.GetComponents() : scene.GetSystems();
 
         bool Remove(EngineObject target)
-            => component ? gameObject!.RemoveComponent((GameComponent)target) : scene.RemoveSystem((GameSystem)target);
+            => component ? gameObject!.RemoveComponent((GameBehavior)target) : scene.RemoveSystem((GameSystem)target);
 
         string Capture(EngineObject target)
             => Base64Url.EncodeToString(m_elements.CaptureState(target, serialization, owner.assets));

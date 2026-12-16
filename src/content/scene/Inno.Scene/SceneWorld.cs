@@ -657,8 +657,8 @@ public sealed partial class SceneWorld : IDisposable
             GameScene owner => owner,
             GameObject gameObject when gameObject.isRuntimeValid && gameObject.scene.ContainsCommitted(gameObject)
                 => gameObject.scene,
-            GameComponent component when component.ownerOrNull is { isRuntimeValid: true } owner
-                                         && owner.scene.ContainsCommitted(component) => owner.scene,
+            GameBehavior component when component.ownerOrNull is { isRuntimeValid: true } owner
+                                        && owner.scene.ContainsCommitted(component) => owner.scene,
             GameSystem system when system.ownerScene is { } owner && owner.Contains(system) => owner,
             _ => null
         };

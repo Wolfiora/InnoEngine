@@ -6,7 +6,7 @@ using Inno.Scene;
 namespace Inno.Editor.Interactions.Tests;
 
 [StableTypeID("9746f7aa-8f18-4d7a-818c-bd921f268975")]
-internal sealed class RejectedHistoryComponent : GameComponent
+internal sealed class RejectedHistoryComponent : GameBehavior
 {
     internal static bool reject;
     private int m_value;

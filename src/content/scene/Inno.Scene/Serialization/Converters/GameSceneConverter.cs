@@ -181,7 +181,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         using (references.Enter())
         {
             SerializationRegistry serialization = reader.context.GetRequired<SerializationRegistry>();
-            foreach ((GameComponent component, byte[] state) in graph.componentStates)
+            foreach ((GameBehavior component, byte[] state) in graph.componentStates)
             {
                 serialization.RestorePropertiesData(component, state, context: reader.context);
             }

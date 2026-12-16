@@ -89,8 +89,8 @@ public sealed partial class EditorHostTests
         Assert.Equal(1, other.GetComponentIndex(second));
         EditorActionResult removed = host.interactions.Execute(new EditorActionRequest(SceneActionIDs.REMOVE_COMPONENT, targets));
         Assert.True(removed.succeeded, removed.message);
-        Assert.Null(host.identities.Get<GameComponent>(targets[0].persistentID));
-        Assert.Null(host.identities.Get<GameComponent>(targets[1].persistentID));
+        Assert.Null(host.identities.Get<GameBehavior>(targets[0].persistentID));
+        Assert.Null(host.identities.Get<GameBehavior>(targets[1].persistentID));
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/undo")).succeeded);
         Assert.Equal(12, host.identities.Get<ActionWorkflowComponent>(targets[0].persistentID)!.amount);
         Assert.Equal(34, host.identities.Get<ActionWorkflowComponent>(targets[1].persistentID)!.amount);

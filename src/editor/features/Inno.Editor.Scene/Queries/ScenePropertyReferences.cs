@@ -78,7 +78,7 @@ internal sealed class ScenePropertyReferences(
     {
         GameScene value => ReferenceEquals(value, scene),
         GameObject value => ReferenceEquals(value.scene, scene),
-        GameComponent component => ReferenceEquals(component.gameObject.scene, scene),
+        GameBehavior component => ReferenceEquals(component.gameObject.scene, scene),
         GameSystem system => scene.GetSystems().Contains(system),
         _ => false
     };

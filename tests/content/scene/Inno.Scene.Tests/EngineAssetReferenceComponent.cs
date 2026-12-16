@@ -5,7 +5,7 @@ using Inno.Extensibility.Types;
 namespace Inno.Scene.Tests;
 
 [StableTypeID("cc867fe9-866c-4a19-ac69-5e561b20a874")]
-internal sealed class EngineAssetReferenceComponent : GameComponent
+internal sealed class EngineAssetReferenceComponent : GameBehavior
 {
     [SerializableProperty]
     public TextAsset? asset { get; set; }

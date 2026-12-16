@@ -209,7 +209,7 @@ public sealed partial class SceneEdits
         foreach (SceneObjectSnapshot target in targets)
         {
             bool removed = component
-                           ? RemoveComponent(ResolveLocalTarget<GameComponent>(world, target.reference))
+                           ? RemoveComponent(ResolveLocalTarget<GameBehavior>(world, target.reference))
                            : RemoveSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
             if (!removed)
             {
@@ -279,7 +279,7 @@ public sealed partial class SceneEdits
         foreach (SceneObjectSnapshot target in targets)
         {
             changed |= component
-                       ? ResetComponent(ResolveLocalTarget<GameComponent>(world, target.reference))
+                       ? ResetComponent(ResolveLocalTarget<GameBehavior>(world, target.reference))
                        : ResetSystem(ResolveLocalTarget<GameSystem>(world, target.reference));
         }
         transaction.Commit();
@@ -305,7 +305,7 @@ public sealed partial class SceneEdits
         {
             return null;
         }
-        Type baseType = component ? typeof(GameComponent) : typeof(GameSystem);
+        Type baseType = component ? typeof(GameBehavior) : typeof(GameSystem);
         return m_workspace.types.TryResolve(type, out runtimeType)
                && runtimeType is { IsAbstract: false, ContainsGenericParameters: false }
                && runtimeType.IsSubclassOf(baseType)
@@ -355,7 +355,7 @@ public sealed partial class SceneEdits
         if (!remove && m_queries.FindDeclaration(type, kind) is null
             && (!m_workspace.types.TryResolve(type, out Type? runtimeType)
                 || runtimeType is not { IsAbstract: false, ContainsGenericParameters: false }
-                || !runtimeType.IsSubclassOf(component ? typeof(GameComponent) : typeof(GameSystem)))
+                || !runtimeType.IsSubclassOf(component ? typeof(GameBehavior) : typeof(GameSystem)))
         ) {
             return new(SceneEditStatus.Rejected, "The requested element type is unavailable.");
         }

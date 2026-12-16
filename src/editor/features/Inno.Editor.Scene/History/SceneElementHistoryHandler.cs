@@ -72,13 +72,13 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
                 TypeRef typeRef = data.type;
                 bool typeMatches = current switch
                 {
-                    MissingGameComponent missing => missing.missingType.stableID == typeRef.stableID,
+                    MissingGameBehavior missing => missing.missingType.stableID == typeRef.stableID,
                     MissingGameSystem missing => missing.missingType.stableID == typeRef.stableID,
                     _ => m_workspace.types.TryResolve(typeRef, out Type? resolvedType) && current.GetType() == resolvedType
                 };
                 bool kindMatches = data.elementKind switch
                 {
-                    SceneElementKind.Component => current is GameComponent,
+                    SceneElementKind.Component => current is GameBehavior,
                     SceneElementKind.System => current is GameSystem,
                     _ => false
                 };
@@ -361,7 +361,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         EngineObject current,
         int index
     ) {
-        if (data.elementKind == SceneElementKind.Component && current is GameComponent component)
+        if (data.elementKind == SceneElementKind.Component && current is GameBehavior component)
         {
             component.gameObject.SetComponentIndex(component, index);
         }
@@ -377,7 +377,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         EngineObject current
     ) => data.elementKind switch
     {
-        SceneElementKind.Component when current is GameComponent component =>
+        SceneElementKind.Component when current is GameBehavior component =>
             component.gameObject.GetComponentIndex(component),
         SceneElementKind.System when current is GameSystem system => scene.GetSystemIndex(system),
         _ => throw new InvalidOperationException(
@@ -396,7 +396,7 @@ internal sealed class SceneElementHistoryHandler : EditorHistoryHandler
         EngineObject current
     ) => data.elementKind switch
     {
-        SceneElementKind.Component when current is GameComponent component =>
+        SceneElementKind.Component when current is GameBehavior component =>
             component.gameObject.RemoveComponent(component),
         SceneElementKind.System when current is GameSystem system => scene.RemoveSystem(system),
         _ => false

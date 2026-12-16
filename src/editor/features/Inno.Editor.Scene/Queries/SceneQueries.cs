@@ -8,6 +8,7 @@ using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
 using Inno.Scene;
+using Inno.Scene.Components;
 using Inno.Scripting.Api;
 using Inno.Scripting.Reload;
 
@@ -247,7 +248,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         using IDisposable operation = EnterQuery(offset, count);
         IReadOnlyList<TypeRef> declared = kind switch
         {
-            SceneObjectKind.Component => m_workspace.types.GetSubTypesOf<GameComponent>(),
+            SceneObjectKind.Component => m_workspace.types.GetSubTypesOf<GameBehavior>(),
             SceneObjectKind.System => m_workspace.types.GetSubTypesOf<GameSystem>(),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), "Only component and system declarations are extensible.")
         };
@@ -259,7 +260,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
             declared.Select(reference => (reference, type: reference.Resolve(m_workspace.types)))
                 .Where(static item => (
                     !item.type.IsAbstract && !item.type.ContainsGenericParameters
-                    && item.type != typeof(MissingGameComponent) && item.type != typeof(MissingGameSystem)
+                    && item.type != typeof(MissingGameBehavior) && item.type != typeof(MissingGameSystem)
                 ))
                 .Select(item => new SceneTypeSnapshot(item.reference.stableID, item.type.FullName ?? item.type.Name, kind))
                 .Concat(remote)
@@ -414,25 +415,25 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         {
             GameScene => null,
             GameObject value => (EngineObject?)value.transform.parent?.gameObject ?? scene,
-            GameComponent component => component.gameObject,
+            GameBehavior component => component.gameObject,
             _ => scene
         };
         SceneObjectKind kind = target switch
         {
             GameScene => SceneObjectKind.Scene,
             GameObject => SceneObjectKind.Object,
-            GameComponent => SceneObjectKind.Component,
+            GameBehavior => SceneObjectKind.Component,
             _ => SceneObjectKind.System
         };
         TypeRef type = target switch
         {
-            MissingGameComponent component => component.missingType,
+            MissingGameBehavior component => component.missingType,
             MissingGameSystem system => system.missingType,
             _ => m_workspace.types.GetTypeRef(target.GetType())
         };
         string typeName = target switch
         {
-            MissingGameComponent component => component.missingTypeName,
+            MissingGameBehavior component => component.missingTypeName,
             MissingGameSystem system => system.missingTypeName,
             _ => target.GetType().FullName ?? target.GetType().Name
         };
@@ -446,10 +447,11 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
             target is GameScene document ? document.name : target is GameObject gameObject ? gameObject.name : typeName,
             m_workspace.CanEdit(scene),
             target is GameScene && ReferenceEquals(owner, m_workspace.authoringSession.scenes) && m_workspace.IsDirty(scene),
-            target is MissingGameComponent or MissingGameSystem && FindDeclaration(type, kind) is null,
+            target is MissingGameBehavior or MissingGameSystem && FindDeclaration(type, kind) is null,
             target switch
             {
                 GameObject value => value.activeSelf,
+                Transform or MissingGameBehavior => null,
                 GameBehavior value => value.enabled,
                 GameSystem value => value.enabled,
                 _ => null
@@ -460,7 +462,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
             {
                 GameScene value => owner?.GetSceneIndex(value),
                 GameObject value => value.transform.siblingIndex,
-                GameComponent value => value.gameObject.GetComponentIndex(value),
+                GameBehavior value => value.gameObject.GetComponentIndex(value),
                 GameSystem value => scene.GetSystemIndex(value),
                 _ => null
             },
@@ -489,7 +491,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     {
         GameScene scene => scene,
         GameObject value => value.scene,
-        GameComponent component => component.gameObject.scene,
+        GameBehavior component => component.gameObject.scene,
         GameSystem system => LocalScenes().FirstOrDefault(scene => scene.GetSystems().Contains(system))
                              ?? throw new ArgumentException("The system has no presented scene.", nameof(target)),
         _ => throw new ArgumentException("The target is not a scene member.", nameof(target))

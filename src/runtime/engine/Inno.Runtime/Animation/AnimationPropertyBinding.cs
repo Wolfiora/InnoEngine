@@ -53,7 +53,7 @@ public readonly record struct AnimationPropertyBinding(
         SerializationRegistry serialization
     ) {
         if (!types.TryResolve(new TypeRef(componentTypeID), out Type? component)
-            || !typeof(GameComponent).IsAssignableFrom(component)
+            || !typeof(GameBehavior).IsAssignableFrom(component)
         ) {
             return null;
         }
@@ -265,7 +265,7 @@ public readonly record struct AnimationPropertyBinding(
         ) {
             return;
         }
-        GameComponent? target = owner.GetComponents().FirstOrDefault(item => item.GetType() == property.component);
+        GameBehavior? target = owner.GetComponents().FirstOrDefault(item => item.GetType() == property.component);
         if (target is null)
         {
             return;

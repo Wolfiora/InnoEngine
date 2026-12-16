@@ -110,7 +110,7 @@ public sealed partial class SceneQueries
         GameScene scene = OwnerScene(target);
         using IDisposable world = FindLocalSession(scene)?.EnterExecutionScope() ?? m_workspace.EnterSceneExecutionScope();
         var references = new ScenePropertyReferences(scene, m_workspace, m_interactions);
-        if (target is MissingGameComponent component
+        if (target is MissingGameBehavior component
             && FindDeclaration(component.missingType, SceneObjectKind.Component) is { } behavior
         ) {
             return CaptureDetached(component, behavior, component.CaptureSerializedState(), references, offset, count);
@@ -164,7 +164,7 @@ public sealed partial class SceneQueries
     ) {
         AuthoringType? declaration = target switch
         {
-            MissingGameComponent component => FindDeclaration(component.missingType, SceneObjectKind.Component),
+            MissingGameBehavior component => FindDeclaration(component.missingType, SceneObjectKind.Component),
             MissingGameSystem system => FindDeclaration(system.missingType, SceneObjectKind.System),
             _ => null
         };

@@ -93,7 +93,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             {
                 Type? replacementType = ResolveCandidateType(state, m_context);
                 bool retired = m_context.IsRetired(state.activeType);
-                bool recovering = state.target is MissingGameComponent or MissingGameSystem
+                bool recovering = state.target is MissingGameBehavior or MissingGameSystem
                                   && replacementType is not null;
                 if (!retired && !recovering)
                 {
@@ -102,18 +102,18 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
 
                 Type effectiveType = replacementType ?? (state.target is GameSystem
                                                          ? typeof(MissingGameSystem)
-                                                         : typeof(MissingGameComponent));
+                                                         : typeof(MissingGameBehavior));
                 TypeRef replacementTypeRef = m_context.candidate.GetTypeRef(effectiveType);
                 EngineObject replacement = CreateReplacement(state, effectiveType);
-                if (replacement is not MissingGameComponent and not MissingGameSystem)
+                if (!recovering && replacement is not MissingGameBehavior and not MissingGameSystem)
                 {
                     CopyLifecycle(state.target, replacement);
                 }
-                if (state.target is GameComponent previousComponent)
+                if (state.target is GameBehavior previousComponent)
                 {
                     sceneState.scene.ReplaceComponentForReload(
                         previousComponent,
-                        (GameComponent)replacement,
+                        (GameBehavior)replacement,
                         replacementTypeRef.runtimeID
                     );
                 }
@@ -142,10 +142,10 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         for (int i = m_replacements.Count - 1; i >= 0; i--)
         {
             Replacement replacement = m_replacements[i];
-            if (replacement.previous is GameComponent previousComponent)
+            if (replacement.previous is GameBehavior previousComponent)
             {
                 replacement.scene.ReplaceComponentForReload(
-                    (GameComponent)replacement.current,
+                    (GameBehavior)replacement.current,
                     previousComponent,
                     replacement.previousType.runtimeID
                 );
@@ -205,7 +205,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         {
             try
             {
-                if (replacement.previous is GameComponent component && !component.isDestroyed)
+                if (replacement.previous is GameBehavior component && !component.isDestroyed)
                 {
                     component.Detach();
                 }
@@ -305,7 +305,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             List<ObjectState> states = [];
             using (references.Enter())
             {
-                foreach (GameComponent component in structure.objects.SelectMany(static entry => entry.components))
+                foreach (GameBehavior component in structure.objects.SelectMany(static entry => entry.components))
                 {
                     states.Add(CaptureState(component, context.previous, serialization, assets));
                 }
@@ -325,9 +325,9 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         ObjectState state,
         Type replacementType
     ) {
-        if (replacementType == typeof(MissingGameComponent))
+        if (replacementType == typeof(MissingGameBehavior))
         {
-            return new MissingGameComponent(state.logicalType, state.typeName, state.data, state.dependencies);
+            return new MissingGameBehavior(state.logicalType, state.typeName, state.data, state.dependencies);
         }
         if (replacementType == typeof(MissingGameSystem))
         {
@@ -335,7 +335,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         }
         try
         {
-            return state.target is GameComponent
+            return state.target is GameBehavior
                    ? m_componentFactory.Create(replacementType, m_context.candidate)
                    : (EngineObject)m_context.candidate.CreateInstance(replacementType);
         }
@@ -371,7 +371,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         {
             IReadOnlyDictionary<Guid, Guid>? aliases = state.target switch
             {
-                MissingGameComponent component => component.referenceAliases,
+                MissingGameBehavior component => component.referenceAliases,
                 MissingGameSystem system => system.referenceAliases,
                 _ => null
             };
@@ -396,7 +396,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             foreach (ObjectState state in sceneState.states)
             {
                 ISerializable target = (ISerializable)(useCurrentTargets ? state.currentTarget : state.target);
-                if (target is MissingGameComponent or MissingGameSystem)
+                if (target is MissingGameBehavior or MissingGameSystem)
                 {
                     continue;
                 }
@@ -406,7 +406,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                     result = m_serialization.RestorePropertiesData(
                         target,
                         state.data,
-                        useCurrentTargets && state.target is not MissingGameComponent and not MissingGameSystem
+                        useCurrentTargets && state.target is not MissingGameBehavior and not MissingGameSystem
                         ? SerializationPropertyRestoreMode.CollectFailures
                         : SerializationPropertyRestoreMode.Strict,
                         m_assetSerializationContext.Create(m_assets)
@@ -427,7 +427,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
                 {
                     continue;
                 }
-                if (state.target is MissingGameComponent or MissingGameSystem
+                if (state.target is MissingGameBehavior or MissingGameSystem
                     && (!result.success || result.ignoredCount != 0)
                 ) {
                     throw new InvalidOperationException(
@@ -542,9 +542,9 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         ObjectState state,
         TypeCacheReloadContext context
     ) {
-        Type requiredBase = state.target is GameSystem ? typeof(GameSystem) : typeof(GameComponent);
+        Type requiredBase = state.target is GameSystem ? typeof(GameSystem) : typeof(GameBehavior);
         Type? candidate = null;
-        if (state.target is MissingGameComponent or MissingGameSystem)
+        if (state.target is MissingGameBehavior or MissingGameSystem)
         {
             _ = TryResolve(state.logicalType, context.candidate, out candidate);
         }
@@ -558,7 +558,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             return null;
         }
         if (!requiredBase.IsAssignableFrom(candidate) || candidate.IsAbstract
-            || candidate == typeof(MissingGameComponent) || candidate == typeof(MissingGameSystem)
+            || candidate == typeof(MissingGameBehavior) || candidate == typeof(MissingGameSystem)
         ) {
             throw new InvalidOperationException(
                 $"Stable type id '{state.logicalType.stableID:D}' resolves to invalid replacement '{candidate.FullName}'."
@@ -574,7 +574,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         IAssetReferenceResolver assets
     ) {
         TypeRef activeType = types.GetTypeRef(target.GetType());
-        if (target is MissingGameComponent missingComponent)
+        if (target is MissingGameBehavior missingComponent)
         {
             return new ObjectState(
                 target,
@@ -619,7 +619,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         foreach (SceneObjectStructureSnapshot entry in structure.objects)
         {
             var groups = new Dictionary<TypeRef, MultiplicityGroup>();
-            foreach (GameComponent component in entry.components)
+            foreach (GameBehavior component in entry.components)
             {
                 ActiveTypeInfo type = ResolveActiveType(component, context);
                 if (!groups.TryGetValue(type.typeRef, out MultiplicityGroup? group))
@@ -680,11 +680,11 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
         bool isSystem = target is GameSystem;
         Type type = target.GetType();
         Type activeType = type;
-        if (target is MissingGameComponent missingComponent)
+        if (target is MissingGameBehavior missingComponent)
         {
             activeType = TryResolve(missingComponent.missingType, context.candidate, out Type? recovered)
                          ? recovered!
-                         : typeof(MissingGameComponent);
+                         : typeof(MissingGameBehavior);
         }
         else if (target is MissingGameSystem missingSystem)
         {
@@ -699,7 +699,7 @@ internal sealed class SceneReloadStateTransfer : IReferenceRecoveryParticipant
             {
                 activeType = context.TryResolveReplacement(previousType, out TypeRef replacement)
                              ? replacement.Resolve(context.candidate)
-                             : isSystem ? typeof(MissingGameSystem) : typeof(MissingGameComponent);
+                             : isSystem ? typeof(MissingGameSystem) : typeof(MissingGameBehavior);
             }
         }
         TypeRef activeTypeRef = context.candidate.GetTypeRef(activeType);

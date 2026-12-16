@@ -208,7 +208,7 @@ internal sealed class PluginExecutionWorker(
         Type[] pluginTypes = [.. catalog.types.Select(reference => reference.Resolve(catalog))];
         GameScene scene = SceneManager.LoadNewScene("Plugin scene");
         GameObject owner = scene.CreateObject("Plugin owner");
-        GameComponent component = owner.AddComponent(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneComponent"));
+        GameBehavior component = owner.AddComponent(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneComponent"));
         GameSystem system = scene.AddSystem(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneSystem"));
 
         session.Tick(deltaTime);

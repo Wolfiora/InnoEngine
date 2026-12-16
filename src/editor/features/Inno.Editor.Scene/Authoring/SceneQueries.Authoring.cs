@@ -66,7 +66,7 @@ public sealed partial class SceneQueries
         }
         AuthoringElement? element = instance switch
         {
-            MissingGameComponent component => new AuthoringElement(
+            MissingGameBehavior component => new AuthoringElement(
                 component.missingType.stableID,
                 component.CaptureSerializedState(),
                 new Dictionary<string, string>()

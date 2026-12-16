@@ -15,14 +15,14 @@ namespace Inno.Scene;
 /// </remarks>
 [StableTypeID("5f53a311-d54f-4ad1-9f2d-a9bd0da90844")]
 [AllowMultipleComponent]
-public sealed class MissingGameComponent : GameComponent
+public sealed class MissingGameBehavior : GameBehavior
 {
     private byte[] m_serializedState;
     private AssetDependency[] m_dependencies;
 
     private IReadOnlyDictionary<Guid, Guid> m_referenceAliases = new Dictionary<Guid, Guid>();
 
-    internal MissingGameComponent(
+    internal MissingGameBehavior(
         TypeRef missingType,
         string missingTypeName,
         ReadOnlySpan<byte> serializedState,
@@ -38,6 +38,7 @@ public sealed class MissingGameComponent : GameComponent
                                : missingTypeName;
         m_serializedState = serializedState.ToArray();
         m_dependencies = dependencies?.ToArray() ?? [];
+        enabled = false;
     }
 
     /// <summary>

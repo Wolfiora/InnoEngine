@@ -87,8 +87,12 @@ internal sealed class GameBehaviorLifecycleRunner
 
     internal void Refresh(GameBehavior behavior)
     {
-        EnsureIndexes();
         GameBehaviorLifecyclePhase phases = GetPhases(behavior);
+        if (phases == GameBehaviorLifecyclePhase.None)
+        {
+            return;
+        }
+        EnsureIndexes();
         if ((phases & GameBehaviorLifecyclePhase.Activation) != 0)
         {
             SynchronizeActivation(behavior);

@@ -96,7 +96,7 @@ internal sealed class ScenePropertyReferenceScope : SceneReferenceScope
         => !value.isDestroyed && value switch
         {
             GameObject gameObject => gameObject.isRuntimeValid && ReferenceEquals(gameObject.scene, scene),
-            GameComponent component => component.ownerOrNull is { isRuntimeValid: true } owner && ReferenceEquals(owner.scene, scene),
+            GameBehavior component => component.ownerOrNull is { isRuntimeValid: true } owner && ReferenceEquals(owner.scene, scene),
             GameSystem system => ReferenceEquals(system.ownerScene, scene),
             _ => false
         };

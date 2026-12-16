@@ -139,7 +139,7 @@ public sealed class SceneSubtreeSerialization
                 continue;
             }
             survivors.Add(gameObject, gameObject.identity.persistentID);
-            foreach (GameComponent component in gameObject.GetComponents())
+            foreach (GameBehavior component in gameObject.GetComponents())
             {
                 survivors.Add(component, component.identity.persistentID);
             }

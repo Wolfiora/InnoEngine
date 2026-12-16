@@ -44,7 +44,7 @@ public sealed class SceneElementSerialization
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(serialization);
         ArgumentNullException.ThrowIfNull(assets);
-        if (target is Transform || target is not (GameComponent or GameSystem))
+        if (target is Transform || target is not (GameBehavior or GameSystem))
         {
             return false;
         }
@@ -53,7 +53,7 @@ public sealed class SceneElementSerialization
         foreach (GameObject gameObject in scene.GetObjects())
         {
             survivors.Add(gameObject, gameObject.identity.persistentID);
-            foreach (GameComponent component in gameObject.GetComponents())
+            foreach (GameBehavior component in gameObject.GetComponents())
             {
                 if (!ReferenceEquals(component, target))
                 {
@@ -107,7 +107,7 @@ public sealed class SceneElementSerialization
         ArgumentNullException.ThrowIfNull(assets);
         GameScene scene = ScenePropertySerialization.ResolveScene(target);
         var state = new SceneElementState();
-        if (target is MissingGameComponent component)
+        if (target is MissingGameBehavior component)
         {
             state.typeId = component.missingType.stableID;
             state.typeName = component.missingTypeName;
@@ -125,7 +125,7 @@ public sealed class SceneElementSerialization
         }
         else
         {
-            if (target is not GameComponent and not GameSystem)
+            if (target is not GameBehavior and not GameSystem)
             {
                 throw new ArgumentException("Element state requires a component or system.", nameof(target));
             }
@@ -176,12 +176,12 @@ public sealed class SceneElementSerialization
         GameScene scene = ScenePropertySerialization.ResolveScene(target);
         Guid logicalType = target switch
         {
-            MissingGameComponent missing => missing.missingType.stableID,
+            MissingGameBehavior missing => missing.missingType.stableID,
             MissingGameSystem missing => missing.missingType.stableID,
             _ => scene.typeCatalog.GetTypeRef(target.GetType()).stableID
         };
         RequireType(state, logicalType);
-        if (target is MissingGameComponent component)
+        if (target is MissingGameBehavior component)
         {
             component.RestoreState(state);
         }
@@ -243,7 +243,7 @@ public sealed class SceneElementSerialization
     /// Thrown when the identity or component multiplicity conflicts, property restoration is incomplete,
     /// or a failed restoration cannot remove its partially created component.
     /// </exception>
-    public GameComponent RestoreComponent(
+    public GameBehavior RestoreComponent(
         GameObject owner,
         TypeRef type,
         Guid persistentID,
@@ -257,17 +257,17 @@ public sealed class SceneElementSerialization
         ArgumentNullException.ThrowIfNull(assets);
         SceneElementState state = ReadState(stateData, serialization, assets);
         RequireType(state, type.stableID);
-        Type? componentType = ResolveType<GameComponent>(owner.scene.typeCatalog, type, "component");
-        GameComponent component = componentType is null
-                                  ? owner.scene.AddMissingComponent(
-                                      owner,
-                                      new TypeRef(state.typeId),
-                                      state.typeName,
-                                      state.properties,
-                                      persistentID,
-                                      state.GetDependencies()
-                                  )
-                                  : owner.scene.AddComponent(owner, componentType, persistentID, invokeReset: false);
+        Type? componentType = ResolveType<GameBehavior>(owner.scene.typeCatalog, type, "component");
+        GameBehavior component = componentType is null
+                                 ? owner.scene.AddMissingComponent(
+                                     owner,
+                                     new TypeRef(state.typeId),
+                                     state.typeName,
+                                     state.properties,
+                                     persistentID,
+                                     state.GetDependencies()
+                                 )
+                                 : owner.scene.AddComponent(owner, componentType, persistentID, invokeReset: false);
         try
         {
             owner.SetComponentIndex(component, componentIndex);

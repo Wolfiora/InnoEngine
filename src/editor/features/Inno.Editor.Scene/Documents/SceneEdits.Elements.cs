@@ -17,7 +17,7 @@ public sealed partial class SceneEdits
 {
     private readonly SceneElementSerialization m_sceneElementSerialization = new();
 
-    private GameComponent AddComponent(
+    private GameBehavior AddComponent(
         GameObject owner,
         Type componentType
     ) {
@@ -28,7 +28,7 @@ public sealed partial class SceneEdits
         return RecordNewComponent(owner, owner.AddComponent(componentType), $"Add {componentType.Name}");
     }
 
-    private bool RemoveComponent(GameComponent component)
+    private bool RemoveComponent(GameBehavior component)
     {
         ArgumentNullException.ThrowIfNull(component);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
@@ -71,14 +71,14 @@ public sealed partial class SceneEdits
         }
         catch (Exception exception)
         {
-            if (m_workspace.Find<GameComponent>(componentID) is not null)
+            if (m_workspace.Find<GameBehavior>(componentID) is not null)
             {
                 ExceptionDispatchInfo.Capture(exception).Throw();
             }
 
             RollbackAndRethrow(exception, () =>
             {
-                GameComponent restored = m_sceneElementSerialization.RestoreComponent(
+                GameBehavior restored = m_sceneElementSerialization.RestoreComponent(
                     owner,
                     typeRef,
                     componentID,
@@ -105,7 +105,7 @@ public sealed partial class SceneEdits
     /// An optional user-facing history entry name.
     /// </param>
     private bool ResetComponent(
-        GameComponent component,
+        GameBehavior component,
         string? historyName = null
     ) {
         ArgumentNullException.ThrowIfNull(component);
@@ -166,7 +166,7 @@ public sealed partial class SceneEdits
     /// The user-facing history entry name.
     /// </param>
     private void SetLocalComponentIndex(
-        GameComponent component,
+        GameBehavior component,
         int componentIndex,
         string historyName = "Move Component"
     ) {
@@ -418,13 +418,13 @@ public sealed partial class SceneEdits
         );
     }
 
-    private GameComponent AddSerializedComponent(
+    private GameBehavior AddSerializedComponent(
         GameObject owner,
         AuthoringType declaration
     ) {
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(owner.scene);
-        GameComponent component = owner.scene.AttachSerializedComponent(
+        GameBehavior component = owner.scene.AttachSerializedComponent(
             owner,
             new TypeRef(declaration.id),
             declaration.name,
@@ -465,15 +465,15 @@ public sealed partial class SceneEdits
         byte[] properties
     ) {
         using IDisposable execution = m_workspace.EnterSceneExecutionScope();
-        GameObject? owner = (target as MissingGameComponent)?.gameObject;
+        GameObject? owner = (target as MissingGameBehavior)?.gameObject;
         GameScene scene = owner?.scene ?? ResolveOwnerScene((MissingGameSystem)target);
         m_workspace.EnsureEditable(scene);
-        int index = owner is null ? scene.GetSystemIndex((GameSystem)target) : owner.GetComponentIndex((GameComponent)target);
+        int index = owner is null ? scene.GetSystemIndex((GameSystem)target) : owner.GetComponentIndex((GameBehavior)target);
         byte[] before = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         byte[] after;
         try
         {
-            if (target is MissingGameComponent component)
+            if (target is MissingGameBehavior component)
             {
                 component.ReplaceSerializedState(properties);
             }
@@ -515,9 +515,9 @@ public sealed partial class SceneEdits
         return true;
     }
 
-    private GameComponent RecordNewComponent(
+    private GameBehavior RecordNewComponent(
         GameObject owner,
-        GameComponent component,
+        GameBehavior component,
         string historyName
     ) {
         try
@@ -598,7 +598,7 @@ public sealed partial class SceneEdits
     private TypeRef GetElementType(EngineObject element)
         => element switch
     {
-        MissingGameComponent missing => missing.missingType,
+        MissingGameBehavior missing => missing.missingType,
         MissingGameSystem missing => missing.missingType,
         _ => GetTypeRef(element.GetType())
     };

@@ -102,16 +102,11 @@ internal sealed partial class WorkerSceneEdits(
             {
                 (TypeRef declaration, string display, bool missing) = member switch
                 {
-                    MissingGameComponent component => (component.missingType, component.missingTypeName, true),
+                    MissingGameBehavior component => (component.missingType, component.missingTypeName, true),
                     MissingGameSystem system => (system.missingType, system.missingTypeName, true),
                     _ => (types.GetTypeRef(member.GetType()), member.GetType().FullName ?? member.GetType().Name, false)
                 };
-                bool? enabled = member switch
-                {
-                    GameBehavior behavior => behavior.enabled,
-                    GameSystem system => system.enabled,
-                    _ => null
-                };
+                bool? enabled = ReadEnabled(member);
                 result.Add(new ScriptExecutionHierarchyMember(CaptureTarget(member), declaration.stableID, display, missing, enabled));
             }
             return result.MoveToImmutable();
@@ -372,6 +367,7 @@ internal sealed partial class WorkerSceneEdits(
         => target switch
     {
         GameObject gameObject => gameObject.activeSelf,
+        Transform or MissingGameBehavior => null,
         GameBehavior behavior => behavior.enabled,
         GameSystem system => system.enabled,
         _ => null

@@ -59,7 +59,7 @@ public sealed class EditorTypeIconCatalogTests
             Assert.Equal(IconIDs.CAMERA, icons.Get<IconBehavior>());
             Guid behaviorID = types.GetTypeRef(typeof(IconBehavior)).stableID;
             Assert.Equal(IconIDs.CAMERA, icons.Get(behaviorID));
-            Assert.Null(icons.Get<GameBehavior>());
+            Assert.Equal(IconIDs.COMPONENT, icons.Get<GameBehavior>());
             Assert.Null(icons.Get(Guid.Empty));
         }
         finally

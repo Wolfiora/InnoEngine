@@ -281,7 +281,7 @@ internal sealed class SceneReferenceIndex(EditorSceneWorkspace workspace)
         for (int i = 0; i < gameObjects.Count; i++)
         {
             yield return gameObjects[i];
-            IReadOnlyList<GameComponent> components = gameObjects[i].GetComponents();
+            IReadOnlyList<GameBehavior> components = gameObjects[i].GetComponents();
             for (int componentIndex = 0; componentIndex < components.Count; componentIndex++)
             {
                 yield return components[componentIndex];
@@ -299,7 +299,7 @@ internal sealed class SceneReferenceIndex(EditorSceneWorkspace workspace)
         ISet<Guid> result
     ) {
         _ = result.Add(gameObject.identity.persistentID);
-        IReadOnlyList<GameComponent> components = gameObject.GetComponents();
+        IReadOnlyList<GameBehavior> components = gameObject.GetComponents();
         for (int i = 0; i < components.Count; i++)
         {
             _ = result.Add(components[i].identity.persistentID);

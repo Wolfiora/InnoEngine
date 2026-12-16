@@ -1,3 +1,3 @@
 namespace Inno.Scene.Tests;
 
-internal sealed class OrderComponentA : GameComponent;
+internal sealed class OrderComponentA : GameBehavior;
