@@ -2,6 +2,22 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Manual module cleanup and explicit scripting resets
+
+Windows x64 Debug, source `e91a20826` following `8335c0f1e` on `refactor/split-module-ownership`, PR base `a96a3e4c6`. Evidence is under `artifacts/module-reset-8335c0f1e`. Earlier entries describe their identified revisions only. This revision supersedes the earlier automatic module subscription and job tracking policy.
+
+- Module authors release their resources and subscriptions and stop their work in `OnStop`. The module callbacks no longer bind an implicit observer or job owner. Core Jobs and Core Execution retain their original contracts. Explicit engine lifetime registrations and frame bindings still retire with their owners.
+- Tools/Scripting/Recompile Scripts publishes a fresh isolated worker for project and enabled plugin scripts even on a cache hit. The editor polls the previous worker's retirement before returning to Ready. Valid compiled artifacts and persisted project state survive. Exiting the worker clears its heap, including leaked static delegates. External effects and resources held outside the worker are outside that guarantee.
+- Tools/Scripting/Reload groups the existing script and plugin actions. Reload Scripts checks for a changed deployment or missing worker. Reload Plugins handles plugin availability and dependent scripts. The smallest replacement unit is a worker. Automatic saves still use the live checkpoint path in Play. Ordinary Play starts and stops an execution Session without restarting the editing worker. Published preview sessions follow their existing restart policy.
+- The authoring entry uses Core Execution's owner-thread pump. The role server retains that context across authoring requests. Compiler requests keep their existing scheduling. Activation, updates and shutdown respect the editor interaction thread.
+
+### Acceptance
+
+- Source architecture covered 266 projects, including style, naming and XML for the 17 changed C# files. Compiled API validation covered 7 changed source projects. See `arch6.log`, `style6.log` and `metadata5.log`.
+- 386 distinct tests passed across 8 projects. TRX directories are `core`, `runtime`, `exec`, `jobs`, `play`, `interactions`, `reset4`, `scripting5`, `plugin6` and `reload5`, with overlapping names counted once. The final plugin test exercises the menu model, static event subscriptions without a stop override, plugin and project counters, two old worker exits and reuse of unchanged artifacts. Play and preview tests check the authoring process identity across normal transitions. Additional tests cover shutdown timeouts, process loss, failed compilation, script deletion, recovery and live Play handoff.
+- The sandbox could not connect to compiler named pipes. Native Windows test runs used the installed SDK. The first test build exposed an incorrect query result type. The source check found a single-expression style violation. The first isolated reset then reproduced retirement on a different interaction thread. After the scheduling fix, the expanded plugin fixture initially prepared its source mounts before project metadata was stable. Rescanning the project before preparing plugin activation resolved the fixture conflict. The initial logs and failed reports remain available.
+- Local acceptance is targeted. The plan for the delta reports 88 checks across 46 owners. The full build/test union, native product preparation, visual inspection, long-running memory measurements, cross-platform and Docs validation were not completed. A runtime test build reported unavailable NuGet audit data. These results do not certify arbitrary user code or external resource cleanup.
+
 ## Module shutdown, isolation and preview restart
 
 Windows x64 Debug, source `38fae8c6f` following `f4bf5d9c9` on `refactor/split-module-ownership`. The PR base is `a96a3e4c6`. Evidence is in `artifacts/module-recovery-f4bf5d9c9`. The earlier launch and API records below are historical.
