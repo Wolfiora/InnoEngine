@@ -289,17 +289,21 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
                 )
             );
         }
+        var classifier = new AssemblyClassifier();
         foreach (object service in m_hostServices)
         {
             Type type = service.GetType();
             if (!type.IsVisible) continue;
+            string assembly = type.Assembly.GetName().Name ?? string.Empty;
+            bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                           && domain == AssemblyDomain.InnoInternal;
             rows.Add(
                 new EditorModuleInfo(
                     type.FullName ?? type.Name,
                     type.Name,
                     type.FullName ?? type.Name,
-                    type.Assembly.GetName().Name ?? string.Empty,
-                    "Built-in",
+                    assembly,
+                    builtIn ? "Built-in" : assembly,
                     "Started",
                     "Host",
                     0,

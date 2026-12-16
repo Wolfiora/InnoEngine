@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using Inno.Core.Collections;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
+using Inno.Extensibility.Modules;
 using Inno.Extensibility.Reload;
 using Inno.Runtime.Contracts;
 
@@ -111,16 +112,20 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
                 )
             );
         }
+        var classifier = new AssemblyClassifier();
         foreach (Type type in m_backends.types)
         {
             if (!type.IsVisible) continue;
+            string assembly = type.Assembly.GetName().Name ?? string.Empty;
+            bool builtIn = classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
+                           && domain == AssemblyDomain.InnoInternal;
             rows.Add(
                 new RuntimeModuleInfo(
                     type.FullName ?? type.Name,
                     type.Name,
                     type.FullName ?? type.Name,
-                    type.Assembly.GetName().Name ?? string.Empty,
-                    "Built-in",
+                    assembly,
+                    builtIn ? "Built-in" : assembly,
                     "Started",
                     m_context.lifetime.ToString(),
                     0,

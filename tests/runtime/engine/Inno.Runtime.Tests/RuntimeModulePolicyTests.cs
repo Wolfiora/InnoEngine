@@ -61,7 +61,8 @@ public sealed class RuntimeModulePolicyTests : IDisposable
         using RuntimeModulePipeline pipeline = m_host.CreateHostPipeline(modules, [events, observers]);
         Provider original = pipeline.Get<Provider>();
         Assert.DoesNotContain(pipeline.Describe(), static row => row.isModule);
-        Assert.Contains(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
+        RuntimeModuleInfo backend = Assert.Single(pipeline.Describe(), static row => row.typeName == typeof(List<string>).FullName);
+        Assert.Equal(typeof(List<string>).Assembly.GetName().Name, backend.source);
         Assert.NotNull(observers.snapshot);
         pipeline.BeginFrame(default);
         pipeline.Update(default);
