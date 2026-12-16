@@ -686,6 +686,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(current.json, world.ReadProperty(target, "count"));
             Assert.Equal("0", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount, actions.GetHistory().undoCount);
+            PumpUntil(() => world.canSubmitSceneEdit);
             var grouped = new SceneEditBatch(Assert.IsType<SceneObjectSnapshot>(playQueries.FindHierarchyTarget(counter)));
             grouped.SetProperties([Assign(current, "500")]);
             grouped.SetProperties([Assign(limit, "-1")]);

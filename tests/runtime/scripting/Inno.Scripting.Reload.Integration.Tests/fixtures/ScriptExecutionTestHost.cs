@@ -119,10 +119,10 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         CreateHost,
         CreateModuleSource,
         createPlayAudio: audition
-                         ? (_, settings) => new AudioBackend(
-                             _ => new AuditionTestDevice(Path.Combine(project, "processed-tone")),
-                             settings: settings
-                         )
+                         ? (
+                             _,
+                             settings
+                         ) => new AudioBackend(_ => new AuditionTestDevice(Path.Combine(project, "processed-tone")), settings: settings)
                          : null,
         cancellationToken: CancellationToken.None
     );

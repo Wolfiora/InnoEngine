@@ -72,6 +72,9 @@ public sealed class EditorAudioHost : IEditorAudioHost
         m_allowMutedDeviceFallback = allowMutedDeviceFallback;
     }
 
+    /// <inheritdoc/>
+    IEditorAudioAudition? IEditorAudioHost.audition => m_audition;
+
     /// <summary>
     /// Transfers the project-owned audition endpoint to this Edit host.
     /// </summary>
@@ -172,7 +175,12 @@ public sealed class EditorAudioHost : IEditorAudioHost
         => !m_disposed && m_playWorker is null && session.options.kind == RuntimeSessionKind.Edit
            && m_sessions.Contains(session);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Requests retirement of isolated audition before Play can take ownership of audio.
+    /// </summary>
+    /// <returns>
+    /// True when there is no pending audition work or the worker has retired.
+    /// </returns>
     public bool TryQuiesceAudition() => m_audition?.TryQuiesce() ?? true;
 
     /// <inheritdoc/>
@@ -333,9 +341,6 @@ public sealed class EditorAudioHost : IEditorAudioHost
         m_pendingMixers.Clear();
         m_sessions.Clear();
     }
-
-    /// <inheritdoc/>
-    IEditorAudioAudition? IEditorAudioHost.audition => m_audition;
 
     /// <inheritdoc/>
     void IEditorAudioHost.ReleaseLocalPreview() => ReleasePreview();
