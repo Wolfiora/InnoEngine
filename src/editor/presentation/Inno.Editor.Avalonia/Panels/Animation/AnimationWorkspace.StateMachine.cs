@@ -23,6 +23,7 @@ internal sealed partial class AnimationWorkspace
     private Decorator? m_graphHost;
     private ContentControl? m_stateInspector;
     private Action? m_advanceStatePreview;
+    private IDisposable? m_statePreview;
     private InspectionEdits? m_stateEdits;
     private Guid m_clipParentTree;
 
@@ -74,7 +75,8 @@ internal sealed partial class AnimationWorkspace
         };
         m_stateEdits = new InspectionEdits();
         RefreshStateInspector(publish: false);
-        var (transport, preview, status, parameters, advance) = StatePreview(asset, graph);
+        var (transport, preview, status, parameters, advance, playback) = StatePreview(asset, graph);
+        m_statePreview = playback;
         m_advanceStatePreview = advance;
         PresentInspection(
             StateInspectionTarget(graph),
@@ -393,7 +395,7 @@ internal sealed partial class AnimationWorkspace
         );
     }
 
-    private (Control transport, Control preview, Control status, Control? parameters, Action advance) StatePreview(
+    private (Control transport, Control preview, Control status, Control? parameters, Action advance, IDisposable playback) StatePreview(
         AnimationAsset asset,
         AvaloniaStateGraph? graph,
         bool pinned = false
@@ -433,7 +435,7 @@ internal sealed partial class AnimationWorkspace
         }
         var status = new TextBlock { IsVisible = false, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap };
         Control preview = TrackPreview(asset.motions, Sample, pinned);
-        return (transport, preview, status, parameters, Advance);
+        return (transport, preview, status, parameters, Advance, playback);
 
         AnimationExtensionSegment Sample(string binding)
         {
@@ -490,7 +492,9 @@ internal sealed partial class AnimationWorkspace
                 }
             }
             status.IsVisible = simulating;
-            status.Text = sample is null ? "Select an Animator using this asset" : "Tracking selected Animator";
+            status.Text = sample is null
+                          ? "Select an object with one active playback of this animation"
+                          : "Tracking selected playback";
             AnimationPreviewControls.UpdatePlaybackToggle(transport, playback.isPlaying);
             graph?.SetPlayback(current.state, current.destinationState, current.transition, current.transitionProgress);
         }

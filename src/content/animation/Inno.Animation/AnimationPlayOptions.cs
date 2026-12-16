@@ -34,12 +34,20 @@ public struct AnimationPlayOptions
     /// <summary>
     /// Gets or sets the deterministic blend layer.
     /// </summary>
+    /// <remarks>
+    /// The highest layer supplying a binding wins. Numeric samples of the same kind blend by weight.
+    /// On the same layer an extension sample takes precedence over numeric samples. Extension samples select
+    /// the highest-weight instance, with ties retaining the first slot in the frame batch.
+    /// </remarks>
     [SerializableProperty]
     public int layer { get; set; }
 
     /// <summary>
-    /// Gets or sets whether the clip repeats after its duration.
+    /// Gets or sets whether a standalone clip repeats after its duration.
     /// </summary>
+    /// <remarks>
+    /// Controllers use each authored motion's loop setting and remain live for future transitions until stopped.
+    /// </remarks>
     [SerializableProperty]
     public bool loop { get; set; }
 

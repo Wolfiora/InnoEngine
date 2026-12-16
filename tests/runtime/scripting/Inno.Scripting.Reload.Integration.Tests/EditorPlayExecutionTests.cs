@@ -240,9 +240,8 @@ public sealed class EditorPlayExecutionTests
                 transitions = [blend]
             };
             Assert.True(product.project.assets.Save(path, controller));
-            PropertyAnimator animator = owner.AddComponent<PropertyAnimator>();
+            AnimationControllerStarter animator = owner.AddComponent<AnimationControllerStarter>();
             animator.controller = product.project.assets.Load<AnimationAsset>(path);
-            Guid animatorID = animator.identity.persistentID;
             EditorActionResult saved = actions.Execute(new EditorActionRequest(SceneActionIDs.SAVE));
             Assert.True(saved.succeeded, saved.message);
             string assets = Path.Combine(project, "Assets");
@@ -856,9 +855,8 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(sceneAsset, Assert.Single(Directory.GetFiles(assets, "*.iscene")));
             Assert.Equal(prefabAsset, Assert.Single(Directory.GetFiles(assets, "*.iprefab")));
 
-            Assert.Equal(default, animator.playbackStatus);
-            Assert.True(animator.TryGetFloat(speed.id, out float authored));
-            Assert.Equal(2f, authored);
+            Assert.False(animator.started);
+            Assert.Equal(2f, animator.controller!.parameters.Single(item => item.id == speed.id).defaultFloat);
 
             (EditorPanelContent drawer, Action click) OpenPositionDrawer(
                 ScenePropertySnapshot position,
@@ -1887,9 +1885,7 @@ public sealed class EditorPlayExecutionTests
                 SceneObjectSnapshot? animatorRow = playQueries
                     .GetScenes()
                     .SelectMany(sceneRow => playQueries.GetObjects(sceneRow.reference))
-                    .Where(row => row.reference.persistentID == owner.identity.persistentID)
-                    .SelectMany(row => playQueries.GetComponents(row.reference))
-                    .SingleOrDefault(row => row.reference.persistentID == animatorID);
+                    .SingleOrDefault(row => row.reference.persistentID == owner.identity.persistentID);
                 animationInterest.SetTargets(animatorRow is null ? [] : [animatorRow.reference]);
                 return animatorRow is null ? null : animation!.GetPlayback(
                     playQueries,

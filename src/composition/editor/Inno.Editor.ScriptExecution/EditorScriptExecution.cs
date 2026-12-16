@@ -19,6 +19,7 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -192,7 +193,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             () => inputBackend,
                             content is null ? null : Settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile
                         ),
-                        new AnimationRuntimeOptions()
+                        DefaultEngine.CreateAnimationOptions(session, host)
                     ];
                     if (createUI is not null || kind != RuntimeSessionKind.Preview && createPlayAudio is not null)
                     {
@@ -238,8 +239,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 try
                 {
                     using IDisposable? ui = candidate.modules.TryGet(out UIModule? previewUI)
-                                              ? previewUI.EnterExecutionScope()
-                                              : null;
+                                            ? previewUI.EnterExecutionScope()
+                                            : null;
                     candidate.RestoreSceneSet(
                         start.scene.scenes,
                         start.scene.activeSceneID,
@@ -442,8 +443,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 try
                 {
                     using IDisposable? ui = world.modules.TryGet(out UIModule? playUI)
-                                              ? playUI.EnterExecutionScope()
-                                              : null;
+                                            ? playUI.EnterExecutionScope()
+                                            : null;
                     preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
                     if (!snapshot.simulationState.IsEmpty)
                     {

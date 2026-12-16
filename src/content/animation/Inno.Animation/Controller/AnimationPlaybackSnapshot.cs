@@ -5,16 +5,13 @@ using Inno.Core.Serialization;
 namespace Inno.Animation;
 
 /// <summary>
-/// Detached playback state for a single controller. Restoring it requires the same asset,
+/// Detached playback state for a single controller. Restoring it requires the same controller definition,
 /// state, transition and parameter identities. It holds no references to the source instance.
 /// </summary>
 public struct AnimationPlaybackSnapshot
 {
     [SerializableProperty]
     internal Guid playbackID { get; set; }
-
-    [SerializableProperty]
-    internal Guid controller { get; set; }
 
     [SerializableProperty]
     internal Guid state { get; set; }

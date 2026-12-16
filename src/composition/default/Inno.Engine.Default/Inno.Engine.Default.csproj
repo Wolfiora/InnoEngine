@@ -20,9 +20,7 @@
       Include="../../../services/text/Inno.Text.Runtime/Inno.Text.Runtime.csproj"
       PrivateAssets="compile" />
     <ProjectReference Include="../../../services/ui/Inno.UI.Runtime/Inno.UI.Runtime.csproj" PrivateAssets="compile" />
-    <ProjectReference
-      Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj"
-      PrivateAssets="compile" />
+    <ProjectReference Include="../../../content/animation/Inno.Animation/Inno.Animation.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" PrivateAssets="compile" />
     <ProjectReference
       Include="../../../foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj"
@@ -30,6 +28,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" />
     <ProjectReference Include="../../../runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
     <ProjectReference Include="../../../adapters/common/Inno.Adapter/Inno.Adapter.csproj" />

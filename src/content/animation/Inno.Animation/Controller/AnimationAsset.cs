@@ -158,6 +158,10 @@ public sealed class AnimationAsset : AssetObject
         var parameterNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (AnimationParameter parameter in parameters)
         {
+            if (parameter.isFloat && parameter.isTrigger)
+            {
+                throw new InvalidOperationException("An animation trigger must be a Boolean parameter.");
+            }
             if (string.IsNullOrWhiteSpace(parameter.name) || !parameterNames.Add(parameter.name))
             {
                 throw new InvalidOperationException("Animation parameter names must be nonempty and unique.");

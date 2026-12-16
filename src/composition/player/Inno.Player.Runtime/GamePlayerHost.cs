@@ -308,6 +308,7 @@ internal sealed class GamePlayerHost : ShellHost
                 return m_composition.CreateSessionServices(
                     new EngineSessionComposition(
                         owner,
+                        DefaultEngine.CreateAnimationOptions(owner, m_engine),
                         adapters,
                         adapterSelection,
                         new InputBackend(

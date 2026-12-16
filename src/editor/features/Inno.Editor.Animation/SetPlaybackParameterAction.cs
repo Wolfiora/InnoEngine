@@ -6,7 +6,7 @@ namespace Inno.Editor.Animation;
 [EditorAction(
     "animation/set-playback-parameter",
     transactional = true,
-    description = "Sets one input of the addressed animator while Play is paused."
+    description = "Sets one input of the addressed controller while Play is paused."
 )]
 internal sealed class SetPlaybackParameterAction(
     SceneEdits edits,
@@ -17,7 +17,7 @@ internal sealed class SetPlaybackParameterAction(
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, AnimationPlaybackParameterEdit> context)
         => context.targets.Count == 1
            ? Availability(edits.CheckAnimationParameter(context.target, context.argument))
-           : EditorActionAvailability.Unavailable("Select exactly one projected animator.");
+           : EditorActionAvailability.Unavailable("Select exactly one projected scene object.");
 
     /// <inheritdoc/>
     protected override EditorActionResult Execute(EditorActionContext<EditorObjectReference, AnimationPlaybackParameterEdit> context)

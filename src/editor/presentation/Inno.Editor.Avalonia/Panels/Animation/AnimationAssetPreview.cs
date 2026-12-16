@@ -36,8 +36,8 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         m_assetID = assetID;
         m_interactions = interactions;
         m_resolveDrag = resolveDrag;
-        m_playback = new AnimationPreviewPlayback(asset);
         m_clip = asset.TryGetState(asset.defaultState, out _) ? null : asset.motions.FirstOrDefault();
+        m_playback = new AnimationPreviewPlayback(asset, m_clip);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         m_documents.trackEditorsChanged += ReleaseTracks;
     }
@@ -47,6 +47,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
     {
         m_documents.trackEditorsChanged -= ReleaseTracks;
         ReleaseTracks();
+        m_playback.Dispose();
     }
 
     internal void Advance(
@@ -102,11 +103,12 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         {
             return m_playbackSample?.Sample(binding) ?? default;
         }
-        return m_clip is { } clip ? m_playback.SampleMotion(clip, binding) : m_playback.Sample(binding);
+        return m_playback.Sample(binding);
     }
 
     private void ReleaseTracks()
     {
+        m_playback.Stop();
         foreach (TrackInspectorContent track in m_tracks)
         {
             track.Dispose();

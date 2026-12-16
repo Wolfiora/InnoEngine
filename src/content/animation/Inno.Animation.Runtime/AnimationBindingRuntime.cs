@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Inno.Core.Diagnostics;
+using Inno.Core.Execution;
 using Inno.Extensibility.Types;
 
 namespace Inno.Animation.Runtime;
@@ -13,6 +14,7 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
 {
     private readonly Registry m_registry;
     private readonly IDiagnosticReporter m_diagnostics;
+    private readonly Func<AnimationSample, bool>? m_applyUnclaimed;
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private bool m_disposed;
 
@@ -25,13 +27,18 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
     /// <param name="diagnostics">
     /// A borrowed reporter scoped to this session's binding diagnostics.
     /// </param>
+    /// <param name="applyUnclaimed">
+    /// Optional composition binding for protocols without a registered provider. It runs on the owner thread.
+    /// </param>
     public AnimationBindingRuntime(
         TypeCatalog types,
-        IDiagnosticReporter diagnostics
+        IDiagnosticReporter diagnostics,
+        Func<AnimationSample, bool>? applyUnclaimed = null
     ) {
         ArgumentNullException.ThrowIfNull(types);
         ArgumentNullException.ThrowIfNull(diagnostics);
         m_diagnostics = diagnostics;
+        m_applyUnclaimed = applyUnclaimed;
         m_registry = new Registry(types);
         try
         {
@@ -72,23 +79,27 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
                 continue;
             }
             string? message = null;
-            if (!snapshot.providers.TryGetValue((sample.binding, sample.value.kind), out AnimationBindingProvider? provider))
+            try
             {
-                message = "The animation binding provider is missing; the playback remains available.";
-            }
-            else
-            {
-                try
+                AnimationValueKind? kind = sample.extension is null ? sample.value.kind : null;
+                if (snapshot.providers.TryGetValue((sample.binding, kind), out AnimationBindingProvider? provider))
                 {
-                    if (!provider.TryApply(sample.target, sample.value))
+                    bool applied = sample.extension is { } segment
+                                   ? provider.TryApplyExtension(sample.target, segment)
+                                   : provider.TryApply(sample.target, sample.value);
+                    if (!applied)
                     {
                         message = "The animation destination is missing or incompatible.";
                     }
                 }
-                catch (Exception exception)
+                else if (m_applyUnclaimed?.Invoke(sample) != true)
                 {
-                    message = $"The animation binding failed: {exception.Message}";
+                    message = "No binding accepted this animation protocol and destination.";
                 }
+            }
+            catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
+            {
+                message = $"The animation binding failed: {exception.Message}";
             }
             if (message is not null)
             {
@@ -118,6 +129,8 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
         m_diagnostics.Replace([]);
     }
 
+    internal long version => m_registry.snapshot.version;
+
     private sealed class Registry(TypeCatalog types) : TypeRegistry<Snapshot>(types)
     {
         internal Snapshot snapshot => current;
@@ -133,7 +146,7 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
         /// </returns>
         protected override Snapshot Build(TypeCacheSnapshot types)
         {
-            var result = new Snapshot();
+            var result = new Snapshot(types.version);
             var ids = new HashSet<string>(StringComparer.Ordinal);
             try
             {
@@ -151,7 +164,10 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
                             $"Animation provider '{declaration.id}' requires a concrete public parameterless implementation."
                         );
                     }
-                    (AnimationBindingID bindingID, AnimationValueKind kind) key = (declaration.bindingID, declaration.kind);
+                    (AnimationBindingID bindingID, AnimationValueKind? kind) key = (
+                        declaration.bindingID,
+                        declaration.isExtension ? null : declaration.kind
+                    );
                     if (!ids.Add(declaration.id) || result.providers.ContainsKey(key))
                     {
                         throw new InvalidOperationException(
@@ -178,7 +194,7 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
         protected override void DisposeSnapshot(Snapshot snapshot) => snapshot.Dispose();
     }
 
-    private sealed class Snapshot : IDisposable
+    private sealed class Snapshot(long version) : IDisposable
     {
         /// <summary>
         /// Attempts to release every provider without retaining failed instances.
@@ -204,6 +220,8 @@ public sealed class AnimationBindingRuntime : IAnimationBindingSink, IDisposable
             }
         }
 
-        internal Dictionary<(AnimationBindingID, AnimationValueKind), AnimationBindingProvider> providers { get; } = [];
+        internal Dictionary<(AnimationBindingID, AnimationValueKind?), AnimationBindingProvider> providers { get; } = [];
+
+        internal long version { get; } = version;
     }
 }

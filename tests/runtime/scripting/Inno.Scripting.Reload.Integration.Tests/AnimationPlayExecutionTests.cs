@@ -144,9 +144,8 @@ public sealed class AnimationPlayExecutionTests
                 transitions = [blend]
             };
             Assert.True(product.project.assets.Save(path, controller));
-            PropertyAnimator animator = owner.AddComponent<PropertyAnimator>();
+            AnimationControllerStarter animator = owner.AddComponent<AnimationControllerStarter>();
             animator.controller = product.project.assets.Load<AnimationAsset>(path);
-            Guid animatorID = animator.identity.persistentID;
             Execute("enter");
             PumpUntil(() => State().state == EditorPlayModeState.Playing);
             Execute("pause");
@@ -215,9 +214,7 @@ public sealed class AnimationPlayExecutionTests
             {
                 SceneObjectSnapshot? projected = queries!.GetScenes()
                     .SelectMany(row => queries.GetObjects(row.reference))
-                    .Where(row => row.reference.persistentID == owner.identity.persistentID)
-                    .SelectMany(row => queries.GetComponents(row.reference))
-                    .SingleOrDefault(row => row.reference.persistentID == animatorID);
+                    .SingleOrDefault(row => row.reference.persistentID == owner.identity.persistentID);
                 animationInterest.SetTargets(projected is null ? [] : [projected.reference]);
                 return projected is null ? null : animation!.GetPlayback(
                     queries,
