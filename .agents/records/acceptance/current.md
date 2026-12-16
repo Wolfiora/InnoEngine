@@ -2,6 +2,18 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Shared devices and startup dependencies
+
+Windows x64 Debug on `refactor/split-module-ownership`, source `69395fb78` against `a96a3e4c6`. This supersedes the earlier module ownership entry. Input, audio and rendering each have one Host owner per EngineHost and one Runtime owner per participating Session. Scene, storage, UI, text and animation keep per-session state. The composition supplies built-in factories. External declarations select their owner by base class and attribute. The backend selector is gone. Host and Runtime record lookups during startup, detect cycles and retire dependents first. The isolated editor worker uses the editor activation graph and publishes detached descriptions. Its update hook runs on authoring requests.
+
+Source architecture passed for 266 projects, including naming, style and XML checks over 123 changed C# files. Compiled API validation passed for the 22 changed source projects after moving the scripting reload reference into the public group. Interactive Editor, Avalonia, the script execution project and all three changed benchmarks built.
+
+370 distinct focused tests passed across Runtime (74), rendering (68), audio (53), input (23), storage (16), animation (23), UI (2), editor interactions (68), editor audio (3), preview and input composition (21), scripting (5) and reload integration (14). These include shared audio device replacement, independent input routing, late and aborted frame requests, dependency inference, rollback and worker exit. The first runs exposed duplicate audio disposal, a missing Play input route and an incomplete frame in the new test. The focused runs passed after correction. No matching test script worker remained after the runs. A forced process exit cannot run managed stop hooks. The supervisor can revoke authority and release the slot after exit.
+
+15 additional native tests passed on Windows x64. MiniAudio measured independent Edit and Preview gains on one offline output. The 14 RmlUi service tests include input order, focus loss, concurrent contexts and retirement. This brings the focused total to 385 distinct tests.
+
+Evidence is under `artifacts/module-owners-5305c5165`. Direct checks cover the scopes listed above. The intermediate validation plan predates the final changes. Full platform validation, physical hardware, manual inspector review and Docs export were not run.
+
 ## Host, session and editor module ownership
 
 Windows x64 Debug, engine source through `44dca67e4` against `a96a3e4c6`. Each EngineHost owns one shared pipeline. Sessions have independent runtime modules and explicitly look up host services. Editor features keep their editor lifecycle. Device binding reuses the module discovery and retirement path. The inspector separates all three owners. No platform adapter, mixer, scene editing, Undo or menu behavior changed.
