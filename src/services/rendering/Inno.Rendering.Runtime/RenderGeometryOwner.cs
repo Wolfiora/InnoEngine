@@ -23,11 +23,12 @@ internal sealed class RenderGeometryOwner : RenderResourceProvider, IDisposable
     internal RenderGeometryOwner(
         IRenderDevice device,
         IDiagnosticReporter diagnostics,
-        int capacity
+        int capacity,
+        Func<bool> deferRetirement
     ) {
         m_device = device;
         m_diagnostics = diagnostics;
-        m_entries = new(entry => entry.retirement.Dispose(), capacity);
+        m_entries = new(entry => entry.retirement.Dispose(), capacity, deferRetirement);
     }
 
     /// <summary>

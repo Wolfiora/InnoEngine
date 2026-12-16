@@ -631,7 +631,7 @@ public sealed class EditorRenderingHostService :
             )).ToArray();
         if (layers.Length == 1)
         {
-            m_renderer.Submit(layers[0], replaceQueued: true);
+            m_renderer.Submit(layers[0], replaceQueued: true, composition.viewportID);
         }
         else
         {
@@ -640,7 +640,8 @@ public sealed class EditorRenderingHostService :
                 target,
                 viewport,
                 composition.targetFormat,
-                layers
+                layers,
+                outputID: composition.viewportID
             );
         }
 
