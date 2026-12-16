@@ -175,7 +175,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         public void Apply()
         {
             catalog.m_interactions.RetireClientEdit();
-            catalog.m_interactions.PrepareGenerationTransition();
+            catalog.m_interactions.PrepareGenerationTransition(modules.Select(item => item.module));
             m_transition = true;
             handlers.Activate();
             settings?.Apply();

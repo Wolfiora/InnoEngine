@@ -56,7 +56,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_queryDiagnostics = diagnostics;
         m_enterExecution = enterExecution;
         this.selection = new EditorSelectionState(this);
-        m_documents = new EditorDocumentService(this);
+        m_documents = new EditorDocumentService(this, editor);
         m_history = new EditorHistory(
             new EditorHistoryOptions { cacheDirectory = Path.Combine(editor.projectDirectory, "Library", "Editor", "History") },
             log
@@ -597,7 +597,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         actions.Flush(m_actionSerialization);
     }
 
-    internal void PrepareGenerationTransition()
+    internal void PrepareGenerationTransition(IEnumerable<EditorModule> modules)
     {
         if (m_actionInvocations != 0)
         {
@@ -611,12 +611,14 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
         m_previousGenerationAnchor = selection.anchorReference;
         m_previousGenerationFocus = m_focus;
         m_generationTransitionPrepared = true;
+        m_documents.PrepareGeneration(modules);
         actions.ResetTransientState();
         drops.Cancel();
     }
 
     internal void RollbackGenerationTransition()
     {
+        m_documents.RollbackGeneration();
         actions.ResetTransientState();
         if (m_previousGenerationSelection is not null)
         {
@@ -628,6 +630,7 @@ internal sealed partial class EditorInteractions : IEditorInteractionHost
 
     internal void CompleteGenerationTransition()
     {
+        m_documents.CompleteGeneration();
         actions.InvalidateDiscovery();
         m_menus?.InvalidateDiscovery();
         selection.Rebind();

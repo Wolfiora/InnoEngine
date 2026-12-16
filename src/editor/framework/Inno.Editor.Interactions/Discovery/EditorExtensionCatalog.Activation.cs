@@ -43,7 +43,7 @@ internal sealed partial class EditorExtensionCatalog
         var activation = new ActivationState(previous, candidate, existing, handlers);
         m_activation = activation;
         m_staging = candidate;
-        m_interactions.PrepareGenerationTransition();
+        m_interactions.PrepareGenerationTransition(candidate.modules.Select(item => item.module));
         handlers.Activate();
         if (previous is not null)
         {
