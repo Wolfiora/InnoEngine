@@ -10,28 +10,29 @@ namespace Inno.Runtime;
 
 public sealed partial class RuntimeModulePipeline
 {
-    private sealed class ExtensionRegistry(
-        RuntimeModulePipeline pipeline,
-        IReadOnlyList<RuntimeModuleRegistration> configured
-    ) : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
+    private sealed record Binding(
+        RuntimeModuleDescriptor descriptor,
+        Type implementation,
+        bool builtIn,
+        bool requiresRestart,
+        TypeCacheSnapshot catalog
+    );
+
+    private sealed class ExtensionRegistry(RuntimeModulePipeline pipeline)
+        : TypeRegistry<Generation>(pipeline.m_context.types, pipeline.m_retirementTimeout)
     {
         private readonly AssemblyClassifier m_classifier = new();
 
-        internal RuntimeModuleRegistration[] ordered => current.ordered;
+        internal Binding[] ordered => current.ordered;
 
         /// <inheritdoc/>
         protected override Generation Build(TypeCacheSnapshot types)
         {
-            List<RuntimeModuleRegistration> bindings = [.. configured];
-            var implementations = new Dictionary<RuntimeModuleRegistration, Type>();
+            List<Binding> bindings = [];
             foreach (TypeRef reference in types.GetTypesWithAttribute<RuntimeModuleAttribute>())
             {
                 Type type = reference.Resolve(types);
-                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)
-                    || domain == AssemblyDomain.InnoInternal
-                ) {
-                    continue;
-                }
+                if (!m_classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out _)) continue;
                 RuntimeModuleAttribute declaration = types.GetAttribute<RuntimeModuleAttribute>(
                     reference,
                     inherit: false
@@ -42,22 +43,28 @@ public sealed partial class RuntimeModulePipeline
                 }
                 if (declaration.lifetime != pipeline.m_context.lifetime) continue;
 
+                if (declaration.backend is { } contract && !pipeline.m_backends.types.Any(contract.IsAssignableFrom))
+                {
+                    continue;
+                }
                 if (!typeof(RuntimeModule).IsAssignableFrom(type)
                     || type.GetConstructor(Type.EmptyTypes) is null
                     || !types.CanCreateInstance(reference)
                 ) {
                     throw new InvalidOperationException($"Runtime module '{type.FullName}' requires a public parameterless constructor.");
                 }
-                var binding = new RuntimeModuleRegistration(declaration, _ => (RuntimeModule)types.CreateInstance(type))
-                {
-                    implementation = type
-                };
-                implementations.Add(binding, type);
-                bindings.Add(binding);
+                var descriptor = new RuntimeModuleDescriptor(
+                    new RuntimeModuleID(declaration.id),
+                    declaration.order,
+                    declaration.dependencies.Select(static id => new RuntimeModuleID(id)).ToArray(),
+                    declaration.lifetime,
+                    declaration.requirement
+                );
+                bindings.Add(new Binding(descriptor, type, domain == AssemblyDomain.InnoInternal, declaration.requiresRestart, types));
             }
             Inno.Core.Collections.DependencyGraph<string> graph = BuildGraph(bindings);
-            Dictionary<string, RuntimeModuleRegistration> byID = bindings.ToDictionary(item => item.descriptor.id.value);
-            return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray(), implementations);
+            Dictionary<string, Binding> byID = bindings.ToDictionary(item => item.descriptor.id.value);
+            return new Generation(graph.TopologicalSort().Select(id => byID[id]).ToArray());
         }
 
         /// <inheritdoc/>
@@ -72,27 +79,24 @@ public sealed partial class RuntimeModulePipeline
             }
 
             Dictionary<RuntimeModuleID, Entry> active = pipeline.m_entries.ToDictionary(static entry => entry.descriptor.id);
-            Dictionary<RuntimeModuleID, RuntimeModuleRegistration> oldBindings = previous.ordered
+            Dictionary<RuntimeModuleID, Binding> oldBindings = previous.ordered
                 .ToDictionary(static binding => binding.descriptor.id);
             var changed = new HashSet<RuntimeModuleID>();
-            foreach (RuntimeModuleRegistration binding in candidate.ordered)
+            foreach (Binding binding in candidate.ordered)
             {
                 RuntimeModuleID id = binding.descriptor.id;
-                oldBindings.TryGetValue(id, out RuntimeModuleRegistration? prior);
-                if (candidate.discovered.TryGetValue(binding, out Type? type)
-                    && (prior is null || previous.discovered.GetValueOrDefault(prior) != type)
-                    || binding.descriptor.dependencies.Any(changed.Contains)
-                ) {
+                oldBindings.TryGetValue(id, out Binding? prior);
+                if (prior?.implementation != binding.implementation || binding.descriptor.dependencies.Any(changed.Contains))
+                {
                     changed.Add(id);
-                    if (active.ContainsKey(id) && (prior is null || !previous.discovered.ContainsKey(prior) || prior.requiresRestart
-                                                   || !candidate.discovered.ContainsKey(binding) || binding.requiresRestart)
-                    ) {
+                    if (active.ContainsKey(id) && (prior?.requiresRestart == true || binding.requiresRestart))
+                    {
                         throw new InvalidOperationException($"Replacing module '{id}' requires a host restart.");
                     }
                 }
             }
             HashSet<RuntimeModuleID> retainedIDs = candidate.ordered.Select(static binding => binding.descriptor.id).ToHashSet();
-            foreach (RuntimeModuleRegistration removed in previous.discovered.Keys)
+            foreach (Binding removed in previous.ordered)
             {
                 if (!retainedIDs.Contains(removed.descriptor.id) && active.ContainsKey(removed.descriptor.id) && removed.requiresRestart)
                 {
@@ -153,16 +157,11 @@ public sealed partial class RuntimeModulePipeline
                 throw new AggregateException("Plugin module retirement failed.", snapshot.failures);
             }
         }
-
-        internal bool IsBuiltIn(RuntimeModuleRegistration binding) => configured.Contains(binding);
     }
 
-    private sealed class Generation(
-        RuntimeModuleRegistration[] ordered,
-        Dictionary<RuntimeModuleRegistration, Type> discovered
-    ) {
-        internal RuntimeModuleRegistration[] ordered { get; } = ordered;
-        internal Dictionary<RuntimeModuleRegistration, Type> discovered { get; } = discovered;
+    private sealed class Generation(Binding[] ordered)
+    {
+        internal Binding[] ordered { get; } = ordered;
         internal List<Entry>? before { get; set; }
         internal List<Entry> release { get; } = [];
         internal List<Exception> failures { get; } = [];

@@ -110,7 +110,6 @@ public sealed class EditorAudioHostTests : IDisposable
         using RuntimeSession play = m_engine.CreateSession(
             CreateOptions(host, RuntimeSessionKind.Play, "preview-play") with
             {
-                createModules = static _ => [],
                 createBackends = static _ => []
             }
         );
@@ -134,7 +133,6 @@ public sealed class EditorAudioHostTests : IDisposable
         applicationID = name,
         createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(m_root, "Persistent", name), "Logs")),
         jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-        createModules = _ => [RuntimeModuleRegistration.Create(static () => new Inno.Audio.Runtime.AudioRuntime())],
         createBackends = owner => [host.CreateBackend(owner), host.CreateContent(owner)]
     };
 

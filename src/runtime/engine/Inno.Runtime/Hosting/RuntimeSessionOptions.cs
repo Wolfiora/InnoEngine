@@ -96,11 +96,6 @@ public sealed record RuntimeSessionOptions
     public int jobWorkerCount { get; init; }
 
     /// <summary>
-    /// Gets or initializes the backend-neutral module bindings composed into each session.
-    /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; } = static _ => [];
-
-    /// <summary>
     /// Creates the fixed platform backends for one session.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];

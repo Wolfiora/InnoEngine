@@ -74,11 +74,6 @@ public sealed class AnimationPlayExecutionTests
             {
                 execution = loop.execution,
                 inputs = routing,
-                createModules = (
-                    _,
-                    _,
-                    _
-                ) => [RuntimeModuleRegistration.Create(static () => new InputRuntime())],
                 createBackends = static (
                     session,
                     lifetime,

@@ -22,6 +22,12 @@ public sealed class RuntimeModuleAttribute(string id) : Attribute
     public RuntimeModuleLifetime lifetime { get; set; } = RuntimeModuleLifetime.Session;
 
     /// <summary>
+    /// Gets or sets the backend contract that selects this module for an owner.
+    /// When omitted, every owner of the declared lifetime discovers the module.
+    /// </summary>
+    public Type? backend { get; set; }
+
+    /// <summary>
     /// Gets or sets module IDs that must attach before this instance.
     /// </summary>
     public string[] dependencies { get; set; } = [];

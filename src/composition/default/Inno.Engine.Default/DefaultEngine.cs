@@ -4,14 +4,8 @@ using Inno.Animation.Runtime;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
-using Inno.Input.Runtime;
-using Inno.Rendering.Runtime;
-using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
-using Inno.Storage.Runtime;
-using Inno.Text.Runtime;
-using Inno.UI.Runtime;
 
 namespace Inno.Engine.Default;
 
@@ -20,22 +14,6 @@ namespace Inno.Engine.Default;
 /// </summary>
 public sealed class DefaultEngine
 {
-    /// <summary>
-    /// Registers the built-in session modules without capturing owner resources.
-    /// </summary>
-    /// <returns>
-    /// Factories that construct fresh modules for each session.
-    /// </returns>
-    public IReadOnlyList<RuntimeModuleRegistration> CreateSessionModules()
-        => [
-            RuntimeModuleRegistration.Create(static () => new InputRuntime()),
-            RuntimeModuleRegistration.Create(static () => new StorageRuntime()),
-            RuntimeModuleRegistration.Create(static () => new TextRuntime()),
-            RuntimeModuleRegistration.Create(static () => new UIRuntime()),
-            RuntimeModuleRegistration.Create(static () => new AnimationRuntime()),
-            RuntimeModuleRegistration.Create(static () => new AudioRuntime())
-        ];
-
     /// <summary>
     /// Creates the platform objects consumed by the default session modules.
     /// </summary>
@@ -48,6 +26,7 @@ public sealed class DefaultEngine
     public IReadOnlyList<object> CreateSessionBackends(EngineSessionComposition context)
         => [
             context.inputSource.CreateBackend(),
+            new AnimationRuntimeOptions(),
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),
             context.adapters.ui.CreateBackend(context.selection.ui),
@@ -57,15 +36,6 @@ public sealed class DefaultEngine
                 context.audioSettings
             )
         ];
-
-    /// <summary>
-    /// Registers rendering for the lifetime of a desktop host.
-    /// </summary>
-    /// <returns>
-    /// The host's rendering module factory.
-    /// </returns>
-    public IReadOnlyList<RuntimeModuleRegistration> CreateHostModules()
-        => [RuntimeModuleRegistration.Create(static () => new RenderRuntime())];
 
     /// <summary>
     /// Configures audio with explicit muted fallback when device opening fails.

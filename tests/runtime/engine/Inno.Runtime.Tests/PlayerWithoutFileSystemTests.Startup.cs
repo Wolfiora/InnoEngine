@@ -46,7 +46,8 @@ public sealed partial class PlayerWithoutFileSystemTests
         var adapters = new MemoryAdapters(failFrame);
         MemoryPlayerSource source = CreateDeployment(root);
         Assert.False(Directory.Exists(root));
-        var modules = new DotNetAssemblyCatalogSource(typeof(PlayerWithoutFileSystemTests).Assembly);
+        var code = new PlayerCodeFixture();
+        StaticAssemblyCatalogSource modules = code.modules;
         GameCodeDeployment deployment = GameCodeDeployment.FromManifest(source.manifest.modules);
         var options = new PlayerLaunchOptions
         {
@@ -70,7 +71,7 @@ public sealed partial class PlayerWithoutFileSystemTests
                 deployment,
                 new Dictionary<string, IReadOnlyList<Assembly>>
                 {
-                    ["Game"] = [typeof(PlayerWithoutFileSystemTests).Assembly]
+                    ["Game"] = [code.game]
                 }
             ),
             frameDriver = new PollingShellFrameDriver(),

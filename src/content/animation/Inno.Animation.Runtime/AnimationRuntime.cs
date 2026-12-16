@@ -11,7 +11,7 @@ namespace Inno.Animation.Runtime;
 /// <summary>
 /// Owns animation playback, sampling, blending, and marker dispatch for one runtime session.
 /// </summary>
-[RuntimeModule("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"])]
+[RuntimeModule("inno.runtime.animation", order = 400, dependencies = ["inno.runtime.scene"], backend = typeof(AnimationRuntimeOptions))]
 public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
 {
     private readonly AnimationExecutionContext m_animationExecutionContext = new();
@@ -324,7 +324,9 @@ public sealed partial class AnimationRuntime : RuntimeModule, IAnimationService
             );
             bindings = context.resources.Own(new AnimationBindingRuntime(context.types, reporter));
         }
-        int maxPlaybacks = context.backends.TryGet(out AnimationRuntimeOptions? options) ? options.maxPlaybacks : 16_384;
+        int maxPlaybacks = context.backends.TryGet(out AnimationRuntimeOptions? options)
+                           ? options.maxPlaybacks
+                           : new AnimationRuntimeOptions().maxPlaybacks;
         ArgumentNullException.ThrowIfNull(events);
         ArgumentNullException.ThrowIfNull(bindings);
         m_events = events;

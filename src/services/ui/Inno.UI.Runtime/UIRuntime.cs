@@ -15,7 +15,7 @@ namespace Inno.UI.Runtime;
 /// <summary>
 /// Owns retained UI contexts, imported font leases, and current-frame input for one runtime session.
 /// </summary>
-[RuntimeModule("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"])]
+[RuntimeModule("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"], backend = typeof(IUIBackend))]
 public sealed class UIRuntime : RuntimeModule, IUIService
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();

@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="../../../Benchmark.props" />
 
+  <PropertyGroup>
+    <InnoAssemblyDomain>InnoInternal</InnoAssemblyDomain>
+    <InnoAssemblyScope>Runtime</InnoAssemblyScope>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../../../src/runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />
     <ProjectReference Include="../../../../src/runtime/contracts/Inno.Runtime.Contracts/Inno.Runtime.Contracts.csproj" />

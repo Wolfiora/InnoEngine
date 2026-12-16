@@ -103,7 +103,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
-            m_pipeline = host.CreateHostPipeline([RuntimeModuleRegistration.Create(static () => new RenderRuntime())], [renderBackend]);
+            m_pipeline = host.CreateHostPipeline([renderBackend]);
             m_runtime = m_pipeline.Get<RenderRuntime>();
         }
         catch

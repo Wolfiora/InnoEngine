@@ -169,16 +169,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
-                createModules = _ => [
-                    RuntimeModuleRegistration.Create(static () => new InputRuntime()),
-                    RuntimeModuleRegistration.Create(static () => new AnimationRuntime()),
-                    .. kind == RuntimeSessionKind.Preview
-                       ? new[] { RuntimeModuleRegistration.Create(static () => new StorageRuntime()) }
-                       : createPlayAudio is null ? [] : [RuntimeModuleRegistration.Create(static () => new AudioRuntime())]
-                ],
                 createBackends = session =>
                 {
-                    List<object> backends = [backend];
+                    List<object> backends = [backend, new AnimationRuntimeOptions()];
                     if (kind == RuntimeSessionKind.Preview)
                     {
                         backends.Add(new TransientApplicationStorage());

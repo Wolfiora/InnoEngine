@@ -183,10 +183,6 @@ public sealed class StorageTests
                 applicationID = "tests.storage",
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.storage"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createModules = _ => [
-                    RuntimeModuleRegistration.Create(static () => new StorageRuntime()),
-                    RuntimeModuleRegistration.Create(static () => new StorageProbe())
-                ],
                 createBackends = _ => [new FileSystemApplicationStorage(Path.Combine(root, "tests.storage", "Storage"))]
             };
 
@@ -210,7 +206,7 @@ public sealed class StorageTests
     private static string CreateTemporaryRoot()
         => Path.Combine(Path.GetTempPath(), "InnoStorageTests", Guid.NewGuid().ToString("N"));
 
-    [RuntimeModule("tests.storage.probe", dependencies = ["inno.runtime.storage"])]
+    [RuntimeModule("tests.storage.probe", dependencies = ["inno.runtime.storage"], backend = typeof(IApplicationStorage))]
     private sealed class StorageProbe : RuntimeModule
     {
         protected override void OnUpdate(RuntimeContext context) => Assert.NotNull(StorageExecutionContext.current);

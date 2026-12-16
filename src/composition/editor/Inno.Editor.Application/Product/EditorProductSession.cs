@@ -50,7 +50,6 @@ public sealed class EditorProductSession : IDisposable
         ArgumentNullException.ThrowIfNull(resources);
         ArgumentNullException.ThrowIfNull(options.keyboard);
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
-        ArgumentNullException.ThrowIfNull(options.createModules);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.projectDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.dotnetHost);
         cancellationToken.ThrowIfCancellationRequested();
@@ -116,7 +115,6 @@ public sealed class EditorProductSession : IDisposable
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createModules = options.createModules,
             createBackends = options.createBackends,
             assetLookup = authoringAssets,
             projectSettings = project.settings,
@@ -127,7 +125,6 @@ public sealed class EditorProductSession : IDisposable
         {
             kind = RuntimeSessionKind.Edit,
             applicationID = "inno.editor",
-            createModules = options.createModules,
             createBackends = options.createBackends,
             assetLookup = authoringAssets,
             projectSettings = project.settings,

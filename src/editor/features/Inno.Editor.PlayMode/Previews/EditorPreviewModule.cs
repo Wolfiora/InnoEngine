@@ -195,7 +195,6 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         m_interactions = context.services.Get<IEditorInteractionHost>();
         m_settings = context.services.Get<ProjectSettingsStore>();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(m_options.maxSessions);
-        ArgumentNullException.ThrowIfNull(m_options.createModules);
         m_events = m_interactions.events.CreateHub();
         m_events.Listen<EditorActionClientRetiringEvent>(message =>
         {
@@ -575,7 +574,6 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     applicationID = "inno.editor.preview",
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     randomSeed = argument.randomSeed,
-                    createModules = owner => m_options.createModules(owner, preview.resources, preview.viewportID),
                     createBackends = owner => m_options.createBackends(owner, preview.resources, preview.viewportID),
                     assetLookup = runtimeAssets,
                     referenceResolvers = [runtimeAssets]

@@ -10,7 +10,7 @@ namespace Inno.Text.Runtime;
 /// <summary>
 /// Owns imported font leases and a replaceable Unicode shaping backend for one runtime session.
 /// </summary>
-[RuntimeModule("inno.runtime.text", order = -800)]
+[RuntimeModule("inno.runtime.text", order = -800, backend = typeof(ITextBackend))]
 public sealed class TextRuntime : RuntimeModule, ITextService
 {
     private readonly TextExecutionContext m_textExecutionContext = new();

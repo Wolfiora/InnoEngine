@@ -139,9 +139,6 @@ public sealed class EngineHost : IDisposable
     /// <summary>
     /// Creates host-owned modules that outlive individual Edit, Play or Player sessions.
     /// </summary>
-    /// <param name="bindings">
-    /// The complete host binding set; session-lifetime bindings are rejected.
-    /// </param>
     /// <param name="backends">
     /// The fixed platform objects supplied to this pipeline.
     /// </param>
@@ -151,11 +148,8 @@ public sealed class EngineHost : IDisposable
     /// <exception cref="ObjectDisposedException">
     /// The engine host is disposed.
     /// </exception>
-    public RuntimeModulePipeline CreateHostPipeline(
-        IReadOnlyList<RuntimeModuleRegistration> bindings,
-        IReadOnlyList<object>? backends = null
-    ) {
-        ArgumentNullException.ThrowIfNull(bindings);
+    public RuntimeModulePipeline CreateHostPipeline(IReadOnlyList<object>? backends = null)
+    {
         lock (m_sync)
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
@@ -176,7 +170,7 @@ public sealed class EngineHost : IDisposable
             m_hostPipelines.Add(pipeline);
             try
             {
-                pipeline.Start(bindings, backends ?? []);
+                pipeline.Start(backends ?? []);
             }
             catch (Exception failure)
             {

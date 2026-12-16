@@ -361,11 +361,6 @@ public sealed class RuntimeSessionTests : IDisposable
     {
         using EngineHost host = CreateHost("Features");
         List<string> events = [];
-        var first = new RuntimeModuleRegistration(new RuntimeModuleAttribute("tests.first"), _ => new ProbeFeature("tests.first", events));
-        var second = new RuntimeModuleRegistration(
-            new RuntimeModuleAttribute("tests.second") { dependencies = ["tests.first"] },
-            _ => new ProbeFeature("tests.second", events)
-        );
         RuntimeSessionOptions baseline = CreateOptions("features", RuntimeSessionKind.Play);
         var options = new RuntimeSessionOptions
         {
@@ -374,7 +369,7 @@ public sealed class RuntimeSessionTests : IDisposable
             createLogSink = baseline.createLogSink,
             fixedDeltaTime = baseline.fixedDeltaTime,
             jobExecutionMode = baseline.jobExecutionMode,
-            createModules = owner => [second, first]
+            createBackends = _ => [events]
         };
         RuntimeSession session = host.CreateSession(options);
 
@@ -487,31 +482,40 @@ public sealed class RuntimeSessionTests : IDisposable
         public void Dispose() => disposed = true;
     }
 
-    private sealed class ProbeFeature(
-        string id,
-        List<string> events
-    ) : RuntimeModule
+    [RuntimeModule("tests.first", backend = typeof(List<string>))]
+    private sealed class FirstProbe() : ProbeFeature("tests.first");
+
+    [RuntimeModule("tests.second", backend = typeof(List<string>), order = -1, dependencies = ["tests.first"])]
+    private sealed class SecondProbe() : ProbeFeature("tests.second");
+
+    private abstract class ProbeFeature(string id) : RuntimeModule
     {
-        protected override void OnStart(RuntimeContext context) => events.Add($"attach:{id}");
+        private List<string> m_events = null!;
 
-        protected override void OnBeginFrame(RuntimeContext context) => events.Add($"begin:{id}");
+        protected override void OnStart(RuntimeContext context)
+        {
+            m_events = context.backends.Get<List<string>>();
+            m_events.Add($"attach:{id}");
+        }
 
-        protected override void OnUpdate(RuntimeContext context) => events.Add($"update:{id}");
+        protected override void OnBeginFrame(RuntimeContext context) => m_events.Add($"begin:{id}");
 
-        protected override void OnLateUpdate(RuntimeContext context) => events.Add($"late:{id}");
+        protected override void OnUpdate(RuntimeContext context) => m_events.Add($"update:{id}");
 
-        protected override void OnPrepareOutput(RuntimeContext context) => events.Add($"before-render:{id}");
+        protected override void OnLateUpdate(RuntimeContext context) => m_events.Add($"late:{id}");
 
-        protected override void OnProduceOutput(RuntimeContext context) => events.Add($"render:{id}");
+        protected override void OnPrepareOutput(RuntimeContext context) => m_events.Add($"before-render:{id}");
 
-        protected override void OnCompleteOutput(RuntimeContext context) => events.Add($"after-render:{id}");
+        protected override void OnProduceOutput(RuntimeContext context) => m_events.Add($"render:{id}");
 
-        protected override void OnEndFrame(RuntimeContext context) => events.Add($"end:{id}");
+        protected override void OnCompleteOutput(RuntimeContext context) => m_events.Add($"after-render:{id}");
+
+        protected override void OnEndFrame(RuntimeContext context) => m_events.Add($"end:{id}");
 
         protected override void OnStop(RuntimeContext context)
         {
-            events.Add($"detach:{id}");
-            events.Add($"dispose:{id}");
+            m_events.Add($"detach:{id}");
+            m_events.Add($"dispose:{id}");
         }
     }
 

@@ -56,11 +56,6 @@ public sealed class EditorHostOptions
     public EditorExecutionWorkerLaunch? executionWorker { get; init; }
 
     /// <summary>
-    /// Gets explicit session subsystem composition. Omitted services remain unavailable rather than selecting hardware.
-    /// </summary>
-    public Func<RuntimeSession, IReadOnlyList<RuntimeModuleRegistration>> createModules { get; init; } = static _ => [];
-
-    /// <summary>
     /// Creates the fixed platform objects for each local session.
     /// </summary>
     public Func<RuntimeSession, IReadOnlyList<object>> createBackends { get; init; } = static _ => [];

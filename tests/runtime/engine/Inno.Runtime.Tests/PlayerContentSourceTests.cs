@@ -76,12 +76,13 @@ public sealed class PlayerContentSourceTests
         }
         using var cancellation = new CancellationTokenSource();
         var source = new PreparedSource(metadata, failure, cancellation);
-        var modules = new DotNetAssemblyCatalogSource(typeof(PlayerContentSourceTests).Assembly);
+        var code = new PlayerCodeFixture();
+        StaticAssemblyCatalogSource modules = code.modules;
         var activator = new StaticPlayerCodeActivator(
             GameCodeDeployment.FromManifest(manifest.modules),
             new Dictionary<string, IReadOnlyList<Assembly>>
             {
-                ["Game"] = [typeof(PlayerContentSourceTests).Assembly]
+                ["Game"] = [code.game]
             }
         );
         PlayerLaunchOptions options = CreateOptions(modules, source, activator);

@@ -19,7 +19,7 @@ public sealed class RuntimeRetirementTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public void FailedStartupDrainsBeforeReleasingFactoryResources(
+    public void FailedStartupDrainsBeforeReleasingStartupResources(
         bool hostLifetime,
         bool failAttach
     ) {
@@ -32,21 +32,21 @@ public sealed class RuntimeRetirementTests
             )
             .Build();
         var resource = new Resource();
-        var factory = new FailingFactory(resource, hostLifetime, failAttach);
+        var failure = new StartupFailure(resource, failAttach);
         try
         {
             Exception error = hostLifetime
-                              ? Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([factory.Bind()]))
+                              ? Assert.Throws<InvalidOperationException>(() => host.CreateHostPipeline([failure]))
                               : Assert.Throws<InvalidOperationException>(() => host.CreateSession(new RuntimeSessionOptions
                               {
                                   applicationID = "startup.test",
                                   kind = RuntimeSessionKind.Play,
                                   createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "startup.test"), "Logs")),
                                   jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                                  createModules = _ => [factory.Bind()]
+                                  createBackends = _ => [failure]
                               }));
             Assert.Equal("startup failure", error.Message);
-            Assert.True(factory.observedRetainedResource);
+            Assert.True(failure.observedRetainedResource);
             Assert.True(resource.disposed);
             Assert.Equal(1, resource.disposeCount);
             host.generations.EnsureReady("start after compensated startup");
@@ -74,7 +74,6 @@ public sealed class RuntimeRetirementTests
                 new ReflectionSerializationMetadataSource()
             )
             .Build();
-        var pending = new StopPendingSubsystem();
         var resource = new Resource();
         RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
         {
@@ -82,12 +81,9 @@ public sealed class RuntimeRetirementTests
             kind = RuntimeSessionKind.Play,
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "stop.test"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createModules = _ => [new RuntimeModuleRegistration(new RuntimeModuleAttribute("tests.stop"), context =>
-                {
-                    context.resources.Own(resource);
-                    return pending;
-                })]
+            createBackends = _ => [new StopState(resource)]
         });
+        StopPendingSubsystem pending = session.modules.Get<StopPendingSubsystem>();
         Assert.Throws<RetirementPendingException>(session.Dispose);
         Assert.False(resource.disposed);
         pending.ready = true;
@@ -102,7 +98,7 @@ public sealed class RuntimeRetirementTests
     public void PendingSessionRetainsDependenciesAndCanBeRetriedThroughHost()
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoRetirementTests", Guid.NewGuid().ToString("N"));
-        var pending = new PendingSubsystem();
+        var work = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resource = new Resource();
         using EngineHost host = new EngineHostBuilder()
             .UseMetadataSources(
@@ -119,19 +115,16 @@ public sealed class RuntimeRetirementTests
                 kind = RuntimeSessionKind.Play,
                 createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "retirement.test"), "Logs")),
                 jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-                createModules = _ => [new RuntimeModuleRegistration(new RuntimeModuleAttribute("tests.pending"), context =>
-                {
-                    context.resources.Own(resource);
-                    return pending;
-                })]
+                createBackends = _ => [work, resource]
             });
+            PendingSubsystem pending = session.modules.Get<PendingSubsystem>();
 
             Assert.Throws<RetirementPendingException>(session.Dispose);
             Assert.False(resource.disposed);
             Assert.False(pending.stopped);
             Assert.Throws<RetirementPendingException>(host.Dispose);
             Assert.False(resource.disposed);
-            pending.work.SetResult();
+            work.SetResult();
             host.Dispose();
             Assert.True(pending.stopped);
             Assert.True(resource.disposed);
@@ -139,7 +132,7 @@ public sealed class RuntimeRetirementTests
         }
         finally
         {
-            pending.work.TrySetResult();
+            work.TrySetResult();
             host.Dispose();
             if (Directory.Exists(root))
             {
@@ -148,12 +141,16 @@ public sealed class RuntimeRetirementTests
         }
     }
 
+    [RuntimeModule("tests.pending", backend = typeof(TaskCompletionSource))]
     private sealed class PendingSubsystem : RuntimeModule
     {
-        internal TaskCompletionSource work { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool stopped { get; private set; }
 
-        protected override void OnStart(RuntimeContext context) => lifetime.Track(work.Task);
+        protected override void OnStart(RuntimeContext context)
+        {
+            context.resources.Own(context.backends.Get<Resource>());
+            lifetime.Track(context.backends.Get<TaskCompletionSource>().Task);
+        }
 
         protected override void OnStop(RuntimeContext context) => stopped = true;
     }
@@ -170,21 +167,11 @@ public sealed class RuntimeRetirementTests
         internal int disposeCount { get; private set; }
     }
 
-    private sealed class FailingFactory(
+    private sealed record StartupFailure(
         Resource resource,
-        bool hostLifetime,
         bool failAttach
     ) {
         internal bool observedRetainedResource;
-
-        internal RuntimeModuleRegistration Bind()
-            => new(
-                new RuntimeModuleAttribute("tests.failure")
-                {
-                    lifetime = hostLifetime ? RuntimeModuleLifetime.Host : RuntimeModuleLifetime.Session
-                },
-                Create
-            );
 
         internal async Task DrainAsync(CancellationToken cancellationToken)
         {
@@ -195,37 +182,37 @@ public sealed class RuntimeRetirementTests
             catch (OperationCanceledException) { }
             observedRetainedResource = !resource.disposed;
         }
+    }
 
-        private RuntimeModule Create(RuntimeContext context)
+    [RuntimeModule("tests.failure.host", lifetime = RuntimeModuleLifetime.Host, backend = typeof(StartupFailure))]
+    private sealed class HostFailure : FailingSubsystem;
+
+    [RuntimeModule("tests.failure.session", backend = typeof(StartupFailure))]
+    private sealed class SessionFailure : FailingSubsystem;
+
+    private abstract class FailingSubsystem : RuntimeModule
+    {
+        protected override void OnStart(RuntimeContext context)
         {
-            context.resources.Own(resource);
-            if (failAttach)
-            {
-                return new FailingSubsystem(this, resource);
-            }
-            context.resources.Track(DrainAsync(context.resources.cancellationToken));
+            StartupFailure failure = context.backends.Get<StartupFailure>();
+            context.resources.Own(failure.resource);
+            LifetimeScope scope = failure.failAttach ? lifetime : context.resources;
+            scope.Track(failure.DrainAsync(scope.cancellationToken));
             throw new InvalidOperationException("startup failure");
         }
 
-        private sealed class FailingSubsystem(
-            FailingFactory factory,
-            Resource resource
-        ) : RuntimeModule
-        {
-            protected override void OnStart(RuntimeContext context)
-            {
-                lifetime.Track(factory.DrainAsync(lifetime.cancellationToken));
-                throw new InvalidOperationException("startup failure");
-            }
-
-            protected override void OnStop(RuntimeContext context) => Assert.False(resource.disposed);
-        }
+        protected override void OnStop(RuntimeContext context) => Assert.False(context.backends.Get<StartupFailure>().resource.disposed);
     }
 
+    private sealed record StopState(Resource resource);
+
+    [RuntimeModule("tests.stop", backend = typeof(StopState))]
     private sealed class StopPendingSubsystem : RuntimeModule
     {
         internal bool ready;
         internal int stopAttempts;
+
+        protected override void OnStart(RuntimeContext context) => context.resources.Own(context.backends.Get<StopState>().resource);
 
         protected override void OnStop(RuntimeContext context)
         {

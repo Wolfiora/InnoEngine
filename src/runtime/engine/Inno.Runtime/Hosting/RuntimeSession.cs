@@ -398,10 +398,7 @@ public sealed partial class RuntimeSession : IDisposable
             options.kind == RuntimeSessionKind.Edit
         );
         m_modules = new RuntimeModulePipeline(context, m_host.retirementTimeout, m_host.generations);
-        m_modules.Start([
-            RuntimeModuleRegistration.Create(static () => new SceneRuntimeModule()),
-            .. options.createModules(this)
-        ], [scenes, ..options.createBackends(this)]);
+        m_modules.Start([scenes, ..options.createBackends(this)]);
     }
 
     internal void DisposeFromHost() => Retire();
@@ -558,9 +555,8 @@ public sealed partial class RuntimeSession : IDisposable
             jobExecutionMode = options.jobExecutionMode,
             jobWorkerCount = options.jobWorkerCount,
             randomSeed = options.randomSeed,
-            createBackends = options.createBackends,
-            createModules = options.createModules
-                            ?? throw new ArgumentException("Runtime module bindings cannot be null.", nameof(options)),
+            createBackends = options.createBackends
+                             ?? throw new ArgumentException("Runtime backend provider cannot be null.", nameof(options)),
             referenceResolvers = options.referenceResolvers?.ToArray()
                                  ?? throw new ArgumentException("Runtime reference resolvers cannot be null.", nameof(options))
         };

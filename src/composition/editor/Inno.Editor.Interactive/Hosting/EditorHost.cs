@@ -410,7 +410,6 @@ internal sealed class EditorHost : ShellHost
                                             engine
                                         ) => createPlayContentCompiler(assets, engine.serialization, engine.types)
                                         : null,
-            createModules = _ => m_composition.CreateSessionModules(),
             createBackends = owner => CreateLocalEditorBackends(
                 productAudio ?? throw new InvalidOperationException("The Editor audio host is not initialized."),
                 inputSource,
@@ -592,7 +591,7 @@ internal sealed class EditorHost : ShellHost
             targetArtifacts: renderArtifacts,
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline(m_composition.CreateHostModules(), [renderBackend]);
+        RuntimeModulePipeline hostPipeline = engineHost.CreateHostPipeline([renderBackend]);
         RenderRuntime renderingLayer = hostPipeline.Get<RenderRuntime>();
         m_rendering = renderingLayer;
         m_resources.Register(hostPipeline.Dispose);
@@ -640,11 +639,6 @@ internal sealed class EditorHost : ShellHost
                 {
                     execution = playLoop.execution,
                     inputs = viewportInputs,
-                    createModules = (
-                        _,
-                        _,
-                        _
-                    ) => m_composition.CreateSessionModules(),
                     createBackends = (
                         owner,
                         resources,

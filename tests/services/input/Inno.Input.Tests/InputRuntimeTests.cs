@@ -223,11 +223,7 @@ public sealed partial class InputRuntimeTests
             applicationID = "tests.input",
             createLogSink = _ => new FileLogSink(Path.Combine(Path.Combine(root, "tests.input"), "Logs")),
             jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
-            createBackends = _ => [source.CreateBackend()],
-            createModules = owner => [
-                RuntimeModuleRegistration.Create(static () => new InputRuntime()),
-                RuntimeModuleRegistration.For(_ => new InputProbe(observations))
-            ]
+            createBackends = _ => [source.CreateBackend(), observations]
         };
 
         using (RuntimeSession session = host.CreateSession(options))
@@ -318,12 +314,12 @@ public sealed partial class InputRuntimeTests
         Assert.Equal(1, prior.controls["position"]);
     }
 
-    [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"])]
-    private sealed class InputProbe(List<bool> observations) : RuntimeModule
+    [RuntimeModule("tests.input.probe", dependencies = ["inno.runtime.input"], backend = typeof(List<bool>))]
+    private sealed class InputProbe : RuntimeModule
     {
-        protected override void OnUpdate(RuntimeContext context) => observations.Add(Input.IsKeyDown(KeyCode.Enter));
+        protected override void OnUpdate(RuntimeContext context) => context.backends.Get<List<bool>>().Add(Input.IsKeyDown(KeyCode.Enter));
 
         protected override void OnLateUpdate(RuntimeContext context)
-            => observations.Add(Input.WasKeyPressed(KeyCode.Enter));
+            => context.backends.Get<List<bool>>().Add(Input.WasKeyPressed(KeyCode.Enter));
     }
 }

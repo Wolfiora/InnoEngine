@@ -108,14 +108,6 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         {
             execution = worker,
             inputs = inputs,
-            createModules = (
-                _,
-                _,
-                _
-            ) => [
-                RuntimeModuleRegistration.Create(static () => new InputRuntime()),
-                RuntimeModuleRegistration.Create(static () => new StorageRuntime())
-            ],
             createBackends = (
                 session,
                 resources,

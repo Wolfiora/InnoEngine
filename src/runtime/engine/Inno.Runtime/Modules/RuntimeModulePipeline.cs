@@ -84,16 +84,16 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             started.Add(entry.descriptor.id, (entry, started.Count + 1));
         }
         var visible = new Dictionary<string, Type>(StringComparer.Ordinal);
-        foreach (RuntimeModuleRegistration binding in m_extensions.ordered)
+        foreach (Binding binding in m_extensions.ordered)
         {
             RuntimeModuleID id = binding.descriptor.id;
-            Type? type = started.GetValueOrDefault(id).entry?.module.GetType() ?? binding.implementation;
-            if (type is not null && (!m_extensions.IsBuiltIn(binding) || type.IsVisible))
+            Type type = binding.implementation;
+            if (!binding.builtIn || type.IsVisible)
             {
                 visible.Add(id.value, type);
             }
         }
-        foreach (RuntimeModuleRegistration binding in m_extensions.ordered)
+        foreach (Binding binding in m_extensions.ordered)
         {
             RuntimeModuleDescriptor descriptor = binding.descriptor;
             if (!visible.TryGetValue(descriptor.id.value, out Type? type)) continue;
@@ -106,7 +106,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
                     type.Name,
                     type.FullName ?? type.Name,
                     assembly,
-                    m_extensions.IsBuiltIn(binding) ? "Built-in" : assembly,
+                    binding.builtIn ? "Built-in" : assembly,
                     active is null ? "Unavailable" : "Started",
                     descriptor.lifetime.ToString(),
                     position,
@@ -396,26 +396,18 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    internal void Start(
-        IReadOnlyList<RuntimeModuleRegistration> configuredBindings,
-        IReadOnlyList<object> backends
-    ) {
+    internal void Start(IReadOnlyList<object> backends)
+    {
         m_backends = new RuntimeBackendSet(backends);
-        ArgumentNullException.ThrowIfNull(configuredBindings);
         try
         {
-            m_extensions = new ExtensionRegistry(this, configuredBindings.ToArray());
-            RuntimeModuleRegistration[] ordered = m_extensions.ordered;
-            if (ordered.Any(binding => binding.descriptor.lifetime != m_context.lifetime))
-            {
-                throw new InvalidOperationException($"Module lifetime does not match its {m_context.lifetime} owner.");
-            }
+            m_extensions = new ExtensionRegistry(this);
             m_reporter = m_resources.Own(
                 m_context.diagnostics.CreateReporter(
                     new DiagnosticSource($"inno.runtime.modules.{m_context.identities.domainID}", "Runtime modules")
                 )
             );
-            m_entries = Activate(ordered, [], m_entries);
+            m_entries = Activate(m_extensions.ordered, [], m_entries);
             m_started = true;
         }
         catch
@@ -427,7 +419,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
 
     private void Attach(
         Entry entry,
-        RuntimeModuleRegistration binding
+        Binding binding
     ) {
         var context = new RuntimeContext(
             m_context.events,
@@ -441,8 +433,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
             m_backends,
             m_backends.TryGet(out IRuntimeContent? content) ? content : null
         );
-        entry.module = binding.Instantiate(context)
-                       ?? throw new InvalidOperationException($"Runtime module binding '{entry.descriptor.id}' returned null.");
+        entry.module = (RuntimeModule)binding.catalog.CreateInstance(binding.implementation);
         entry.module.Attach(context);
         entry.isAttached = true;
     }
@@ -542,10 +533,10 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    private static DependencyGraph<string> BuildGraph(IReadOnlyList<RuntimeModuleRegistration> bindings)
+    private static DependencyGraph<string> BuildGraph(IReadOnlyList<Binding> bindings)
     {
-        var byID = new Dictionary<string, RuntimeModuleRegistration>();
-        foreach (RuntimeModuleRegistration binding in bindings)
+        var byID = new Dictionary<string, Binding>();
+        foreach (Binding binding in bindings)
         {
             ArgumentNullException.ThrowIfNull(binding);
             RuntimeModuleDescriptor descriptor = binding.descriptor;
@@ -563,7 +554,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         {
             graph.AddNode(id);
         }
-        foreach (RuntimeModuleRegistration binding in bindings)
+        foreach (Binding binding in bindings)
         {
             foreach (RuntimeModuleID dependency in binding.descriptor.dependencies)
             {
@@ -584,8 +575,8 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
     }
 
     private static int CompareBindings(
-        RuntimeModuleRegistration left,
-        RuntimeModuleRegistration right
+        Binding left,
+        Binding right
     ) {
         int order = left.descriptor.order.CompareTo(right.descriptor.order);
         return order != 0

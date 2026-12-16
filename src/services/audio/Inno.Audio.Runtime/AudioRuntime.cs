@@ -16,7 +16,7 @@ namespace Inno.Audio.Runtime;
 /// <summary>
 /// Owns playback scheduling, clip retention, mixer generations, and content synchronization.
 /// </summary>
-[RuntimeModule("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"])]
+[RuntimeModule("inno.runtime.audio", order = 500, dependencies = ["inno.runtime.scene"], backend = typeof(AudioBackend))]
 public sealed class AudioRuntime : RuntimeModule, IAudioService
 {
     private readonly AudioExecutionContext m_audioExecutionContext = new();

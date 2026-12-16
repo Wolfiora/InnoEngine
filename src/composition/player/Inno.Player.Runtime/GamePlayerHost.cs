@@ -283,7 +283,6 @@ internal sealed class GamePlayerHost : ShellHost
             applicationID = manifest.applicationId,
             contentStore = m_content,
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
-            createModules = _ => m_composition.CreateSessionModules(),
             createBackends = owner =>
             {
                 m_settings = new RuntimeProjectSettings().Open(
@@ -335,7 +334,7 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
-        Inno.Runtime.RuntimeModulePipeline hostPipeline = m_engine.CreateHostPipeline(m_composition.CreateHostModules(), [renderBackend]);
+        Inno.Runtime.RuntimeModulePipeline hostPipeline = m_engine.CreateHostPipeline([renderBackend]);
         m_rendering = hostPipeline.Get<RenderRuntime>();
         UseHostPipeline(hostPipeline);
         using (settings.EnterExecutionScope())

@@ -11,12 +11,12 @@ namespace Inno.Runtime;
 public sealed partial class RuntimeModulePipeline
 {
     private List<Entry> Activate(
-        RuntimeModuleRegistration[] registrations,
+        Binding[] registrations,
         Dictionary<string, Entry> active,
         List<Entry> release
     ) {
         DependencyGraph<string> graph = BuildGraph(registrations);
-        Dictionary<string, RuntimeModuleRegistration> byID = registrations.ToDictionary(item => item.descriptor.id.value);
+        Dictionary<string, Binding> byID = registrations.ToDictionary(item => item.descriptor.id.value);
         var unavailable = new HashSet<string>();
         string? starting = null;
         foreach ((string id, Entry entry) in active)
@@ -64,7 +64,7 @@ public sealed partial class RuntimeModulePipeline
         Entry? StartOne(string id)
         {
             if (active.TryGetValue(id, out Entry? existing)) return existing;
-            if (unavailable.Contains(id) || !byID.TryGetValue(id, out RuntimeModuleRegistration? registration))
+            if (unavailable.Contains(id) || !byID.TryGetValue(id, out Binding? registration))
             {
                 return null;
             }

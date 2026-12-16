@@ -70,12 +70,7 @@ internal sealed class PlayProbe(
         var previews = new EditorPreviewOptions
         {
             execution = loop.execution,
-            inputs = routing,
-            createModules = static (
-                _,
-                _,
-                _
-            ) => []
+            inputs = routing
         };
         var options = new RuntimeSessionOptions { kind = RuntimeSessionKind.Play, applicationID = "inno.editor.play" };
         using EditorInteractionRuntime runtime = product.CreateInteractionRuntime(
