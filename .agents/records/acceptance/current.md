@@ -2,6 +2,14 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Host, session and editor module ownership
+
+Windows x64 Debug, engine source through `44dca67e4` against `a96a3e4c6`. Each EngineHost owns one shared pipeline. Sessions have independent runtime modules and explicitly look up host services. Editor features keep their editor lifecycle. Device binding reuses the module discovery and retirement path. The inspector separates all three owners. No platform adapter, mixer, scene editing, Undo or menu behavior changed.
+
+The focused runs passed 74 runtime tests, 67 rendering runtime tests, 92 editor runtime tests, two installed plugin contract cases and three editor composition cases. The initial Player retirement failures exposed an incomplete static fixture catalog. Including the default engine manifest restored discovery of the text module without changing the expected release order. Interactive Editor and Avalonia built. Source architecture passed with 266 project owners and 33 changed C# files after adding four XML comments. Selected compiled API verification passed for runtime contracts, runtime and rendering runtime. The final XML-only additions do not affect executable behavior.
+
+Local evidence is under `artifacts/module-split-a96a3e4c6`. The two earlier frozen shard plans were invalidated by a deletion moving out of the index and subsequent style edits. Direct verification used the final sources. No complete validation matrix, native device coverage, manual inspector layout or interaction review, Docs export or website deployment is claimed.
+
 ## Scene/Play authoring boundary
 
 A01 on macOS ARM64 Debug. The typed operations introduced in `efa1f7c95` and the selection dispatcher in `a57d1a41e` now also cover Transform, single properties, component copying and animation parameters. The Edit host verified rename, stale input and Undo. Paused Play retained the captured coordinate space after the caller changed the assignment and rejected the unsupported request in both Query and SubmitAsync. Input array replacement did not redirect a property write. The paired edit still detected stale input after Undo. All 13 reload tests, 68 interaction tests, the focused host test, 302-source validation and selected compiled API validation passed. Mixed operations remain unavailable.
