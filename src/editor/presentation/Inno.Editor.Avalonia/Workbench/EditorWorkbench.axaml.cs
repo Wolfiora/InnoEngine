@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -47,7 +46,6 @@ internal sealed partial class EditorWorkbench : UserControl
     private readonly AvaloniaWorkbenchDock m_dock;
     private readonly AvaloniaHierarchy m_hierarchy;
     private readonly AvaloniaInspector m_inspector;
-    private readonly AvaloniaInspector m_moduleInspector;
     private readonly AvaloniaEditorModules m_editorModules;
     private double m_hierarchyWeight = 256;
     private double m_inspectorWeight = 304;
@@ -98,36 +96,26 @@ internal sealed partial class EditorWorkbench : UserControl
             ) => Execute(request, selectResult: selectResult),
             message => Status.Text = message
         );
-        m_inspector = CreateInspector();
-        m_moduleInspector = CreateInspector();
-        m_moduleInspector.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
         m_editorModules = new AvaloniaEditorModules(
             runtime => DescribeModules(context, runtime),
-            id =>
-            {
-                m_moduleInspector.FinishInspectorEdit();
-                m_moduleInspector.ClearPropertyDrawers();
-                return id is not null && m_moduleInspector.TryRefreshModule(ModulesPanel.SELECTION_PREFIX + id)
-                       ? m_moduleInspector.panel
-                       : null;
-            }
+            key => m_pending.Enqueue(() => SelectModule(key))
         );
-        AvaloniaInspector CreateInspector()
-            => new(
-                context,
-                interactions,
-                presentation,
-                m_pending.Enqueue,
-                (
-                    request,
-                    confirmation
-                ) => Execute(request, confirmation),
-                () => m_refreshPending = true,
-                () => Status.Text,
-                message => Status.Text = message,
-                m_fileBrowser.ResolveDraggedAsset,
-                OpenCodeAsset
-            );
+        m_inspector = new AvaloniaInspector(
+            context,
+            interactions,
+            presentation,
+            m_pending.Enqueue,
+            (
+                request,
+                confirmation
+            ) => Execute(request, confirmation),
+            () => m_refreshPending = true,
+            () => Status.Text,
+            message => Status.Text = message,
+            m_fileBrowser.ResolveDraggedAsset,
+            OpenCodeAsset,
+            m_editorModules
+        );
         this.sceneView = scene;
         this.gameView = game;
         m_dock = new AvaloniaWorkbenchDock(
@@ -230,10 +218,6 @@ internal sealed partial class EditorWorkbench : UserControl
 
     internal void Disconnect()
     {
-        m_moduleInspector.FinishInspectorEdit();
-        m_moduleInspector.ClearPropertyDrawers();
-        m_moduleInspector.DisposeAnimationInspector();
-        m_moduleInspector.DisposeShaderInspector();
         m_inspector.FinishInspectorEdit();
         m_inspector.ClearPropertyDrawers();
         m_inspector.UpdatePropertyProjection(null);
@@ -296,6 +280,14 @@ internal sealed partial class EditorWorkbench : UserControl
             }
         }
         AdvanceWorkspaceToolbar();
+        string? selected = SelectedModule();
+        string? locked = m_inspector.lockedModule;
+        if (m_editorModules.Refresh(selected, locked is not null) || m_selectionVersion != m_interactions.selection.version)
+        {
+            if (selected is not null && !m_editorModules.Contains(selected)) m_interactions.SetSelection(null);
+            if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
+            if (selected is not null || locked is not null) m_refreshPending = true;
+        }
         m_inspector.AdvancePropertyDrawers(
             m_hierarchy.IsEnabled && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
         );
@@ -316,8 +308,6 @@ internal sealed partial class EditorWorkbench : UserControl
         AdvancePanels(context, panels);
         m_inspector.AdvanceShaderInspector();
         m_inspector.AdvanceAnimationAssetInspector();
-        m_moduleInspector.AdvancePropertyDrawers(m_editorModules.IsEffectivelyVisible);
-        m_editorModules.Refresh();
         AdvanceMenu();
         if (m_progressWindow is null)
         {
@@ -352,6 +342,22 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             m_statistics.Advance(context);
         }
+    }
+
+    private string? SelectedModule()
+        => m_interactions.selection.selectedTarget is string key && key.StartsWith(ModulesPanel.SELECTION_PREFIX, StringComparison.Ordinal)
+           ? key
+           : null;
+
+    private void SelectModule(string? key)
+    {
+        if (key is null && SelectedModule() is null) return;
+        if (key is not null && !m_editorModules.Read().Any(row => m_editorModules.KeyFor(row) == key))
+        {
+            return;
+        }
+        m_inspector.FinishInspectorEdit();
+        m_interactions.SetSelection(key);
     }
 
     private IReadOnlyList<EditorModuleInfo> DescribeModules(

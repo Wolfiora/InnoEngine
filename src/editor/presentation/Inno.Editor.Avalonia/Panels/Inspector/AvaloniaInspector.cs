@@ -75,8 +75,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Func<string?> readStatus,
         Action<string?> reportStatus,
         Func<DragEventArgs, Guid?> resolveAssetDrag,
-        Action<EditorObjectReference> openSource
+        Action<EditorObjectReference> openSource,
+        AvaloniaEditorModules modules
     ) {
+        m_modules = modules;
         m_context = context;
         m_interactions = interactions;
         m_contentControls = new AvaloniaContentControls(interactions);
