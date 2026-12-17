@@ -25,7 +25,9 @@ internal sealed class EditorProjectLauncher(string[] arguments)
         CancellationToken cancellationToken
     ) {
         string executable = Environment.ProcessPath ?? throw new InvalidOperationException("The Editor executable path is unavailable.");
-        var start = new ProcessStartInfo(executable);
+        // The previous Editor's terminal can close as soon as the handoff completes.
+        // Keep the new desktop independent of that console and its close signal.
+        var start = new ProcessStartInfo(executable) { CreateNoWindow = true };
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
         {
             start.ArgumentList.Add(typeof(Program).Assembly.Location);

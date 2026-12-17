@@ -2,6 +2,14 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Editor project handoff on Windows
+
+Engine base `02bd6832fba3ce8f30a6b7948f5f5fdef3fe689a`, EditorProjectLauncher.cs blob `d3c85341027e33a7351537eb7cc57558e5c1a28b`. Windows x64, .NET SDK 10.0.402. Debug Editor assembly SHA-256 `2711BABB6B93A65E8DAD2969AA3B78F50E62A143F98C2239E6880B77CDD6C058`.
+
+- The original Editor ran the FlappyBird copy for 300 desktop frames. Closing a Windows pseudoconsole after the first frame terminated an inheriting Editor with code 0xC000013A without normal shutdown. With CreateNoWindow enabled the Editor completed 360 frames after the same terminal closure. The initial shell probe could not run a script file under the local execution policy. The comparison used direct process launches.
+- The rebuilt Editor completed 450 frames and exited with code zero. A .NET 10 probe used the updated process settings and the attached CLI received successful catalog responses from the same session before and after terminal closure. This isolates console lifetime. The Rider picker sequence and the original process exit code were not observed directly.
+- Local Debug build succeeded with cache maintenance deferred. Style reported zero findings and source architecture evaluated 267 projects. Full product validation, other platforms and remote CI were not run.
+
 ## Game viewport focus and pointer delivery
 
 Engine base `0adcafd15c7ef8870fa16535e3539551f8d2b47a`, Git tree before evidence `cad2a081ed259692615083a9007e795379f80d1f`. Windows x64, SDK 10.0.402. The companion inputs are unchanged from the Rendering2D acceptance below.
