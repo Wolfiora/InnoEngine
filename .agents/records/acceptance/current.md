@@ -2,6 +2,15 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Game viewport focus and pointer delivery
+
+Engine base `0adcafd15c7ef8870fa16535e3539551f8d2b47a`, Git tree before evidence `cad2a081ed259692615083a9007e795379f80d1f`. Windows x64, SDK 10.0.402. The companion inputs are unchanged from the Rendering2D acceptance below.
+
+- The previous sequence captured focus while drawing the previous image, then routed the queued press before updating that snapshot. This could lose the first press when entering Game. Only eligible images from the last presentation participate. The Avalonia context re-reads focus, hover and bounds before the host dispatches the queued events. Detached controls are removed. The existing input endpoint retains ownership of scaling, capture, releases and virtual focus.
+- The headless Avalonia window test delivered a down/up pair through the real window listeners, including a handled press that acquired focus. Position preceded both edges. This test uses a focusable surface and does not instantiate the complete workbench. The 3 window tests and 25 input tests passed. The latter cover focus transfer, occlusion, consumed edges, off-image release, coordinates and avoiding double scaling. Source architecture checked 267 projects and 3 changed files.
+- The incremental build initially lacked an Avalonia reference assembly. The dependency build passed with automatic cache maintenance deferred. The installed Avalonia and Interactive binaries matched their Windows x64 outputs. Both seeded FlappyBird tests passed. A separate persistent CLI client clicked Play and Try Again at 1198 x 674. After the first fall the glow was off, the restart enabled it and moved the hierarchy revision from 166 to 206, and the next fall disabled it again. Exit acknowledged frame 460 and returned to Ready.
+- The CLI injects virtual input downstream of Avalonia. No single test exercised hardware input through the whole workbench to Canvas. Physical clicks at the user's DPI, the full validation matrix and remote CI remain unverified.
+
 ## Isolated Scene authoring and integrated Rendering2D
 
 Windows x64, SDK 10.0.402, D3D11. Engine baseline `18d0c900705a7aecb799e27698b28d123c57b6be`. Git tree before this evidence entry `c5c6b6f8d4c8d841ce4db772b002a6df7f7a328d`. Companion Rendering2D commit `8ea2b6b`, FlappyBird input tree `3698b81103c41742559595dcad14475be2272d17`. Package SHA-256 `9a1bda109196c514b87755166550773419afb630b377f445ca30c17b0e19ad46`.

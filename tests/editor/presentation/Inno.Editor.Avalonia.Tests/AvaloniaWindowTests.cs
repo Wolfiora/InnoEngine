@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Xunit;
 using Inno.Adapter.Platform;
@@ -16,6 +17,13 @@ namespace Inno.Editor.Avalonia.Tests;
 
 public sealed class AvaloniaWindowTests
 {
+    [Fact]
+    public async Task FirstClickReportsWindowPositionBeforeEachButtonEdgeEvenWhenTheControlHandlesIt()
+    {
+        using HeadlessUnitTestSession session = HeadlessUnitTestSession.StartNew(typeof(Application));
+        await session.Dispatch(ExerciseFirstClick, CancellationToken.None);
+    }
+
     [Fact]
     public async Task InputMethodOwnsProcessedKeysUntilReleaseAfterCommit()
     {
@@ -28,6 +36,46 @@ public sealed class AvaloniaWindowTests
     {
         using HeadlessUnitTestSession session = HeadlessUnitTestSession.StartNew(typeof(Application));
         await session.Dispatch(ExerciseWindows, CancellationToken.None);
+    }
+
+    private void ExerciseFirstClick()
+    {
+        List<Window> hosts = [];
+        var provider = new AvaloniaPlatformProvider(host =>
+        {
+            hosts.Add(host);
+            return (new PlatformNativeHandles(hosts.Count), null);
+        });
+        using IPlatformApplication application = provider.CreateApplication();
+        using IPlatformWindow window = application.CreateWindow(new PlatformWindowOptions());
+        Window host = Assert.Single(hosts);
+        var surface = new Border { Background = Brushes.Black, Focusable = true, Margin = new Thickness(10) };
+        host.Content = surface;
+        surface.PointerPressed += (
+            _,
+            args
+        ) =>
+        {
+            surface.Focus();
+            args.Handled = true;
+        };
+        Dispatcher.UIThread.RunJobs();
+        Drain(application);
+
+        host.MouseDown(new Point(45, 70), MouseButton.Left, RawInputModifiers.None);
+        host.MouseUp(new Point(46, 71), MouseButton.Left, RawInputModifiers.None);
+
+        Assert.True(surface.IsFocused);
+        List<Event> events = Drain(application);
+        MouseButtonPressedEvent press = Assert.Single(events.OfType<MouseButtonPressedEvent>());
+        MouseButtonReleasedEvent release = Assert.Single(events.OfType<MouseButtonReleasedEvent>());
+        Assert.Equal(window.windowID, press.windowID);
+        Assert.Equal(window.windowID, release.windowID);
+        Assert.True(events.IndexOf(press) < events.IndexOf(release));
+        MouseMovedEvent down = Assert.IsType<MouseMovedEvent>(events[events.IndexOf(press) - 1]);
+        MouseMovedEvent up = Assert.IsType<MouseMovedEvent>(events[events.IndexOf(release) - 1]);
+        Assert.Equal((45f, 70f), (down.x, down.y));
+        Assert.Equal((46f, 71f), (up.x, up.y));
     }
 
     private void ExerciseInputMethod()
