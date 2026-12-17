@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Scene behavior ownership
+
+Windows x64 Debug against `a0d08b001` (merge of #147). The staged source and test tree before this record was `b96ed08dacabe73976d59ca63e617a2a25c14023`. Local logs and TRX files are under `artifacts/scene-behaviors-a0d08b001`.
+
+- GameBehavior owns attachment, reset and optional callbacks. GameSystem remains scene-owned. Transform is returned by base-type queries, cannot be disabled or removed separately, and follows the owning object's activation and destruction. Edit and isolated Play expose no activation control for it.
+- The first sandboxed test launch did not reach compilation. A bounded local MSBuild run completed. The installed plugin test initially failed with INNO2001 when two attachable types shared an ambiguous source. Splitting the fixture into matching source files with their own metadata restored normal identity assignment without changing compiler rules or assertions.
+- 137 distinct targeted tests passed without skips across Scene (66), Editor actions and isolated Play (6), history (38), icons (1), animation (1), Play Mode (19), scripting (4) and live script replacement and recovery (2). See `sceneLocal`, `app`, `history`, `icons`, `runtime`, `play`, `scriptFinal` and `live`.
+- The first source check identified seven XML ordering and formatting violations. After correction and the fixture change, `archAfterFixture.log` confirms architecture validation across 266 projects and style, naming and XML checks for 86 changed sources. Compiled API validation passed for all eight changed source projects in `prmeta.log`. The scene benchmark, Avalonia and the Editor automation integration project built successfully. Unrelated xUnit analyzer warnings remain. Editor cache maintenance deferred without retiring any artifacts.
+- The initial impact plan selected 59 owners and 100 checks. This is targeted evidence. Full product and platform validation, GUI automation and visual inspection, performance runs and Docs export remain unverified.
+
 ## Module ownership and product audio configuration
 
 Windows x64 Debug on PR #147, source `f75197e70` following `c28019fb1` against master `a96a3e4c6`. Evidence is under `artifacts/module-ownership-c28019fb1`.

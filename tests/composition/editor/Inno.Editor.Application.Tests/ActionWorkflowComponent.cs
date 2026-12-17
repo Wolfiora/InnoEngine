@@ -7,7 +7,7 @@ using Inno.Scene;
 namespace Inno.Editor.Application.Tests;
 
 [StableTypeID("c6b77335-ec60-4317-9a6a-d6556746a7a3")]
-public sealed class ActionWorkflowComponent : GameComponent
+public sealed class ActionWorkflowComponent : GameBehavior
 {
     private int m_amount;
 

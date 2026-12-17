@@ -7,7 +7,7 @@ using Inno.Scene;
 namespace Inno.Editor.Application.Tests;
 
 [StableTypeID("fc0e0558-746d-4527-b322-afb5eb7fec77")]
-public sealed class PropertyQueryComponent : GameComponent
+public sealed class PropertyQueryComponent : GameBehavior
 {
     [SerializableProperty]
     public TextAsset? text { get; set; }

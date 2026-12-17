@@ -34,7 +34,7 @@ public sealed partial class AnimationDocuments
         ) {
             yield break;
         }
-        foreach (GameComponent component in owner.GetComponents().DistinctBy(component => component.GetType()))
+        foreach (GameBehavior component in owner.GetComponents().DistinctBy(component => component.GetType()))
         {
             Type type = component.GetType();
             if (!m_types.TryGetTypeRef(type, out TypeRef reference))
@@ -49,7 +49,7 @@ public sealed partial class AnimationDocuments
                 }
                 InspectionPropertyState inspection = m_inspectionMetadata.Describe(component, member.name);
                 if (inspection.isReadOnly
-                    || !SceneQueries.IsInspectorPropertyRowVisible(SceneObjectKind.Component, component is GameBehavior, inspection)
+                    || !SceneQueries.IsInspectorPropertyRowVisible(SceneObjectKind.Component, hasActivationControl: true, inspection)
                 ) {
                     continue;
                 }
@@ -119,7 +119,7 @@ public sealed partial class AnimationDocuments
         GameObject? owner = targets.LastOrDefault() switch
         {
             GameObject { isRuntimeValid: true } item => item,
-            GameComponent { isDestroyed: false } component => component.gameObject,
+            GameBehavior { isDestroyed: false } component => component.gameObject,
             _ => null
         };
         return owner is not null && workspace.scenes.Contains(owner.scene) ? owner : null;
@@ -166,7 +166,7 @@ public sealed partial class AnimationDocuments
             {
                 return staged;
             }
-            GameComponent? target = FindCaptureTarget();
+            GameBehavior? target = FindCaptureTarget();
             if (target is null)
             {
                 throw new InvalidOperationException($"Select a scene object with {componentType.Name} to record {member.name}.");
@@ -195,7 +195,7 @@ public sealed partial class AnimationDocuments
             ) {
                 return null;
             }
-            GameComponent? target = key is null ? FindCaptureTarget() : null;
+            GameBehavior? target = key is null ? FindCaptureTarget() : null;
             if (key is null && target is null)
             {
                 return null;
@@ -209,11 +209,11 @@ public sealed partial class AnimationDocuments
 
         private Type valueType => channel?.valueType ?? member.type;
 
-        private GameComponent? FindCaptureTarget()
+        private GameBehavior? FindCaptureTarget()
             => GetSelectedObject(context)?.GetComponents()
                 .FirstOrDefault(component => component.GetType() == componentType);
 
-        private object? ReadTargetValue(GameComponent target) => channel is null ? member.GetValue(target) : channel.read(target, member);
+        private object? ReadTargetValue(GameBehavior target) => channel is null ? member.GetValue(target) : channel.read(target, member);
 
         private AnimationExtensionValue Capture(object? value)
             => binding.Capture(documents.m_serialization, documents.m_assets, valueType, value);

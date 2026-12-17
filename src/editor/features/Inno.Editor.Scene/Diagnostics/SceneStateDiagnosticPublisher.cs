@@ -25,7 +25,7 @@ internal sealed class SceneStateDiagnosticPublisher
         {
             foreach (GameObject gameObject in scene.GetObjects())
             {
-                foreach (MissingGameComponent missing in gameObject.GetComponents().OfType<MissingGameComponent>())
+                foreach (MissingGameBehavior missing in gameObject.GetComponents().OfType<MissingGameBehavior>())
                 {
                     manifest ??= authoring?.manifest;
                     if (SceneQueries.FindDeclaration(manifest, missing.missingType, SceneObjectKind.Component) is not null)

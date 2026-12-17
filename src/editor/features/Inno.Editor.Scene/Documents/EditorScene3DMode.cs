@@ -205,7 +205,7 @@ internal sealed class EditorScene3DMode(
             {
                 GameObject gameObject when !gameObject.isDestroyed => gameObject.transform,
                 Transform selected when !selected.isDestroyed => selected,
-                GameComponent component when !component.isDestroyed => component.transform,
+                GameBehavior component when !component.isDestroyed => component.transform,
                 _ => null
             };
             return transform is not null && queries.FindHierarchyTarget(EditorObjectReference.Capture(transform)) is not null

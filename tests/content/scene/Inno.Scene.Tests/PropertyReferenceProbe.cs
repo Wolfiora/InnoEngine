@@ -6,7 +6,7 @@ using Inno.Extensibility.Types;
 namespace Inno.Scene.Tests;
 
 [StableTypeID("486290eb-6cc4-4a96-918a-c8022f51ad85")]
-internal sealed class PropertyReferenceProbe : GameComponent
+internal sealed class PropertyReferenceProbe : GameBehavior
 {
     [SerializableProperty(order = -1)]
     public int trigger
@@ -23,7 +23,7 @@ internal sealed class PropertyReferenceProbe : GameComponent
     public GameObject? targetObject { get; set; }
 
     [SerializableProperty]
-    public GameComponent? targetComponent { get; set; }
+    public GameBehavior? targetComponent { get; set; }
 
     [SerializableProperty]
     public GameSystem? targetSystem { get; set; }

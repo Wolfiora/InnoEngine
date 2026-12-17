@@ -334,7 +334,7 @@ public sealed class ScriptAuthoringWorker
                 }
             }
             AuthoringElementKind kind = AuthoringElementKind.None;
-            if (typeof(GameComponent).IsAssignableFrom(type))
+            if (typeof(GameBehavior).IsAssignableFrom(type))
             {
                 kind = AuthoringElementKind.Component;
             }

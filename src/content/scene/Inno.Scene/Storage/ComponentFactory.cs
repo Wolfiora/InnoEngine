@@ -8,16 +8,16 @@ namespace Inno.Scene;
 /// </summary>
 internal sealed class ComponentFactory
 {
-    internal GameComponent Create(
+    internal GameBehavior Create(
         Type componentType,
         TypeCacheSnapshot types
     ) {
         ArgumentNullException.ThrowIfNull(componentType);
         ArgumentNullException.ThrowIfNull(types);
-        if (!typeof(GameComponent).IsAssignableFrom(componentType) || componentType.IsAbstract || !componentType.IsClass)
+        if (!typeof(GameBehavior).IsAssignableFrom(componentType) || componentType.IsAbstract || !componentType.IsClass)
         {
-            throw new ArgumentException($"Type '{componentType.FullName}' is not a concrete GameComponent.", nameof(componentType));
+            throw new ArgumentException($"Type '{componentType.FullName}' is not a concrete GameBehavior.", nameof(componentType));
         }
-        return (GameComponent)types.CreateInstance(componentType);
+        return (GameBehavior)types.CreateInstance(componentType);
     }
 }

@@ -6,8 +6,8 @@ namespace Inno.Scene;
 
 internal sealed record RestoredSceneGraph(
     IReadOnlyDictionary<Guid, GameObject> objects,
-    IReadOnlyDictionary<Guid, GameComponent> components,
-    IReadOnlyList<(GameComponent component, byte[] state)> componentStates,
+    IReadOnlyDictionary<Guid, GameBehavior> components,
+    IReadOnlyList<(GameBehavior component, byte[] state)> componentStates,
     IReadOnlyList<EngineObject> missingPlaceholders,
     IReadOnlyList<KeyValuePair<Guid, Guid>> missingReferenceAliases
 );

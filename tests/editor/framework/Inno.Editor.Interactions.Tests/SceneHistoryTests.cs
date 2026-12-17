@@ -133,7 +133,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.Equal(10, component.value);
         Assert.Same(scene, IdentityAllocator.current.Get<GameScene>(sceneID));
         Assert.Same(gameObject, IdentityAllocator.current.Get<GameObject>(objectID));
-        Assert.Same(component, IdentityAllocator.current.Get<GameComponent>(componentID));
+        Assert.Same(component, IdentityAllocator.current.Get<GameBehavior>(componentID));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Equal(25, component.value);
     }
@@ -224,9 +224,9 @@ public sealed partial class SceneHistoryTests : IDisposable
         HistoryComponent first = AddTrackedElement<HistoryComponent>(gameObject, SceneActionIDs.ADD_COMPONENT);
         Guid firstID = first.identity.persistentID;
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Null(IdentityAllocator.current.Get<GameComponent>(firstID));
+        Assert.Null(IdentityAllocator.current.Get<GameBehavior>(firstID));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        HistoryComponent restoredFirst = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameComponent>(firstID));
+        HistoryComponent restoredFirst = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameBehavior>(firstID));
         Assert.NotSame(first, restoredFirst);
         Assert.Equal(7, restoredFirst.value);
         HistoryComponent second = AddTrackedElement<HistoryComponent>(gameObject, SceneActionIDs.ADD_COMPONENT);
@@ -248,11 +248,11 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.Equal(7, restoredFirst.value);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.Equal(99, restoredFirst.value);
-        Assert.Same(restoredFirst, IdentityAllocator.current.Get<GameComponent>(firstID));
+        Assert.Same(restoredFirst, IdentityAllocator.current.Get<GameBehavior>(firstID));
         RemoveTrackedElement(restoredFirst, SceneActionIDs.REMOVE_COMPONENT);
-        Assert.Null(IdentityAllocator.current.Get<GameComponent>(firstID));
+        Assert.Null(IdentityAllocator.current.Get<GameBehavior>(firstID));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        HistoryComponent restoredAgain = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameComponent>(firstID));
+        HistoryComponent restoredAgain = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameBehavior>(firstID));
         Assert.Equal(99, restoredAgain.value);
     }
 
@@ -273,11 +273,11 @@ public sealed partial class SceneHistoryTests : IDisposable
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
         Assert.True(undo.succeeded, undo.message);
         HistoryAssetReferenceComponent restored = Assert.IsType<HistoryAssetReferenceComponent>(
-            IdentityAllocator.current.Get<GameComponent>(componentID)
+            IdentityAllocator.current.Get<GameBehavior>(componentID)
         );
         Assert.Same(asset, restored.asset);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.Null(IdentityAllocator.current.Get<GameComponent>(componentID));
+        Assert.Null(IdentityAllocator.current.Get<GameBehavior>(componentID));
     }
 
     [Fact]
@@ -299,7 +299,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         m_host.modules.generations.Wait();
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
         Assert.True(undo.succeeded, undo.message);
-        MissingGameComponent missing = Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(componentID));
+        MissingGameBehavior missing = Assert.IsType<MissingGameBehavior>(m_session.scenes.Find<GameBehavior>(componentID));
         int missingRuntimeID = Assert.IsType<int>(missing.identity.runtimeID);
         Assert.Equal(componentID, missing.identity.persistentID);
         File.WriteAllText(sourcePath, "shared recovery content");
@@ -309,7 +309,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         AssertRecoveredComponent(componentID, assetID, missingRuntimeID);
         EditorHistoryResult redo = m_runtime.interactions.history.Redo();
         Assert.True(redo.succeeded, redo.message);
-        Assert.Null(m_session.scenes.Find<GameComponent>(componentID));
+        Assert.Null(m_session.scenes.Find<GameBehavior>(componentID));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         AssertRecoveredComponent(componentID, assetID, missingRuntimeID);
         ReloadHistoryModule(install: false);
@@ -325,15 +325,15 @@ public sealed partial class SceneHistoryTests : IDisposable
         ReloadHistoryModule(install: false);
         m_host.modules.generations.Wait();
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        MissingGameComponent missing = Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(componentID));
+        MissingGameBehavior missing = Assert.IsType<MissingGameBehavior>(m_session.scenes.Find<GameBehavior>(componentID));
         AssertRejectedHistoryModule();
         m_host.modules.generations.Wait();
-        Assert.Same(missing, m_session.scenes.Find<GameComponent>(componentID));
+        Assert.Same(missing, m_session.scenes.Find<GameBehavior>(componentID));
         Assert.False(missing.missingType.IsValid(m_host.types));
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.Null(m_session.scenes.Find<GameComponent>(componentID));
+        Assert.Null(m_session.scenes.Find<GameBehavior>(componentID));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(componentID));
+        Assert.IsType<MissingGameBehavior>(m_session.scenes.Find<GameBehavior>(componentID));
     }
 
     [Fact]
@@ -347,7 +347,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         ReloadHistoryModule(install: false);
         m_host.modules.generations.Wait();
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        MissingGameComponent missing = Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(id));
+        MissingGameBehavior missing = Assert.IsType<MissingGameBehavior>(m_session.scenes.Find<GameBehavior>(id));
         int initialIndex = owner.GetComponentIndex(missing);
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
         SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(
@@ -360,7 +360,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         RemoveTrackedElement(missing, SceneActionIDs.REMOVE_COMPONENT);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.IsType<MissingGameComponent>(m_session.scenes.Find<GameComponent>(id));
+        Assert.IsType<MissingGameBehavior>(m_session.scenes.Find<GameBehavior>(id));
         IEditorSceneWorkspace documents = GetModule<IEditorSceneWorkspace>(m_runtime);
         documents.Save(scene, "Scenes");
         Assert.False(documents.IsDirty(scene));
@@ -431,7 +431,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         RemoveTrackedElement(targetComponent, SceneActionIDs.REMOVE_COMPONENT);
         EditorHistoryResult restoreComponentResult = m_runtime.interactions.history.Undo();
         Assert.True(restoreComponentResult.succeeded, restoreComponentResult.message);
-        HistoryComponent restoredComponent = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameComponent>(componentID));
+        HistoryComponent restoredComponent = Assert.IsType<HistoryComponent>(IdentityAllocator.current.Get<GameBehavior>(componentID));
         Assert.Same(restoredComponent, references.targetComponent);
         Assert.Equal(41, restoredComponent.value);
         Assert.True(
@@ -485,7 +485,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         );
         Assert.Contains("type", componentFailure.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("type", systemFailure.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Null(IdentityAllocator.current.Get<GameComponent>(componentID));
+        Assert.Null(IdentityAllocator.current.Get<GameBehavior>(componentID));
         Assert.Null(IdentityAllocator.current.Get<GameSystem>(systemID));
     }
 
@@ -510,7 +510,7 @@ public sealed partial class SceneHistoryTests : IDisposable
                 m_assets
             )
         );
-        Assert.Null(IdentityAllocator.current.Get<GameComponent>(persistentID));
+        Assert.Null(IdentityAllocator.current.Get<GameBehavior>(persistentID));
     }
 
     [Fact]
@@ -850,7 +850,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         bool rejectRestore
     ) {
         Type type = new TypeRef(Guid.Parse("9f67d41e-082b-46d5-aaf0-dfc76c693182")).Resolve(m_host.types);
-        GameComponent component = owner.AddComponent(type);
+        GameBehavior component = owner.AddComponent(type);
         type.GetProperty("value")!.SetValue(component, 73);
         type.GetProperty("asset")!.SetValue(component, asset);
         type.GetProperty("rejectRestore")!.SetValue(component, rejectRestore);
@@ -865,8 +865,8 @@ public sealed partial class SceneHistoryTests : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void AssertRecoveredValue(Guid id)
     {
-        GameComponent component = Assert.IsAssignableFrom<GameComponent>(m_session.scenes.Find<GameComponent>(id));
-        Assert.IsNotType<MissingGameComponent>(component);
+        GameBehavior component = Assert.IsAssignableFrom<GameBehavior>(m_session.scenes.Find<GameBehavior>(id));
+        Assert.IsNotType<MissingGameBehavior>(component);
         Assert.Equal(73, component.GetType().GetProperty("value")!.GetValue(component));
     }
 
@@ -895,8 +895,8 @@ public sealed partial class SceneHistoryTests : IDisposable
         Guid assetID,
         int missingRuntimeID
     ) {
-        GameComponent component = Assert.IsAssignableFrom<GameComponent>(m_session.scenes.Find<GameComponent>(componentID));
-        Assert.IsNotType<MissingGameComponent>(component);
+        GameBehavior component = Assert.IsAssignableFrom<GameBehavior>(m_session.scenes.Find<GameBehavior>(componentID));
+        Assert.IsNotType<MissingGameBehavior>(component);
         Assert.NotEqual(missingRuntimeID, component.identity.runtimeID);
         Assert.Equal(73, component.GetType().GetProperty("value")!.GetValue(component));
         TextAsset asset = Assert.IsType<TextAsset>(component.GetType().GetProperty("asset")!.GetValue(component));

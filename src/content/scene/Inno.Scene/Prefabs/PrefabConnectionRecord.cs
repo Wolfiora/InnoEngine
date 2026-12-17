@@ -39,7 +39,7 @@ internal sealed class PrefabConnectionRecord
 
     internal void MapComponent(
         Guid sourceID,
-        GameComponent component
+        GameBehavior component
     ) {
         ArgumentNullException.ThrowIfNull(component);
         m_componentIdentities[sourceID] = component.identity.persistentID;

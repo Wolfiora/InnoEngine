@@ -97,7 +97,7 @@ public sealed partial class SceneEdits
         int count = kind switch
         {
             SceneObjectKind.Scene => world.loadedScenes.Count,
-            SceneObjectKind.Component => ResolveLocalTarget<GameComponent>(world, target.reference).gameObject.GetComponents().Count,
+            SceneObjectKind.Component => ResolveLocalTarget<GameBehavior>(world, target.reference).gameObject.GetComponents().Count,
             SceneObjectKind.System => ResolveLocalTarget<GameScene>(world, target.scene).GetSystems().Count,
             _ => 0
         };
@@ -124,7 +124,7 @@ public sealed partial class SceneEdits
                 SetLocalSceneIndex(ResolveLocalTarget<GameScene>(world, target.reference), index);
                 break;
             case SceneObjectKind.Component:
-                SetLocalComponentIndex(ResolveLocalTarget<GameComponent>(world, target.reference), index);
+                SetLocalComponentIndex(ResolveLocalTarget<GameBehavior>(world, target.reference), index);
                 break;
             case SceneObjectKind.System:
                 SetLocalSystemIndex(

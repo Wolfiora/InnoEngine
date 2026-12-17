@@ -303,7 +303,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(declaration.id), [EditorObjectReference.Capture(owner)])
         );
         Assert.True(added.succeeded, added.message);
-        MissingGameComponent component = Assert.Single(owner.GetComponents().OfType<MissingGameComponent>());
+        MissingGameBehavior component = Assert.Single(owner.GetComponents().OfType<MissingGameBehavior>());
         EditorObjectReference target = EditorObjectReference.Capture(component);
         SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
         Assert.True(queries.GetScenes().Single(item => item.reference.persistentID == scene.identity.persistentID).isDirty);
@@ -433,8 +433,8 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(opened.succeeded, opened.message);
         GameScene reopened = Assert.IsType<GameScene>(workspace.activeScene);
         Assert.Equal(EditorObjectReference.Capture(reopened), Assert.Single(opened.objects));
-        GameObject restoredOwner = reopened.GetObjects().Single(item => item.GetComponents().OfType<MissingGameComponent>().Any());
-        MissingGameComponent reloaded = Assert.Single(restoredOwner.GetComponents().OfType<MissingGameComponent>());
+        GameObject restoredOwner = reopened.GetObjects().Single(item => item.GetComponents().OfType<MissingGameBehavior>().Any());
+        MissingGameBehavior reloaded = Assert.Single(restoredOwner.GetComponents().OfType<MissingGameBehavior>());
         Assert.Equal(target.persistentID, reloaded.identity.persistentID);
         Assert.Equal(edited, reloaded.CaptureSerializedState());
         EditorObjectReference reopenedTarget = EditorObjectReference.Capture(reloaded);
@@ -585,10 +585,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             static module => module.domain is AssemblyDomain.InnoPlugin or AssemblyDomain.InnoScripting
         );
         Assert.Empty(fixture.activePlugins);
-        MissingGameComponent missingPlugin = Assert.IsType<MissingGameComponent>(
+        MissingGameBehavior missingPlugin = Assert.IsType<MissingGameBehavior>(
             state.pluginOwner.GetComponents().Single(component => component is not Transform)
         );
-        MissingGameComponent missingScript = Assert.IsType<MissingGameComponent>(
+        MissingGameBehavior missingScript = Assert.IsType<MissingGameBehavior>(
             state.scriptOwner.GetComponents().Single(component => component is not Transform)
         );
         Assert.Equal(state.pluginComponentID, missingPlugin.identity.persistentID);
@@ -701,7 +701,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.DoesNotContain(reload.authoring.manifest!.types, type => type.id == expectation.typeID);
         Assert.DoesNotContain(fixture.host.types.current.types, type => type.stableID == expectation.typeID);
         Assert.DoesNotContain(fixture.host.modules.modules, static module => module.domain == AssemblyDomain.InnoPlugin);
-        MissingGameComponent missing = Assert.IsType<MissingGameComponent>(
+        MissingGameBehavior missing = Assert.IsType<MissingGameBehavior>(
             expectation.owner.GetComponents().Single(component => component is not Transform)
         );
         Assert.Equal(expectation.componentID, missing.identity.persistentID);
@@ -825,7 +825,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     private void VerifyCliEdit(
         EditorInteractionRuntime runtime,
         EditorObjectReference target,
-        MissingGameComponent component,
+        MissingGameBehavior component,
         byte[] edited
     ) {
         string discovery = Path.Combine(m_fixture.projectRoot, "Discovery");
@@ -940,7 +940,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             Guid persistentID,
             string expected
         ) {
-            MissingGameComponent component = Assert.Single(owner.GetComponents().OfType<MissingGameComponent>());
+            MissingGameBehavior component = Assert.Single(owner.GetComponents().OfType<MissingGameBehavior>());
             Assert.Equal(persistentID, component.identity.persistentID);
             var element = new AuthoringElement(
                 component.missingType.stableID,
@@ -1010,7 +1010,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         GameScene scene = session.scenes.LoadNewScene("Plugin Removal");
         GameObject owner = scene.CreateObject("Plugin Owner");
         AuthoringType plugin = reload.authoring.manifest!.types.Single(type => type.name == "UnavailabilityPlugin.PluginBehavior");
-        GameComponent component = scene.AttachSerializedComponent(owner, new TypeRef(plugin.id), plugin.name, plugin.defaults);
+        GameBehavior component = scene.AttachSerializedComponent(owner, new TypeRef(plugin.id), plugin.name, plugin.defaults);
         Guid componentID = component.identity.persistentID;
         string installedPlugin = Path.Combine(fixture.projectRoot, "Plugins", "unavailability.iplugin");
         string detachedPlugin = Path.Combine(fixture.projectRoot, "UnavailabilityPlugin.detached");

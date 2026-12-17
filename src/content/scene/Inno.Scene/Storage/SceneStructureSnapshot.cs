@@ -37,7 +37,7 @@ internal sealed class SceneStructureSnapshot
             sourceIDs.Add(entry.gameObject, entry.gameObject.identity.persistentID);
             for (int index = 0; index < entry.components.Count; index++)
             {
-                GameComponent component = entry.components[index];
+                GameBehavior component = entry.components[index];
                 sourceIDs.Add(component, component.identity.persistentID);
             }
         }
@@ -73,5 +73,5 @@ internal sealed class SceneStructureSnapshot
 /// </param>
 internal sealed record SceneObjectStructureSnapshot(
     GameObject gameObject,
-    IReadOnlyList<GameComponent> components
+    IReadOnlyList<GameBehavior> components
 );

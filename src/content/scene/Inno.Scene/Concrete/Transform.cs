@@ -10,10 +10,12 @@ namespace Inno.Scene.Components;
 
 /// <summary>
 /// Stores local transform data and exposes the scene hierarchy relationship.
+/// Each <see cref="GameObject"/> owns exactly one transform for its entire lifetime.
+/// It cannot be disabled or removed independently of its owner.
 /// </summary>
 [StableTypeID("39a944b8-f021-4ac9-9f66-506f15a96848")]
 [SerializationRevision("m_serializationRevision")]
-public sealed class Transform : GameComponent
+public sealed class Transform : GameBehavior
 {
     private readonly List<Transform> m_children = [];
     private readonly ReadOnlyCollection<Transform> m_readOnlyChildren;

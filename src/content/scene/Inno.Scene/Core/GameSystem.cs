@@ -155,7 +155,7 @@ public abstract class GameSystem : EngineObject, ISerializable, ISceneLifecycleO
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     protected IReadOnlyList<TComponent> GetComponents<TComponent>()
-        where TComponent : GameComponent => scene.GetComponents<TComponent>();
+        where TComponent : GameBehavior => scene.GetComponents<TComponent>();
 
     /// <summary>
     /// Gets all committed live game objects in deterministic scene storage order.
@@ -175,7 +175,7 @@ public abstract class GameSystem : EngineObject, ISerializable, ISceneLifecycleO
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     protected IReadOnlyList<GameObject> Query<T1>()
-        where T1 : GameComponent => scene.Query<T1>();
+        where T1 : GameBehavior => scene.Query<T1>();
 
     /// <summary>
     /// Queries game objects containing two required component types.
@@ -190,8 +190,8 @@ public abstract class GameSystem : EngineObject, ISerializable, ISceneLifecycleO
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     protected IReadOnlyList<GameObject> Query<T1, T2>()
-        where T1 : GameComponent
-        where T2 : GameComponent
+        where T1 : GameBehavior
+        where T2 : GameBehavior
             => scene.Query<T1, T2>();
 
     /// <summary>
@@ -210,9 +210,9 @@ public abstract class GameSystem : EngineObject, ISerializable, ISceneLifecycleO
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
     protected IReadOnlyList<GameObject> Query<T1, T2, T3>()
-        where T1 : GameComponent
-        where T2 : GameComponent
-        where T3 : GameComponent
+        where T1 : GameBehavior
+        where T2 : GameBehavior
+        where T3 : GameBehavior
             => scene.Query<T1, T2, T3>();
 
     internal void Attach(GameScene owner)

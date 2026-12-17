@@ -9,7 +9,7 @@ internal sealed class SerializedPropertyValueCodec
 {
     internal byte[] Encode(
         SerializationMemberMetadata member,
-        GameComponent component,
+        GameBehavior component,
         SerializationContext context,
         SceneReferenceScope references
     ) {
@@ -27,7 +27,7 @@ internal sealed class SerializedPropertyValueCodec
 
     internal void Decode(
         SerializationMemberMetadata member,
-        GameComponent component,
+        GameBehavior component,
         ReadOnlySpan<byte> bytes,
         SerializationContext context,
         SceneReferenceScope references

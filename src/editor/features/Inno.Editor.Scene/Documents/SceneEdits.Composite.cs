@@ -135,8 +135,8 @@ public sealed partial class SceneEdits
             return ValueTask.FromResult(failure);
         }
         SceneWorld world = m_workspace.world;
-        GameComponent from = ResolveLocalTarget<GameComponent>(world, source.reference);
-        GameComponent[] targets = destinations.Select(target => ResolveLocalTarget<GameComponent>(world, target.reference)).ToArray();
+        GameBehavior from = ResolveLocalTarget<GameBehavior>(world, source.reference);
+        GameBehavior[] targets = destinations.Select(target => ResolveLocalTarget<GameBehavior>(world, target.reference)).ToArray();
         if (from is not ISerializable serializable || targets.Any(static target => target is not ISerializable))
         {
             return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "Every component must be serializable."));
@@ -263,9 +263,9 @@ public sealed partial class SceneEdits
     }
 
     private int CopyLocalComponentValues(
-        GameComponent source,
+        GameBehavior source,
         ISerializable serializable,
-        IReadOnlyList<GameComponent> targets
+        IReadOnlyList<GameBehavior> targets
     ) {
         const string HISTORY_NAME = "Copy Component Values";
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
@@ -289,7 +289,7 @@ public sealed partial class SceneEdits
         }
         int changed = 0;
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(HISTORY_NAME);
-        foreach (GameComponent target in targets)
+        foreach (GameBehavior target in targets)
         {
             Dictionary<string, SerializedProperty> properties = m_workspace.serialization
                 .GetProperties((ISerializable)target)

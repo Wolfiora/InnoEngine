@@ -4,7 +4,7 @@ using Inno.Extensibility.Types;
 namespace Inno.Scene.Tests;
 
 [StableTypeID("09d35197-7161-4fdf-8d60-95ecf3555c0c")]
-internal sealed class ReferenceComponent : GameComponent
+internal sealed class ReferenceComponent : GameBehavior
 {
     [SerializableProperty]
     public int value { get; set; }

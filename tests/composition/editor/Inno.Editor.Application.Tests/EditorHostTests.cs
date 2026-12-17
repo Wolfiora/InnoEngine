@@ -43,6 +43,10 @@ public sealed partial class EditorHostTests : IDisposable
         SceneEditResult stale = await edits!.CreateGameObjectAsync(destination);
         Assert.Equal(SceneEditStatus.Conflict, stale.status);
         EditorObjectReference rootReference = EditorObjectReference.Capture(root);
+        SceneObjectSnapshot transform = Assert.Single(queries.GetComponents(rootReference));
+        Assert.Null(transform.isEnabled);
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.SetEnabledAsync(transform, false)).status);
+        Assert.Equal(SceneEditStatus.Rejected, (await edits.RemoveComponentAsync(transform)).status);
         SceneObjectSnapshot parent = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(rootReference));
         var position = new Vector3(2, 3, 4);
         var mixed = new SceneEditBatch(parent);

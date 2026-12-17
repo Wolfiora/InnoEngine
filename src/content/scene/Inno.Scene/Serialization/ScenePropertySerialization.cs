@@ -369,7 +369,7 @@ public sealed class ScenePropertySerialization
         {
             GameScene scene when scene.isLoaded => scene,
             GameObject gameObject when gameObject.isRuntimeValid => gameObject.scene,
-            GameComponent component when !component.isDestroyed => component.gameObject.scene,
+            GameBehavior component when !component.isDestroyed => component.gameObject.scene,
             GameSystem system when system.ownerScene is { isLoaded: true } owner => owner,
             _ => throw new InvalidOperationException(
                 $"Scene object '{target.identity.persistentID}' is not owned by a loaded scene."

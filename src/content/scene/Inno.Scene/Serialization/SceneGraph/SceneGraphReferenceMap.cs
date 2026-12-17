@@ -82,11 +82,11 @@ internal sealed class SceneGraphReferenceMap : SceneReferenceScope
         {
             foreach (EngineObject survivor in survivors.Keys)
             {
-                if (survivor is MissingGameComponent or MissingGameSystem)
+                if (survivor is MissingGameBehavior or MissingGameSystem)
                 {
                     return false;
                 }
-                if (survivor is GameComponent or GameSystem)
+                if (survivor is GameBehavior or GameSystem)
                 {
                     _ = serialization.CapturePropertiesData((ISerializable)survivor, context);
                 }

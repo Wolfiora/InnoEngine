@@ -24,7 +24,7 @@ public sealed partial class SceneEdits
         {
             throw new InvalidOperationException("Worker properties require an exact projected target.");
         }
-        Type type = target is MissingGameComponent or MissingGameSystem
+        Type type = target is MissingGameBehavior or MissingGameSystem
                     ? ResolveDetachedType(target, assignment.property)
                     : ResolveEditableProperty(target, assignment.property).propertyType;
         string contract = PropertyContract(type);
@@ -110,11 +110,11 @@ public sealed partial class SceneEdits
         {
             cancellationToken.ThrowIfCancellationRequested();
             ValidatePropertyAssignment(target, assignment);
-            if (target is MissingGameComponent or MissingGameSystem)
+            if (target is MissingGameBehavior or MissingGameSystem)
             {
                 Type type = ResolveDetachedType(target, assignment.property);
                 object? proposed = ReadAssignment(target, assignment, type);
-                byte[] current = target is MissingGameComponent component
+                byte[] current = target is MissingGameBehavior component
                                  ? component.CaptureSerializedState()
                                  : ((MissingGameSystem)target).CaptureSerializedState();
                 byte[] updated = m_scenePropertySerialization.ReplaceDetachedProperty(

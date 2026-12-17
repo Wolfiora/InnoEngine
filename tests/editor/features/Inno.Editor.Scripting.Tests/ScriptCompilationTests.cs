@@ -328,15 +328,18 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     [Fact]
     public void InstalledScenePluginBindsCommittedMembersThroughTheProjectedSdk()
     {
-        const string RUNTIME_SOURCE = """
+        const string COMPONENT_SOURCE = """
             using InnoEngine.Scene;
             using InnoEngine.Serialization;
 
-            public sealed class FixtureSceneComponent : GameComponent
+            public sealed class FixtureSceneComponent : GameBehavior
             {
                 [SerializableProperty]
                 public int value { get; set; }
             }
+            """;
+        const string SYSTEM_SOURCE = """
+            using InnoEngine.Scene;
 
             public sealed class FixtureSceneSystem : GameSystem
             {
@@ -404,8 +407,10 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             new PluginManifest { pluginId = "fixture.scene-contract", displayName = "Scene contract" },
             new Dictionary<string, byte[]>
             {
-                ["Assets/SceneContract.cs"] = Encoding.UTF8.GetBytes(RUNTIME_SOURCE),
-                ["Assets/SceneContract.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
+                ["Assets/FixtureSceneComponent.cs"] = Encoding.UTF8.GetBytes(COMPONENT_SOURCE),
+                ["Assets/FixtureSceneComponent.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
+                ["Assets/FixtureSceneSystem.cs"] = Encoding.UTF8.GetBytes(SYSTEM_SOURCE),
+                ["Assets/FixtureSceneSystem.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid()),
                 ["Assets/SceneContract.editor.cs"] = Encoding.UTF8.GetBytes(EDITOR_SOURCE),
                 ["Assets/SceneContract.editor.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
             }

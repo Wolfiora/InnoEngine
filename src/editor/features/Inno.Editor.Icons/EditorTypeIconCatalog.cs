@@ -218,7 +218,7 @@ public sealed partial class EditorTypeIconCatalog : EditorModule, IEditorIconMod
         AddBuiltIn<SceneAsset>(IconIDs.SCENE);
         AddBuiltIn<GameScene>(IconIDs.SCENE);
         AddBuiltIn<GameObject>(IconIDs.OBJECT);
-        AddBuiltIn<GameComponent>(IconIDs.COMPONENT);
+        AddBuiltIn<GameBehavior>(IconIDs.COMPONENT);
         AddBuiltIn<GameSystem>(IconIDs.SYSTEM);
         AddBuiltIn<Transform>(IconIDs.TRANSFORM);
         AddBuiltIn<PrefabAsset>(IconIDs.PREFAB);

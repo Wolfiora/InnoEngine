@@ -224,12 +224,12 @@ public sealed class GameScene : EngineObject, ISerializable
         IReadOnlyList<SceneStoreRemovedComponent> removed = m_store.RemoveObject(gameObject);
         for (int i = 0; i < removed.Count; i++)
         {
-            GameComponent component = removed[i].component;
+            GameBehavior component = removed[i].component;
             try
             {
-                if (removed[i].wasCommitted && component is GameBehavior behavior)
+                if (removed[i].wasCommitted)
                 {
-                    m_systems.DestroyGameBehavior(behavior);
+                    m_systems.DestroyGameBehavior(component);
                 }
             }
             catch (Exception exception)
@@ -513,7 +513,7 @@ public sealed class GameScene : EngineObject, ISerializable
     /// The document representation, which preserves properties without running project code.
     /// </returns>
     [ScriptingApiIgnore]
-    public MissingGameComponent AttachSerializedComponent(
+    public MissingGameBehavior AttachSerializedComponent(
         GameObject owner,
         TypeRef type,
         string name,
@@ -580,7 +580,7 @@ public sealed class GameScene : EngineObject, ISerializable
         m_metadataRevision++;
     }
 
-    internal GameComponent AddComponent(
+    internal GameBehavior AddComponent(
         GameObject owner,
         Type componentType,
         Guid? persistentID,
@@ -589,14 +589,14 @@ public sealed class GameScene : EngineObject, ISerializable
         EnsureOwned(owner);
         EnsureCanRegisterMember();
         ArgumentNullException.ThrowIfNull(componentType);
-        if (componentType == typeof(MissingGameComponent))
+        if (componentType == typeof(MissingGameBehavior))
         {
             throw new ArgumentException(
-                $"{nameof(MissingGameComponent)} instances are created only by scene restoration.",
+                $"{nameof(MissingGameBehavior)} instances are created only by scene restoration.",
                 nameof(componentType)
             );
         }
-        if (!typeof(GameComponent).IsAssignableFrom(componentType))
+        if (!typeof(GameBehavior).IsAssignableFrom(componentType))
         {
             throw new ArgumentException($"Type '{componentType.FullName}' is not a scene component.", nameof(componentType));
         }
@@ -611,11 +611,8 @@ public sealed class GameScene : EngineObject, ISerializable
         }
 
         bool allowsMultiple = descriptor.allowsMultiple;
-        GameComponent component = m_componentFactory.Create(componentType, m_types.snapshot);
-        if (component is GameBehavior createdBehavior)
-        {
-            createdBehavior.lifecyclePhases = descriptor.behaviorPhases;
-        }
+        GameBehavior component = m_componentFactory.Create(componentType, m_types.snapshot);
+        component.lifecyclePhases = descriptor.behaviorPhases;
         component.Attach(owner);
         bool addedToStore = false;
         bool registeredHierarchy = false;
@@ -636,10 +633,7 @@ public sealed class GameScene : EngineObject, ISerializable
             {
                 component.DispatchReset();
             }
-            if (component is GameBehavior behavior)
-            {
-                m_systems.NotifyGameBehaviorActivationChanged(behavior);
-            }
+            m_systems.NotifyGameBehaviorActivationChanged(component);
             return component;
         }
         catch
@@ -662,7 +656,7 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal bool RemoveComponent(
         GameObject owner,
-        GameComponent component
+        GameBehavior component
     ) {
         EnsureOwned(owner);
         EnsureIdentityDomain();
@@ -682,9 +676,9 @@ public sealed class GameScene : EngineObject, ISerializable
 
         try
         {
-            if (removal == SceneStoreRemovalKind.RemovedCommitted && component is GameBehavior behavior)
+            if (removal == SceneStoreRemovalKind.RemovedCommitted)
             {
-                m_systems.DestroyGameBehavior(behavior);
+                m_systems.DestroyGameBehavior(component);
             }
         }
         finally
@@ -698,7 +692,7 @@ public sealed class GameScene : EngineObject, ISerializable
         return true;
     }
 
-    internal MissingGameComponent AddMissingComponent(
+    internal MissingGameBehavior AddMissingComponent(
         GameObject owner,
         TypeRef missingType,
         string missingTypeName,
@@ -708,13 +702,13 @@ public sealed class GameScene : EngineObject, ISerializable
     ) {
         EnsureOwned(owner);
         EnsureCanRegisterMember();
-        var component = new MissingGameComponent(missingType, missingTypeName, serializedState, dependencies);
+        var component = new MissingGameBehavior(missingType, missingTypeName, serializedState, dependencies);
         component.Attach(owner);
         bool addedToStore = false;
         try
         {
             component.RegisterIdentity(persistentID);
-            SceneComponentTypeDescriptor descriptor = m_types.GetComponent(typeof(MissingGameComponent));
+            SceneComponentTypeDescriptor descriptor = m_types.GetComponent(typeof(MissingGameBehavior));
             m_store.AddComponent(owner, component, descriptor, allowsMultiple: true);
             addedToStore = true;
             return component;
@@ -735,31 +729,31 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal void ResetComponent(
         GameObject owner,
-        GameComponent component
+        GameBehavior component
     ) {
         EnsureOwned(owner);
         ArgumentNullException.ThrowIfNull(component);
         if (!ReferenceEquals(component.ownerOrNull, owner))
         {
             throw new InvalidOperationException(
-                $"GameComponent '{component.GetType().FullName}' is not attached to GameObject '{owner.name}'."
+                $"GameBehavior '{component.GetType().FullName}' is not attached to GameObject '{owner.name}'."
             );
         }
         component.DispatchReset();
     }
 
     internal IReadOnlyList<TComponent> GetComponents<TComponent>()
-        where TComponent : GameComponent
+        where TComponent : GameBehavior
             => m_store.GetComponents<TComponent>(m_types.GetComponent(typeof(TComponent)));
 
-    internal IReadOnlyList<GameComponent> GetComponents(GameObject owner)
+    internal IReadOnlyList<GameBehavior> GetComponents(GameObject owner)
     {
         EnsureOwned(owner);
         return m_store.GetComponents(owner);
     }
 
     internal IReadOnlyList<TComponent> GetComponents<TComponent>(GameObject owner)
-        where TComponent : GameComponent
+        where TComponent : GameBehavior
     {
         EnsureOwned(owner);
         return m_store.GetComponents<TComponent>(owner, m_types.GetComponent(typeof(TComponent)));
@@ -767,7 +761,7 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal int GetComponentIndex(
         GameObject owner,
-        GameComponent component
+        GameBehavior component
     ) {
         EnsureOwned(owner);
         return m_store.GetComponentIndex(owner, component);
@@ -775,7 +769,7 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal void SetComponentIndex(
         GameObject owner,
-        GameComponent component,
+        GameBehavior component,
         int componentIndex
     ) {
         EnsureOwned(owner);
@@ -785,7 +779,7 @@ public sealed class GameScene : EngineObject, ISerializable
     internal bool TryGetComponent<TComponent>(
         GameObject owner,
         out TComponent? component
-    ) where TComponent : GameComponent
+    ) where TComponent : GameBehavior
     {
         EnsureOwned(owner);
         return m_store.TryGetComponent(owner, m_types.GetComponent(typeof(TComponent)), out component);
@@ -794,7 +788,7 @@ public sealed class GameScene : EngineObject, ISerializable
     internal bool TryGetComponent(
         GameObject owner,
         Type componentType,
-        out GameComponent? component
+        out GameBehavior? component
     ) {
         EnsureOwned(owner);
         ArgumentNullException.ThrowIfNull(componentType);
@@ -807,17 +801,17 @@ public sealed class GameScene : EngineObject, ISerializable
     }
 
     internal IReadOnlyList<GameObject> Query<T1>()
-        where T1 : GameComponent => m_store.Query(m_types.GetComponent(typeof(T1)));
+        where T1 : GameBehavior => m_store.Query(m_types.GetComponent(typeof(T1)));
 
     internal IReadOnlyList<GameObject> Query<T1, T2>()
-        where T1 : GameComponent
-        where T2 : GameComponent
+        where T1 : GameBehavior
+        where T2 : GameBehavior
             => m_store.Query(m_types.GetComponent(typeof(T1)), m_types.GetComponent(typeof(T2)));
 
     internal IReadOnlyList<GameObject> Query<T1, T2, T3>()
-        where T1 : GameComponent
-        where T2 : GameComponent
-        where T3 : GameComponent
+        where T1 : GameBehavior
+        where T2 : GameBehavior
+        where T3 : GameBehavior
             => m_store.Query(
                 m_types.GetComponent(typeof(T1)),
                 m_types.GetComponent(typeof(T2)),
@@ -830,7 +824,7 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal bool ContainsCommitted(GameObject gameObject) => m_store.ContainsCommitted(gameObject);
 
-    internal bool ContainsCommitted(GameComponent component) => m_store.ContainsCommitted(component);
+    internal bool ContainsCommitted(GameBehavior component) => m_store.ContainsCommitted(component);
 
     internal SceneStructureSnapshot CaptureStructure() => m_store.CaptureStructure();
 
@@ -838,11 +832,11 @@ public sealed class GameScene : EngineObject, ISerializable
 
     internal GameObject? FindObject(Guid persistentID) => m_store.FindObject(persistentID);
 
-    internal GameComponent? FindComponent(Guid persistentID) => m_store.FindComponent(persistentID);
+    internal GameBehavior? FindComponent(Guid persistentID) => m_store.FindComponent(persistentID);
 
     internal void ReplaceComponentForReload(
-        GameComponent previous,
-        GameComponent replacement,
+        GameBehavior previous,
+        GameBehavior replacement,
         int replacementRuntimeTypeID
     ) {
         GameObject owner = previous.ownerOrNull
@@ -868,10 +862,9 @@ public sealed class GameScene : EngineObject, ISerializable
         Guid persistentID = previous.identity.persistentID;
         try
         {
-            if (replacement is GameBehavior replacementBehavior
-                && m_types.TryGetComponent(replacement.GetType(), out SceneComponentTypeDescriptor? replacementDescriptor)
-            ) {
-                replacementBehavior.lifecyclePhases = replacementDescriptor!.behaviorPhases;
+            if (m_types.TryGetComponent(replacement.GetType(), out SceneComponentTypeDescriptor? replacementDescriptor))
+            {
+                replacement.lifecyclePhases = replacementDescriptor!.behaviorPhases;
             }
             _ = previous.ReleaseIdentityForReplacement();
             replacement.RegisterIdentity(persistentID);
@@ -1050,7 +1043,7 @@ public sealed class GameScene : EngineObject, ISerializable
         Transform? previousParent = rootTransform.parent;
         int previousSiblingIndex = rootTransform.siblingIndex;
         GameObject[] subtree = EnumerateSubtree(rootTransform).ToArray();
-        var components = new Dictionary<GameObject, GameComponent[]>(ReferenceEqualityComparer.Instance);
+        var components = new Dictionary<GameObject, GameBehavior[]>(ReferenceEqualityComparer.Instance);
         for (int i = 0; i < subtree.Length; i++)
         {
             components.Add(subtree[i], m_store.GetComponents(subtree[i]).ToArray());
@@ -1072,10 +1065,10 @@ public sealed class GameScene : EngineObject, ISerializable
                 _ = m_store.RemoveObject(current);
                 destination.m_store.AddObject(current);
                 transferredCount++;
-                GameComponent[] attached = components[current];
+                GameBehavior[] attached = components[current];
                 for (int componentIndex = 0; componentIndex < attached.Length; componentIndex++)
                 {
-                    GameComponent component = attached[componentIndex];
+                    GameBehavior component = attached[componentIndex];
                     destination.m_store.AddComponent(
                         current,
                         component,
@@ -1101,10 +1094,10 @@ public sealed class GameScene : EngineObject, ISerializable
                 GameObject current = subtree[i];
                 _ = destination.m_store.RemoveObject(current);
                 m_store.AddObject(current);
-                GameComponent[] attached = components[current];
+                GameBehavior[] attached = components[current];
                 for (int componentIndex = 0; componentIndex < attached.Length; componentIndex++)
                 {
-                    GameComponent component = attached[componentIndex];
+                    GameBehavior component = attached[componentIndex];
                     m_store.AddComponent(
                         current,
                         component,

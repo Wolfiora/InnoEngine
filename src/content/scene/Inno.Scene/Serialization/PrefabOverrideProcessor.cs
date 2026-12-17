@@ -121,10 +121,10 @@ internal sealed class PrefabOverrideProcessor
     ) {
         foreach ((Guid sourceID, Guid sourceRuntimeID) in sourceConnection.componentIdentities)
         {
-            GameComponent? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
-            GameComponent? currentComponent = connection.componentIdentities.TryGetValue(sourceID, out Guid currentRuntimeID)
-                                              ? scene.FindComponent(currentRuntimeID)
-                                              : null;
+            GameBehavior? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
+            GameBehavior? currentComponent = connection.componentIdentities.TryGetValue(sourceID, out Guid currentRuntimeID)
+                                             ? scene.FindComponent(currentRuntimeID)
+                                             : null;
             if (sourceComponent is null)
             {
                 continue;
@@ -162,7 +162,7 @@ internal sealed class PrefabOverrideProcessor
                 catch (Exception exception)
                 {
                     throw new InvalidOperationException(
-                        $"Failed to compare prefab override for GameComponent "
+                        $"Failed to compare prefab override for GameBehavior "
                         + $"'{currentComponent.GetType().FullName}.{member.name}' on GameObject "
                         + $"'{currentComponent.gameObject.name}'.",
                         exception
@@ -185,7 +185,7 @@ internal sealed class PrefabOverrideProcessor
                 catch (Exception exception)
                 {
                     throw new InvalidOperationException(
-                        $"Failed to persist prefab override for GameComponent "
+                        $"Failed to persist prefab override for GameBehavior "
                         + $"'{currentComponent.GetType().FullName}.{member.name}' on GameObject "
                         + $"'{currentComponent.gameObject.name}'.",
                         exception
@@ -206,7 +206,7 @@ internal sealed class PrefabOverrideProcessor
         {
             bool hasProperty = false;
             if (sourceConnection.componentIdentities.TryGetValue(property.sourceComponentID, out Guid sourceRuntimeID)
-                && sourceScene.FindComponent(sourceRuntimeID) is GameComponent sourceComponent
+                && sourceScene.FindComponent(sourceRuntimeID) is GameBehavior sourceComponent
             ) {
                 hasProperty = SerializedPropertyValueCodec.GetMembers(sourceComponent.GetType(), context)
                     .Any(member => string.Equals(member.name, property.propertyName, StringComparison.Ordinal));
@@ -241,8 +241,8 @@ internal sealed class PrefabOverrideProcessor
             {
                 continue;
             }
-            GameComponent? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
-            GameComponent? targetComponent = scene.FindComponent(targetRuntimeID);
+            GameBehavior? sourceComponent = sourceScene.FindComponent(sourceRuntimeID);
+            GameBehavior? targetComponent = scene.FindComponent(targetRuntimeID);
             if (sourceComponent is null || targetComponent is null
                 || sourceComponent.GetType() != targetComponent.GetType()
             ) {
@@ -376,7 +376,7 @@ internal sealed class PrefabOverrideProcessor
             {
                 overrides.MarkObjectAdded(gameObject.identity.persistentID);
             }
-            foreach (GameComponent component in gameObject.GetComponents())
+            foreach (GameBehavior component in gameObject.GetComponents())
             {
                 if (!mappedComponentIDs.Contains(component.identity.persistentID))
                 {
@@ -504,7 +504,7 @@ internal sealed class PrefabOverrideProcessor
             {
                 continue;
             }
-            GameComponent? target = scene.FindComponent(runtimeID);
+            GameBehavior? target = scene.FindComponent(runtimeID);
             if (target is not null && target is not Transform)
             {
                 scene.RemoveComponent(target.gameObject, target);
@@ -526,7 +526,7 @@ internal sealed class PrefabOverrideProcessor
             ) {
                 continue;
             }
-            GameComponent sourceComponent = sourceScene.FindComponent(sourceRuntimeID)
+            GameBehavior sourceComponent = sourceScene.FindComponent(sourceRuntimeID)
                 ?? throw new InvalidOperationException($"Prefab source component '{sourceID}' disappeared during reconciliation.");
             Guid sourceOwnerID = sourceConnection.objectIdentities.Single(
                 pair => pair.Value == sourceComponent.gameObject.identity.persistentID
@@ -537,9 +537,9 @@ internal sealed class PrefabOverrideProcessor
             }
             GameObject targetOwner = scene.FindObject(targetOwnerID)
                 ?? throw new InvalidOperationException($"Prefab target owner for source object '{sourceOwnerID}' is unavailable.");
-            GameComponent target = sourceComponent is Transform
-                                   ? targetOwner.transform
-                                   : scene.AddComponent(targetOwner, sourceComponent.GetType(), persistentID: null, invokeReset: false);
+            GameBehavior target = sourceComponent is Transform
+                                  ? targetOwner.transform
+                                  : scene.AddComponent(targetOwner, sourceComponent.GetType(), persistentID: null, invokeReset: false);
             connection.MapComponent(sourceID, target);
         }
     }
@@ -666,7 +666,7 @@ internal sealed class PrefabOverrideProcessor
         }
         foreach ((Guid sourceID, Guid runtimeID) in connection.componentIdentities)
         {
-            GameComponent? component = scene.FindComponent(runtimeID);
+            GameBehavior? component = scene.FindComponent(runtimeID);
             if (component is not null)
             {
                 ids[component] = sourceID;
@@ -690,7 +690,7 @@ internal sealed class PrefabOverrideProcessor
         }
         foreach ((Guid sourceID, Guid runtimeID) in connection.componentIdentities)
         {
-            GameComponent? component = scene.FindComponent(runtimeID);
+            GameBehavior? component = scene.FindComponent(runtimeID);
             if (component is not null)
             {
                 references.Register(sourceID, component);

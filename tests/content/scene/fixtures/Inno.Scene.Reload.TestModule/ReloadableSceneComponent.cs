@@ -10,7 +10,7 @@ namespace Inno.Scene.Reload.TestModule;
 /// Provides reloadable scene state for validating Plugin generation removal and recovery.
 /// </summary>
 [StableTypeID("9f67d41e-082b-46d5-aaf0-dfc76c693182")]
-public sealed class ReloadableSceneComponent : GameComponent
+public sealed class ReloadableSceneComponent : GameBehavior
 {
     /// <summary>
     /// Gets or sets the state that must survive a temporarily unavailable Plugin generation.

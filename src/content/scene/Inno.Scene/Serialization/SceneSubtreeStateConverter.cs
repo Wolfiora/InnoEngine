@@ -53,7 +53,7 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
             foreach (GameObject gameObject in included)
             {
                 sourceIDs[gameObject] = Guid.NewGuid();
-                foreach (GameComponent component in gameObject.GetComponents())
+                foreach (GameBehavior component in gameObject.GetComponents())
                 {
                     sourceIDs[component] = Guid.NewGuid();
                 }

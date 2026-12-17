@@ -65,7 +65,7 @@ public sealed class PluginSceneReloadTests : IDisposable
         m_modules.generations.Wait();
         m_activeModule = null;
 
-        MissingGameComponent missing = Assert.IsType<MissingGameComponent>(
+        MissingGameBehavior missing = Assert.IsType<MissingGameBehavior>(
             owner.GetComponents().Single(component => component is not Transform)
         );
         Assert.Equal(componentPersistentID, missing.identity.persistentID);
@@ -94,8 +94,8 @@ public sealed class PluginSceneReloadTests : IDisposable
             Assert.Empty(transfer.retiredObjects);
         }
 
-        GameComponent recovered = owner.GetComponents().Single(component => component is not Transform);
-        Assert.IsNotType<MissingGameComponent>(recovered);
+        GameBehavior recovered = owner.GetComponents().Single(component => component is not Transform);
+        Assert.IsNotType<MissingGameBehavior>(recovered);
         Assert.Equal(COMPONENT_TYPE_ID, m_types.GetTypeRef(recovered.GetType()).stableID);
         Assert.Equal(componentPersistentID, recovered.identity.persistentID);
         Assert.Equal(47, GetValue(recovered));
@@ -113,7 +113,7 @@ public sealed class PluginSceneReloadTests : IDisposable
         GameScene scene = m_world.LoadNewScene("Owned Edit Scene");
         GameObject owner = scene.CreateObject("Owned Component");
         _ = AttachPluginComponent(owner);
-        GameComponent previous = owner.GetComponents().Single(component => component is not Transform);
+        GameBehavior previous = owner.GetComponents().Single(component => component is not Transform);
         Identity previousIdentity = previous.identity;
         using AssemblyReloadSession removal = m_modules.BeginReload([], [CreateRequest().moduleName]);
         ISceneReloadStateTransfer transfer = m_reload.Capture(removal.context.GetContext<TypeCacheReloadContext>());
@@ -153,7 +153,7 @@ public sealed class PluginSceneReloadTests : IDisposable
     private (Guid, string) AttachPluginComponent(GameObject owner)
     {
         Type type = new TypeRef(COMPONENT_TYPE_ID).Resolve(m_types);
-        GameComponent original = owner.AddComponent(type);
+        GameBehavior original = owner.AddComponent(type);
         SetValue(original, 47);
         return (original.identity.persistentID, type.FullName!);
     }
@@ -171,14 +171,14 @@ public sealed class PluginSceneReloadTests : IDisposable
         m_changes = transfer.recoveryChanges;
     }
 
-    private static int GetValue(GameComponent component) => (int)GetValueProperty(component).GetValue(component)!;
+    private static int GetValue(GameBehavior component) => (int)GetValueProperty(component).GetValue(component)!;
 
     private static void SetValue(
-        GameComponent component,
+        GameBehavior component,
         int value
     ) => GetValueProperty(component).SetValue(component, value);
 
-    private static PropertyInfo GetValueProperty(GameComponent component)
+    private static PropertyInfo GetValueProperty(GameBehavior component)
         => component.GetType().GetProperty("value", BindingFlags.Instance | BindingFlags.Public)
            ?? throw new InvalidOperationException(
                $"Reload test component '{component.GetType().FullName}' does not expose its public state contract."

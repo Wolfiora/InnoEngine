@@ -197,7 +197,7 @@ internal sealed class RunUntilAction(
     {
         GameScene scene => worlds.Contains(scene) ? scene : null,
         GameObject value => worlds.Contains(value.scene) ? value.scene : null,
-        GameComponent component => worlds.Contains(component.gameObject.scene) ? component.gameObject.scene : null,
+        GameBehavior component => worlds.Contains(component.gameObject.scene) ? component.gameObject.scene : null,
         GameSystem system => worlds.FirstOrDefault(scene => scene.GetSystems().Contains(system)),
         _ => null
     };

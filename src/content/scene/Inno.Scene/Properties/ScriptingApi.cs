@@ -11,7 +11,6 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AllowMultipleSystemAttribute), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(EngineObject), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GameBehavior), ScriptingApiScope.Runtime)]
-[assembly: ScriptingApiExport(typeof(GameComponent), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GameObject), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GameScene), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GameSystem), ScriptingApiScope.Runtime)]

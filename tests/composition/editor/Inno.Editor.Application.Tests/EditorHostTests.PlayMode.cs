@@ -225,6 +225,7 @@ public sealed partial class EditorHostTests
         SceneObjectSnapshot childView = queries.GetObjects(scene).Single(
             item => item.reference.persistentID == child.identity.persistentID
         );
+        Assert.Null(Assert.Single(queries.GetComponents(childView.reference)).isEnabled);
         var placement = new SceneObjectMove
         {
             expectedHierarchyRevision = parentView.hierarchyRevision

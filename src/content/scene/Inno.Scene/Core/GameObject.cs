@@ -199,7 +199,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// The attached component.
     /// </returns>
     public TComponent AddComponent<TComponent>()
-        where TComponent : GameComponent => (TComponent)AddComponent(typeof(TComponent));
+        where TComponent : GameBehavior => (TComponent)AddComponent(typeof(TComponent));
 
     /// <summary>
     /// Creates and attaches a component of the requested runtime type.
@@ -210,7 +210,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <returns>
     /// The attached component.
     /// </returns>
-    public GameComponent AddComponent(Type componentType)
+    public GameBehavior AddComponent(Type componentType)
         => EnsureAlive().AddComponent(this, componentType, persistentID: null, invokeReset: true);
 
     /// <summary>
@@ -225,8 +225,12 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <exception cref="InvalidOperationException">
     /// Thrown when no matching component exists.
     /// </exception>
+    /// <remarks>
+    /// A query for <see cref="GameBehavior"/> includes the mandatory <see cref="Transform"/>.
+    /// Use a concrete type when looking for a specific script.
+    /// </remarks>
     public TComponent GetComponent<TComponent>()
-        where TComponent : GameComponent
+        where TComponent : GameBehavior
     {
         if (TryGetComponent(out TComponent? component) && component is not null)
         {
@@ -249,10 +253,10 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <exception cref="InvalidOperationException">
     /// Thrown when no matching component exists.
     /// </exception>
-    public GameComponent GetComponent(Type componentType)
+    public GameBehavior GetComponent(Type componentType)
     {
         ArgumentNullException.ThrowIfNull(componentType);
-        if (EnsureAlive().TryGetComponent(this, componentType, out GameComponent? component) && component is not null)
+        if (EnsureAlive().TryGetComponent(this, componentType, out GameBehavior? component) && component is not null)
         {
             return component;
         }
@@ -274,7 +278,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <see langword="true"/> when a matching component exists.
     /// </returns>
     public bool TryGetComponent<TComponent>(out TComponent? component)
-        where TComponent : GameComponent
+        where TComponent : GameBehavior
     {
         if (!isRuntimeValid)
         {
@@ -295,7 +299,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <see langword="true"/> when a matching component exists.
     /// </returns>
     public bool HasComponent<TComponent>()
-        where TComponent : GameComponent => TryGetComponent<TComponent>(out _);
+        where TComponent : GameBehavior => TryGetComponent<TComponent>(out _);
 
     /// <summary>
     /// Gets all attached components assignable to the requested type in attachment order.
@@ -307,7 +311,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// A stable component snapshot.
     /// </returns>
     public IReadOnlyList<TComponent> GetComponents<TComponent>()
-        where TComponent : GameComponent
+        where TComponent : GameBehavior
             => EnsureAlive().GetComponents<TComponent>(this);
 
     /// <summary>
@@ -316,7 +320,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <returns>
     /// A stable component snapshot.
     /// </returns>
-    public IReadOnlyList<GameComponent> GetComponents() => EnsureAlive().GetComponents(this);
+    public IReadOnlyList<GameBehavior> GetComponents() => EnsureAlive().GetComponents(this);
 
     /// <summary>
     /// Gets the attachment index of a component on this object.
@@ -327,7 +331,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <returns>
     /// The zero-based attachment index.
     /// </returns>
-    public int GetComponentIndex(GameComponent component)
+    public int GetComponentIndex(GameBehavior component)
     {
         ArgumentNullException.ThrowIfNull(component);
         return EnsureAlive().GetComponentIndex(this, component);
@@ -344,7 +348,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// Requested zero-based attachment index.
     /// </param>
     public void SetComponentIndex(
-        GameComponent component,
+        GameBehavior component,
         int componentIndex
     ) {
         ArgumentNullException.ThrowIfNull(component);
@@ -355,7 +359,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// Restores an attached component to the defaults defined by its optional Reset message.
     /// </summary>
     /// <param name="component">
-    /// GameComponent instance to reset.
+    /// The attached component to reset.
     /// </param>
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="component"/> is <see langword="null"/>.
@@ -363,7 +367,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <exception cref="InvalidOperationException">
     /// Thrown when the object is invalid or the component is not attached to it.
     /// </exception>
-    public void ResetComponent(GameComponent component)
+    public void ResetComponent(GameBehavior component)
     {
         ArgumentNullException.ThrowIfNull(component);
         EnsureAlive().ResetComponent(this, component);
@@ -373,7 +377,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// Removes and destroys a specific attached component.
     /// </summary>
     /// <param name="component">
-    /// GameComponent instance to remove.
+    /// The attached component to remove.
     /// </param>
     /// <returns>
     /// <see langword="true"/> when the component was attached and removed.
@@ -381,7 +385,7 @@ public sealed class GameObject : EngineObject, ISerializable
     /// <exception cref="InvalidOperationException">
     /// Thrown when attempting to remove the mandatory transform.
     /// </exception>
-    public bool RemoveComponent(GameComponent component)
+    public bool RemoveComponent(GameBehavior component)
     {
         ArgumentNullException.ThrowIfNull(component);
         return EnsureAlive().RemoveComponent(this, component);

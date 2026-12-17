@@ -6,7 +6,7 @@ namespace Inno.Editor.PlayMode.Tests;
 
 [StableTypeID("942e794b-1c53-45a6-80e6-a641d76fdd09")]
 [AllowMultipleComponent]
-internal sealed class DirtyCaptureComponent : GameComponent
+internal sealed class DirtyCaptureComponent : GameBehavior
 {
     [SerializableProperty]
     public int number;

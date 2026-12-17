@@ -115,7 +115,7 @@ public sealed class PropertyAnimationTests
     }
 
     [StableTypeID("336eefee-9c7e-4cbb-bcc1-fbd508d234dc")]
-    private sealed class AnimatedSettings : GameComponent
+    private sealed class AnimatedSettings : GameBehavior
     {
         [SerializableProperty]
         public bool flag { get; set; }

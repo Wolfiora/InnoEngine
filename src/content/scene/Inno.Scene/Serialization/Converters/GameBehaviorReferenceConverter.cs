@@ -2,11 +2,10 @@ using System;
 using System.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Serialization.Converters;
-using Inno.Scene;
 
 namespace Inno.Scene;
 
-internal sealed class GameComponentReferenceConverter : SerializationConverter<GameComponent>
+internal sealed class GameBehaviorReferenceConverter : SerializationConverter<GameBehavior>
 {
     /// <summary>
     /// Writes the supplied value through the owning subsystem's validated output boundary.
@@ -19,7 +18,7 @@ internal sealed class GameComponentReferenceConverter : SerializationConverter<G
     /// </param>
     public override void Write(
         SerializationWriter writer,
-        GameComponent value
+        GameBehavior value
     ) {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(value);
@@ -35,19 +34,19 @@ internal sealed class GameComponentReferenceConverter : SerializationConverter<G
     /// The reader positioned at the structured value to decode.
     /// </param>
     /// <returns>
-    /// The validated game component that represents the completed operation.
+    /// The referenced behavior in the active scene reference scope.
     /// </returns>
-    public override GameComponent Read(SerializationReader reader)
+    public override GameBehavior Read(SerializationReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
         var token = new EngineReferenceToken(
             (EngineReferenceKind)reader.Read<int>("kind"),
             reader.Read<Guid>("sourceId")
         );
-        if (token.kind != EngineReferenceKind.GameComponent)
+        if (token.kind != EngineReferenceKind.GameBehavior)
         {
-            throw new InvalidDataException($"Reference token at '{reader.path}' is not a GameComponent reference.");
+            throw new InvalidDataException($"Reference token at '{reader.path}' is not a GameBehavior reference.");
         }
-        return (GameComponent)SceneReferenceScope.current.Resolve(token, reader.valueType, reader.path);
+        return (GameBehavior)SceneReferenceScope.current.Resolve(token, reader.valueType, reader.path);
     }
 }

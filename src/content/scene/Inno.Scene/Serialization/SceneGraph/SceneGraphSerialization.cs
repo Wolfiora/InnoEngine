@@ -68,7 +68,7 @@ internal sealed class SceneGraphSerialization
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(sourceIDs);
         ArgumentNullException.ThrowIfNull(containsObject);
-        Action<SerializationWriter, GameComponent> writeComponent = (
+        Action<SerializationWriter, GameBehavior> writeComponent = (
             componentWriter,
             component
         ) => WriteComponent(componentWriter, component, sourceIDs);
@@ -149,8 +149,8 @@ internal sealed class SceneGraphSerialization
                 key.AddValue((ulong)(parentIsIncluded || preserveRootSiblingOrder ? gameObject.transform.siblingIndex : 0));
                 for (int componentIndex = 0; componentIndex < entry.components.Count; componentIndex++)
                 {
-                    GameComponent component = entry.components[componentIndex];
-                    if (component is MissingGameComponent || !key.TryAddProperties(component))
+                    GameBehavior component = entry.components[componentIndex];
+                    if (component is MissingGameBehavior || !key.TryAddProperties(component))
                     {
                         return false;
                     }
@@ -201,8 +201,8 @@ internal sealed class SceneGraphSerialization
         ValidateObjects(objectReaders);
 
         var gameObjectBySourceID = new Dictionary<Guid, GameObject>();
-        var componentBySourceID = new Dictionary<Guid, GameComponent>();
-        List<(GameComponent component, byte[] state)> componentRestores = [];
+        var componentBySourceID = new Dictionary<Guid, GameBehavior>();
+        List<(GameBehavior component, byte[] state)> componentRestores = [];
         List<EngineObject> missingPlaceholders = [];
 
         for (int objectIndex = 0; objectIndex < objectReaders.Count; objectIndex++)
@@ -250,10 +250,10 @@ internal sealed class SceneGraphSerialization
                 Guid sourceComponentID = componentReader.Read<Guid>(COMPONENT_ID_KEY);
                 byte[] state = componentReader.Read<byte[]>(STATE_KEY);
                 AssetDependency[] dependencies = ReadStateDependencies(componentReader);
-                GameComponent component;
+                GameBehavior component;
                 if (componentType is null)
                 {
-                    if (reconcile && scene.FindComponent(sourceComponentID) is MissingGameComponent placeholder)
+                    if (reconcile && scene.FindComponent(sourceComponentID) is MissingGameBehavior placeholder)
                     {
                         placeholder.RestorePresentation(state, dependencies);
                         component = placeholder;
@@ -273,7 +273,7 @@ internal sealed class SceneGraphSerialization
                 }
                 else
                 {
-                    GameComponent? retained = reconcile ? scene.FindComponent(sourceComponentID) : null;
+                    GameBehavior? retained = reconcile ? scene.FindComponent(sourceComponentID) : null;
                     component = retained ?? scene.AddComponent(
                         gameObject,
                         componentType,
@@ -308,7 +308,7 @@ internal sealed class SceneGraphSerialization
         {
             references.Register(sourceID, gameObject);
         }
-        foreach ((Guid sourceID, GameComponent component) in componentBySourceID)
+        foreach ((Guid sourceID, GameBehavior component) in componentBySourceID)
         {
             references.Register(sourceID, component);
         }
@@ -399,7 +399,7 @@ internal sealed class SceneGraphSerialization
             ) {
                 Guid componentSourceID = mappingReader.Read<Guid>(PREFAB_MAPPING_SOURCE_ID_KEY);
                 Guid componentInstanceID = mappingReader.Read<Guid>(PREFAB_MAPPING_INSTANCE_ID_KEY);
-                if (!componentBySourceID.TryGetValue(componentInstanceID, out GameComponent? component))
+                if (!componentBySourceID.TryGetValue(componentInstanceID, out GameBehavior? component))
                 {
                     throw new InvalidDataException(
                         $"Prefab component mapping '{componentInstanceID}' at '{mappingReader.path}' does not resolve."
@@ -484,7 +484,7 @@ internal sealed class SceneGraphSerialization
                 Guid stableID = data.Read<Guid>(STABLE_TYPE_ID_KEY);
                 bool matches = TryResolveComponentType(stableID, reader.context, out Type? type)
                                ? existing.GetType() == type
-                               : existing is MissingGameComponent missing && missing.missingType.stableID == stableID
+                               : existing is MissingGameBehavior missing && missing.missingType.stableID == stableID
                                  && missing.missingTypeName == data.Read<string>(TYPE_NAME_KEY);
                 if (matches)
                 {
@@ -522,7 +522,7 @@ internal sealed class SceneGraphSerialization
             }
             value.SetPrefabConnectionDirect(null);
             value.SetPrefabInstanceDirect(null);
-            foreach (GameComponent component in entry.components)
+            foreach (GameBehavior component in entry.components)
             {
                 if (!retainedComponents.Contains(component.identity.persistentID))
                 {
@@ -715,7 +715,7 @@ internal sealed class SceneGraphSerialization
                 EnsurePersistentID(componentID, $"{componentReader.path}.{COMPONENT_ID_KEY}");
                 if (!componentIDs.Add(componentID))
                 {
-                    throw new InvalidDataException($"Duplicate GameComponent local identity '{componentID}' at '{componentReader.path}'.");
+                    throw new InvalidDataException($"Duplicate GameBehavior local identity '{componentID}' at '{componentReader.path}'.");
                 }
                 Guid stableTypeID = componentReader.Read<Guid>(STABLE_TYPE_ID_KEY);
                 EnsurePersistentID(stableTypeID, $"{componentReader.path}.{STABLE_TYPE_ID_KEY}");
@@ -840,7 +840,7 @@ internal sealed class SceneGraphSerialization
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
     ) {
         EngineObject[] missing = sourceIDs.Keys
-            .Where(static engineObject => engineObject is MissingGameComponent or MissingGameSystem)
+            .Where(static engineObject => engineObject is MissingGameBehavior or MissingGameSystem)
             .ToArray();
         if (missing.Length == 0)
         {
@@ -865,7 +865,7 @@ internal sealed class SceneGraphSerialization
         {
             IReadOnlyDictionary<Guid, Guid> retained = missing[i] switch
             {
-                MissingGameComponent component => component.referenceAliases,
+                MissingGameBehavior component => component.referenceAliases,
                 MissingGameSystem system => system.referenceAliases,
                 _ => throw new InvalidOperationException("Unknown missing scene element.")
             };
@@ -899,7 +899,7 @@ internal sealed class SceneGraphSerialization
         }
         for (int i = 0; i < missingPlaceholders.Count; i++)
         {
-            if (missingPlaceholders[i] is MissingGameComponent component)
+            if (missingPlaceholders[i] is MissingGameBehavior component)
             {
                 component.SetReferenceAliases(retained);
             }
@@ -928,7 +928,7 @@ internal sealed class SceneGraphSerialization
                 pair
             ) =>
             {
-                GameComponent component = scene.FindComponent(pair.Value)!;
+                GameBehavior component = scene.FindComponent(pair.Value)!;
                 mappingWriter.Write(PREFAB_MAPPING_SOURCE_ID_KEY, pair.Key);
                 mappingWriter.Write(PREFAB_MAPPING_INSTANCE_ID_KEY, GetSourceID(serializedIDs, component));
             }
@@ -1023,7 +1023,7 @@ internal sealed class SceneGraphSerialization
             return false;
         }
         Type resolved = componentType!;
-        if (!typeof(GameComponent).IsAssignableFrom(resolved) || resolved.IsAbstract)
+        if (!typeof(GameBehavior).IsAssignableFrom(resolved) || resolved.IsAbstract)
         {
             throw new InvalidDataException(
                 $"Stable type id '{stableTypeID}' resolves to invalid component type '{resolved.FullName}'."
@@ -1057,11 +1057,11 @@ internal sealed class SceneGraphSerialization
 
     private static void WriteComponent(
         SerializationWriter writer,
-        GameComponent component,
+        GameBehavior component,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
     ) {
         writer.Write(COMPONENT_ID_KEY, GetSourceID(sourceIDs, component));
-        if (component is MissingGameComponent missing)
+        if (component is MissingGameBehavior missing)
         {
             writer.Write(STABLE_TYPE_ID_KEY, missing.missingType.stableID);
             writer.Write(TYPE_NAME_KEY, missing.missingTypeName);
@@ -1080,7 +1080,7 @@ internal sealed class SceneGraphSerialization
         catch (Exception exception)
         {
             throw new InvalidOperationException(
-                $"Failed to serialize GameComponent '{component.GetType().FullName}' on "
+                $"Failed to serialize GameBehavior '{component.GetType().FullName}' on "
                 + $"GameObject '{gameObject.name}' at '{writer.path}'. {exception.Message}",
                 exception
             );

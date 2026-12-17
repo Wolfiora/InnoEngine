@@ -10,6 +10,6 @@ internal readonly record struct EngineReferenceToken(
 internal enum EngineReferenceKind
 {
     GameObject = 1,
-    GameComponent = 2,
+    GameBehavior = 2,
     GameSystem = 3
 }

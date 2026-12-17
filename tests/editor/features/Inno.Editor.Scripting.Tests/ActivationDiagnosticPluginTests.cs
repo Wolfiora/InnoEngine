@@ -159,7 +159,7 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
     ) {
         GameObject owner = scene.CreateObject(name);
         AuthoringType type = Assert.Single(session.manifest!.types, item => item.name == name);
-        GameComponent component = scene.AttachSerializedComponent(owner, new TypeRef(type.id), name, type.defaults);
+        GameBehavior component = scene.AttachSerializedComponent(owner, new TypeRef(type.id), name, type.defaults);
         return (owner, component.identity.persistentID);
     }
 
@@ -170,9 +170,9 @@ public sealed class ActivationDiagnosticPluginTests : ScriptingPipelineFixture
         Guid componentID,
         bool missing
     ) {
-        GameComponent component = owner.GetComponents().Single(value => value is not Transform);
+        GameBehavior component = owner.GetComponents().Single(value => value is not Transform);
         Assert.Equal(componentID, component.identity.persistentID);
-        MissingGameComponent detached = Assert.IsType<MissingGameComponent>(component);
+        MissingGameBehavior detached = Assert.IsType<MissingGameBehavior>(component);
         Assert.Equal(missing, session.manifest!.types.All(type => type.id != detached.missingType.stableID));
     }
 

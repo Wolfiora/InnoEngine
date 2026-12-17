@@ -17,7 +17,7 @@ internal sealed class SceneObjectRecord
 
     internal SceneStore store { get; }
     internal GameObject gameObject { get; }
-    internal List<GameComponent> components { get; } = [];
+    internal List<GameBehavior> components { get; } = [];
     internal bool isAlive { get; set; } = true;
     internal bool isCommitted { get; set; }
 }
