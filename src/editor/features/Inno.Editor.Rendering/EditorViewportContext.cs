@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Identity;
 using Inno.Editor.Interactions;
 using Inno.References;
 using Inno.Rendering.Runtime;
@@ -98,6 +99,12 @@ public sealed class EditorViewportContext
     /// </summary>
     public RenderOutputInput input { get; }
 
+    /// <summary>
+    /// Gets the live selection in this viewport's world for the current callback.
+    /// A missing or unrelated selection yields <see langword="null"/>.
+    /// </summary>
+    public IdentityObject? selectedTarget { get; internal init; }
+
     internal EditorViewportContext ForLayer(RenderOutputLayer layer)
     {
         ArgumentNullException.ThrowIfNull(layer);
@@ -113,6 +120,9 @@ public sealed class EditorViewportContext
             new SelectedViewContentCollector(viewContent, layer.sourceIDs),
             frameIndex,
             input
-        );
+        )
+        {
+            selectedTarget = selectedTarget
+        };
     }
 }

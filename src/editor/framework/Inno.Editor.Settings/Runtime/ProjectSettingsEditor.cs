@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
@@ -22,12 +23,12 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     /// <summary>
     /// Gets the active project setting Editor catalog revision.
     /// </summary>
-    public long catalogRevision => m_catalog.snapshot.revision;
+    public long catalogRevision => m_catalog.snapshot.revision + m_sectionRevision;
 
     /// <summary>
     /// Gets all active strongly typed project setting presentations.
     /// </summary>
-    public IReadOnlyList<ProjectSettingEditor> definitions => Array.AsReadOnly(m_catalog.snapshot.definitions);
+    public IReadOnlyList<ProjectSettingEditor> definitions => m_catalog.snapshot.definitions.Concat(m_sections).ToArray();
 
     /// <summary>
     /// Creates an isolated editable snapshot for one registered presentation.
@@ -47,6 +48,10 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     public ISerializable Get(ProjectSettingEditor definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (definition is Section section)
+        {
+            return Draft(section, includeOverride: true);
+        }
         if (!m_settings.TryClone(definition.settingID, out ISerializable? setting) || setting is null)
         {
             throw new InvalidOperationException(
@@ -75,6 +80,10 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     public ISerializable GetComposedDefault(ProjectSettingEditor definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (definition is Section section)
+        {
+            return Draft(section, includeOverride: false);
+        }
         if (!m_settings.TryCloneComposedDefault(definition.settingID, out ISerializable? setting) || setting is null)
         {
             throw new InvalidOperationException(
@@ -97,6 +106,7 @@ public sealed partial class ProjectSettingsEditor : EditorModule
         SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
         m_history = interactions.history;
         m_settings = settings;
+        m_serialization = serialization;
         m_catalog = new ProjectSettingEditorCatalog(types, serialization);
     }
 
@@ -115,6 +125,9 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     /// <param name="resets">
     /// Setting identities whose project overrides should be removed.
     /// </param>
+    /// <param name="isolated">
+    /// Neutral replacement values from the current authoring worker.
+    /// </param>
     /// <returns>
     /// <see langword="true"/> when the project override document changed.
     /// </returns>
@@ -123,11 +136,12 @@ public sealed partial class ProjectSettingsEditor : EditorModule
     /// </exception>
     private bool ApplyValues(
         IReadOnlyDictionary<ProjectSettingID, ISerializable> values,
-        IReadOnlySet<ProjectSettingID>? resets = null
+        IReadOnlySet<ProjectSettingID>? resets,
+        IReadOnlyList<ProjectSettingRecord> isolated
     ) {
         ArgumentNullException.ThrowIfNull(values);
         byte[] before = m_settings.CaptureDocument();
-        if (!m_settings.ApplyProjectOverrides(values, resets))
+        if (!m_settings.ApplyProjectOverrides(values, resets, isolated))
         {
             return false;
         }

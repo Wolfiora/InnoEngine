@@ -6,6 +6,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AuthoringEdit), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AuthoringImporter), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AuthoringSource), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AuthoringDependency), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAuthoringHandler), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAuthoringImporter), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AuthoringPanel), ScriptingApiScope.Editor)]

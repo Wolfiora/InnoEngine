@@ -16,6 +16,8 @@ public sealed partial class AssetSourceStore
     /// </param>
     /// <returns>
     /// Null for built-in objects, or the detached values for the current type declaration.
+    /// Fields owned by the script generation have no host type. The generic projection is then
+    /// read-only because re-encoding it would discard those fields and their dependencies.
     /// </returns>
     public IReadOnlyList<NativeDataField>? ReadDataFields(AssetObject asset)
     {
@@ -24,14 +26,18 @@ public sealed partial class AssetSourceStore
             return null;
         }
         AuthoringDataType schema = m_assets.dataTypes.Single(item => item.id == detached.typeID);
+        Type?[] types = schema.fields.Select(member => Resolve(member.shape)).ToArray();
+        bool canRebuild = Array.TrueForAll(types, static type => type is not null);
         return m_serialization.serialization.Decode(detached.state, reader =>
         {
             List<NativeDataField> fields = [];
-            foreach (AuthoringDataField member in schema.fields)
+            for (int index = 0; index < schema.fields.Count; index++)
             {
-                Type type = Resolve(member.shape);
-                object? value = reader.Read(member.name, type);
-                fields.Add(new NativeDataField(member.name, type, member.visibility, value));
+                AuthoringDataField member = schema.fields[index];
+                Type? type = types[index];
+                object? value = type is null ? null : reader.Read(member.name, type);
+                PropertyVisibility visibility = canRebuild ? member.visibility : member.visibility & ~PropertyVisibility.RuntimeSet;
+                fields.Add(new NativeDataField(member.name, type, visibility, value));
             }
             return fields;
         }, m_serialization.context);
@@ -68,13 +74,14 @@ public sealed partial class AssetSourceStore
         {
             foreach (NativeDataField field in fields)
             {
-                writer.Write(field.name, field == selected ? value : field.value, field.type);
+                Type type = field.type ?? throw new InvalidOperationException("Only the authoring worker can encode this draft.");
+                writer.Write(field.name, field == selected ? value : field.value, type);
             }
         }, m_serialization.context.With(dependencies));
         detached.dependencies = dependencies.dependencies.ToArray();
     }
 
-    private Type Resolve(string shape)
+    private Type? Resolve(string shape)
     {
         if (Guid.TryParseExact(shape, "D", out Guid id)
             && m_serialization.types.TryResolve(new TypeRef(id), out Type? asset)
@@ -85,7 +92,10 @@ public sealed partial class AssetSourceStore
         int split = shape.IndexOf('/');
         if (split > 0)
         {
-            Type element = Resolve(shape[(split + 1)..]);
+            if (Resolve(shape[(split + 1)..]) is not { } element)
+            {
+                return null;
+            }
             return shape[..split] switch
             {
                 "array" => element.MakeArrayType(),
@@ -111,7 +121,7 @@ public sealed partial class AssetSourceStore
             "System.Double" => typeof(double),
             "System.Decimal" => typeof(decimal),
             "System.Guid" => typeof(Guid),
-            _ => throw new InvalidOperationException($"Unsupported native field '{shape}'.")
+            _ => null
         };
     }
 }
@@ -123,17 +133,17 @@ public sealed partial class AssetSourceStore
 /// Member key.
 /// </param>
 /// <param name="type">
-/// Engine value type.
+/// Engine value type, or null for a value owned by the authoring worker.
 /// </param>
 /// <param name="visibility">
-/// Declared member access.
+/// Member access available to the host.
 /// </param>
 /// <param name="value">
 /// Detached property value.
 /// </param>
 public sealed record NativeDataField(
     string name,
-    Type type,
+    Type? type,
     PropertyVisibility visibility,
     object? value
 ) {

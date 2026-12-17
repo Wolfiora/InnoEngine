@@ -34,6 +34,7 @@ public sealed partial class ScriptExecutionFrame
     private const byte RENDERED_WITH_CHANGES = 25;
     private const byte RENDER_PREVIEW = 28;
     private const byte AUDITION_AUDIO = 33;
+    private const byte RENDER_DOCUMENT = 34;
     private const int AUDIO_REPLY_LIMIT = 32 * 1024;
     private const int NAME_LIMIT = 1024;
     private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
@@ -557,6 +558,18 @@ public sealed partial class ScriptExecutionFrame
                 await channel.ReadFrameIntoAsync(request.AsMemory(offset), cancellationToken).ConfigureAwait(false);
             }
             return (ScriptExecutionWorldCommand.Control, 0, request, default);
+        }
+        if (request is [RENDER_DOCUMENT, ..] && request.Length == 1 + 2 * sizeof(int))
+        {
+            int documentWidth = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(1));
+            int documentHeight = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(1 + sizeof(int)));
+            if (ScriptExecutionRenderedFrame.GetPixelSize(documentWidth, documentHeight) == 0)
+            {
+                throw new InvalidDataException("The document dimensions are invalid.");
+            }
+            byte[] description = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
+                                 ?? throw new EndOfStreamException("Missing document description.");
+            return (ScriptExecutionWorldCommand.RenderDocument, 0, description, (documentWidth, documentHeight));
         }
         if (request is [AUDITION_AUDIO, ..] && request.Length == 18)
         {

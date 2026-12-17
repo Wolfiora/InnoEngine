@@ -235,7 +235,7 @@ public sealed partial class AssetLoader
             relativePath,
             out (long generation, AssetSourceFileStamp source, AssetSourceFileStamp metadata, string kind, string id) previous
         )
-            || previous.generation != m_types.current.version
+            || previous.generation != m_importers.snapshotVersion
             || !AssetSourceFileStamp.TryCapture(GetSourcePath(relativePath), out AssetSourceFileStamp sourceStamp)
             || sourceStamp != previous.source
         ) {

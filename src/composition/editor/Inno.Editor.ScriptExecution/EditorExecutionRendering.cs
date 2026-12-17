@@ -8,6 +8,7 @@ using Inno.Assets;
 using Inno.Content;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
+using Inno.Core.Identity;
 using Inno.Editor.Rendering;
 using Inno.Input;
 using Inno.Input.Runtime;
@@ -18,6 +19,7 @@ using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
 using Inno.Scripting.Execution;
+using Inno.UI.Runtime;
 
 namespace Inno.Editor.ScriptExecution;
 
@@ -37,6 +39,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly Renderer m_renderer;
     private readonly EditorExecutionViewport m_viewport;
     private readonly Queue<SceneSample> m_samples = new();
+    private ScriptExecutionSceneNavigation m_navigation;
     private RuntimeSession m_world;
     private long m_previewRequest;
     private Guid m_requestedWorld;
@@ -221,8 +224,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
 
     internal IDisposable EnterExecutionScope() => m_renderer.EnterExecutionScope();
 
-    internal void NavigateScene(ScriptExecutionSceneNavigation navigation)
-        => m_viewport.NavigateScene(new System.Numerics.Vector2(navigation.panX, navigation.panY), navigation.zoom);
+    internal void NavigateScene(ScriptExecutionSceneNavigation navigation) => m_navigation = navigation;
 
     internal ScriptExecutionViewports PresentCheckpoint(
         RuntimeSession world,
@@ -313,9 +315,12 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RuntimeSession world,
         Guid id,
         (int width, int height) size,
+        EditorDocumentView? document,
+        EditorViewportLayer? layer,
         CancellationToken cancellationToken
     ) {
-        if (m_color is null || !m_viewport.HasContributors(scene: false))
+        bool scene = document?.scene == true;
+        if (m_color is null || layer is null && !m_viewport.HasContributors(scene))
         {
             return null;
         }
@@ -328,7 +333,9 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         try
         {
             using IDisposable graphics = EnterExecutionScope();
-            string viewportID = "inno.editor.preview." + id.ToString("N");
+            string viewportID = document is null
+                                ? "inno.editor.preview." + id.ToString("N")
+                                : scene ? ScriptExecutionViewports.SCENE : ScriptExecutionViewports.GAME;
             m_requestedWorld = id;
             m_requestedFrame = checked(++m_previewRequest);
             m_ready = null;
@@ -337,7 +344,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             for (int attempt = 0; attempt < SUBMISSION_LIMIT; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!RenderFrame(world, viewportID, size))
+                if (!RenderFrame(world, viewportID, size, acceptGameInput: document is null, document, layer))
                 {
                     break;
                 }
@@ -366,7 +373,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             for (int index = sample.regions.Length - 1; index >= 0; index--)
             {
                 EditorViewportPickRegion region = sample.regions[index];
-                if (pick.x >= region.left && pick.x < region.right && pick.y >= region.top && pick.y < region.bottom)
+                if (region.Contains(pick.x, pick.y))
                 {
                     GameObject? owner = m_world.scenes.FindCommitted<GameObject>(region.owner.runtimeIdentity);
                     if (owner is null || owner.identity.persistentID != region.owner.persistentID)
@@ -440,17 +447,34 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RuntimeSession world,
         string? viewportID,
         (int width, int height) size,
-        bool acceptGameInput = true
+        bool acceptGameInput = true,
+        EditorDocumentView? document = null,
+        EditorViewportLayer? layer = null
     ) {
         using IDisposable scope = world.EnterExecutionScope();
+        // View content can create UI documents after the simulation tick has released its bindings.
+        using IDisposable? ui = world.modules.TryGet(out UIModule? module) ? module.EnterExecutionScope() : null;
         bool scene = viewportID == ScriptExecutionViewports.SCENE;
         bool useViewport = viewportID is not null && m_viewport.HasContributors(scene);
         if (scene && !useViewport)
         {
             return false;
         }
-        m_renderer.SetPrimaryModelOutputEnabled(!useViewport);
-        if (useViewport)
+        m_renderer.SetPrimaryModelOutputEnabled(!useViewport && layer is null);
+        if (layer is not null)
+        {
+            m_renderer.Submit(
+                new RenderRequest(
+                    layer.contributorID,
+                    RenderTarget.FromTexture(m_color!),
+                    new RenderViewport(0, 0, size.width, size.height),
+                    layer.pipeline,
+                    layer.data,
+                    layer.order
+                )
+            );
+        }
+        else if (useViewport)
         {
             using ContentReadScope content = m_sceneContentSource.CreateScope(world.scenes);
             RenderOutputInput input = RenderOutputInput.suspended;
@@ -462,6 +486,21 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 input = new RenderOutputInput(snapshot.mousePosition, inside, snapshot);
             }
             RenderTexture? target = m_output is { } output ? output.target : m_color;
+            ScriptExecutionSceneNavigation navigation = scene ? m_navigation : default;
+            EngineObject? focus = document?.selected is { } selection ? world.scenes.Find<EngineObject>(selection) : null;
+            if (scene)
+            {
+                m_navigation = default;
+                if (navigation.focus != default)
+                {
+                    var address = new RuntimeIdentity(world.identities.domainID, navigation.focus.runtimeID);
+                    if (world.scenes.FindCommitted<EngineObject>(address) is { } targetObject
+                        && targetObject.identity.persistentID == navigation.focus.persistentID
+                    ) {
+                        focus = targetObject;
+                    }
+                }
+            }
             if (!m_viewport.TrySubmit(
                 m_renderer,
                 viewportID!,
@@ -469,7 +508,14 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 input,
                 target is null ? RenderTarget.backbuffer : RenderTarget.FromTexture(target),
                 size,
-                scene
+                scene,
+                (
+                    new System.Numerics.Vector2(navigation.panX, navigation.panY),
+                    navigation.zoom,
+                    new System.Numerics.Vector2(navigation.anchorX, navigation.anchorY),
+                    focus
+                ),
+                document
             )) {
                 return false;
             }

@@ -3,6 +3,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 
@@ -19,6 +20,21 @@ internal sealed partial class AvaloniaInspector
             return null;
         }
 
+        if (target.kind is SceneObjectKind.Component or SceneObjectKind.System
+            && m_interactions.TryGetModule(out SceneEdits? edits) && edits?.HasElementEditor(target.typeID) == true
+            && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
+        ) {
+            EditorObjectReference reference = target.reference;
+            return new AvaloniaAssetEditor(
+                (
+                    input,
+                    token
+                ) => edits.PresentElementAsync(reference, input, token),
+                documents.ReadImage,
+                m_resolveAssetDrag,
+                () => edits.GetElementRevision(reference)
+            );
+        }
         ScenePropertySnapshot[]? properties = null;
         Type? ownerType = ResolveSceneInspectorType(target);
         return CreateRegisteredInspector(

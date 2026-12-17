@@ -27,6 +27,11 @@ public interface IAuthoringImportSource
     IReadOnlyList<AuthoringDataType> dataTypes { get; }
 
     /// <summary>
+    /// Gets the explicit creation templates supplied by this generation.
+    /// </summary>
+    IReadOnlyList<AuthoringAssetTemplate> templates => [];
+
+    /// <summary>
     /// Gets child producers declared by this revision.
     /// </summary>
     IReadOnlyList<AuthoringContributor> contributors { get; }

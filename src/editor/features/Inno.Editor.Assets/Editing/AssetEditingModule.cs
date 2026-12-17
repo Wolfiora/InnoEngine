@@ -51,7 +51,8 @@ public sealed partial class AssetEditingModule : EditorModule
         => m_creations.templates
             .Where(static registration => registration.declaration.showInCreateMenu)
             .Select(static registration => registration.declaration)
-            .Concat(m_pipeline.dataTypes.Select(CreateMenu))
+            .Concat(m_pipeline.templates.Where(static item => item.showInCreateMenu).Select(CreateMenu))
+            .Concat(m_pipeline.dataTypes.Where(type => !m_pipeline.templates.Any(item => item.typeID == type.id)).Select(CreateMenu))
             .ToArray();
 
     /// <summary>
@@ -122,8 +123,10 @@ public sealed partial class AssetEditingModule : EditorModule
         string directory,
         string templateID
     ) {
-        if (!m_pipeline.isInitialized || !m_creations.TryGet(templateID, out _) && !creationTemplates.Any(value => value.id == templateID))
-        {
+        if (!m_pipeline.isInitialized || !m_creations.TryGet(templateID, out _)
+                                         && !m_pipeline.templates.Any(item => item.id == templateID)
+                                         && !creationTemplates.Any(value => value.id == templateID)
+        ) {
             return false;
         }
         AssetPath path = AssetPath.Parse(directory);
@@ -151,8 +154,11 @@ public sealed partial class AssetEditingModule : EditorModule
         string templateID
     ) {
         m_creations.TryGet(templateID, out AssetCreationRegistry.Registration? registration);
+        AuthoringAssetTemplate? template = m_pipeline.templates.SingleOrDefault(item => item.id == templateID);
         AssetCreationMenuAttribute? declaration = registration?.declaration
-                                                  ?? creationTemplates.SingleOrDefault(item => item.id == templateID);
+                                                  ?? (template is null
+                                                      ? creationTemplates.SingleOrDefault(item => item.id == templateID)
+                                                      : CreateMenu(template));
         if (declaration is null)
         {
             throw new InvalidOperationException($"Asset creation template '{templateID}' is unavailable.");
@@ -180,6 +186,10 @@ public sealed partial class AssetEditingModule : EditorModule
         while (File.Exists(mount.Resolve(path.localPath)) || File.Exists(mount.Resolve(path.localPath) + ".imeta"));
         if (registration is null)
         {
+            if (template is not null)
+            {
+                return CreateSource(path, template.source);
+            }
             AuthoringDataType type = m_pipeline.dataTypes.Single(item => $"inno.data.{item.id:D}" == templateID);
             return CreateSource(path, m_pipeline.CreateDataSource(type.id));
         }
@@ -194,7 +204,7 @@ public sealed partial class AssetEditingModule : EditorModule
 
         AssetSourceStore sources = m_pipeline.CreateSourceStore();
         byte[] source = registration.template.Encode(
-            new AssetCreationContext(sources),
+            new AssetCreationContext(sources.serializationServices),
             candidate
         ) ?? throw new InvalidOperationException($"Asset creation template '{templateID}' returned no source data.");
         return CreateSource(path, source);
@@ -287,9 +297,10 @@ public sealed partial class AssetEditingModule : EditorModule
                 return true;
             }
             AssetPath path = AssetPath.Parse(context.relativePath);
-            if (!context.isDirectory && path.localPath.EndsWith(".iasset", StringComparison.OrdinalIgnoreCase)
+            if (!context.isDirectory
                 && m_assetScopeRules.ReadPathScope(path) != AssetDeploymentScope.Tests
                 && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
+                && documents.Supports(path)
             ) {
                 documents.Open(path);
                 return true;
@@ -639,6 +650,17 @@ public sealed partial class AssetEditingModule : EditorModule
             throw new InvalidOperationException($"Asset '{relativePath}' could not be deleted.");
         }
     }
+
+    private AssetCreationMenuAttribute CreateMenu(AuthoringAssetTemplate template)
+        => new(
+            template.id,
+            template.menuPath,
+            template.extension,
+            template.defaultName,
+            template.groupOrder,
+            template.itemOrder,
+            template.separatorBeforeGroup
+        ) { showInCreateMenu = template.showInCreateMenu };
 
     private AssetCreationMenuAttribute CreateMenu(AuthoringDataType type)
         => new(

@@ -2,6 +2,19 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Isolated plugin authoring and viewport output
+
+Windows x64, .NET SDK 10.0.402, Direct3D 11. On `feat/integrate-gameplay-systems` (#154), the base for this follow-up is `d5b24a73d0dbaaec5870fe682fbe67c89f02dc45`. SHA-256 of `git diff --binary --no-ext-diff d5b24a73d HEAD -- '*.cs' '*.csproj'` is `d795240db9664eceaaa28d37a647cc6b2f01416f05385044f1b0c16b7bca91d6`. The Rendering2D source package SHA-256 is `b957ed3d0d4f50bc606ca69e615ca1a638ce2ba41f11184503aef3b5535840c5`.
+
+- Source architecture evaluated ownership for 267 projects. Style and XML checks passed for 92 changed C# files. The Windows Editor and Build entry compiled. Cache maintenance exceeded its time budget after build and export, leaving artifacts in place.
+- Focused tests passed for asset discovery and serialization (15), worker frames (27), viewport navigation and picking (4), isolated authoring and preview retirement (4), and settings (4). The formal script build, 42 plugin tests, export, and FlappyBird script build passed. The package matches all 43 Editor scripts, 23 Runtime scripts and their metadata by hash.
+- A cold project copy reproduced missing native script types before publication. The pipeline now defers pending sources and retries after publication. The final cold open completed with no outstanding import diagnostics.
+- An earlier Play run recovered paused at frame zero because the execution session lacked storage. A subsequent picture lacked Canvas because rendering occurred after UI bindings had ended. The fixes provide session-local transient storage and bind UI when gathering view content.
+- The CLI entered ordinary Play, acknowledged advancing frames with no failure, switched Scene and Game and returned to Edit. Both views were ready before and during Play. An independent GPU preview captured the sprites and Canvas menu at 1280 x 720. Both Play preview tests passed in 602 and 32 frames.
+- The File Browser created and opened six native asset types. Reload Scripts replaced the script generation and restored the six providers and both viewports. A generic draft query initially rejected five assets containing script-defined fields. The host now describes the available fields while preventing generic writes that could drop opaque data. The specialized editor keeps the full source. On the final cold copy, all six draft queries returned property lists without a document error.
+
+This was focused local verification. The impact plan selected 47 owners and 83 checks before the last draft projection change. The full platform schedule, compiled API export, exhaustive manual widget interactions, remote CI, packaged Player execution and stress testing were not run. The standalone plugin's four modified Runtime files still have pre-existing style findings outside edited lines. No finding was reported on the added lines or the edited plugin Editor sources.
+
 ## Static ownership audit
 
 Windows x64 with .NET SDK 10.0.402. The branch `refactor/enforce-static-ownership` starts at `98a97867ebd794bcdc82144dc315a08b785abf1a` (PR #154). The PR target is `master` at `2493d407ddc547aecf0ac0a023880a0c95daca7c`. The SHA-256 of `git diff --binary --no-ext-diff 98a97867e HEAD -- '*.cs' '*.csproj'` at delivery is `49c6b9b6e366ab143541d0a8cbbd66cd67ffb1217d95cb973d501dc284a77068`. The inventories below compare the static ownership work with #154. The impact plan and compiled API project selection compare the combined changes with master.

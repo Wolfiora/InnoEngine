@@ -20,6 +20,7 @@
     <ProjectReference Include="../../../../src/foundation/core/Inno.Core.Serialization/Inno.Core.Serialization.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/content/references/Inno.References/Inno.References.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../src/foundation/scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../src/foundation/extensibility/Inno.Extensibility.Types/Inno.Extensibility.Types.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../fixtures/Inno.Assets.Pipeline.DuplicateImporterFixture/Inno.Assets.Pipeline.DuplicateImporterFixture.csproj" ReferenceOutputAssembly="false" OutputItemType="DuplicateImporterFixture" PrivateAssets="compile" />
   </ItemGroup>

@@ -141,9 +141,9 @@ internal sealed partial class AvaloniaInspector
             _ => default
         };
         if (count != 1 || !path.isValid
-            || !Path.GetExtension(path.localPath).Equals(".iasset", StringComparison.OrdinalIgnoreCase)
             || m_assetScopeRules.ReadPathScope(path) == AssetDeploymentScope.Tests
             || !m_interactions.TryGetModule(out DataAssetDocuments? documents) || documents is null
+            || !documents.Supports(path)
         ) {
             return false;
         }
@@ -157,6 +157,23 @@ internal sealed partial class AvaloniaInspector
         try
         {
             Guid assetID = documents.Open(path);
+            if (documents.HasEditor(path))
+            {
+                m_inspectorHeader.Content = CreateInspectorAssetHeader(path, "Data Asset");
+                m_inspectorProperties.Children.Add(
+                    new AvaloniaAssetEditor(
+                        (
+                            input,
+                            token
+                        ) => documents.PresentAsync(assetID, input, token),
+                        documents.ReadImage,
+                        m_resolveAssetDrag,
+                        () => documents.GetRevision(assetID)
+                    )
+                );
+                SetInspectorHeaderActions(CreateDataAssetActions(documents.GetDocumentID(assetID)));
+                return true;
+            }
             DataAssetInspection data = documents.Inspect(assetID);
             RenderDataAsset(documents, assetID, data);
         }

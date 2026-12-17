@@ -42,34 +42,7 @@ internal sealed class AvaloniaFormFields(Func<DragEventArgs, Guid?> resolveDrag)
             }
             Commit(selected);
         };
-        DragDrop.SetAllowDrop(input, true);
-        DragDrop.AddDragEnterHandler(input, (
-            _,
-            _
-        ) => RefreshChoices());
-        DragDrop.AddDragOverHandler(input, (
-            _,
-            args
-        ) =>
-        {
-            args.DragEffects = FindDraggedToken(args) is not null ? DragDropEffects.Copy : DragDropEffects.None;
-            args.Handled = true;
-        });
-        DragDrop.AddDropHandler(input, (
-            _,
-            args
-        ) =>
-        {
-            choices = readChoices();
-            string? dropped = FindDraggedToken(args);
-            if (dropped is not null)
-            {
-                Commit(dropped);
-            }
-            ShowChoices();
-            args.DragEffects = dropped is not null ? DragDropEffects.Copy : DragDropEffects.None;
-            args.Handled = true;
-        });
+        BindAssetDrop(input, FindChoice, RefreshChoices);
         return input;
 
         void RefreshChoices()
@@ -110,10 +83,55 @@ internal sealed class AvaloniaFormFields(Func<DragEventArgs, Guid?> resolveDrag)
             }
         }
 
-        string? FindDraggedToken(DragEventArgs args)
+        int FindChoice(Guid id)
         {
-            Guid? dropped = resolveDrag(args);
-            return choices.FirstOrDefault(choice => choice.persistentID == dropped).token;
+            for (int index = 0; index < choices.Count; index++)
+            {
+                if (choices[index].persistentID == id)
+                {
+                    return index + 1;
+                }
+            }
+            return -1;
+        }
+    }
+
+    internal void BindAssetDrop(
+        ComboBox input,
+        Func<Guid, int> findChoice,
+        Action refresh
+    ) {
+        DragDrop.SetAllowDrop(input, true);
+        DragDrop.AddDragEnterHandler(input, (
+            _,
+            _
+        ) => refresh());
+        DragDrop.AddDragOverHandler(input, (
+            _,
+            args
+        ) => Resolve(args));
+        DragDrop.AddDropHandler(input, (
+            _,
+            args
+        ) =>
+        {
+            refresh();
+            int index = Resolve(args);
+            if (index >= 0)
+            {
+                // Follow the same validation and edit path as a choice made from the dropdown.
+                input.SelectedIndex = index;
+            }
+        });
+
+        int Resolve(DragEventArgs args)
+        {
+            int index = input.IsEffectivelyEnabled && resolveDrag(args) is { } id && id != Guid.Empty
+                        ? findChoice(id)
+                        : -1;
+            args.DragEffects = index >= 0 ? DragDropEffects.Copy : DragDropEffects.None;
+            args.Handled = true;
+            return index;
         }
     }
 

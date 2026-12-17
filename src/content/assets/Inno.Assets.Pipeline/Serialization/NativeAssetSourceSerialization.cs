@@ -75,6 +75,9 @@ public sealed partial class NativeAssetSourceSerialization
     /// <returns>
     /// A detached asset ready for an import transaction.
     /// </returns>
+    /// <exception cref="AssetImportExtensionUnavailableException">
+    /// Thrown when the declared asset type has not been published by the host or the authoring worker.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// Thrown when the source type identity is incompatible.
     /// </exception>
@@ -89,6 +92,10 @@ public sealed partial class NativeAssetSourceSerialization
         Type assetType = typeof(TAsset);
         if (assetType == typeof(AssetObject))
         {
+            if (document.stableAssetTypeId == Guid.Empty)
+            {
+                throw new InvalidOperationException("A native asset source must declare a stable asset type.");
+            }
             IAuthoringImportSource? worker = services.references switch
             {
                 AssetPipeline pipeline => pipeline.authoringSource,
@@ -105,11 +112,16 @@ public sealed partial class NativeAssetSourceSerialization
                     dependencies = dependencies.ToArray()
                 };
             }
-            if (!services.types.TryResolve(new TypeRef(document.stableAssetTypeId), out Type? declaredType)
-                || declaredType is null || declaredType.IsAbstract || declaredType.ContainsGenericParameters
+            if (!services.types.TryResolve(new TypeRef(document.stableAssetTypeId), out Type? declaredType))
+            {
+                throw new AssetImportExtensionUnavailableException("inno.assets.data", document.stableAssetTypeId.ToString("D"));
+            }
+            if (declaredType is null || declaredType.IsAbstract || declaredType.ContainsGenericParameters
                 || !assetType.IsAssignableFrom(declaredType)
             ) {
-                throw new InvalidOperationException($"Native asset source type '{document.stableAssetTypeId:D}' is unavailable.");
+                throw new InvalidOperationException(
+                    $"Native asset source type '{document.stableAssetTypeId:D}' must be a concrete asset type."
+                );
             }
             assetType = declaredType;
         }

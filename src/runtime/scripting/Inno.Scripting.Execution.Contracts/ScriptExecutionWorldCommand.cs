@@ -68,5 +68,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Exchanges a bounded command with an audio-only worker.
     /// </summary>
-    AuditionAudio
+    AuditionAudio,
+    /// <summary>
+    /// Renders a detached authoring snapshot without ticking a simulation.
+    /// </summary>
+    RenderDocument
 }

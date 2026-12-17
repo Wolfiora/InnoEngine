@@ -4,6 +4,7 @@ using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Editor.Rendering;
 using Inno.Input;
 using Inno.Rendering.Runtime;
 using Inno.Runtime;
@@ -16,6 +17,7 @@ internal sealed class AvaloniaViewportSession : EditorModule
     private EditorPlayModeLoop m_loop = null!;
     private IEditorPlayMode m_playMode = null!;
     private EditorViewportInputs m_inputs = null!;
+    private EditorRenderingModule m_rendering = null!;
     private ProjectSettingsStore m_settings = null!;
     private long m_settingsRevision = -1;
     private GamePresentationSettings m_presentation = new();
@@ -37,6 +39,7 @@ internal sealed class AvaloniaViewportSession : EditorModule
     {
         m_loop = context.services.Get<EditorPlayModeLoop>();
         m_playMode = context.modules.Get<IEditorPlayMode>();
+        m_rendering = context.modules.Get<EditorRenderingModule>();
         m_inputs = context.services.Get<EditorViewportInputs>();
         m_settings = context.services.Get<ProjectSettingsStore>();
     }
@@ -52,8 +55,11 @@ internal sealed class AvaloniaViewportSession : EditorModule
     internal void NavigateScene(
         float panX,
         float panY,
-        float zoom
-    ) => m_loop.NavigateScene(panX, panY, zoom);
+        float zoom,
+        float anchorX = 0.5f,
+        float anchorY = 0.5f,
+        EditorObjectReference? focus = null
+    ) => m_loop.NavigateScene(panX, panY, zoom, anchorX, anchorY, focus);
 
     internal IDisposable CaptureNextGamepadControl(Action<GamepadControl> assign)
         => m_inputs.CaptureNextGamepadControl(assign);
@@ -82,5 +88,11 @@ internal sealed class AvaloniaViewportSession : EditorModule
         ulong generation,
         int width,
         int height
-    ) => m_inputs.ReportOutput(viewportID, generation, width, height);
+    ) {
+        m_inputs.ReportOutput(viewportID, generation, width, height);
+        if (playing)
+        {
+            m_rendering.ReportPresentation(viewportID, generation, width, height);
+        }
+    }
 }

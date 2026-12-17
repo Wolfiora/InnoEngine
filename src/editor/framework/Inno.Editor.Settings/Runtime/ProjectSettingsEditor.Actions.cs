@@ -29,9 +29,15 @@ public sealed partial class ProjectSettingsEditor
     /// Caller-owned current-generation value; missing definitions throw without changing settings.
     /// </returns>
     public ISerializable Get(ProjectSettingID id)
-        => m_settings.TryClone(id, out ISerializable? value) && value is not null
-           ? value
-           : throw new InvalidOperationException($"Project setting '{id}' has no active definition.");
+    {
+        if (m_sections.FirstOrDefault(item => item.settingID == id) is { } section)
+        {
+            return Draft(section, includeOverride: true);
+        }
+        return m_settings.TryClone(id, out ISerializable? value) && value is not null
+               ? value
+               : throw new InvalidOperationException($"Project setting '{id}' has no active definition.");
+    }
 
     /// <summary>
     /// Copies staged values through the project owner's reference context without publishing overrides.
@@ -64,7 +70,12 @@ public sealed partial class ProjectSettingsEditor
             revision = expectedRevision,
             values = values.ToDictionary(
                 pair => pair.Key.value,
-                pair => m_settings.CaptureValue(pair.Key, pair.Value),
+                pair => (
+                    pair.Value is ProjectSettingDraft draft
+                    && m_sections.Any(item => item.settingID == pair.Key && item.typeID == draft.typeID)
+                    ? draft.data.ToArray()
+                    : m_settings.CaptureValue(pair.Key, pair.Value)
+                ),
                 StringComparer.Ordinal
             ),
             resets = resets?.Select(static id => id.value).ToArray() ?? []
@@ -88,13 +99,25 @@ public sealed partial class ProjectSettingsEditor
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "Project settings changed after these values were staged.");
         }
         var values = new Dictionary<ProjectSettingID, ISerializable>();
+        List<ProjectSettingRecord> isolated = [];
+        HashSet<ProjectSettingID> resets = edit.resets.Select(static id => new ProjectSettingID(id)).ToHashSet();
         foreach ((string id, byte[] data) in edit.values)
         {
             var key = new ProjectSettingID(id);
-            values.Add(key, m_settings.RestoreValue(key, data));
+            if (m_sections.FirstOrDefault(item => item.settingID == key) is not { } section)
+            {
+                values.Add(key, m_settings.RestoreValue(key, data));
+            }
+            else if (data.AsSpan().SequenceEqual(Draft(section, includeOverride: false).data))
+            {
+                resets.Add(key);
+            }
+            else if (!resets.Contains(key))
+            {
+                isolated.Add(new ProjectSettingRecord(key, section.typeID, data));
+            }
         }
-        HashSet<ProjectSettingID> resets = edit.resets.Select(static id => new ProjectSettingID(id)).ToHashSet();
-        bool changed = ApplyValues(values, resets);
+        bool changed = ApplyValues(values, resets, isolated);
         return EditorActionResult.SuccessWithValues(new Dictionary<string, string> { ["changed"] = changed ? "true" : "false" });
     }
 }

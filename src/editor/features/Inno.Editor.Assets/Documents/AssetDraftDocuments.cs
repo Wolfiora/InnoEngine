@@ -34,6 +34,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     private readonly string m_providerID;
     private readonly string m_historyKind;
     private readonly string[] m_extensions;
+    private readonly Func<string, bool>? m_acceptSource;
     private readonly string m_label;
     private IDisposable? m_provider;
     private long m_sourceRevision = -1;
@@ -89,7 +90,8 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         IReadOnlyList<string> extensions,
         string label,
         Func<byte[], TAsset> decode,
-        Func<TAsset, byte[]> encode
+        Func<TAsset, byte[]> encode,
+        Func<string, bool>? acceptSource = null
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(serialization);
@@ -118,6 +120,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         m_providerID = providerID;
         m_historyKind = historyKind;
         m_extensions = [.. extensions];
+        m_acceptSource = acceptSource;
         m_label = label;
     }
 
@@ -680,7 +683,8 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     }
 
     private bool OwnsPath(string path)
-        => Array.Exists(m_extensions, extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase));
+        => Array.Exists(m_extensions, extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+           || m_acceptSource?.Invoke(path) == true;
 
     private static bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException

@@ -821,6 +821,22 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ).ConfigureAwait(false)).property;
     }
 
+    internal async ValueTask<(ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image)> RenderDocumentAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionDocument document
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            ScriptExecutionWorldCommand.RenderDocument,
+            document: document
+        ).ConfigureAwait(false);
+        if (!reply.admitted)
+        {
+            throw new InvalidOperationException("The document generation is no longer available.");
+        }
+        return (reply.metadata, reply.output);
+    }
+
     internal async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
         ScriptExecutionIdentity identity,
         Guid previewID,
@@ -1043,6 +1059,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionViewports viewports = default,
         ScriptExecutionSceneNavigation sceneNavigation = default,
         ScriptExecutionHierarchy? hierarchyBaseline = null,
+        ScriptExecutionDocument? document = null,
         CancellationToken cancellationToken = default
     ) {
         // An Editor sample may still be in flight when a Preview, Inspector or CLI barrier arrives.
@@ -1069,6 +1086,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 viewports,
                 sceneNavigation,
                 hierarchyBaseline,
+                document,
                 cancellationToken
             ).ConfigureAwait(false);
         }
@@ -1092,6 +1110,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionViewports viewports,
         ScriptExecutionSceneNavigation sceneNavigation,
         ScriptExecutionHierarchy? hierarchyBaseline,
+        ScriptExecutionDocument? document,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1113,6 +1132,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionSceneSet? captured = null;
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
+            ReadOnlyMemory<byte> metadata = default;
             string? property = null;
             ReadOnlyMemory<byte>? audition = null;
             ReadOnlyMemory<byte>? sceneEdit = null;
@@ -1140,6 +1160,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         sceneNavigation,
                         exchange.Token
                     ).ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.RenderDocument:
+                    (metadata, output) = await m_frames.RenderDocumentAsync(active.channel!, identity, document!, exchange.Token)
+                        .ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderPreview:
                     output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);
@@ -1239,7 +1263,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 receipt,
                 hierarchy,
                 sceneInspection,
-                picked
+                picked,
+                metadata
             );
         }
         catch (Exception exchangeFailure)
@@ -1317,7 +1342,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionReceipt? receipt,
         ScriptExecutionHierarchy? hierarchy,
         ScriptExecutionInspection? sceneInspection,
-        ScriptExecutionSceneHit? picked
+        ScriptExecutionSceneHit? picked,
+        ReadOnlyMemory<byte> metadata
     );
 
     private sealed class ProcessSlot(

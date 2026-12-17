@@ -46,6 +46,10 @@ internal sealed class AvaloniaContentControls(IEditorInteractionHost interaction
         Action<Action>? dispatch,
         Func<string, Control?>? createPropertyRow
     ) {
+        if (content.assetEditorTypeID != Guid.Empty)
+        {
+            items.Children.Add(new AvaloniaAssetWorkspace(interactions, content.assetEditorTypeID, resolveDrag));
+        }
         content.Present(
             text => Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }),
             (

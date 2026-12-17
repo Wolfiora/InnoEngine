@@ -315,6 +315,16 @@ internal sealed partial class AvaloniaViewport
                     args.Handled = true;
                     return;
                 }
+                if (args.PhysicalKey == PhysicalKey.F
+                    && m_interactions.selection.Capture().primaryReference is { } focus
+                    && m_interactions.TryGetModule(out SceneQueries? queries)
+                    && queries?.FindHierarchyTarget(focus) is not null
+                ) {
+                    CancelPick();
+                    session.NavigateScene(0f, 0f, 0f, focus: focus);
+                    args.Handled = true;
+                    return;
+                }
                 const float PAN_STEP = 0.05f;
                 Vector pan = args.PhysicalKey switch
                 {
@@ -410,7 +420,7 @@ internal sealed partial class AvaloniaViewport
         {
             Focus();
             CancelPick();
-            if (buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed)
+            if (buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed && !args.KeyModifiers.HasFlag(KeyModifiers.Alt))
             {
                 if (m_presentation.GetPresentedFrame(id) is { } frame && imageRegion.Width > 0 && imageRegion.Height > 0
                     && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
@@ -440,7 +450,7 @@ internal sealed partial class AvaloniaViewport
                     ).AsTask();
                 }
             }
-            else if (buttons.PointerUpdateKind == PointerUpdateKind.MiddleButtonPressed)
+            else if (buttons.PointerUpdateKind is PointerUpdateKind.MiddleButtonPressed or PointerUpdateKind.LeftButtonPressed)
             {
                 m_scenePointer = args.Pointer;
                 args.Pointer.Capture(this);
@@ -474,7 +484,7 @@ internal sealed partial class AvaloniaViewport
         }
         else if (phase == EditorSceneInputPhase.Move && ReferenceEquals(args.Pointer, m_scenePointer))
         {
-            if (!buttons.IsMiddleButtonPressed || !IsFocused || imageRegion.Height <= 0)
+            if ((!buttons.IsMiddleButtonPressed && !buttons.IsLeftButtonPressed) || !IsFocused || imageRegion.Height <= 0)
             {
                 ReleasePointer();
                 return;
@@ -489,10 +499,17 @@ internal sealed partial class AvaloniaViewport
             ReleasePointer();
             args.Handled = true;
         }
-        else if (phase == EditorSceneInputPhase.Wheel && imageRegion.Contains(m_pointer))
-        {
+        else if (phase == EditorSceneInputPhase.Wheel && imageRegion.Contains(m_pointer)
+                 && imageRegion.Width > 0 && imageRegion.Height > 0
+        ) {
             CancelPick();
-            session.NavigateScene(0f, 0f, wheel.y);
+            session.NavigateScene(
+                0f,
+                0f,
+                wheel.y,
+                (float)((m_pointer.X - imageRegion.X) / imageRegion.Width),
+                (float)((m_pointer.Y - imageRegion.Y) / imageRegion.Height)
+            );
             args.Handled = true;
         }
     }

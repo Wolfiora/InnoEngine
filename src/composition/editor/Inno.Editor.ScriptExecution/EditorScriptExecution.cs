@@ -13,6 +13,7 @@ using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Content;
+using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Input;
 using Inno.Core.Logging;
@@ -20,6 +21,8 @@ using Inno.Core.Serialization;
 using Inno.Core.Settings;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Editor.Rendering;
+using Inno.Editor.Shaders;
 using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Input;
@@ -168,6 +171,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             using RuntimeScenePreparation preparation = world.BeginScenePreparation();
             Restore(sceneSet);
             EditorExecutionRendering? rendering = null;
+            RuntimeSession? editing = null;
+            RuntimeScenePreparation? documentPreparation = null;
+            Guid documentID = Guid.NewGuid();
             ScriptExecutionViewports requestedViewports = sceneSet.viewports;
             (int width, int height)? captureSize = null;
             var control = new ScriptExecutionControl(identity);
@@ -191,6 +197,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             finally
             {
                 rendering?.Dispose();
+                documentPreparation?.Dispose();
+                editing?.Dispose();
                 foreach (var preview in previews.Values)
                 {
                     preview.session.Dispose();
@@ -224,6 +232,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ) => host.CreateSession(new RuntimeSessionOptions
             {
                 kind = kind,
+                discoverModules = kind != RuntimeSessionKind.Edit,
                 contentStore = content,
                 randomSeed = seed,
                 createProjectSettings = content is null ? null : CreateProjectSettings,
@@ -250,18 +259,87 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         services.Add(RuntimeModuleFactory.For<UIModule>());
                         services.Add(createUI());
                     }
-                    if (kind == RuntimeSessionKind.Preview)
+                    if (kind is RuntimeSessionKind.Play or RuntimeSessionKind.Preview)
                     {
                         services.Add(RuntimeModuleFactory.For<StorageModule>());
                         services.Add(new TransientApplicationStorage());
                     }
-                    if (createPlayAudio is not null)
+                    if (createPlayAudio is not null && kind != RuntimeSessionKind.Edit)
                     {
                         services.AddRange(CreateAudioServices(session));
                     }
                     return services;
                 }
             });
+
+            void RenderDocument(
+                ReadOnlyMemory<byte> description,
+                (int width, int height) size
+            ) {
+                ScriptExecutionSceneSet snapshot = ScriptExecutionSceneSet.ReceiveAsync(channel, null, cancellationToken)
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult() ?? throw new EndOfStreamException("Missing document scene set.");
+                ScriptExecutionSceneSet.AcknowledgeAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult();
+                var document = new EditorDocumentView();
+                ScriptExecutionRenderedFrame? image = null;
+                string? error = null;
+                try
+                {
+                    document.Read(description.Span);
+                    if (interactive || createRendering is null)
+                    {
+                        throw new InvalidOperationException("Document rendering requires an offscreen preview device.");
+                    }
+                    editing ??= CreateWorld(RuntimeSessionKind.Edit, new FrameInputBackend(), null);
+                    documentPreparation ??= editing.BeginScenePreparation();
+                    using IDisposable editScope = editing.EnterExecutionScope();
+                    bool asset = !document.asset.IsEmpty;
+                    using var diagnostics = new DiagnosticHub();
+                    using DiagnosticReporter reporter = diagnostics.CreateReporter(
+                        new Inno.Core.Diagnostics.DiagnosticSource("inno.editor.preview", "Document preview")
+                    );
+                    EditorViewportLayer? layer = null;
+                    if (asset)
+                    {
+                        layer = new EditorShaderDocuments().Prepare(
+                            document,
+                            host.types,
+                            host.serialization,
+                            new AssetSerializationContext().Create(editing.assets),
+                            reporter,
+                            size
+                        );
+                    }
+                    else
+                    {
+                        documentPreparation.Restore(snapshot.scenes, snapshot.activeSceneID);
+                    }
+                    if (!asset || layer is not null)
+                    {
+                        PrepareRendering(present: false, size);
+                        image = rendering!.RenderPreview(editing, documentID, size, document, layer, cancellationToken);
+                        if (image is null)
+                        {
+                            error = "No rendering-model contributor produced an image for the current document.";
+                        }
+                        error = diagnostics.Capture()
+                            .SelectMany(static report => report.diagnostics)
+                            .Select(static item => item.message)
+                            .FirstOrDefault() ?? error;
+                    }
+                }
+                catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
+                {
+                    documentPreparation?.Dispose();
+                    documentPreparation = null;
+                    editing?.Dispose();
+                    editing = null;
+                    error = failure.Message[..Math.Min(4096, failure.Message.Length)];
+                }
+                channel.WriteAsync(document.Encode(error), cancellationToken).AsTask().GetAwaiter().GetResult();
+                m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken).AsTask().GetAwaiter().GetResult();
+            }
 
             ScriptExecutionWorldState? OpenPreview(Guid id)
             {
@@ -338,7 +416,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         if (!interactive && createRendering is not null)
                         {
                             PrepareRendering(present: false, operation.size);
-                            image = rendering?.RenderPreview(preview.session, id, operation.size, cancellationToken);
+                            image = rendering?.RenderPreview(preview.session, id, operation.size, null, null, cancellationToken);
                         }
                         m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken)
                             .AsTask()
@@ -703,6 +781,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (request.command == ScriptExecutionWorldCommand.AddressPreview)
                     {
                         ServePreview(new Guid(request.input.Span));
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.RenderDocument)
+                    {
+                        RenderDocument(request.input, request.size);
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RenderPreview)

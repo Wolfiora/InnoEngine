@@ -69,7 +69,8 @@ public sealed class EditorViewportContribution
 }
 
 /// <summary>
-/// Describes a selectable rectangle in normalized Scene image coordinates.
+/// Describes a selectable rectangle and the mapping from normalized Scene image coordinates.
+/// The default mapping uses normalized image coordinates directly.
 /// </summary>
 /// <param name="owner">
 /// The exact object drawn in this image.
@@ -94,6 +95,21 @@ public readonly record struct EditorViewportPickRegion(
     float bottom
 ) {
     /// <summary>
+    /// Gets the point in the rectangle's coordinate space at the top left of the image.
+    /// </summary>
+    public Vector2 sampleOrigin { get; init; }
+
+    /// <summary>
+    /// Gets the change in the sample point across one image width to the right.
+    /// </summary>
+    public Vector2 sampleHorizontal { get; init; } = new(1f, 0f);
+
+    /// <summary>
+    /// Gets the change in the sample point down one image height.
+    /// </summary>
+    public Vector2 sampleVertical { get; init; } = new(0f, 1f);
+
+    /// <summary>
     /// Gets the owner's local position used to draw this translation handle.
     /// </summary>
     public Vector3 origin { get; init; }
@@ -108,4 +124,24 @@ public readonly record struct EditorViewportPickRegion(
     /// Gets the local translation per image height downwards for the sampled camera.
     /// </summary>
     public Vector3 vertical { get; init; }
+
+    /// <summary>
+    /// Tests a pointer against the rectangle captured for this image, including camera rotation.
+    /// </summary>
+    /// <param name="x">
+    /// Normalized distance from the left edge of the image.
+    /// </param>
+    /// <param name="y">
+    /// Normalized distance from the top edge of the image.
+    /// </param>
+    /// <returns>
+    /// Whether the pointer lies within the half-open bounds of this region.
+    /// </returns>
+    public bool Contains(
+        float x,
+        float y
+    ) {
+        Vector2 point = sampleOrigin + sampleHorizontal * x + sampleVertical * y;
+        return point.x >= left && point.x < right && point.y >= top && point.y < bottom;
+    }
 }

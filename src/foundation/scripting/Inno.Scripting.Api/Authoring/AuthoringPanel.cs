@@ -1,3 +1,5 @@
+using System;
+
 namespace Inno.Scripting.Api;
 
 /// <summary>
@@ -24,6 +26,9 @@ namespace Inno.Scripting.Api;
 /// <param name="references">
 /// Optional asset pickers owned by the visible interval.
 /// </param>
+/// <param name="assetEditorTypeID">
+/// Optional native document type displayed for the selection or a referenced asset.
+/// </param>
 public sealed record AuthoringPanel(
     string id,
     string title,
@@ -31,5 +36,6 @@ public sealed record AuthoringPanel(
     string[] labels,
     string? iconID = null,
     AuthoringPreview? preview = null,
-    AuthoringReference[]? references = null
+    AuthoringReference[]? references = null,
+    Guid assetEditorTypeID = default
 );

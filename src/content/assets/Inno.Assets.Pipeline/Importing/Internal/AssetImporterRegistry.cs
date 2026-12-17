@@ -54,10 +54,11 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
             .ToArray();
         (Type type, string id)[] registrations = discovered.Select(static type =>
         {
-            if (type.IsAbstract || !typeof(AssetImporter).IsAssignableFrom(type))
-            {
+            if (type.IsAbstract || type.ContainsGenericParameters
+                || !typeof(AssetImporter).IsAssignableFrom(type) && !typeof(NativeAssetImporter).IsAssignableFrom(type)
+            ) {
                 throw new InvalidOperationException(
-                    $"Asset importer metadata on '{type.FullName}' requires a concrete {nameof(AssetImporter)} subtype."
+                    $"Asset importer metadata on '{type.FullName}' requires a concrete asset importer subtype."
                 );
             }
             return (type, type.GetCustomAttribute<AssetImporterAttribute>(inherit: false)!.id);
@@ -75,7 +76,9 @@ internal sealed class AssetImporterRegistry : TypeRegistry<AssetImporterRegistry
         var typesByID = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach ((Type type, string importerID) in registrations)
         {
-            AssetImporter importer = CreateExtension<AssetImporter>(type);
+            AssetImporter importer = typeof(NativeAssetImporter).IsAssignableFrom(type)
+                                     ? new NativeAssetImport(CreateExtension<NativeAssetImporter>(type))
+                                     : CreateExtension<AssetImporter>(type);
             importer.BindImporterID(importerID);
             byID.Add(importerID, importer);
             typesByID.Add(importerID, type);

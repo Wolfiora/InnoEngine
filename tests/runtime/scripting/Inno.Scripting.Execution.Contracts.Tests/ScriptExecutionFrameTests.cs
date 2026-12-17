@@ -15,6 +15,46 @@ public sealed class ScriptExecutionFrameTests
     private readonly ScriptExecutionFrame m_frames = new();
 
     [Fact]
+    public async Task DocumentRenderingPairsTheAuthoringSnapshotWithItsMetadataAndPixels()
+    {
+        using var request = new MemoryStream();
+        using var response = new MemoryStream();
+        var worker = new ScriptExecutionChannel(request, response);
+        var editor = new ScriptExecutionChannel(response, request);
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 1);
+        var scenes = new ScriptExecutionSceneSet(Guid.NewGuid(), [new byte[] { 14 }]);
+        var document = new ScriptExecutionDocument(1, 1, new byte[] { 9 }, scenes);
+        var frame = new ScriptExecutionRenderedFrame(identity, 1, 1, 1, new byte[] { 1, 2, 3, 255 });
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
+        await worker.WriteAsync(new byte[] { 5 });
+        await m_frames.ReplyWithOutputAsync(worker, frame, null, false, CancellationToken.None);
+        response.Position = 0;
+
+        (ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image) = await m_frames.RenderDocumentAsync(
+            editor,
+            identity,
+            document,
+            CancellationToken.None
+        );
+        Assert.Equal(new byte[] { 5 }, metadata.ToArray());
+        Assert.Equal(frame.pixels.ToArray(), image!.pixels.ToArray());
+
+        request.Position = 0;
+        (
+            ScriptExecutionWorldCommand command,
+            _,
+            ReadOnlyMemory<byte> input,
+            (int width, int height) size
+        ) = await m_frames.ReceiveAsync(worker, CancellationToken.None) ?? throw new InvalidDataException();
+        Assert.Equal(ScriptExecutionWorldCommand.RenderDocument, command);
+        Assert.Equal((1, 1), size);
+        Assert.Equal(document.description.ToArray(), input.ToArray());
+        ScriptExecutionSceneSet? captured = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
+        Assert.Equal(scenes.activeSceneID, captured!.activeSceneID);
+        Assert.Equal(scenes.scenes[0].ToArray(), Assert.Single(captured.scenes).ToArray());
+    }
+
+    [Fact]
     public async Task AuditionUsesAFixedRequestAndRejectsAnOversizedReply()
     {
         using var request = new MemoryStream();
@@ -412,7 +452,14 @@ public sealed class ScriptExecutionFrameTests
         var receiver = new ScriptExecutionControl(identity);
         var requested = new ScriptExecutionViewports((640, 360), (500, 400));
         var completed = new ScriptExecutionViewports(null, requested.scene);
-        var gesture = new ScriptExecutionSceneNavigation(0.125f, -0.25f, 2f);
+        var gesture = new ScriptExecutionSceneNavigation(
+            0.125f,
+            -0.25f,
+            2f,
+            0.2f,
+            0.9f,
+            new ScriptExecutionSceneTarget(Guid.NewGuid(), 7)
+        );
         await Assert.ThrowsAsync<InvalidDataException>(
             () => sender
                 .ExchangeAsync(editor, ScriptExecutionOperation.Present, 0, new byte[] { 1 }, requested, default, CancellationToken.None)

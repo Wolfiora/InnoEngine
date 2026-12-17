@@ -426,10 +426,14 @@ public sealed class EditorPlayModeController :
     internal void NavigateScene(
         float panX,
         float panY,
-        float zoom
+        float zoom,
+        float anchorX,
+        float anchorY,
+        EditorObjectReference? focus
     ) {
         if (world?.active is not { } identity || m_requestedViewports.scene is null
             || !float.IsFinite(panX) || !float.IsFinite(panY) || !float.IsFinite(zoom)
+            || anchorX is not (>= 0f and <= 1f) || anchorY is not (>= 0f and <= 1f)
         ) {
             return;
         }
@@ -441,7 +445,12 @@ public sealed class EditorPlayModeController :
         m_sceneNavigation = new ScriptExecutionSceneNavigation(
             Bound(m_sceneNavigation.panX + panX),
             Bound(m_sceneNavigation.panY + panY),
-            Bound(m_sceneNavigation.zoom + zoom)
+            Bound(m_sceneNavigation.zoom + zoom),
+            zoom != 0f ? anchorX : m_sceneNavigation.anchorX,
+            zoom != 0f ? anchorY : m_sceneNavigation.anchorY,
+            focus is { } target
+            ? new ScriptExecutionSceneTarget(target.persistentID, target.runtimeIdentity.runtimeID)
+            : m_sceneNavigation.focus
         );
 
         static float Bound(float value) => Math.Clamp(value, -ScriptExecutionSceneNavigation.LIMIT, ScriptExecutionSceneNavigation.LIMIT);

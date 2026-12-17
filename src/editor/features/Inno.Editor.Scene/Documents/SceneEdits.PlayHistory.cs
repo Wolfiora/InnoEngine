@@ -28,6 +28,7 @@ public sealed partial class SceneEdits
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)
     {
+        m_editorSources = null;
         CancelAuthoringCommand();
         if (m_pendingPlayEdit is not { } pending)
         {

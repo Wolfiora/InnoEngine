@@ -515,7 +515,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     AddPropertyRows(rows, item, isTransform, allowDrawers: expanded);
                 }
             }
-            AddAuthoringCommands(rows, item);
+            if (!rows.Children.Any(static child => child is AvaloniaAssetEditor))
+            {
+                AddAuthoringCommands(rows, item);
+            }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
         }
     }

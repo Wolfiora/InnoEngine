@@ -217,6 +217,10 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     protected override void OnUpdate(EditorContext context)
     {
         bool playing = IsPlaying();
+        if (playing)
+        {
+            RetireDocuments();
+        }
         if (m_waiting.Count != 0)
         {
             ResumeStarts(playing);
@@ -848,7 +852,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         preview.resources.Dispose();
         preview.presentationSuspension?.Dispose();
         preview.presentationSuspension = null;
-        if (m_previews.Count == 1 && m_execution is not null)
+        if (m_previews.Count == 1 && m_documents.Count == 0 && m_execution is not null)
         {
             m_execution.Dispose();
             m_execution = null;
@@ -911,6 +915,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             CancelStart(request);
         }
         RetireAll();
+        RetireDocuments();
         m_reloadRegistration?.Dispose();
         m_reloadRegistration = null;
         m_events?.Dispose();

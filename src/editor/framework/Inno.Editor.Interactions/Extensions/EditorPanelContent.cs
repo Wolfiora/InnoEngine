@@ -24,6 +24,12 @@ public sealed class EditorPanelContent
     public EditorPanelContent() {}
 
     /// <summary>
+    /// Gets the selected native document type requested by the panel.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public Guid assetEditorTypeID { get; internal set; }
+
+    /// <summary>
     /// Gets whether a property drawer should be presented as a full-width section.
     /// </summary>
     [ScriptingApiIgnore]
@@ -344,7 +350,7 @@ public sealed class EditorPanelContent
         }
     }
 
-    internal bool hasItems => m_items.Count != 0;
+    internal bool hasItems => m_items.Count != 0 || assetEditorTypeID != Guid.Empty;
 
     internal Func<bool>? checkCurrentBinding { private get; set; }
 

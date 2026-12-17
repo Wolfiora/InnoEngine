@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
@@ -12,7 +14,9 @@ using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
+using Inno.Extensibility.Reload;
 using Inno.References;
+using Inno.Scripting.Api;
 using Inno.Testing.Content;
 using Inno.Testing.Diagnostics;
 
@@ -20,6 +24,53 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
 {
+    [Fact]
+    public void WorkerPublicationRecoversNativeSourceWithoutAFileOrHostTypeChange()
+    {
+        using var workspace = new TestWorkspace();
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                deferUnavailableExtensions = true
+            }
+        );
+        Guid typeID = Guid.NewGuid();
+        var worker = new DataWorker(typeID, m_serialization.Encode(writer => writer.WriteProperties(new MutableAsset())));
+        IGenerationChange publication = pipeline.PrepareAuthoringImporters([], worker);
+        publication.PrepareForActivation();
+        publication.Apply();
+        byte[] source = pipeline.CreateDataSource(typeID);
+        publication.RollbackStructure();
+        publication.RestorePreviousState();
+
+        AssetPath path = AssetPath.Project("settings.iasset");
+        File.WriteAllBytes(workspace.SourcePath("settings.iasset"), source);
+        pipeline.Rescan();
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? pending));
+        Assert.Equal(AssetImportStatus.Pending, pending!.status);
+        pipeline.CompleteExtensionDiscovery();
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? failed));
+        Assert.Equal(AssetImportStatus.Failed, failed!.status);
+
+        publication = pipeline.PrepareAuthoringImporters([], worker);
+        publication.PrepareForActivation();
+        publication.Apply();
+        pipeline.Update();
+        publication.Complete();
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? restored));
+        Assert.Equal(AssetImportStatus.Imported, restored!.status);
+        Assert.Equal(pending.persistentID, restored.persistentID);
+        Assert.Empty(restored.diagnostics);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -405,6 +456,31 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         );
 
         Assert.Contains("extension", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class DataWorker(
+        Guid id,
+        byte[] state
+    ) : IAuthoringImportSource
+    {
+        public bool isAvailable => true;
+        public string fingerprint => "test";
+        public IReadOnlyList<AuthoringDataType> dataTypes { get; } = [new AuthoringDataType(id, "Settings", false, [])];
+        public IReadOnlyList<AuthoringContributor> contributors => [];
+
+        public Task<byte[]> CreateDataAsync(Guid typeID) => Task.FromResult(state);
+
+        public Task<AuthoringChildResult[]> ContributeAsync(
+            string id,
+            AuthoringSource source,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public Task<AuthoringImportResult> ImportAsync(
+            string id,
+            AuthoringSource source,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 
     private sealed class CatalogObserver : IAssemblyCatalogParticipant

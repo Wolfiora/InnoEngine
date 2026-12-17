@@ -421,6 +421,42 @@ public sealed class ProjectSettings : IDisposable
         IReadOnlyDictionary<ProjectSettingID, ISerializable> values,
         IReadOnlySet<ProjectSettingID>? resets,
         IReadOnlyList<ProjectSettingsContributor> contributors
+    ) => ApplyProjectOverrides(values, resets, contributors, null, allowUnresolvedContributions: false);
+
+    /// <summary>
+    /// Atomically restores a native project settings document.
+    /// </summary>
+    /// <param name="document">
+    /// Native document bytes.
+    /// </param>
+    /// <param name="contributors">
+    /// Dependency-ordered defaults used to rebuild effective values.
+    /// </param>
+    public void RestoreDocument(
+        ReadOnlySpan<byte> document,
+        IReadOnlyList<ProjectSettingsContributor> contributors
+    ) => RestoreDocument(document, contributors, allowUnresolvedContributions: false);
+
+    /// <summary>
+    /// Releases registry snapshots and generation-local setting objects.
+    /// </summary>
+    public void Dispose()
+    {
+        if (m_disposed)
+        {
+            return;
+        }
+        m_effective.Clear();
+        m_registry.Dispose();
+        m_disposed = true;
+    }
+
+    internal bool ApplyProjectOverrides(
+        IReadOnlyDictionary<ProjectSettingID, ISerializable> values,
+        IReadOnlySet<ProjectSettingID>? resets,
+        IReadOnlyList<ProjectSettingsContributor> contributors,
+        IReadOnlyList<ProjectSettingRecord>? isolated,
+        bool allowUnresolvedContributions
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(values);
@@ -464,6 +500,30 @@ public sealed class ProjectSettings : IDisposable
             changed = true;
         }
 
+        HashSet<ProjectSettingID> seen = [];
+        foreach (ProjectSettingRecord item in isolated ?? [])
+        {
+            if (registry.TryGet(item.id, out _) || values.ContainsKey(item.id) || resets?.Contains(item.id) == true
+                || !seen.Add(item.id) || item.stableTypeId == Guid.Empty || !item.id.isValid
+            ) {
+                throw new ArgumentException($"Unexpected isolated project setting '{item.id}'.", nameof(isolated));
+            }
+            _ = m_serialization.DecodePropertySnapshots(item.propertyData);
+            if (records.TryGetValue(item.id, out ProjectSettingRecord existing))
+            {
+                if (existing.stableTypeId != item.stableTypeId)
+                {
+                    throw new InvalidDataException($"Project setting '{item.id}' has an incompatible type identity.");
+                }
+                if (RecordsEqual(existing, item))
+                {
+                    continue;
+                }
+            }
+            records[item.id] = new ProjectSettingRecord(item.id, item.stableTypeId, item.propertyData);
+            changed = true;
+        }
+
         if (!changed)
         {
             return false;
@@ -474,41 +534,19 @@ public sealed class ProjectSettings : IDisposable
                 .OrderBy(static record => record.id.value, StringComparer.Ordinal)
                 .ToArray()
         };
-        ReplaceDocument(candidateDocument, contributors);
+        ReplaceDocument(candidateDocument, contributors, allowUnresolvedContributions);
         return true;
     }
 
-    /// <summary>
-    /// Atomically restores a native project settings document.
-    /// </summary>
-    /// <param name="document">
-    /// Native document bytes.
-    /// </param>
-    /// <param name="contributors">
-    /// Dependency-ordered defaults used to rebuild effective values.
-    /// </param>
-    public void RestoreDocument(
+    internal void RestoreDocument(
         ReadOnlySpan<byte> document,
-        IReadOnlyList<ProjectSettingsContributor> contributors
+        IReadOnlyList<ProjectSettingsContributor> contributors,
+        bool allowUnresolvedContributions
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(contributors);
         ProjectSettingsDocument candidate = m_documents.Deserialize(document);
-        ReplaceDocument(candidate, contributors);
-    }
-
-    /// <summary>
-    /// Releases registry snapshots and generation-local setting objects.
-    /// </summary>
-    public void Dispose()
-    {
-        if (m_disposed)
-        {
-            return;
-        }
-        m_effective.Clear();
-        m_registry.Dispose();
-        m_disposed = true;
+        ReplaceDocument(candidate, contributors, allowUnresolvedContributions);
     }
 
     internal ProjectSettingRecord[] CaptureEffective()
@@ -695,7 +733,8 @@ public sealed class ProjectSettings : IDisposable
 
     private void ReplaceDocument(
         ProjectSettingsDocument candidate,
-        IReadOnlyList<ProjectSettingsContributor> contributors
+        IReadOnlyList<ProjectSettingsContributor> contributors,
+        bool allowUnresolvedContributions
     ) {
         ArgumentNullException.ThrowIfNull(candidate);
         ProjectSettingsDocument previous = m_document;
@@ -704,13 +743,13 @@ public sealed class ProjectSettings : IDisposable
         m_document = candidate;
         try
         {
-            Rebuild(contributors);
+            Rebuild(contributors, allowUnresolvedContributions);
         }
         catch
         {
             m_document = previous;
             m_documents.Restore(previousBytes);
-            Rebuild(contributors);
+            Rebuild(contributors, allowUnresolvedContributions);
             throw;
         }
     }
