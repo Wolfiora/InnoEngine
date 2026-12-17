@@ -111,6 +111,11 @@ public sealed partial class SceneEdits
         ArgumentNullException.ThrowIfNull(component);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(component.gameObject.scene);
+        if (component is MissingGameBehavior behavior
+            && m_queries.FindDeclaration(behavior.missingType, SceneObjectKind.Component) is { } declaration
+        ) {
+            return ApplySerializedProperties(component, behavior.missingType, declaration.defaults);
+        }
         GameObject owner = component.gameObject;
         byte[] before = m_sceneElementSerialization.CaptureState(component, m_workspace.serialization, m_workspace.assets);
         byte[] after;
@@ -312,6 +317,11 @@ public sealed partial class SceneEdits
         GameScene scene = ResolveOwnerScene(system);
         using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
         m_workspace.EnsureEditable(scene);
+        if (system is MissingGameSystem missing
+            && m_queries.FindDeclaration(missing.missingType, SceneObjectKind.System) is { } declaration
+        ) {
+            return ApplySerializedProperties(system, missing.missingType, declaration.defaults);
+        }
         byte[] before = m_sceneElementSerialization.CaptureState(system, m_workspace.serialization, m_workspace.assets);
         byte[] after;
         try
@@ -473,14 +483,16 @@ public sealed partial class SceneEdits
         byte[] after;
         try
         {
-            if (target is MissingGameBehavior component)
-            {
-                component.ReplaceSerializedState(properties);
-            }
-            else
-            {
-                ((MissingGameSystem)target).ReplaceSerializedState(properties);
-            }
+            SceneObjectKind kind = owner is null ? SceneObjectKind.System : SceneObjectKind.Component;
+            AuthoringType declaration = m_queries.FindDeclaration(type, kind)
+                                        ?? throw new InvalidOperationException("The script declaration retired before the edit.");
+            m_scenePropertySerialization.ApplyDetachedProperties(
+                target,
+                properties,
+                m_queries.GetDetachedTypes(declaration),
+                m_workspace.serialization,
+                m_workspace.assets
+            );
             after = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         }
         catch (Exception exception)

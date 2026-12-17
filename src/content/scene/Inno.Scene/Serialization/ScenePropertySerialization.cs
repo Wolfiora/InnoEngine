@@ -51,6 +51,72 @@ public sealed class ScenePropertySerialization
     }
 
     /// <summary>
+    /// Applies validated script properties and refreshes the asset references used by history and scene publication.
+    /// </summary>
+    /// <param name="owner">
+    /// Detached component or system in its owning scene.
+    /// </param>
+    /// <param name="state">
+    /// Complete property snapshot for the replacement.
+    /// </param>
+    /// <param name="types">
+    /// Property types known to the active editor generation.
+    /// </param>
+    /// <param name="serialization">
+    /// Registry providing the current asset and object converters.
+    /// </param>
+    /// <param name="assets">
+    /// Reference resolver for the current scene.
+    /// </param>
+    public void ApplyDetachedProperties(
+        EngineObject owner,
+        ReadOnlySpan<byte> state,
+        IReadOnlyDictionary<string, Type> types,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        IReadOnlyList<AssetDependency> previous = owner switch
+        {
+            MissingGameBehavior component => component.dependencies,
+            MissingGameSystem system => system.dependencies,
+            _ => throw new ArgumentException("The target must be a detached script element.", nameof(owner))
+        };
+
+        using IDisposable references = CreateReferences(ResolveScene(owner)).Enter();
+        var dependencies = new AssetDependencyCollection();
+        SerializationContext context = m_assetSerializationContext.Create(assets, dependencies);
+        IReadOnlyDictionary<string, object?> values = serialization.ReadDetachedProperties(state, types, context);
+        if (values.Count != serialization.DecodePropertySnapshots(state).Count)
+        {
+            // Opaque plugin members can still own references the host cannot rediscover.
+            foreach (AssetDependency dependency in previous)
+            {
+                dependencies.Add(dependency);
+            }
+        }
+        foreach ((string name, object? value) in values)
+        {
+            if (value is AssetObject)
+            {
+                _ = serialization.EncodeDetachedProperty(name, types[name], value, context);
+            }
+        }
+        AssetDependency[] current = [.. dependencies.dependencies];
+        if (owner is MissingGameBehavior behavior)
+        {
+            behavior.RestorePresentation(state.ToArray(), current);
+        }
+        else
+        {
+            ((MissingGameSystem)owner).RestorePresentation(state.ToArray(), current);
+        }
+    }
+
+    /// <summary>
     /// Replaces a single detached member while preserving unrelated serialized bytes.
     /// </summary>
     /// <param name="owner">

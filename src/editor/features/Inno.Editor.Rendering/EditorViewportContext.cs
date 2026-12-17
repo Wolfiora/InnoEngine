@@ -105,6 +105,8 @@ public sealed class EditorViewportContext
     /// </summary>
     public IdentityObject? selectedTarget { get; internal init; }
 
+    internal string? requestedMode { get; init; }
+
     internal EditorViewportContext ForLayer(RenderOutputLayer layer)
     {
         ArgumentNullException.ThrowIfNull(layer);
@@ -122,6 +124,7 @@ public sealed class EditorViewportContext
             input
         )
         {
+            requestedMode = requestedMode,
             selectedTarget = selectedTarget
         };
     }

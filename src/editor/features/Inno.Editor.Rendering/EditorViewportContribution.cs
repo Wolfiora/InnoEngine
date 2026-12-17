@@ -66,6 +66,11 @@ public sealed class EditorViewportContribution
     /// Omit when picking is unavailable. An empty list represents a selectable empty image.
     /// </summary>
     public IReadOnlyList<EditorViewportPickRegion>? pickRegions { get; init; }
+
+    /// <summary>
+    /// Gets the editing controls supplied for the current selection, in drawing order.
+    /// </summary>
+    public IReadOnlyList<EditorViewportControl> tools { get; init; } = [];
 }
 
 /// <summary>

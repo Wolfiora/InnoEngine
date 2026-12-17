@@ -59,6 +59,25 @@ public sealed record AssetEditorInput(
     float width = 320,
     float elapsed = 0,
     Guid reference = default
+) {
+    /// <summary>
+    /// Gets the completed pointer path in the local coordinate system of a viewport control.
+    /// </summary>
+    public AssetEditorPoint[] path { get; init; } = [];
+}
+
+/// <summary>
+/// Identifies one sample in a completed editing gesture.
+/// </summary>
+/// <param name="x">
+/// Horizontal coordinate.
+/// </param>
+/// <param name="y">
+/// Vertical coordinate.
+/// </param>
+public readonly record struct AssetEditorPoint(
+    float x,
+    float y
 );
 
 /// <summary>

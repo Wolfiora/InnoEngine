@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Presentation;
 using Inno.Adapter.Storage;
+using Inno.Animation;
 using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Audio;
@@ -120,6 +121,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 host.logs.RegisterSink(new ConsoleLogSink(useColors: false));
             }
             IExecutionAnimationSnapshot playback = animation ?? new ExecutionAnimationSnapshot(host.serialization);
+            var animationContext = new AnimationExecutionContext();
             (string path, string fingerprint)? contentPack = worker.LoadCompilation(
                 channel,
                 projectDirectory,
@@ -201,8 +203,27 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 editing?.Dispose();
                 foreach (var preview in previews.Values)
                 {
-                    preview.session.Dispose();
+                    RetirePreview(preview.session);
                 }
+                UnloadScenes(world);
+            }
+
+            void RetirePreview(RuntimeSession session)
+            {
+                using (session)
+                {
+                    UnloadScenes(session);
+                }
+            }
+
+            void UnloadScenes(RuntimeSession session)
+            {
+                // Destruction callbacks can stop playback and release UI documents before their modules retire.
+                using IDisposable execution = session.EnterExecutionScope();
+                using IDisposable animations = animationContext.EnterScope(session.modules.Get<AnimationModule>());
+                using IDisposable? audio = session.modules.TryGet(out AudioModule? output) ? output.EnterExecutionScope() : null;
+                using IDisposable? ui = session.modules.TryGet(out UIModule? documents) ? documents.EnterExecutionScope() : null;
+                session.scenes.UnloadAllScenes();
             }
 
             RuntimeContent CreateContent(RuntimeSession session)
@@ -355,6 +376,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 RuntimeSession candidate = CreateWorld(RuntimeSessionKind.Preview, backend, start.scene.randomSeed);
                 try
                 {
+                    using IDisposable animations = animationContext.EnterScope(candidate.modules.Get<AnimationModule>());
                     using IDisposable? audio = candidate.modules.TryGet(out AudioModule? previewAudio)
                                                ? previewAudio.EnterExecutionScope()
                                                : null;
@@ -385,7 +407,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     if (!previews.ContainsKey(id))
                     {
-                        candidate.Dispose();
+                        RetirePreview(candidate);
                     }
                 }
             }
@@ -562,6 +584,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 try
                 {
+                    using IDisposable animations = animationContext.EnterScope(world.modules.Get<AnimationModule>());
                     using IDisposable? audio = world.modules.TryGet(out AudioModule? playAudio)
                                                ? playAudio.EnterExecutionScope()
                                                : null;
@@ -771,7 +794,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         {
                             throw new InvalidDataException("The preview has already retired.");
                         }
-                        preview.session.Dispose();
+                        RetirePreview(preview.session);
                         m_frames.AcknowledgeAsync(channel, changed: false, cancellationToken)
                             .AsTask()
                             .GetAwaiter()

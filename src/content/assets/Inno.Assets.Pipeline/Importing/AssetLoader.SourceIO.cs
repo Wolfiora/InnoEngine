@@ -184,7 +184,7 @@ public sealed partial class AssetLoader
                 }
 
                 AssetRecord? record = FindRecordByIDWithoutLoading(sourceMeta.persistentId);
-                if (record is not null
+                if (record is not null && !record.meta.isTombstone
                     && !string.Equals(record.relativePath, relativePath, StringComparison.OrdinalIgnoreCase)
                     && Directory.Exists(GetSourcePath(record.relativePath))
                 ) {

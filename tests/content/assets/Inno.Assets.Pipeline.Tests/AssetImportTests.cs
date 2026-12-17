@@ -133,6 +133,49 @@ public sealed class AssetImportTests : AssetLoaderFixture
     }
 
     [Fact]
+    public void SourceMovingBetweenReadOnlyMountsRetainsIdentityAcrossRestart()
+    {
+        using var workspace = new TestWorkspace();
+        using var package = new TestWorkspace();
+        package.WriteText("Folder/shared.txt", "Original");
+        using (AssetLoader source = package.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs))
+        {
+            source.Rescan();
+            Assert.True(source.Import(AssetPath.Project("Folder/shared.txt")));
+        }
+        byte[] metadata = File.ReadAllBytes(package.SourcePath("Folder/shared.txt.imeta"));
+        var first = new AssetSourceID("tests.original");
+        var second = new AssetSourceID("tests.combined");
+
+        Guid original;
+        using (AssetLoader loader = Open(first))
+        {
+            loader.Rescan();
+            Assert.True(loader.TryGetPersistentID(new AssetPath(first, "Folder/shared.txt"), out original));
+        }
+        using AssetLoader reopened = Open(second);
+        reopened.Rescan();
+
+        Assert.True(reopened.TryGetPersistentID(new AssetPath(second, "Folder/shared.txt"), out Guid migrated));
+        Assert.Equal(original, migrated);
+        Assert.Equal(metadata, File.ReadAllBytes(package.SourcePath("Folder/shared.txt.imeta")));
+
+        AssetLoader Open(AssetSourceID sourceID)
+            => new(
+                m_types,
+                m_serialization,
+                m_identities,
+                m_diagnostics,
+                m_logs,
+                [
+                    new AssetSourceMount(AssetSourceID.project, workspace.assetRoot, false),
+                    new AssetSourceMount(sourceID, package.assetRoot, true)
+                ],
+                workspace.libraryRoot
+            );
+    }
+
+    [Fact]
     public void ReadOnlyImportFailureDoesNotRewriteMetadataOrThrowAgainWhileRecordingFailure()
     {
         using var workspace = new TestWorkspace();

@@ -2,6 +2,24 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Isolated Scene authoring and integrated Rendering2D
+
+Windows x64, SDK 10.0.402, D3D11. Engine baseline `18d0c900705a7aecb799e27698b28d123c57b6be`. Git tree before this evidence entry `c5c6b6f8d4c8d841ce4db772b002a6df7f7a328d`. Companion Rendering2D commit `8ea2b6b`, FlappyBird input tree `3698b81103c41742559595dcad14475be2272d17`. Package SHA-256 `9a1bda109196c514b87755166550773419afb630b377f445ca30c17b0e19ad46`.
+
+| Review area | Result |
+| --- | --- |
+| Architecture and ownership | SceneViewport keeps mode, camera and tool per open scene in one viewport. Closing a scene drops that state. The rendering contract describes selectable modes and controls, with no Avalonia or concrete renderer dependency. |
+| Organization, reuse and extensibility | The Scene feature owns navigation, projection and gestures. The existing contributor, editor page, document and history paths own rendering, proposal and commit. No new tool-specific panel, undo stack, 3D default or grid is installed. |
+| Interaction and granularity | Controls use the current selection, matching target identity and a bounded path. Release produces one proposal. Cancel, selection changes and scene changes retire the interaction. The tool uses the source document draft for asset changes. |
+| Visual consistency and discovery | Existing viewport controls show compatible mode and tool labels. Plugins supply icons, geometry and hints. The native view handles pointer capture and painting. Physical pointer interaction and visual comparison remain unverified. |
+
+- Corrected obsolete source probes after moving Canvas between packages, repeated mode registration during frame preparation, and stale asset dependencies when resetting and editing a detached behavior. The Editor saved BirdFlight in both the behavior and scene dependency tables. An isolated preview rejected startup because OnEnable ran before the animation service was bound. Restoration now enters the matching session's animation scope. Preview shutdown also exposed a destruction callback running after its module had stopped. The worker unloads scenes with animation, audio and UI bindings before disposing their session.
+- Editor build passed. Automatic cache maintenance deferred after its time budget. Strict source ownership evaluated 267 projects and checked style and XML on 28 changed sources. Focused tests passed for import and candidate publication (31), Scene (6), viewport (7), input capture and routing (25) and Rendering2D (43). FlappyBird scripts compiled with the retained project cache. The installed archive matched the 99 Runtime, Editor and Canvas sources and their sidecars.
+- FlappyBird CLI evidence on the lifecycle fix before the final physical pointer change: Scene and Game reported Ready in the D3D11 Editor. Both seeded Play tests passed including a changed sprite after seven frames and no score after a 600-frame fall. A persistent CLI client clicked Play and Try Again using the runtime input action at 1198 x 674. The bird glow turned off after the fall and the hierarchy revision advanced on restart.
+- Physical input previously reached the isolated process in logical window units. The endpoint now maps it to the resident output dimensions before capture and maps the text caret back. The extended scale test verifies that a click at local (25, 40) in a 100 x 100 viewport reaches the session at (50, 120) in a 200 x 300 output and that local renderers do not scale it again.
+- Final Editor rerun after the routing change: both tests passed again. Virtual clicks at (599, 312) and (599, 397) on the 1198 x 674 Game view started and restarted the run. Bird glow was active, inactive after the fall, active again on restart and inactive after the second fall. The hierarchy revision advanced from 166 to 206. Exit acknowledged frame 438, no running session or failure remained and Game returned to Ready.
+- Scope limits: targeted local acceptance only. No desktop automation, real mouse or display scale changes, multi-scene switching by hand, manual gesture/undo, full validation plan execution, compiled API export, cross-platform matrix, remote CI or standalone Player export.
+
 ## Isolated plugin authoring and viewport output
 
 Windows x64, .NET SDK 10.0.402, Direct3D 11. On `feat/integrate-gameplay-systems` (#154), the base for this follow-up is `d5b24a73d0dbaaec5870fe682fbe67c89f02dc45`. SHA-256 of `git diff --binary --no-ext-diff d5b24a73d HEAD -- '*.cs' '*.csproj'` is `d795240db9664eceaaa28d37a647cc6b2f01416f05385044f1b0c16b7bca91d6`. The Rendering2D source package SHA-256 is `b957ed3d0d4f50bc606ca69e615ca1a638ce2ba41f11184503aef3b5535840c5`.

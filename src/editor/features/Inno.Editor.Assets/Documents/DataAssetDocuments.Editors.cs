@@ -173,6 +173,24 @@ public sealed partial class DataAssetDocuments
         return response;
     }
 
+    /// <summary>
+    /// Opens an editable source by its current project identity and returns its draft revision.
+    /// </summary>
+    /// <param name="assetID">
+    /// Referenced source identity supplied by the selection.
+    /// </param>
+    /// <returns>
+    /// The open draft revision used to reject stale input.
+    /// </returns>
+    public Guid OpenEditorSource(Guid assetID)
+    {
+        if (!m_assets.TryGetInfo(assetID, out AssetInfo? info) || info is null || !HasEditor(info.assetPath))
+        {
+            throw new InvalidOperationException($"Asset '{assetID}' has no active source editor.");
+        }
+        return GetRevision(Open(info.assetPath));
+    }
+
     private bool OwnsEditorSource(string path)
         => m_assets.templates.Any(template => (
             path.EndsWith(template.extension, StringComparison.OrdinalIgnoreCase)

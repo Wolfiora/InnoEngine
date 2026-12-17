@@ -133,7 +133,7 @@ internal sealed partial class AvaloniaViewport : Border
             {
                 m_sceneToolbar.IsVisible = false;
             }
-            if (!game && (m_scene is not null || m_sceneOutputGeneration != 0))
+            if (!game && (sceneSession is not null || m_sceneOutputGeneration != 0))
             {
                 CloseSceneMode();
                 ReleaseSceneOutput();
@@ -243,6 +243,11 @@ internal sealed partial class AvaloniaViewport : Border
             m_status.Text = rendering.GetCompositionError(m_viewportID) ?? "No renderer is available for this viewport.";
             m_status.IsVisible = true;
             return;
+        }
+        if (!game && m_surface?.error is { } error)
+        {
+            m_status.Text = error;
+            m_status.IsVisible = true;
         }
         if (game)
         {
