@@ -94,8 +94,8 @@ internal sealed class UsingDeclarationStyleRule : StyleRule
         IReadOnlyList<TextSpan> protectedSpans
     ) {
         VariableDeclarationSyntax declaration = statement.Declaration!;
-        if (!StyleLayout.IsBlank(source.content, statement.OpenParenToken.Span.End, declaration.SpanStart)) return null;
-        if (!StyleLayout.IsBlank(source.content, declaration.Span.End, statement.CloseParenToken.SpanStart))
+        if (!StyleSource.IsBlank(source.content, statement.OpenParenToken.Span.End, declaration.SpanStart)) return null;
+        if (!StyleSource.IsBlank(source.content, declaration.Span.End, statement.CloseParenToken.SpanStart))
         {
             return null;
         }
@@ -125,7 +125,7 @@ internal sealed class UsingDeclarationStyleRule : StyleRule
         int openLine = source.LineNumber(body.OpenBraceToken.SpanStart);
         int closeLine = source.LineNumber(body.CloseBraceToken.SpanStart);
         edits.Add(RemoveLine(source, openLine));
-        AddShifts(source, edits, openLine + 1, closeLine - 1, -StyleLayout.INDENT, protectedSpans);
+        AddShifts(source, edits, openLine + 1, closeLine - 1, -StyleSource.INDENT, protectedSpans);
         edits.Add(RemoveLine(source, closeLine));
         return edits;
     }
@@ -152,7 +152,7 @@ internal sealed class UsingDeclarationStyleRule : StyleRule
         if (delta == 0) return;
         for (int line = firstLine; line <= lastLine; line++)
         {
-            StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+            StyleEdit? shift = source.Shift(line, delta, protectedSpans);
             if (shift is not null) edits.Add(shift);
         }
     }

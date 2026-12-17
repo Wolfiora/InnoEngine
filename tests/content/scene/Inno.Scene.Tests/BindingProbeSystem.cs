@@ -21,11 +21,11 @@ public sealed class BindingProbeSystem : GameSystem
 
         added = scene.CreateObject("Pending");
         Assert.Same(removed, Assert.Single(GetObjects()));
-        Assert.Null(SceneManager.FindCommitted<GameObject>(added.identity.persistentID));
-        Assert.Null(SceneManager.FindCommitted<Transform>(added.transform.identity.runtimeIdentity!.Value));
+        Assert.Null(World.FindCommitted<GameObject>(added.identity.persistentID));
+        Assert.Null(World.FindCommitted<Transform>(added.transform.identity.runtimeIdentity!.Value));
         RuntimeIdentity registration = removed.identity.runtimeIdentity!.Value;
         Assert.True(scene.DestroyObject(removed));
-        Assert.Null(SceneManager.FindCommitted<GameObject>(registration));
+        Assert.Null(World.FindCommitted<GameObject>(registration));
     }
 
     protected override void OnDestroy()

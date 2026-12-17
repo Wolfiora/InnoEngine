@@ -45,7 +45,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle canonical = default;
         GraphicsPipelineHandle preview = default;
-        ResourceProbePipeline.action = resources =>
+        Action<IRenderResourceService> inspect = resources =>
         {
             Assert.True(
                 resources.TryResolveGraphicsMaterial(
@@ -92,11 +92,11 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             );
             Assert.Equal(preview, sameFrame!.graphicsPipeline);
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.Equal(1, provider.requests);
         runtime.resources.Release(new RenderPersistentResourceID("preview/document"));
         Assert.DoesNotContain(preview, device.destroyedPrograms);
-        ResourceProbePipeline.action = resources =>
+        inspect = resources =>
         {
             Assert.True(
                 resources.TryResolveGraphicsMaterial(
@@ -110,7 +110,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             );
             Assert.Equal(canonical, saved!.graphicsPipeline);
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.Contains(preview, device.destroyedPrograms);
         Assert.DoesNotContain(canonical, device.destroyedPrograms);
         Assert.Empty(projectDiagnostics.items);
@@ -130,7 +130,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         );
         RenderShaderArtifact draft = Publication("draft");
         GraphicsPipelineHandle lastGood = default;
-        ResourceProbePipeline.action = resources =>
+        Action<IRenderResourceService> inspect = resources =>
         {
             Assert.True(
                 resources.TryResolveMaterialArtifact(
@@ -149,13 +149,13 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             if (lastGood.isValid) Assert.Equal(lastGood, pass!.graphicsPipeline);
             lastGood = pass!.graphicsPipeline;
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         draft = Publication("broken");
         device.failProgramName = "Publication/broken";
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.Empty(project.items);
         Assert.Contains(preview.items, issue => issue.code == "RENDER_PROGRAM_CREATE_FAILED");
-        ResourceProbePipeline.action = resources =>
+        inspect = resources =>
         {
             Assert.True(
                 resources.TryResolveGraphicsMaterial(
@@ -170,7 +170,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             Assert.Equal("saved", saved!.definition.name);
             Assert.NotEqual(lastGood, saved.graphicsPipeline);
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.Empty(project.items);
     }
 
@@ -190,7 +190,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
         RenderMaterialPass Read()
         {
             RenderMaterialPass? pass = null;
-            ResourceProbePipeline.action = resources => Assert.True(
+            Action<IRenderResourceService> inspect = resources => Assert.True(
                 resources.TryResolveGraphicsMaterial(
                     material,
                     new ShaderContractID("test.publication"),
@@ -200,7 +200,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
                     out pass
                 )
             );
-            RunResourceFrame(runtime);
+            RunResourceFrame(runtime, inspect);
             return Assert.IsType<RenderMaterialPass>(pass);
         }
         RenderMaterialPass original = Read();
@@ -228,7 +228,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
         List<GraphicsPipelineHandle> resolved = [];
-        ResourceProbePipeline.action = resources =>
+        Action<IRenderResourceService> inspect = resources =>
         {
             resolved.Clear();
             foreach (string role in new[] { "draw", "shadow" })
@@ -246,16 +246,16 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
                 resolved.Add(pass!.graphicsPipeline);
             }
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         GraphicsPipelineHandle[] original = resolved.ToArray();
         provider.artifact = Publication(["main", "shadow"], marker: 2);
         device.failProgramName = "Publication/shadow";
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.Equal(original, resolved);
         Assert.Single(device.destroyedPrograms);
         Assert.DoesNotContain(device.destroyedPrograms[0], original);
         device.failProgramName = null;
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.All(resolved, handle => Assert.DoesNotContain(handle, original));
         Assert.All(original, handle => Assert.Contains(handle, device.destroyedPrograms));
     }
@@ -270,7 +270,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             m_types,
             new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
-        ResourceProbePipeline.action = resources =>
+        Action<IRenderResourceService> inspect = resources =>
         {
             foreach (string role in new[] { "draw", "shadow" })
             {
@@ -286,7 +286,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
                 );
             }
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         device.failedProgramRetirements = 1;
         Assert.ThrowsAny<Exception>(runtime.Dispose);
         Assert.Equal(2, device.destroyedPrograms.Count);
@@ -304,7 +304,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
             m_types,
             new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), targetArtifacts: provider)
         );
-        ResourceProbePipeline.action = resources =>
+        Action<IRenderResourceService> inspect = resources =>
         {
             foreach (string role in new[] { "draw", "shadow" })
             {
@@ -320,7 +320,7 @@ public sealed class ShaderProgramPublicationTests : RenderRuntimeFixture
                 );
             }
         };
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         device.pendingProgramRetirements = 1;
         // The renderer drains its retirement queue on the owner thread. The first
         // attempt is unfinished; the same retained program must be retried before teardown completes.

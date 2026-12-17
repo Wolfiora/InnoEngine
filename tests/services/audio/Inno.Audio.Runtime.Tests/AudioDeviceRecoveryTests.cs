@@ -155,8 +155,8 @@ public sealed class AudioDeviceRecoveryTests : AudioRuntimeFixture
     {
         using AudioModule runtime = CreateRuntime();
         runtime.Update(0);
-        RetirementProviderFirst.fail = true;
-        RetirementProviderSecond.failConstruction = true;
+        m_retirement.fail = true;
+        m_retirement.failConstruction = true;
         try
         {
             Assert.ThrowsAny<Exception>(m_types.Rebuild);
@@ -165,8 +165,8 @@ public sealed class AudioDeviceRecoveryTests : AudioRuntimeFixture
         }
         finally
         {
-            RetirementProviderFirst.fail = false;
-            RetirementProviderSecond.failConstruction = false;
+            m_retirement.fail = false;
+            m_retirement.failConstruction = false;
         }
     }
 

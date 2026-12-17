@@ -6,14 +6,10 @@ using System.Text.Json;
 
 namespace Inno.Tooling.Validation;
 
-internal sealed class ValidationCompiledGraph
+internal sealed class ValidationCompiledGraph(ValidationPlan plan)
 {
-    private ValidationCompiledGraph() {}
-
-    internal static IEnumerable<JsonElement> Select(
-        ValidationPlan plan,
-        ValidationCheck check
-    ) {
+    internal IEnumerable<JsonElement> Select(ValidationCheck check)
+    {
         JsonElement[] snapshots = plan.contexts[check.context ?? "managed"].sdkGraph.EnumerateArray().ToArray();
         Dictionary<string, JsonElement> instances = snapshots
             .SelectMany(static snapshot => snapshot.GetProperty("Instances").EnumerateArray())

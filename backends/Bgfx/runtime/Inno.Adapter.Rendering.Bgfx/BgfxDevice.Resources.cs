@@ -56,7 +56,7 @@ public sealed unsafe partial class BgfxDevice
         BgfxBufferResource resource = CreateNativeBuffer(descriptor, initialData, name);
         ulong id = m_nextPersistentID++;
         m_persistentBuffers.Add(id, resource);
-        return CreatePersistentBufferHandle(id, generation);
+        return CreatePersistentBufferHandle(id);
     }
 
     /// <summary>
@@ -168,7 +168,7 @@ public sealed unsafe partial class BgfxDevice
         BgfxPipelineResource resource = CreateGraphicsPipelineResource(descriptor, name);
         ulong id = m_nextPersistentID++;
         m_graphicsPipelines.Add(id, resource);
-        return CreateGraphicsPipelineHandle(id, generation);
+        return CreateGraphicsPipelineHandle(id);
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ public sealed unsafe partial class BgfxDevice
         BgfxPipelineResource resource = CreateComputePipelineResource(descriptor, name);
         ulong id = m_nextPersistentID++;
         m_computePipelines.Add(id, resource);
-        return CreateComputePipelineHandle(id, generation);
+        return CreateComputePipelineHandle(id);
     }
 
     /// <summary>

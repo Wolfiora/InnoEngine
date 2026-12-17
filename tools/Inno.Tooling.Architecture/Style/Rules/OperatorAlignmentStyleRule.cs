@@ -46,7 +46,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
     private static IEnumerable<(int position, List<StyleEdit> edits)> Violations(StyleSource source)
     {
         IReadOnlyList<TextSpan> protectedSpans = source.ProtectedSpans();
-        foreach ((SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators) in StyleOperators.Chains(source.root).OrderBy(
+        foreach ((SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators) in source.OperatorChains().OrderBy(
             static entry => entry.chain.SpanStart
         )) {
             int[] lines = operators
@@ -65,7 +65,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
                     static node => node is StatementSyntax or MemberDeclarationSyntax
                 );
                 if (owner is null) continue;
-                target = source.Indentation(owner.GetFirstToken().SpanStart) + StyleLayout.INDENT;
+                target = source.Indentation(owner.GetFirstToken().SpanStart) + StyleSource.INDENT;
             }
 
             List<StyleEdit> edits = [];
@@ -75,7 +75,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
                 int end = index + 1 < lines.Length ? lines[index + 1] - 1 : lastLine;
                 for (int line = lines[index]; line <= end && delta != 0; line++)
                 {
-                    StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                    StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                     if (shift is not null) edits.Add(shift);
                 }
             }
@@ -97,7 +97,7 @@ internal sealed class OperatorAlignmentStyleRule : StyleRule
             for (int line = lines[index]; line <= end; line++)
             {
                 TextLine textLine = source.text.Lines[line];
-                if (textLine.End - textLine.Start + delta > StyleLayout.HARD_WIDTH) return true;
+                if (textLine.End - textLine.Start + delta > StyleSource.HARD_WIDTH) return true;
             }
         }
 

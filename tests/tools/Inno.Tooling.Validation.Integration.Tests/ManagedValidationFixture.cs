@@ -13,9 +13,11 @@ internal sealed class ManagedValidationFixture
     internal const string TEST = "tests/services/input/Inno.Input.Tests/Inno.Input.Tests.csproj";
     private const string LOGGER = "tests/support/Inno.Testing.Discovery.TestLogger/Inno.Testing.Discovery.TestLogger.csproj";
 
-    private ManagedValidationFixture() {}
+    private readonly string m_source = TestRepository.GetRoot(typeof(ManagedValidationFixture).Assembly);
 
-    internal static async Task<ValidationRepository> CreateAsync()
+    internal static Task<ValidationRepository> CreateAsync() => new ManagedValidationFixture().PrepareAsync();
+
+    private async Task<ValidationRepository> PrepareAsync()
     {
         var repository = new ValidationRepository(initialize: Initialize);
         try
@@ -33,9 +35,8 @@ internal sealed class ManagedValidationFixture
         }
     }
 
-    private static void Initialize(ValidationRepository repository)
+    private void Initialize(ValidationRepository repository)
     {
-        string source = TestRepository.GetRoot(typeof(ManagedValidationFixture).Assembly);
         foreach (string path in new[]
         {
             "tools/Inno.Tooling.Validation/ValidationTestExecution.cs",
@@ -43,11 +44,11 @@ internal sealed class ManagedValidationFixture
             "tests/support/Inno.Testing.Discovery.TestLogger/DiscoveryLogger.cs",
             "tests/support/Inno.Testing.Discovery.TestLogger/TestProgressLogger.cs"
         }) {
-            repository.Write(path, File.ReadAllText(Path.Combine(source, path)));
+            repository.Write(path, File.ReadAllText(Path.Combine(m_source, path)));
         }
         repository.Write("AGENTS.md", "# Fixture policy passed\n");
         repository.Write("README.md", "# SDK fixture\n");
-        XElement rules = XElement.Load(Path.Combine(source, "Directory.Build.targets"));
+        XElement rules = XElement.Load(Path.Combine(m_source, "Directory.Build.targets"));
         string[] compilationTargets = ["ApplyInnoCleanReferencePolicy", "UseInnoVerifiedProjectOutputs"];
         repository.Write(
             "Directory.Build.targets",

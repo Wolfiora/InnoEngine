@@ -29,8 +29,8 @@ internal sealed class LineWidthStyleRule : StyleRule
             findings.Add(
                 source.Finding(
                     ID,
-                    line.Start + StyleLayout.HARD_WIDTH,
-                    $"Break the line: it is longer than {StyleLayout.HARD_WIDTH} columns."
+                    line.Start + StyleSource.HARD_WIDTH,
+                    $"Break the line: it is longer than {StyleSource.HARD_WIDTH} columns."
                 )
             );
         }
@@ -53,7 +53,7 @@ internal sealed class LineWidthStyleRule : StyleRule
             }
 
             List<StyleEdit>? lineEdits = WrapArrow(source, line) ?? BreakOperators(source, line, list, calls?.span) ?? calls?.edits;
-            if (lineEdits is null && list is not null) lineEdits = StyleLayout.Expand(source, list, protectedSpans);
+            if (lineEdits is null && list is not null) lineEdits = source.Expand(list, protectedSpans);
             lineEdits ??= ExpandParameter(source, line, protectedSpans);
             if (lineEdits is null || lineEdits.Count == 0) continue;
             edits.AddRange(lineEdits);
@@ -105,7 +105,7 @@ internal sealed class LineWidthStyleRule : StyleRule
                 parameters.CloseParenToken,
                 parameters.Parameters.ToArray<SyntaxNode>()
             );
-            return StyleLayout.Expand(source, list, protectedSpans);
+            return source.Expand(list, protectedSpans);
         }
 
         return null;
@@ -123,8 +123,8 @@ internal sealed class LineWidthStyleRule : StyleRule
             SyntaxToken previous = arrow.GetPreviousToken();
             if (source.LineNumber(arrow.SpanStart) != line.LineNumber || source.IsFirstOnLine(arrow)) continue;
             if (source.LineNumber(clause.Parent.GetFirstToken().SpanStart) != line.LineNumber) continue;
-            if (!StyleLayout.IsBlank(source.content, previous.Span.End, arrow.SpanStart)) continue;
-            int indentation = source.Indentation(line.Start) + StyleLayout.INDENT;
+            if (!StyleSource.IsBlank(source.content, previous.Span.End, arrow.SpanStart)) continue;
+            int indentation = source.Indentation(line.Start) + StyleSource.INDENT;
             return [new StyleEdit(previous.Span.End, arrow.SpanStart, "\n" + new string(' ', indentation))];
         }
 
@@ -141,11 +141,10 @@ internal sealed class LineWidthStyleRule : StyleRule
     ) {
         (SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators)? best = null;
         (SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators)? outer = null;
-        foreach ((SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators) candidate in StyleOperators.Chains(
-            source.root
-        )) {
+        foreach ((SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators) candidate in source.OperatorChains())
+        {
             SyntaxNode chain = candidate.chain;
-            if (StyleLayout.IsInInterpolation(chain)) continue;
+            if (StyleSource.IsInInterpolation(chain)) continue;
             if (chain.SpanStart >= line.Start && chain.Span.End <= line.End)
             {
                 if (best is not { } current || chain.Span.Length > current.chain.Span.Length) best = candidate;
@@ -172,7 +171,7 @@ internal sealed class LineWidthStyleRule : StyleRule
         if (calls is { } span && span.Contains(found.chain.Span) && span != found.chain.Span) return null;
         if (list is not null)
         {
-            bool isOperand = StyleOperators.IsComparison(found.chain) && found.chain.Span.Contains(list.open.Span);
+            bool isOperand = StyleSource.IsComparison(found.chain) && found.chain.Span.Contains(list.open.Span);
             if (isOperand || IsEnclosed(source, line, found.chain)) return null;
         }
 
@@ -212,7 +211,7 @@ internal sealed class LineWidthStyleRule : StyleRule
         foreach (SyntaxToken token in operators)
         {
             SyntaxToken previous = token.GetPreviousToken();
-            if (!StyleLayout.IsBlank(source.content, previous.Span.End, token.SpanStart)) return null;
+            if (!StyleSource.IsBlank(source.content, previous.Span.End, token.SpanStart)) return null;
             edits.Add(new StyleEdit(previous.Span.End, token.SpanStart, lineBreak));
         }
 
@@ -227,7 +226,7 @@ internal sealed class LineWidthStyleRule : StyleRule
         {
             StyleList? list = StyleList.Arguments(node) ?? StyleList.Braces(node);
             if (list is null || (list.items.Count == 1 && node is CollectionExpressionSyntax)) continue;
-            if (StyleLayout.IsInInterpolation(node)) continue;
+            if (StyleSource.IsInInterpolation(node)) continue;
             int line = source.LineNumber(list.open.SpanStart);
             if (line != source.LineNumber(list.close.SpanStart)) continue;
             // Only an outermost list is broken; among those, the longest one.
@@ -246,7 +245,7 @@ internal sealed class LineWidthStyleRule : StyleRule
         IReadOnlyList<TextSpan> protectedSpans = source.ProtectedSpans();
         foreach (TextLine line in source.text.Lines)
         {
-            if (line.End - line.Start <= StyleLayout.HARD_WIDTH) continue;
+            if (line.End - line.Start <= StyleSource.HARD_WIDTH) continue;
             if (protectedSpans.Any(span => span.Start < line.Start && span.End > line.Start)) continue;
             lists.TryGetValue(line.LineNumber, out StyleList? list);
             if (list is null && IsUnsplittable(source, line) && WrapArrow(source, line) is null) continue;
@@ -285,6 +284,6 @@ internal sealed class LineWidthStyleRule : StyleRule
             position = Math.Max(end, position + 1);
         }
 
-        return line.End - line.Start - longest <= StyleLayout.HARD_WIDTH - 20;
+        return line.End - line.Start - longest <= StyleSource.HARD_WIDTH - 20;
     }
 }

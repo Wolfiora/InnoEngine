@@ -21,7 +21,7 @@ internal sealed class SessionCoroutineRegistry(
     ) {
         if (previous is null) return;
         using IDisposable scope = session.EnterExecutionScope();
-        using IDisposable admission = ExecutionBindingManager.instance.Suspend<SessionCoroutines.BindingKey, RuntimeSession>();
+        using IDisposable admission = ExecutionBindingManager.instance.Suspend<RuntimeSession.CoroutineBindingKey, RuntimeSession>();
         scheduler.StopCoroutinesUsing(type => previous.ContainsAssembly(type.Assembly) && !candidate.ContainsAssembly(type.Assembly));
     }
 

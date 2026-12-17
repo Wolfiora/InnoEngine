@@ -10,7 +10,45 @@ namespace Inno.Tooling.Architecture;
 /// </summary>
 public sealed class StyleCommand
 {
-    private StyleCommand() {}
+    private readonly string m_root;
+    private readonly bool m_fix;
+    private readonly List<string> m_ruleIDs = [];
+    private readonly string? m_pathsFrom;
+    private readonly string? m_report;
+
+    private StyleCommand(string[] arguments)
+    {
+        if (arguments.Length < 2 || arguments[0] is not ("check" or "fix"))
+        {
+            throw new ArgumentException("Usage: style <check|fix> <root> [--rule ID]... [--paths-from FILE] [--report FILE]");
+        }
+
+        m_root = Path.GetFullPath(arguments[1]);
+        m_fix = arguments[0] == "fix";
+        for (int index = 2; index < arguments.Length; index += 2)
+        {
+            if (index + 1 >= arguments.Length)
+            {
+                throw new ArgumentException($"The option '{arguments[index]}' requires a value.");
+            }
+
+            string value = arguments[index + 1];
+            switch (arguments[index])
+            {
+                case "--rule":
+                    m_ruleIDs.Add(value);
+                    break;
+                case "--paths-from":
+                    m_pathsFrom = value;
+                    break;
+                case "--report":
+                    m_report = value;
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown option '{arguments[index]}'.");
+            }
+        }
+    }
 
     /// <summary>
     /// Runs <c>check</c> or <c>fix</c> for a repository root.
@@ -24,49 +62,18 @@ public sealed class StyleCommand
     /// <exception cref="ArgumentException">
     /// The arguments do not name an operation and a repository root, or an option is unknown.
     /// </exception>
-    public static int Execute(string[] arguments)
+    public static int Execute(string[] arguments) => new StyleCommand(arguments).Run();
+
+    private int Run()
     {
-        if (arguments.Length < 2 || arguments[0] is not ("check" or "fix"))
-        {
-            throw new ArgumentException("Usage: style <check|fix> <root> [--rule ID]... [--paths-from FILE] [--report FILE]");
-        }
-
-        string root = Path.GetFullPath(arguments[1]);
-        List<string> ruleIDs = [];
-        string? pathsFrom = null;
-        string? report = null;
-        for (int index = 2; index < arguments.Length; index += 2)
-        {
-            if (index + 1 >= arguments.Length)
-            {
-                throw new ArgumentException($"The option '{arguments[index]}' requires a value.");
-            }
-
-            string value = arguments[index + 1];
-            switch (arguments[index])
-            {
-                case "--rule":
-                    ruleIDs.Add(value);
-                    break;
-                case "--paths-from":
-                    pathsFrom = value;
-                    break;
-                case "--report":
-                    report = value;
-                    break;
-                default:
-                    throw new ArgumentException($"Unknown option '{arguments[index]}'.");
-            }
-        }
-
-        string[] paths = pathsFrom is null
-                         ? StyleEngine.EnumerateSources(root).ToArray()
-                         : File.ReadAllLines(pathsFrom)
+        string[] paths = m_pathsFrom is null
+                         ? StyleEngine.EnumerateSources(m_root).ToArray()
+                         : File.ReadAllLines(m_pathsFrom)
                              .Where(static line => line.Length > 0)
-                             .Select(line => Path.Combine(root, line))
+                             .Select(line => Path.Combine(m_root, line))
                              .ToArray();
-        StyleReport result = new StyleEngine().Run(root, paths, ruleIDs, fix: arguments[0] == "fix");
-        if (report is not null)
+        StyleReport result = new StyleEngine().Run(m_root, paths, m_ruleIDs, m_fix);
+        if (m_report is not null)
         {
             IEnumerable<string> lines = result.findings
                 .Select(static finding => $"{finding.rule}\t{finding.path}\t{finding.line}\t{finding.message}")
@@ -80,7 +87,7 @@ public sealed class StyleCommand
                         )
                     )
                 );
-            File.WriteAllLines(report, lines);
+            File.WriteAllLines(m_report, lines);
         }
 
         Console.WriteLine(

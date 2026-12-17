@@ -3,7 +3,7 @@ namespace Inno.Editor.Assets;
 /// <summary>
 /// Defines stable asset authoring actions independent of browser presentation.
 /// </summary>
-public sealed class AssetActionIDs
+public static class AssetActionIDs
 {
     /// <summary>
     /// Applies AssetImportSettingsRequest to an explicit source; imported reports compilation success separately from persistence.
@@ -54,6 +54,4 @@ public sealed class AssetActionIDs
     /// Reassigns one stable binding slot in an open Input Action Profile draft.
     /// </summary>
     public const string EDIT_INPUT_BINDING = "input/edit-binding";
-
-    private AssetActionIDs() {}
 }

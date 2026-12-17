@@ -70,11 +70,11 @@ internal sealed class SingleLineBlockStyleRule : StyleRule
             SyntaxToken previous = open.GetPreviousToken();
             int indentation = source.Indentation(open.SpanStart);
             string outer = "\n" + new string(' ', indentation);
-            string inner = "\n" + new string(' ', indentation + StyleLayout.INDENT);
+            string inner = "\n" + new string(' ', indentation + StyleSource.INDENT);
             List<StyleEdit> edits = [];
-            if (!source.IsFirstOnLine(open) && !StyleLayout.ClosesMultiLineHeader(source, previous))
+            if (!source.IsFirstOnLine(open) && !source.ClosesMultiLineHeader(previous))
             {
-                if (!StyleLayout.IsBlank(source.content, previous.Span.End, open.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, previous.Span.End, open.SpanStart)) continue;
                 edits.Add(new StyleEdit(previous.Span.End, open.SpanStart, outer));
             }
 
@@ -82,12 +82,12 @@ internal sealed class SingleLineBlockStyleRule : StyleRule
             bool isPlain = true;
             foreach (SyntaxNode item in items)
             {
-                isPlain &= StyleLayout.IsBlank(source.content, position, item.SpanStart);
+                isPlain &= StyleSource.IsBlank(source.content, position, item.SpanStart);
                 edits.Add(new StyleEdit(position, item.SpanStart, inner));
                 position = item.Span.End;
             }
 
-            if (!isPlain || !StyleLayout.IsBlank(source.content, position, close.SpanStart)) continue;
+            if (!isPlain || !StyleSource.IsBlank(source.content, position, close.SpanStart)) continue;
             edits.Add(new StyleEdit(position, close.SpanStart, outer));
             yield return (open, edits);
         }

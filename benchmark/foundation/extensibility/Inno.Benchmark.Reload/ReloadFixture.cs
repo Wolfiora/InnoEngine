@@ -16,12 +16,13 @@ public sealed class ReloadFixture : IDisposable
 {
     public const string MODULE_DIRECTORY_VARIABLE = "INNO_BENCHMARK_MODULES";
 
+    private readonly BenchmarkDirectory m_directory;
     private AssemblyModuleHandle m_handle;
     private bool m_isV2;
 
     public ReloadFixture()
     {
-        this.artifactRoot = BenchmarkPaths.CreateRoot("Reload");
+        m_directory = new BenchmarkDirectory("Reload");
         this.modules = new ModuleHost(
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(ReloadFixture).Assembly) }
         );
@@ -29,7 +30,7 @@ public sealed class ReloadFixture : IDisposable
         m_handle = modules.Load(Request("V1", artifactRoot));
     }
 
-    public string artifactRoot { get; }
+    public string artifactRoot => m_directory.root;
     public ModuleHost modules { get; }
     public TypeCatalog types { get; }
 
@@ -47,7 +48,7 @@ public sealed class ReloadFixture : IDisposable
     {
         types.Dispose();
         modules.Dispose();
-        BenchmarkPaths.Delete(artifactRoot);
+        m_directory.Dispose();
     }
 
     public static int WaitForRetirement(IAssemblyUnloadProbe probe)

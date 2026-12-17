@@ -4,7 +4,7 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed class SceneInitializationTests : IDisposable
 {
     private readonly SceneWorld m_world;
@@ -22,13 +22,13 @@ public sealed class SceneInitializationTests : IDisposable
         var scene = new GameScene("Candidate");
         InitialStateBehavior behavior = scene.CreateObject().AddComponent<InitialStateBehavior>();
         Assert.Equal(-1, behavior.observedAwake);
-        SceneManager.LoadSceneAdditive(scene, initialize: candidate =>
+        World.LoadSceneAdditive(scene, initialize: candidate =>
         {
             Assert.False(candidate.isLoaded);
             behavior.value = 37;
         });
         Assert.Equal(37, behavior.observedAwake);
-        Assert.Throws<InvalidOperationException>(() => SceneManager.LoadSceneAdditive(scene, initialize: _ => behavior.value = 99));
+        Assert.Throws<InvalidOperationException>(() => World.LoadSceneAdditive(scene, initialize: _ => behavior.value = 99));
         Assert.Equal(37, behavior.value);
         Assert.False(scene.isDestroyed);
     }
@@ -38,10 +38,10 @@ public sealed class SceneInitializationTests : IDisposable
     [InlineData(true)]
     public void PreparationAndActivationFailuresDestroyOnlyTheCandidate(bool duringActivation)
     {
-        GameScene previous = SceneManager.LoadNewScene("Previous");
+        GameScene previous = World.LoadNewScene("Previous");
         var candidate = new GameScene("Candidate");
         InitialStateBehavior behavior = candidate.CreateObject().AddComponent<InitialStateBehavior>();
-        Assert.Throws<InvalidOperationException>(() => SceneManager.LoadSceneAdditive(candidate, initialize: _ =>
+        Assert.Throws<InvalidOperationException>(() => World.LoadSceneAdditive(candidate, initialize: _ =>
         {
             behavior.value = 23;
             if (!duringActivation)
@@ -53,30 +53,30 @@ public sealed class SceneInitializationTests : IDisposable
         Assert.True(candidate.isDestroyed);
         Assert.True(behavior.isDestroyed);
         Assert.False(previous.isDestroyed);
-        Assert.Same(previous, SceneManager.activeScene);
+        Assert.Same(previous, World.activeScene);
     }
 
     [Fact]
     public void FailedSceneReplacementPreservesThePublishedSceneSet()
     {
-        GameScene previous = SceneManager.LoadNewScene("Previous");
-        GameScene additive = SceneManager.LoadNewSceneAdditive("Additive", makeActive: false);
+        GameScene previous = World.LoadNewScene("Previous");
+        GameScene additive = World.LoadNewSceneAdditive("Additive", makeActive: false);
         var candidate = new GameScene("Candidate");
         InitialStateBehavior behavior = candidate.CreateObject().AddComponent<InitialStateBehavior>();
         behavior.failActivation = true;
 
-        Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(candidate));
+        Assert.Throws<InvalidOperationException>(() => World.LoadScene(candidate));
 
         Assert.True(candidate.isDestroyed);
         Assert.True(behavior.isDestroyed);
-        Assert.Same(previous, SceneManager.activeScene);
-        Assert.Equal([previous, additive], SceneManager.loadedScenes);
+        Assert.Same(previous, World.activeScene);
+        Assert.Equal([previous, additive], World.loadedScenes);
     }
 
     [Fact]
     public void CommittedBindingSeesAdditionsAtTheEndOfTheLifecycleStage()
     {
-        GameScene scene = SceneManager.LoadNewScene("Bindings");
+        GameScene scene = World.LoadNewScene("Bindings");
         GameObject removed = scene.CreateObject("Removed");
         var system = new BindingProbeSystem { removed = removed };
         scene.AddSystem(system);
@@ -84,15 +84,15 @@ public sealed class SceneInitializationTests : IDisposable
         m_world.Update(0);
 
         GameObject added = Assert.IsType<GameObject>(system.added);
-        Assert.Same(added, SceneManager.FindCommitted<GameObject>(added.identity.persistentID));
-        Assert.Same(added.transform, SceneManager.FindCommitted<Transform>(added.transform.identity.runtimeIdentity!.Value));
+        Assert.Same(added, World.FindCommitted<GameObject>(added.identity.persistentID));
+        Assert.Same(added.transform, World.FindCommitted<Transform>(added.transform.identity.runtimeIdentity!.Value));
         Assert.Equal([added], scene.GetObjects());
     }
 
     [Fact]
     public void FailedSystemRetirementReleasesTheRestOfTheOldSceneAfterPublication()
     {
-        GameScene previous = SceneManager.LoadNewScene("Previous");
+        GameScene previous = World.LoadNewScene("Previous");
         var failing = new BindingProbeSystem { failOnDestroy = true };
         var survivor = new BindingProbeSystem();
         previous.AddSystem(failing);
@@ -100,10 +100,10 @@ public sealed class SceneInitializationTests : IDisposable
         m_world.Update(0);
         var candidate = new GameScene("Candidate");
 
-        Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(candidate));
+        Assert.Throws<InvalidOperationException>(() => World.LoadScene(candidate));
 
-        Assert.Same(candidate, Assert.Single(SceneManager.loadedScenes));
-        Assert.Same(candidate, SceneManager.activeScene);
+        Assert.Same(candidate, Assert.Single(World.loadedScenes));
+        Assert.Same(candidate, World.activeScene);
         Assert.True(previous.isDestroyed);
         Assert.True(failing.isDestroyed);
         Assert.True(survivor.isDestroyed);
@@ -131,7 +131,7 @@ public sealed class SceneInitializationTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         m_scope.Dispose();
     }
 }

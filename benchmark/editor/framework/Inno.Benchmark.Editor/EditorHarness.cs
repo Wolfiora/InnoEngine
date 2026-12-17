@@ -13,13 +13,14 @@ namespace Inno.Benchmark.Editor;
 /// </summary>
 public sealed class EditorHarness : IDisposable
 {
+    private readonly BenchmarkDirectory m_directory;
     private readonly EditorReloadCoordinator m_reloads = new();
     private readonly GraphModuleSink m_sink = new();
 
     public EditorHarness()
     {
         this.services = new BenchmarkServices(typeof(EditorHarness).Assembly);
-        this.root = BenchmarkPaths.CreateRoot("Editor");
+        m_directory = new BenchmarkDirectory("Editor");
         this.context = new EditorContext(root, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
         this.runtime = new EditorInteractionRuntime(
             context,
@@ -33,7 +34,7 @@ public sealed class EditorHarness : IDisposable
     }
 
     public BenchmarkServices services { get; }
-    public string root { get; }
+    public string root => m_directory.root;
     public EditorContext context { get; }
     public EditorInteractionRuntime runtime { get; }
     public GraphEditorModule graphs { get; }
@@ -42,7 +43,7 @@ public sealed class EditorHarness : IDisposable
     {
         runtime.Dispose();
         services.Dispose();
-        BenchmarkPaths.Delete(root);
+        m_directory.Dispose();
     }
 
     public sealed class GraphModuleSink
@@ -53,21 +54,10 @@ public sealed class EditorHarness : IDisposable
     [EditorModule("bench.graph.module-probe")]
     private sealed class GraphModuleProbe : EditorModule
     {
-        private readonly GraphEditorModule m_graphs;
-        private readonly GraphModuleSink m_sink;
-
-        private GraphModuleProbe(
-            GraphEditorModule graphs,
-            GraphModuleSink sink
-        ) {
-            m_graphs = graphs;
-            m_sink = sink;
-        }
-
         protected override void OnStart(EditorContext context)
         {
-            _ = context;
-            m_sink.module = m_graphs;
+            GraphModuleSink sink = context.services.Get<GraphModuleSink>();
+            sink.module = context.modules.Get<GraphEditorModule>();
         }
     }
 }

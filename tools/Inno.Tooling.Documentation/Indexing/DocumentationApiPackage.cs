@@ -51,7 +51,7 @@ internal sealed class DocumentationApiPackage
         {
             DocumentationBinding binding = ReadBinding(File.ReadAllText(DocumentationApiFacts.Resolve(root, BINDING)));
             // This verifies the complete eligible owner set and every capture before making a transferable package.
-            _ = DocumentationApiFacts.Read(root, binding);
+            _ = new DocumentationApiFacts(root).Read(binding);
             string[] paths = RequiredPaths(binding);
             DocumentationApiPackageFile[] files = paths.Select(path =>
             {
@@ -69,7 +69,7 @@ internal sealed class DocumentationApiPackage
             );
             Validate(package);
             cancellationToken.ThrowIfCancellationRequested();
-            atomicFile.WriteAllBytes(packagePath, JsonSerializer.SerializeToUtf8Bytes(package, DocumentationStore.json));
+            atomicFile.WriteAllBytes(packagePath, JsonSerializer.SerializeToUtf8Bytes(package));
             Console.WriteLine(JsonSerializer.Serialize(new { status = "Packaged", package.contentIdentity, files = files.Length }));
             return 0;
         }
@@ -84,7 +84,7 @@ internal sealed class DocumentationApiPackage
             {
                 // Validate the retained facts, too: a digest is not a substitute for checking local data.
                 DocumentationBinding retained = ReadBinding(File.ReadAllText(DocumentationApiFacts.Resolve(root, BINDING)));
-                _ = DocumentationApiFacts.Read(root, retained);
+                _ = new DocumentationApiFacts(root).Read(retained);
                 DocumentationApiPackageFile[] retainedFiles = RequiredPaths(retained).Select(path =>
                 {
                     string text = File.ReadAllText(DocumentationApiFacts.Resolve(root, path));
@@ -143,7 +143,7 @@ internal sealed class DocumentationApiPackage
                     atomicFile.WriteAllBytes(path, Encoding.UTF8.GetBytes(update.Value));
                 }
             }
-            _ = DocumentationApiFacts.Read(root, candidate);
+            _ = new DocumentationApiFacts(root).Read(candidate);
             // The synchronization transaction restores content on failure. This outer transaction restores facts.
             _ = DocumentationApiSynchronization.ExecuteOwned("api-sync", root, cancellationToken);
         }

@@ -16,7 +16,16 @@ namespace Inno.Tooling.Validation;
 /// </summary>
 public sealed class ValidationCommand
 {
-    private ValidationCommand() {}
+    private readonly string m_operation;
+    private readonly IReadOnlyDictionary<string, string> m_options;
+
+    private ValidationCommand(
+        string operation,
+        IReadOnlyDictionary<string, string> options
+    ) {
+        m_operation = operation;
+        m_options = options;
+    }
 
     /// <summary>
     /// Executes planning, checks, evidence reconciliation, and shard joining.
@@ -53,10 +62,6 @@ public sealed class ValidationCommand
         string[] arguments,
         CancellationToken cancellationToken = default
     ) {
-        var planner = new ValidationPlanner();
-        var backendPrebuiltArchive = new BackendPrebuiltArchive();
-        var nativeArtifactTransfer = new NativeArtifactTransfer();
-        var atomicFile = new AtomicFile();
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments is ["support-pack", "--archive", string archive])
         {
@@ -129,116 +134,135 @@ public sealed class ValidationCommand
                 throw new ArgumentException($"Unknown, duplicate or incomplete validation option: {key}");
             }
         }
+        var command = new ValidationCommand(arguments[0], options);
+        return await command.RunAsync(transportOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> RunAsync(
+        string[]? transportOptions,
+        CancellationToken cancellationToken
+    ) {
+        var planner = new ValidationPlanner();
+        var backendPrebuiltArchive = new BackendPrebuiltArchive();
+        var nativeArtifactTransfer = new NativeArtifactTransfer();
+        var atomicFile = new AtomicFile();
         if (transportOptions is not null)
         {
-            if (transportOptions.Any(key => !options.ContainsKey(key)))
+            if (transportOptions.Any(key => !m_options.ContainsKey(key)))
             {
                 throw new ArgumentException("Required backend transport options: " + string.Join(", ", transportOptions));
             }
-            if (arguments[0] == "bind-backends")
+            if (m_operation == "bind-backends")
             {
-                string engine = Path.GetFullPath(options["--engine-root"]);
-                ValidationPlan frozen = ValidationPlanTransport.Read(options["--plan"], engine, options["--dotnet"]);
+                string engine = Path.GetFullPath(m_options["--engine-root"]);
+                ValidationPlan frozen = ValidationPlanTransport.Read(m_options["--plan"], engine, m_options["--dotnet"]);
                 ValidationPlan bound = await planner.BindBackendsAsync(
                     frozen,
-                    options["--packages"],
-                    options.GetValueOrDefault("--test-evidence"),
+                    m_options["--packages"],
+                    m_options.GetValueOrDefault("--test-evidence"),
                     cancellationToken
                 ).ConfigureAwait(false);
-                atomicFile.WriteAllBytes(options["--output"], ValidationPlanTransport.Write(bound));
+                atomicFile.WriteAllBytes(m_options["--output"], ValidationPlanTransport.Write(bound));
             }
-            else if (arguments[0] == "backend-inputs")
+            else if (m_operation == "backend-inputs")
             {
-                string engine = Path.GetFullPath(options["--engine-root"]);
-                ValidationPlan frozen = ValidationPlanTransport.Read(options["--plan"], engine, options["--dotnet"]);
-                byte[]? native = options.TryGetValue("--selection", out string? selected)
+                string engine = Path.GetFullPath(m_options["--engine-root"]);
+                ValidationPlan frozen = ValidationPlanTransport.Read(m_options["--plan"], engine, m_options["--dotnet"]);
+                byte[]? native = m_options.TryGetValue("--selection", out string? selected)
                                  ? await File.ReadAllBytesAsync(selected, cancellationToken).ConfigureAwait(false)
                                  : null;
                 BackendInputPlan selection = await planner.BackendInputsAsync(
                     frozen,
-                    options["--target"],
+                    m_options["--target"],
                     native,
-                    options.GetValueOrDefault("--configuration"),
+                    m_options.GetValueOrDefault("--configuration"),
                     cancellationToken
                 ).ConfigureAwait(false);
-                atomicFile.WriteAllBytes(options["--output"], JsonSerializer.SerializeToUtf8Bytes(selection));
+                atomicFile.WriteAllBytes(m_options["--output"], JsonSerializer.SerializeToUtf8Bytes(selection));
             }
-            else if (arguments[0] == "produce-backends")
+            else if (m_operation == "produce-backends")
             {
-                await new BackendProductBuild(options["--engine-root"], options["--dotnet"], options["--request"], cancellationToken)
+                await new BackendProductBuild(m_options["--engine-root"], m_options["--dotnet"], m_options["--request"], cancellationToken)
                     .RunAsync()
                     .ConfigureAwait(false);
             }
-            else if (arguments[0] == "assemble-backends")
+            else if (m_operation == "assemble-backends")
             {
                 new BackendPackageInventory().Assemble(
-                    options["--artifacts-path"],
-                    options["--plans"],
-                    options["--selection"],
-                    options["--target"],
-                    options["--output"],
+                    m_options["--artifacts-path"],
+                    m_options["--plans"],
+                    m_options["--selection"],
+                    m_options["--target"],
+                    m_options["--output"],
                     cancellationToken
                 );
             }
-            else if (arguments[0] == "pack-backends")
+            else if (m_operation == "pack-backends")
             {
-                backendPrebuiltArchive.Create(options["--artifacts-path"], options["--inventory"], options["--output"], cancellationToken);
+                backendPrebuiltArchive.Create(
+                    m_options["--artifacts-path"],
+                    m_options["--inventory"],
+                    m_options["--output"],
+                    cancellationToken
+                );
             }
             else
             {
                 await backendPrebuiltArchive.ExtractAsync(
-                    options["--archive"],
-                    options["--sha256"],
-                    options["--target"],
-                    options["--output"],
+                    m_options["--archive"],
+                    m_options["--sha256"],
+                    m_options["--target"],
+                    m_options["--output"],
                     cancellationToken
                 ).ConfigureAwait(false);
             }
             return 0;
         }
-        string root = Path.GetFullPath(options.GetValueOrDefault("--engine-root", Directory.GetCurrentDirectory()));
-        bool extended = options.TryGetValue("--extended", out string? depth) && bool.Parse(depth);
-        bool full = arguments[0] == "full" || options.TryGetValue("--full", out string? complete) && bool.Parse(complete);
-        ValidationProfile profile = ParseProfile(options.GetValueOrDefault("--profile", full ? "full" : "pull-request"));
+        string root = Path.GetFullPath(m_options.GetValueOrDefault("--engine-root", Directory.GetCurrentDirectory()));
+        bool extended = m_options.TryGetValue("--extended", out string? depth) && bool.Parse(depth);
+        bool full = m_operation == "full" || m_options.TryGetValue("--full", out string? complete) && bool.Parse(complete);
+        ValidationProfile profile = ParseProfile(m_options.GetValueOrDefault("--profile", full ? "full" : "pull-request"));
         if (profile == ValidationProfile.Fast && (full || extended))
         {
             throw new ArgumentException("The selected profile cannot certify full or extended acceptance.");
         }
         string output = Path.GetFullPath(
-            options.GetValueOrDefault("--output", Path.Combine(root, "artifacts", "validation", "runs", Guid.NewGuid().ToString("N")))
+            m_options.GetValueOrDefault("--output", Path.Combine(root, "artifacts", "validation", "runs", Guid.NewGuid().ToString("N")))
         );
         string artifacts = Path.GetFullPath(
-            options.GetValueOrDefault(
+            m_options.GetValueOrDefault(
                 "--artifacts-path",
                 Path.Combine(
                     root,
                     "artifacts",
                     "validation",
                     "workspaces",
-                    options.GetValueOrDefault("--configuration", "Debug")
+                    m_options.GetValueOrDefault("--configuration", "Debug")
                 )
             )
         );
-        string dotnet = options.GetValueOrDefault("--dotnet", "dotnet");
+        string dotnet = m_options.GetValueOrDefault("--dotnet", "dotnet");
         Directory.CreateDirectory(output);
-        if (options.ContainsKey("--plan")
-            && (options.ContainsKey("--rebuild-backends")
-                || options.ContainsKey("--native-dependencies")
-                || options.ContainsKey("--backend-store"))
+        if (m_options.ContainsKey("--plan")
+            && (m_options.ContainsKey("--rebuild-backends")
+                || m_options.ContainsKey("--native-dependencies")
+                || m_options.ContainsKey("--backend-store"))
         ) {
             throw new ArgumentException("The supplied plan already freezes its native dependency selection.");
         }
-        if (options.ContainsKey("--plan") && (options.ContainsKey("--docs-cache-root") || options.ContainsKey("--docs-snapshot")
-                                              || options.ContainsKey("--docs-base-snapshot"))
+        if (m_options.ContainsKey("--plan")
+            && (m_options.ContainsKey("--docs-cache-root")
+                || m_options.ContainsKey("--docs-snapshot")
+                || m_options.ContainsKey("--docs-base-snapshot"))
         ) {
             throw new ArgumentException("A supplied plan already fixes its documentation selection; regenerate the plan to change it.");
         }
-        if (options.ContainsKey("--plan") && options.ContainsKey("--shared-managed"))
+        if (m_options.ContainsKey("--plan") && m_options.ContainsKey("--shared-managed"))
         {
             throw new ArgumentException("The supplied plan already freezes the shared managed test allocation.");
         }
         ValidationPlan plan;
-        if (options.TryGetValue("--plan", out string? planPath))
+        if (m_options.TryGetValue("--plan", out string? planPath))
         {
             plan = ValidationPlanTransport.Read(planPath, root, dotnet);
         }
@@ -246,20 +270,20 @@ public sealed class ValidationCommand
         {
             ValidationPlanningResult selected = await planner.CreateAsync(
                 root,
-                options.GetValueOrDefault("--base", "HEAD"),
+                m_options.GetValueOrDefault("--base", "HEAD"),
                 dotnet,
-                options.GetValueOrDefault("--configuration", "Debug"),
+                m_options.GetValueOrDefault("--configuration", "Debug"),
                 artifacts,
                 full,
                 extended,
-                options.GetValueOrDefault("--docs-cache-root"),
-                options.GetValueOrDefault("--docs-snapshot"),
-                options.GetValueOrDefault("--docs-base-snapshot"),
+                m_options.GetValueOrDefault("--docs-cache-root"),
+                m_options.GetValueOrDefault("--docs-snapshot"),
+                m_options.GetValueOrDefault("--docs-base-snapshot"),
                 profile,
-                options.GetValueOrDefault("--native-dependencies"),
-                options.GetValueOrDefault("--backend-store"),
-                options.GetValueOrDefault("--rebuild-backends"),
-                !options.TryGetValue("--shared-managed", out string? allocation) || bool.Parse(allocation),
+                m_options.GetValueOrDefault("--native-dependencies"),
+                m_options.GetValueOrDefault("--backend-store"),
+                m_options.GetValueOrDefault("--rebuild-backends"),
+                !m_options.TryGetValue("--shared-managed", out string? allocation) || bool.Parse(allocation),
                 cancellationToken
             ).ConfigureAwait(false);
             if (selected.preparation is not null)
@@ -275,25 +299,26 @@ public sealed class ValidationCommand
             plan = selected.plan
                    ?? throw new InvalidDataException("Planning produced neither an executable plan nor explicit preparation requirements.");
         }
-        if (options.ContainsKey("--profile") && profile != plan.profile)
+        if (m_options.ContainsKey("--profile") && profile != plan.profile)
         {
             throw new InvalidDataException("The supplied plan uses a different execution profile.");
         }
-        if (plan.nativeDependencies is not null && (options.ContainsKey("--cache-input") || options.ContainsKey("--cache-output")))
+        if (plan.nativeDependencies is not null && (m_options.ContainsKey("--cache-input") || m_options.ContainsKey("--cache-output")))
         {
             throw new ArgumentException("Consume-only dependency validation does not use producer cache transport.");
         }
-        if (plan.backendStore is not null && plan.backendPackages is null && arguments[0] != "plan")
+        if (plan.backendStore is not null && plan.backendPackages is null && m_operation != "plan")
         {
             throw new InvalidDataException("Backend acquisition must bind the exact packages before executing or certifying this plan.");
         }
-        if (arguments[0] == "join")
+        var shards = new ValidationShards(plan);
+        if (m_operation == "join")
         {
-            if (planPath is null || !options.TryGetValue("--prerequisites", out string? receiptsDirectory))
+            if (planPath is null || !m_options.TryGetValue("--prerequisites", out string? receiptsDirectory))
             {
                 throw new ArgumentException("Joining shards requires the frozen plan and its receipt directory.");
             }
-            ValidationEvidence joined = ValidationShards.Join(plan, ReadReceipts(receiptsDirectory));
+            ValidationEvidence joined = shards.Join(ReadReceipts(receiptsDirectory));
             await File.WriteAllTextAsync(
                 Path.Combine(output, "results.json"),
                 JsonSerializer.Serialize(joined, new JsonSerializerOptions { WriteIndented = true }),
@@ -301,8 +326,8 @@ public sealed class ValidationCommand
             ).ConfigureAwait(false);
             return 0;
         }
-        ValidationShard? shard = options.TryGetValue("--shard", out string? shardID) ? ValidationShards.Require(plan, shardID) : null;
-        if (shard is not null && arguments[0] != "run")
+        ValidationShard? shard = m_options.TryGetValue("--shard", out string? shardID) ? shards.Require(shardID) : null;
+        if (shard is not null && m_operation != "run")
         {
             throw new ArgumentException("A shard is executed through validate run with a frozen plan.");
         }
@@ -324,8 +349,8 @@ public sealed class ValidationCommand
         {
             throw new InvalidDataException("Extended acceptance cannot execute a supplied plan without its required depth.");
         }
-        if (arguments[0] == "evidence"
-            && options.TryGetValue("--cache-output", out string? retentionArchive)
+        if (m_operation == "evidence"
+            && m_options.TryGetValue("--cache-output", out string? retentionArchive)
             && plan.contexts.ContainsKey("native")
         ) {
             Console.WriteLine(
@@ -340,7 +365,7 @@ public sealed class ValidationCommand
                 cancellationToken: cancellationToken
             ).ConfigureAwait(false)
         ) {
-            if (arguments[0] == "plan")
+            if (m_operation == "plan")
             {
                 Console.WriteLine("The execution environment changed. Regenerate the plan on this runner.");
                 return 3;
@@ -352,17 +377,17 @@ public sealed class ValidationCommand
             ValidationPlanTransport.Write(plan),
             cancellationToken
         ).ConfigureAwait(false);
-        if (arguments[0] == "plan")
+        if (m_operation == "plan")
         {
             Console.WriteLine(
                 $"Plan: {plan.owners.Length} affected owners, {plan.checks.Count(static check => check.exclusion is null)} required checks. {output}"
             );
             return 0;
         }
-        ValidationEvidence? previous = options.TryGetValue("--evidence", out string? evidencePath)
+        ValidationEvidence? previous = m_options.TryGetValue("--evidence", out string? evidencePath)
                                        ? Read<ValidationEvidence>(evidencePath)
                                        : null;
-        if (arguments[0] == "evidence")
+        if (m_operation == "evidence")
         {
             if (previous is null)
             {
@@ -387,26 +412,20 @@ public sealed class ValidationCommand
             {
                 throw new InvalidDataException("Evidence does not certify the current tree and environment.");
             }
-            _ = ValidationShards.ValidateEvidence(plan, previous);
-            var outputDigests = new Dictionary<string, string>(StringComparer.Ordinal);
+            _ = shards.ValidateEvidence(previous);
+            var outputDigests = new ValidationOutputs(plan, cancellationToken);
             var dependencies = new ValidationDependencyInputs(plan, cancellationToken);
             foreach (ValidationCheck check in plan.checks.Where(static check => check.exclusion is null))
             {
-                if (!ValidationOutputs.Matches(
-                    plan,
-                    check,
-                    previous.results.Single(result => result.id == check.id),
-                    outputDigests,
-                    cancellationToken
-                )
-                    || !dependencies.Matches(check, previous.results.Single(result => result.id == check.id).dependencyIdentity)
-                ) {
+                ValidationResult prior = previous.results.Single(result => result.id == check.id);
+                if (!outputDigests.Matches(check, prior) || !dependencies.Matches(check, prior.dependencyIdentity))
+                {
                     throw new InvalidDataException($"Required output evidence is missing or changed: {check.id}");
                 }
             }
             return 0;
         }
-        if (options.TryGetValue("--cache-input", out string? cacheInput) && File.Exists(cacheInput))
+        if (m_options.TryGetValue("--cache-input", out string? cacheInput) && File.Exists(cacheInput))
         {
             try
             {
@@ -428,11 +447,11 @@ public sealed class ValidationCommand
             output,
             previous,
             shard,
-            options.TryGetValue("--prerequisites", out string? receipts) ? ReadReceipts(receipts) : null,
+            m_options.TryGetValue("--prerequisites", out string? receipts) ? ReadReceipts(receipts) : null,
             cancellationToken
         ).ConfigureAwait(false);
-        _ = ValidationShards.ValidateEvidence(plan, evidence, shard?.id);
-        if (options.TryGetValue("--cache-output", out string? cacheOutput) && plan.contexts.ContainsKey("native"))
+        _ = shards.ValidateEvidence(evidence, shard?.id);
+        if (m_options.TryGetValue("--cache-output", out string? cacheOutput) && plan.contexts.ContainsKey("native"))
         {
             Console.WriteLine(
                 $"Exported {await nativeArtifactTransfer.ExportAsync(root, cacheOutput, cancellationToken: cancellationToken).ConfigureAwait(false)} verified immutable generations."

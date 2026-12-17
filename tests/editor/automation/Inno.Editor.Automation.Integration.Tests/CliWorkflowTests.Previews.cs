@@ -83,7 +83,7 @@ public sealed partial class CliWorkflowTests
             public sealed class PreviewAudio
             {
                 private readonly TestAssert m_assert = new();
-                private readonly GameScene? m_constructedScene = SceneManager.activeScene;
+                private readonly GameScene? m_constructedScene = World.activeScene;
                 private readonly UIContextHandle m_ui = UI.CreateContext(new UIContextOptions("Play test", 64, 64));
 
                 public PreviewAudio()
@@ -95,7 +95,7 @@ public sealed partial class CliWorkflowTests
                 public void UsesPreviewAudio(PlayTestContext context)
                 {
                     m_assert.Equal(context.scene, m_constructedScene);
-                    m_assert.Equal(context.scene, SceneManager.activeScene);
+                    m_assert.Equal(context.scene, World.activeScene);
                     UI.SetViewport(m_ui, 96, 64);
                     ulong generation = context.outputGeneration;
                     m_assert.True(generation != 0, "The preview output generation is unavailable.");
@@ -174,7 +174,7 @@ public sealed partial class CliWorkflowTests
                     context.Step();
                     m_assert.True(context.scene.name == "PlayTest key up", "The preview did not read the released key.");
                     m_assert.True(Audio.SetBusVolume(AudioBusID.master, 0.5f), "Preview audio scope was lost after stepping.");
-                    m_assert.Equal(context.scene, SceneManager.activeScene);
+                    m_assert.Equal(context.scene, World.activeScene);
                     UI.DestroyContext(m_ui);
                 }
             }

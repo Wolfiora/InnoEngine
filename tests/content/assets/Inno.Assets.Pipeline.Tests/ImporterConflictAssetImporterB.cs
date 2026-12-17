@@ -7,10 +7,9 @@ namespace Inno.Assets.Pipeline.Tests;
 [AssetImporter("inno.tests.conflict-b")]
 internal sealed class ImporterConflictAssetImporterB : AssetImporter<ImporterConflictAsset>
 {
-    public override IReadOnlyList<string> supportedExtensions
-        => ImporterConflictProbe.duplicateExtension
-           ? [".conflict"]
-           : [".probeb"];
+    public override IReadOnlyList<string> supportedExtensions => duplicateExtension ? [".conflict"] : [".probeb"];
+
+    internal bool duplicateExtension { get; set; }
 
     protected override ValueTask ImportAsync(
         AssetImportContext context,

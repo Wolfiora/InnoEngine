@@ -19,6 +19,8 @@ public sealed class BindingGenerationProcessTests
     private const string ROOT = "INNO_TEST_BINDING_IDENTITY_ROOT";
     private const string OUTPUT = "INNO_TEST_BINDING_IDENTITY_OUTPUT";
 
+    private readonly BindingTestProfile m_profile = new();
+
     /// <summary>
     /// Keeps unchanged mapping identities stable across processes and rejects a real mapping change.
     /// </summary>
@@ -42,7 +44,7 @@ public sealed class BindingGenerationProcessTests
                 "fixture",
                 NativeBindingOutputMode.TargetArtifacts
             );
-            string identity = await BindingTestProfiles.Generator().ComputeInputFingerprintAsync(
+            string identity = await m_profile.CreateGenerator().ComputeInputFingerprintAsync(
                 new NativeBuildContext(inherited, "release"),
                 request,
                 CancellationToken.None

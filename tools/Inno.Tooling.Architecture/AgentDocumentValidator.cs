@@ -20,7 +20,7 @@ internal sealed class AgentDocumentValidator
         }
         string instructionPath = Path.Combine(root, "AGENTS.md");
         string instructions = File.Exists(instructionPath) ? File.ReadAllText(instructionPath) : string.Empty;
-        foreach (string skill in RepositorySourceInventory.Files(Path.Combine(root, ".agents", "skills"), "SKILL.md"))
+        foreach (string skill in new RepositorySourceInventory(Path.Combine(root, ".agents", "skills")).Files("SKILL.md"))
         {
             string text = File.ReadAllText(skill).Replace("\r\n", "\n");
             string name = Path.GetFileName(Path.GetDirectoryName(skill)!);

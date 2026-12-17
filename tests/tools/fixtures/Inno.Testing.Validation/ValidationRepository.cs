@@ -325,6 +325,12 @@ public sealed class ValidationRepository : IDisposable
             + "<Import Project=\"Sdk.targets\" Sdk=\"Microsoft.NET.Sdk\" />" + target + "</Project>"
         );
 
+    public static string[] Owners(JsonDocument document)
+        => document.RootElement.GetProperty("owners").EnumerateArray().Select(value => value.GetString()!).ToArray();
+
+    public static string[] Changes(JsonDocument document)
+        => document.RootElement.GetProperty("changes").EnumerateArray().Select(value => value.GetString()!).ToArray();
+
     public static string Project(string content = "")
         => "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>disable</ImplicitUsings></PropertyGroup>" + content + "</Project>";
 

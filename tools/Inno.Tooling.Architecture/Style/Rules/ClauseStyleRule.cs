@@ -51,11 +51,11 @@ internal sealed class ClauseStyleRule : StyleRule
             int declaration = source.Indentation(node.GetFirstToken().SpanStart);
             SyntaxToken previous = first.GetPreviousToken();
             string clause = first.IsKind(SyntaxKind.ColonToken) ? "constructor initializer" : "'where' clause";
-            bool follows = previous.IsKind(SyntaxKind.CloseParenToken) && StyleLayout.ClosesMultiLineHeader(source, previous);
-            if (StyleLayout.IsBlank(source.content, previous.Span.End, first.SpanStart))
+            bool follows = previous.IsKind(SyntaxKind.CloseParenToken) && source.ClosesMultiLineHeader(previous);
+            if (StyleSource.IsBlank(source.content, previous.Span.End, first.SpanStart))
             {
                 // After a multi-line parameter list the clause follows ')' (P-02); otherwise it starts a line.
-                string expected = "\n" + new string(' ', declaration + StyleLayout.INDENT);
+                string expected = "\n" + new string(' ', declaration + StyleSource.INDENT);
                 if (!follows && source.content[previous.Span.End..first.SpanStart] != expected)
                 {
                     yield return (new StyleEdit(
@@ -71,7 +71,7 @@ internal sealed class ClauseStyleRule : StyleRule
             {
                 SyntaxToken keyword = constraints[index].WhereKeyword;
                 SyntaxToken before = keyword.GetPreviousToken();
-                if (!StyleLayout.IsBlank(source.content, before.Span.End, keyword.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, before.Span.End, keyword.SpanStart)) continue;
                 string expected = "\n" + new string(' ', source.Column(first.SpanStart));
                 if (source.content[before.Span.End..keyword.SpanStart] == expected) continue;
                 yield return (new StyleEdit(
@@ -87,10 +87,10 @@ internal sealed class ClauseStyleRule : StyleRule
             if (node is not BaseTypeDeclarationSyntax { BaseList: { } bases }) continue;
             SyntaxToken previous = bases.ColonToken.GetPreviousToken();
             if (source.LineNumber(previous.Span.End) == source.LineNumber(bases.ColonToken.SpanStart)) continue;
-            if (!StyleLayout.IsBlank(source.content, previous.Span.End, bases.ColonToken.SpanStart)) continue;
-            if (StyleLayout.ClosesMultiLineHeader(source, previous)) continue;
+            if (!StyleSource.IsBlank(source.content, previous.Span.End, bases.ColonToken.SpanStart)) continue;
+            if (source.ClosesMultiLineHeader(previous)) continue;
             int joined = source.Column(previous.Span.End) + 1 + source.Line(bases.ColonToken.SpanStart).End - bases.ColonToken.SpanStart;
-            if (joined > StyleLayout.HARD_WIDTH) continue;
+            if (joined > StyleSource.HARD_WIDTH) continue;
             yield return (new StyleEdit(
                 previous.Span.End,
                 bases.ColonToken.SpanStart,

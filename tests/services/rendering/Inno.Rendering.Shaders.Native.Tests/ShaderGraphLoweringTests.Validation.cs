@@ -74,26 +74,24 @@ public sealed partial class ShaderGraphLoweringTests
     [Fact]
     public void RegistryDiscoversExtensionsAndRollsBackDuplicateCandidatesWithoutLeakingProviders()
     {
-        NodeRegistryProbe.created = NodeRegistryProbe.disposed = 0;
-        NodeRegistryProbe.conflict = false;
         using (var registry = new ShaderNodeCompilerRegistry(m_types))
         {
             Assert.Contains("tests.registry.node", registry.definitionIDs);
             Assert.Contains("inno.shader.source", registry.definitionIDs);
             m_modules.Rebuild();
-            Assert.Equal(1, NodeRegistryProbe.created - NodeRegistryProbe.disposed);
-            NodeRegistryProbe.conflict = true;
+            Assert.Equal(1, m_registry.created - m_registry.disposed);
+            m_registry.conflict = true;
             try
             {
                 Assert.ThrowsAny<ArgumentException>(m_modules.Rebuild);
             }
             finally
             {
-                NodeRegistryProbe.conflict = false;
+                m_registry.conflict = false;
             }
             Assert.Contains("tests.registry.node", registry.definitionIDs);
-            Assert.Equal(1, NodeRegistryProbe.created - NodeRegistryProbe.disposed);
+            Assert.Equal(1, m_registry.created - m_registry.disposed);
         }
-        Assert.Equal(NodeRegistryProbe.created, NodeRegistryProbe.disposed);
+        Assert.Equal(m_registry.created, m_registry.disposed);
     }
 }

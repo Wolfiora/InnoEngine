@@ -1,6 +1,8 @@
+using System;
+
 namespace Inno.Core.Serialization.Tests;
 
-internal struct CaptureConvertedValue
-{
-    public int number;
-}
+internal readonly record struct CaptureConvertedValue(
+    int number,
+    Action? onWrite = null
+);

@@ -42,7 +42,8 @@ internal sealed class ValidationRunner
         var atomicFile = new AtomicFile();
         HashSet<string>? selectedChecks = shard?.checks.ToHashSet(StringComparer.Ordinal);
         ValidationCheck[] checks = plan.checks.Where(check => selectedChecks is null || selectedChecks.Contains(check.id)).ToArray();
-        ValidationResult[] imported = shard is null ? [] : ValidationShards.Prerequisites(plan, shard, prerequisites ?? []);
+        var shards = new ValidationShards(plan);
+        ValidationResult[] imported = shard is null ? [] : shards.Prerequisites(shard, prerequisites ?? []);
         using DocumentationSnapshot? documentationSnapshot = plan.documentation is null
                                                              ? null
                                                              : await DocumentationStore.OpenAsync(
@@ -110,10 +111,10 @@ internal sealed class ValidationRunner
         var pendingCompilations = new Dictionary<string, ValidationBuildInputs>(StringComparer.Ordinal);
         var testFailures = new Dictionary<string, string>(StringComparer.Ordinal);
         var testDetails = new Dictionary<string, (bool passed, string detail, int cases, double seconds)>(StringComparer.Ordinal);
-        var outputDigests = new Dictionary<string, string>(StringComparer.Ordinal);
+        var outputDigests = new ValidationOutputs(plan, cancellationToken);
         var dependencyInputs = new ValidationDependencyInputs(plan, cancellationToken);
         var compilationGraphs = new Dictionary<string, string>(StringComparer.Ordinal);
-        HashSet<string>? invalidated = ValidationShards.InvalidatedChecks(plan, previous);
+        HashSet<string>? invalidated = shards.InvalidatedChecks(previous);
         var reused = new Dictionary<string, ValidationResult>(StringComparer.Ordinal);
         foreach (ValidationCheck check in checks)
         {
@@ -603,12 +604,7 @@ internal sealed class ValidationRunner
                                 string solution = buildSolutions[contextID];
                                 try
                                 {
-                                    var compilationInputs = new ValidationBuildInputs(
-                                        plan,
-                                        contextID,
-                                        outputDigests,
-                                        cancellationToken
-                                    );
+                                    var compilationInputs = new ValidationBuildInputs(plan, contextID, outputDigests);
                                     string[] properties = plan.contexts[contextID].properties
                                         .Select(static pair => "-p:" + pair.Key + "=" + pair.Value)
                                         .ToArray();
@@ -782,7 +778,7 @@ internal sealed class ValidationRunner
                     }
                     if (status != "Blocked")
                     {
-                        outputs = ValidationOutputs.Capture(plan, check, outputDigests, cancellationToken);
+                        outputs = outputDigests.Capture(check);
                         dependencyIdentity = dependencyInputs.Capture(check);
                         documentationInputs = m_documentationInputs.Capture(plan, check, dependencyInputs);
                         status = "Passed";
@@ -886,7 +882,7 @@ internal sealed class ValidationRunner
             {
                 ValidationResult result = results.Single(record => record.id == check.id);
                 if (result.status is "Passed" or "Reused"
-                    && (!ValidationOutputs.Matches(plan, check, result, outputDigests, cancellationToken)
+                    && (!outputDigests.Matches(check, result)
                         || !dependencyInputs.Matches(check, result.dependencyIdentity))
                 ) {
                     if (check.kind == "build")
@@ -1096,7 +1092,7 @@ internal sealed class ValidationRunner
             if (retained is not { status: "Passed" or "Reused" }
                 || retained.inputIdentity != ValidationInputs.CheckIdentity(plan, candidate, current)
                 || !dependencyInputs.Matches(candidate, retained.dependencyIdentity)
-                || !ValidationOutputs.Matches(plan, candidate, retained, outputDigests, cancellationToken)
+                || !outputDigests.Matches(candidate, retained)
             ) {
                 return false;
             }

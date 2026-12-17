@@ -1159,12 +1159,12 @@ public sealed class ScriptExecutionGenerationTests
 
             System.Collections.IEnumerator Move()
             {
-                GameScene destination = SceneManager.loadedScenes[1];
-                SceneManager.MoveGameObjectToScene(gameObject, destination);
-                SceneManager.SetSceneIndex(destination, 0);
+                GameScene destination = World.loadedScenes[1];
+                World.MoveGameObjectToScene(gameObject, destination);
+                World.SetSceneIndex(destination, 0);
                 yield break;
             }
-            if (payload.Length != 1024 * 1024 + 1 || ticks == 4 && gameObject.scene != SceneManager.activeScene)
+            if (payload.Length != 1024 * 1024 + 1 || ticks == 4 && gameObject.scene != World.activeScene)
             {
                 throw new InvalidOperationException("The moved subtree was not restored.");
             }

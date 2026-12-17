@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Inno.Core.Jobs;
 
-public sealed partial class JobResourceManager
+public partial class JobResourceClient
 {
     /// <inheritdoc/>
     public void ForEach<T>(

@@ -7,9 +7,6 @@ namespace Inno.Editor.Core.Tests;
 [EditorModule("tests.stop-observer", order = 900)]
 public sealed class AStopObserverModule : EditorModule
 {
-    public static bool historyAvailableDuringStop;
-    public static int stopCount;
-
     private IEditorInteractionHost? m_interactions;
 
     public TestModule? startedDependency { get; private set; }
@@ -26,7 +23,8 @@ public sealed class AStopObserverModule : EditorModule
 
     protected override void OnStop(EditorContext context)
     {
-        stopCount++;
+        EditorRuntimeProbe probe = context.services.Get<EditorRuntimeProbe>();
+        probe.observerStops++;
         foundDependencyDuringStop = ReferenceEquals(context.modules.Get<TestModule>(), startedDependency);
         foundSelfDuringStop = ReferenceEquals(context.modules.Get<AStopObserverModule>(), this);
         if (m_interactions!.history.isFaulted)
@@ -34,6 +32,6 @@ public sealed class AStopObserverModule : EditorModule
             return;
         }
         using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction("Shutdown probe");
-        historyAvailableDuringStop = transaction.Rollback().succeeded;
+        probe.historyAvailableDuringStop = transaction.Rollback().succeeded;
     }
 }

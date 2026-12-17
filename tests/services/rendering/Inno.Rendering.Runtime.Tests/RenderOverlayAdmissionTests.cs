@@ -158,7 +158,7 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
     public void ExplicitViewOutputComposesIntoItsOwnTexture()
     {
         using Renderer runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
-        FirstTestRenderModel.enabled = false;
+        m_firstModel.enabled = false;
         var view = new RenderTexture(
             "Scene view",
             new RenderTextureDescriptor(
@@ -258,7 +258,7 @@ public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
     ) {
         IRenderDevice device = TestDeviceProxy.Create(out proxy);
         proxy.presentationSize = new RenderPresentationSize(800, 600);
-        FirstTestRenderModel.enabled = true;
+        m_firstModel.enabled = true;
         diagnostics = new TestDiagnosticSink();
         return new Renderer(
             m_types,

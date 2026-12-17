@@ -418,7 +418,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.Equal(defaults, component.CaptureSerializedState());
 
         Assert.True(runtime.context.history.Redo().succeeded);
-        IEditorSceneWorkspace workspace = SceneReloadProbe.workspace!;
+        IEditorSceneWorkspace workspace = runtime.context.modules.Get<SceneReloadProbe>().workspace!;
         string file = workspace.Save(scene, string.Empty);
         Assert.False(retiring.HasExited);
         Assert.False(session.retirement.IsCompleted);

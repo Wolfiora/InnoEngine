@@ -15,7 +15,7 @@ namespace Inno.Scene.Assets.Importers;
 [AssetImporter("inno.engine.scene")]
 internal sealed class SceneAssetImporter : AssetImporter<SceneAsset>
 {
-    private static readonly IReadOnlyList<string> EXTENSIONS = new[] { ".iscene" };
+    private static readonly IReadOnlyList<string> EXTENSIONS = [".iscene"];
 
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.

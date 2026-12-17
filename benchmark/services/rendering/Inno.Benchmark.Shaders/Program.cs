@@ -4,15 +4,17 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Shaders;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
     private static int Main(string[] args)
-        => BenchmarkRunner.Run(typeof(Program).Assembly, args, new Dictionary<string, Action<ProbeReport>>
+    {
+        var probes = new Dictionary<string, Action<ProbeReport>>(StringComparer.Ordinal)
         {
-            ["shaders"] = Probes.Shaders,
-            ["shader-entries"] = report => Probes.ShaderCapacity(report, false),
-            ["shader-bytes"] = report => Probes.ShaderCapacity(report, true)
-        });
+            ["shaders"] = ShaderBenchmarks.MeasureProbe,
+            ["shader-entries"] = static report => ShaderBenchmarks.MeasureShaderCapacity(report, byteLimit: false),
+            ["shader-bytes"] = static report => ShaderBenchmarks.MeasureShaderCapacity(report, byteLimit: true)
+        };
+
+        return new BenchmarkRunner(typeof(Program).Assembly).Run(args, probes);
+    }
 }

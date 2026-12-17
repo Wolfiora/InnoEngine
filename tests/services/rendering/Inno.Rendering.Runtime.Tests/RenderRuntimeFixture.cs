@@ -21,6 +21,7 @@ using Inno.Extensibility.Reload;
 using Inno.Extensibility.Types;
 using Inno.References;
 using Inno.Rendering.Assets;
+using Inno.Testing.Runtime;
 using Inno.Testing.Source;
 
 namespace Inno.Rendering.Runtime.Tests;
@@ -39,6 +40,15 @@ public abstract class RenderRuntimeFixture : IDisposable
     protected readonly TypeCatalog m_types;
     protected readonly SerializationRegistry m_serialization;
 
+    protected readonly ModelProbe m_firstModel = new();
+    protected readonly ModelProbe m_secondModel = new();
+    protected readonly PipelineProbe m_pipeline = new();
+    protected readonly List<RenderViewport> m_viewports = [];
+    protected readonly List<PresentationObservation> m_presentations = [];
+    protected readonly ShaderProbe m_shader = new();
+    protected readonly ReadbackProbe m_readback = new();
+    protected readonly ProviderProbe m_provider = new();
+
     protected RenderRuntimeFixture()
     {
         _ = typeof(TextureAsset);
@@ -47,34 +57,29 @@ public abstract class RenderRuntimeFixture : IDisposable
         m_modules = new ModuleHost(
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EmptyRenderingKernelTests).Assembly)}
         );
-        m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        m_types = CreateCatalog(m_modules);
         m_serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
-        ResourceProbePipeline.action = null;
-        DisposablePipeline.Reset();
-        PendingFeature.Reset();
-        TestRequestProvider.Reset();
-        FirstTestRenderModel.Reset();
-        SecondTestRenderModel.Reset();
-        CompositionLayerPipeline.viewports.Clear();
-        UploadPipeline.Reset();
-        TexturePrewarmPipeline.texture = null;
-        PendingShaderPipeline.Reset();
-        ReadbackPipeline.Reset();
-        PresentationPipeline.Reset();
     }
 
     public void Dispose()
     {
-        ResourceProbePipeline.action = null;
-        m_serialization.Dispose();
-        m_types.Dispose();
-        m_modules.Dispose();
-        m_identityScope.Dispose();
-        if (Directory.Exists(m_cacheDirectory))
+        try
         {
-            Directory.Delete(m_cacheDirectory, recursive: true);
+            using IDisposable scope = m_identityScope;
+            using ModuleHost modules = m_modules;
+            using TypeCatalog types = m_types;
+            m_serialization.Dispose();
+        }
+        finally
+        {
+            if (Directory.Exists(m_cacheDirectory))
+            {
+                Directory.Delete(m_cacheDirectory, recursive: true);
+            }
         }
     }
+
+    protected TypeCatalog CreateCatalog(ModuleHost modules) => new(modules, new ProbeTypeCatalogSource(BindProbe));
 
     protected DotNetModuleSource CreateRenderingPluginRequest()
         => new()
@@ -91,11 +96,21 @@ public abstract class RenderRuntimeFixture : IDisposable
         scope = AssemblyScope.Runtime
     };
 
-    protected static void RunResourceFrame(Renderer runtime)
-    {
+    protected static void RunResourceFrame(
+        Renderer runtime,
+        Action<IRenderResourceService> inspect
+    ) {
         runtime.SetPrimaryModelOutputEnabled(false);
+        var data = new RenderFrameData();
+        data.Set(ResourceProbePipeline.ACTION, inspect);
         runtime.Submit(
-            CreateRequest("Resource ownership", new RenderPipelineAsset { pipelineTypeId = ResourceProbePipeline.EXTENSION_ID })
+            new RenderRequest(
+                "Resource ownership",
+                RenderTarget.backbuffer,
+                new RenderViewport(0, 0, 64, 64),
+                new RenderPipelineAsset { pipelineTypeId = ResourceProbePipeline.EXTENSION_ID },
+                data
+            )
         );
         runtime.RenderFrame(0f);
     }
@@ -134,15 +149,99 @@ public abstract class RenderRuntimeFixture : IDisposable
         }
     }
 
+    private void BindProbe(object extension)
+    {
+        switch (extension)
+        {
+            case FirstTestRenderModel instance:
+                instance.probe = m_firstModel;
+                break;
+            case SecondTestRenderModel instance:
+                instance.probe = m_secondModel;
+                break;
+            case DisposablePipeline instance:
+                instance.probe = m_pipeline;
+                m_pipeline.createdCount++;
+                break;
+            case PendingFeature instance:
+                instance.probe = m_pipeline;
+                break;
+            case CompositionLayerPipeline instance:
+                instance.viewports = m_viewports;
+                break;
+            case PresentationPipeline instance:
+                instance.observations = m_presentations;
+                break;
+            case PendingShaderPipeline instance:
+                instance.probe = m_shader;
+                break;
+            case ReadbackPipeline instance:
+                instance.probe = m_readback;
+                break;
+            case TestRequestProvider instance:
+                instance.probe = m_provider;
+                break;
+        }
+    }
+
+    protected sealed class ModelProbe
+    {
+        internal bool enabled;
+        internal bool requiresTextureTarget;
+        internal int buildCount;
+    }
+
+    protected sealed class PipelineProbe
+    {
+        internal int createdCount;
+        internal int disposedCount;
+        internal bool rejectConfiguration;
+        internal int pendingRetirements;
+        internal int retirementAttempts;
+        internal bool retirementExpired;
+        internal int pendingFeatureRetirements;
+        internal int featureRetirementAttempts;
+    }
+
+    protected sealed class ShaderProbe
+    {
+        internal MaterialAsset? material;
+        internal ShaderContractID contract;
+        internal ShaderPassRoleID role;
+        internal bool resolved;
+    }
+
+    protected sealed class ReadbackProbe
+    {
+        internal PersistentTextureHandle texture;
+        internal CancellationToken cancellationToken;
+        internal Task<RenderTextureReadbackResult>? readback;
+    }
+
+    protected sealed class ProviderProbe
+    {
+        internal bool enabled;
+        internal RenderPipelineAsset? pipeline;
+        internal IRenderRequestSink? lastSink;
+        internal bool failAfterSubmit;
+        internal int submitCount;
+        internal int pendingRetirements;
+        internal int retirementAttempts;
+        internal ContentReadScope? lastContent;
+        internal RenderViewport? lastPresentationViewport;
+    }
+
     [RenderPipelineExtension(EXTENSION_ID)]
     protected sealed class ResourceProbePipeline : RenderPipeline
     {
         internal const string EXTENSION_ID = "tests.runtime.resource-owner";
-        internal static Action<IRenderResourceService>? action;
+
+        internal static readonly RenderDataChannelID ACTION = new(EXTENSION_ID);
 
         public override void Build(RenderPipelineContext context)
         {
-            action?.Invoke(context.resourceService);
+            Assert.True(context.request.data.TryGet(ACTION, out Action<IRenderResourceService>? action));
+            action!(context.resourceService);
             context.graph.AddRasterPass("Resources", new RenderPhaseID("tests.resources"), 0, static (
                 _,
                 _
@@ -154,44 +253,34 @@ public abstract class RenderRuntimeFixture : IDisposable
     protected sealed class FirstTestRenderModel : IRenderModel
     {
         internal const string EXTENSION_ID = "tests.runtime.model.first";
-        internal static bool enabled;
-        internal static bool requiresTextureTarget;
-        internal static int buildCount;
 
-        public bool CanRender(RenderOutputSession session) => enabled;
+        public bool CanRender(RenderOutputSession session) => probe.enabled;
 
         public RenderModelOutput Build(RenderOutputSession session)
         {
-            buildCount++;
+            probe.buildCount++;
             return new RenderModelOutput(
                 "First Model",
                 new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID },
                 new RenderFrameData()
-            ) { requiresTextureTarget = requiresTextureTarget };
+            ) { requiresTextureTarget = probe.requiresTextureTarget };
         }
 
         public void Dispose() {}
 
-        internal static void Reset()
-        {
-            enabled = false;
-            requiresTextureTarget = false;
-            buildCount = 0;
-        }
+        internal ModelProbe probe { private get; set; } = null!;
     }
 
     [RenderModelExtension(EXTENSION_ID)]
     protected sealed class SecondTestRenderModel : IRenderModel
     {
         internal const string EXTENSION_ID = "tests.runtime.model.second";
-        internal static bool enabled;
-        internal static int buildCount;
 
-        public bool CanRender(RenderOutputSession session) => enabled;
+        public bool CanRender(RenderOutputSession session) => probe.enabled;
 
         public RenderModelOutput Build(RenderOutputSession session)
         {
-            buildCount++;
+            probe.buildCount++;
             return new RenderModelOutput(
                 "Second Model",
                 new RenderPipelineAsset { pipelineTypeId = CompositionLayerPipeline.EXTENSION_ID },
@@ -201,11 +290,7 @@ public abstract class RenderRuntimeFixture : IDisposable
 
         public void Dispose() {}
 
-        internal static void Reset()
-        {
-            enabled = false;
-            buildCount = 0;
-        }
+        internal ModelProbe probe { private get; set; } = null!;
     }
 
     [RenderPipelineExtension(EXTENSION_ID)]
@@ -213,26 +298,16 @@ public abstract class RenderRuntimeFixture : IDisposable
     {
         internal const string EXTENSION_ID = "tests.runtime.disposable";
 
-        public DisposablePipeline()
-        {
-            createdCount++;
-        }
-
         public override void Build(RenderPipelineContext context) => _ = context;
 
-        internal static int createdCount { get; private set; }
-        internal static int disposedCount { get; private set; }
-        internal static bool rejectConfiguration { get; set; }
-        internal static int pendingRetirements { get; set; }
-        internal static int retirementAttempts { get; private set; }
-        internal static bool retirementExpired { get; set; }
+        internal PipelineProbe probe { private get; set; } = null!;
 
         protected override void OnConfigure(
             SerializedRenderExtensionState state,
             RenderExtensionStateContext settings
         ) {
             _ = state;
-            if (rejectConfiguration)
+            if (probe.rejectConfiguration)
             {
                 throw new InvalidOperationException("Rejected pipeline configuration candidate.");
             }
@@ -241,27 +316,17 @@ public abstract class RenderRuntimeFixture : IDisposable
         protected override void Dispose(bool disposing)
         {
             _ = disposing;
-            retirementAttempts++;
-            if (retirementExpired)
+            probe.retirementAttempts++;
+            if (probe.retirementExpired)
             {
                 throw new RetirementTimeoutException("The pipeline-owned device work exceeded its deadline.");
             }
-            if (pendingRetirements > 0)
+            if (probe.pendingRetirements > 0)
             {
-                pendingRetirements--;
+                probe.pendingRetirements--;
                 throw new RetirementPendingException("Pipeline work remains active.");
             }
-            disposedCount++;
-        }
-
-        internal static void Reset()
-        {
-            createdCount = 0;
-            disposedCount = 0;
-            rejectConfiguration = false;
-            pendingRetirements = 0;
-            retirementAttempts = 0;
-            retirementExpired = false;
+            probe.disposedCount++;
         }
     }
 
@@ -274,23 +339,16 @@ public abstract class RenderRuntimeFixture : IDisposable
 
         public void Dispose()
         {
-            retirementAttempts++;
-            Assert.Equal(0, DisposablePipeline.disposedCount);
-            if (pendingRetirements > 0)
+            probe.featureRetirementAttempts++;
+            Assert.Equal(0, probe.disposedCount);
+            if (probe.pendingFeatureRetirements > 0)
             {
-                pendingRetirements--;
+                probe.pendingFeatureRetirements--;
                 throw new RetirementPendingException("Feature work remains active.");
             }
         }
 
-        internal static int pendingRetirements { get; set; }
-        internal static int retirementAttempts { get; private set; }
-
-        internal static void Reset()
-        {
-            retirementAttempts = 0;
-            pendingRetirements = 0;
-        }
+        internal PipelineProbe probe { private get; set; } = null!;
     }
 
     [RenderPipelineExtension(EXTENSION_ID)]
@@ -326,7 +384,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             }
         }
 
-        internal static List<RenderViewport> viewports { get; } = [];
+        internal List<RenderViewport> viewports { private get; set; } = null!;
     }
 
     [RenderFeatureExtension(EXTENSION_ID)]
@@ -407,9 +465,7 @@ public abstract class RenderRuntimeFixture : IDisposable
                 .HasSideEffect();
         }
 
-        internal static List<PresentationObservation> observations { get; } = [];
-
-        internal static void Reset() => observations.Clear();
+        internal List<PresentationObservation> observations { private get; set; } = null!;
     }
 
     protected readonly record struct PresentationObservation(
@@ -430,49 +486,9 @@ public abstract class RenderRuntimeFixture : IDisposable
                 ]
             );
             var descriptor = new RenderBufferUploadDescriptor(layout.stride, RenderBufferUsage.Vertex, layout);
-            firstSlice = context.uploads.UploadBuffer(descriptor, new byte[layout.stride * 3], "Vertices");
-            if (!singleUpload)
-            {
-                secondSlice = context.uploads.UploadBuffer(descriptor, new byte[layout.stride * 3], "Vertices");
-            }
+            _ = context.uploads.UploadBuffer(descriptor, new byte[layout.stride * 3], "Vertices");
+            _ = context.uploads.UploadBuffer(descriptor, new byte[layout.stride * 3], "Vertices");
         }
-
-        internal static RenderBufferSlice firstSlice { get; private set; }
-        internal static RenderBufferSlice secondSlice { get; private set; }
-        internal static bool singleUpload { get; set; }
-
-        internal static void Reset()
-        {
-            firstSlice = default;
-            secondSlice = default;
-            singleUpload = false;
-        }
-    }
-
-    [RenderPipelineExtension(EXTENSION_ID)]
-    protected sealed class TexturePrewarmPipeline : RenderPipeline
-    {
-        internal const string EXTENSION_ID = "tests.runtime.texture-prewarm";
-
-        public override void Build(RenderPipelineContext context)
-        {
-            context.resourceService.PrewarmTexture(
-                texture ?? throw new InvalidOperationException("A test texture is required.")
-            );
-            context.graph
-                .AddRasterPass(
-                    "Submit While Prewarming",
-                    new RenderPhaseID("tests.runtime.prewarm"),
-                    0,
-                    static (
-                        _,
-                        _
-                    ) => {}
-                )
-                .HasSideEffect();
-        }
-
-        internal static TextureAsset? texture { get; set; }
     }
 
     [RenderPipelineExtension(EXTENSION_ID)]
@@ -482,10 +498,10 @@ public abstract class RenderRuntimeFixture : IDisposable
 
         public override void Build(RenderPipelineContext context)
         {
-            resolved = context.resourceService.TryResolveGraphicsMaterial(
-                material ?? throw new InvalidOperationException("A test material is required."),
-                contract,
-                role,
+            probe.resolved = context.resourceService.TryResolveGraphicsMaterial(
+                probe.material ?? throw new InvalidOperationException("A test material is required."),
+                probe.contract,
+                probe.role,
                 null,
                 null,
                 out _
@@ -503,18 +519,7 @@ public abstract class RenderRuntimeFixture : IDisposable
                 .HasSideEffect();
         }
 
-        internal static MaterialAsset? material { get; set; }
-        internal static ShaderContractID contract { get; set; }
-        internal static ShaderPassRoleID role { get; set; }
-        internal static bool resolved { get; private set; }
-
-        internal static void Reset()
-        {
-            material = null;
-            contract = default;
-            role = default;
-            resolved = false;
-        }
+        internal ShaderProbe probe { private get; set; } = null!;
     }
 
     [RenderPipelineExtension(EXTENSION_ID)]
@@ -525,9 +530,9 @@ public abstract class RenderRuntimeFixture : IDisposable
         public override void Build(RenderPipelineContext context)
         {
             byte[] update = Enumerable.Range(0, 16).Select(static value => (byte)value).ToArray();
-            context.resourceService.UpdateTexture(texture, new RenderTextureRegion(0, 1, 1, 0, 2, 2), update);
-            readback ??= context.resourceService
-                .ReadTextureAsync(texture, cancellationToken: cancellationToken)
+            context.resourceService.UpdateTexture(probe.texture, new RenderTextureRegion(0, 1, 1, 0, 2, 2), update);
+            probe.readback ??= context.resourceService
+                .ReadTextureAsync(probe.texture, cancellationToken: probe.cancellationToken)
                 .AsTask();
             context.graph
                 .AddRasterPass(
@@ -542,16 +547,7 @@ public abstract class RenderRuntimeFixture : IDisposable
                 .HasSideEffect();
         }
 
-        internal static PersistentTextureHandle texture { get; set; }
-        internal static CancellationToken cancellationToken { get; set; }
-        internal static Task<RenderTextureReadbackResult>? readback { get; private set; }
-
-        internal static void Reset()
-        {
-            texture = default;
-            cancellationToken = default;
-            readback = null;
-        }
+        internal ReadbackProbe probe { private get; set; } = null!;
     }
 
     [RenderRequestProviderExtension(EXTENSION_ID)]
@@ -561,59 +557,35 @@ public abstract class RenderRuntimeFixture : IDisposable
 
         public override void Submit(RenderRequestProviderContext context)
         {
-            if (!enabled)
+            if (!probe.enabled)
             {
                 return;
             }
-            submitCount++;
-            lastContent = context.content;
-            lastSink = context.requests;
-            lastPresentationViewport = context.primaryPresentationViewport;
-            lastInput = context.input;
-            if (pipeline is null)
+            probe.submitCount++;
+            probe.lastContent = context.content;
+            probe.lastSink = context.requests;
+            probe.lastPresentationViewport = context.primaryPresentationViewport;
+            if (probe.pipeline is null)
             {
                 return;
             }
-            context.requests.Submit(CreateRequest("Provider Request", pipeline));
-            if (failAfterSubmit)
+            context.requests.Submit(CreateRequest("Provider Request", probe.pipeline));
+            if (probe.failAfterSubmit)
             {
                 throw new InvalidOperationException("Provider failed after submitting a request.");
             }
         }
 
-        internal static bool enabled { get; set; }
-        internal static RenderPipelineAsset? pipeline { get; set; }
-        internal static IRenderRequestSink? lastSink { get; private set; }
-        internal static bool failAfterSubmit { get; set; }
-        internal static int submitCount { get; private set; }
-        internal static int pendingRetirements { get; set; }
-        internal static int retirementAttempts { get; private set; }
-        internal static ContentReadScope? lastContent { get; private set; }
-        internal static RenderViewport? lastPresentationViewport { get; private set; }
-        internal static RenderOutputInput lastInput { get; private set; } = RenderOutputInput.empty;
+        internal ProviderProbe probe { private get; set; } = null!;
 
         protected override void Dispose(bool disposing)
         {
-            retirementAttempts++;
-            if (pendingRetirements > 0)
+            probe.retirementAttempts++;
+            if (probe.pendingRetirements > 0)
             {
-                pendingRetirements--;
+                probe.pendingRetirements--;
                 throw new RetirementPendingException("Provider work remains active.");
             }
-        }
-
-        internal static void Reset()
-        {
-            enabled = false;
-            pipeline = null;
-            lastSink = null;
-            failAfterSubmit = false;
-            submitCount = 0;
-            pendingRetirements = 0;
-            retirementAttempts = 0;
-            lastContent = null;
-            lastPresentationViewport = default;
-            lastInput = RenderOutputInput.empty;
         }
     }
 
@@ -708,7 +680,7 @@ public abstract class RenderRuntimeFixture : IDisposable
         public RenderDeviceAllocationCounters? allocationCounters { get; internal set; }
 
         public GraphicsCapabilities capabilities { get; internal set; } = CAPABILITIES;
-        public uint generation => 1;
+        public override uint generation => 1;
         public RenderPresentationSize? presentationSize { get; set; } = new(1, 1);
 
         public RenderPresentationSize? primaryPresentationSize
@@ -760,10 +732,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             Assert.True(frameOpen);
             _ = descriptor;
             _ = name;
-            PersistentTextureHandle texture = CreatePersistentTextureHandle(
-                checked((ulong)createdTextures.Count + 1),
-                generation
-            );
+            PersistentTextureHandle texture = CreatePersistentTextureHandle(checked((ulong)createdTextures.Count + 1));
             createdTextures.Add(texture);
             return texture;
         }
@@ -841,7 +810,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             {
                 throw new InvalidOperationException("Native allocation rejected.");
             }
-            PersistentBufferHandle handle = CreatePersistentBufferHandle((ulong)m_bufferCreationCount, generation);
+            PersistentBufferHandle handle = CreatePersistentBufferHandle((ulong)m_bufferCreationCount);
             createdBuffers.Add(handle);
             return handle;
         }
@@ -938,13 +907,13 @@ public abstract class RenderRuntimeFixture : IDisposable
                 originBottomLeft: false,
                 homogeneousDepth: false
             );
-            this.textureHandle = CreatePersistentTextureHandle(1UL, generation);
-            m_readbackHandle = CreateRenderTextureReadbackHandle(1UL, generation);
+            this.textureHandle = CreatePersistentTextureHandle(1UL);
+            m_readbackHandle = CreateRenderTextureReadbackHandle(1UL);
         }
 
         public GraphicsCapabilities capabilities { get; }
 
-        public uint generation => 1;
+        public override uint generation => 1;
         public RenderPresentationSize? primaryPresentationSize { get; private set; } = new(1, 1);
         public bool primaryPresentationEncodesSrgb => true;
 
@@ -1046,7 +1015,7 @@ public abstract class RenderRuntimeFixture : IDisposable
                 return true;
             }
             m_readbackCancellationRequested = true;
-            Assert.False(ReadbackPipeline.readback!.IsCompleted);
+            Assert.False(Assert.IsType<Task<RenderTextureReadbackResult>>(activeReadback).IsCompleted);
             return false;
         }
 
@@ -1081,7 +1050,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             {
                 pendingBufferRetirements--;
                 Assert.Equal(0, cancelReadbackCount);
-                Assert.False(ReadbackPipeline.readback!.IsCompleted);
+                Assert.False(Assert.IsType<Task<RenderTextureReadbackResult>>(activeReadback).IsCompleted);
                 Assert.Equal(1, endFrameCount);
                 throw new RetirementPendingException("Upload work remains active.");
             }
@@ -1092,7 +1061,7 @@ public abstract class RenderRuntimeFixture : IDisposable
             string name
         ) {
             if (name == failProgramName) throw new InvalidOperationException("Injected program allocation failure.");
-            GraphicsPipelineHandle handle = CreateGraphicsPipelineHandle(checked((ulong)createdPrograms.Count + 1), generation);
+            GraphicsPipelineHandle handle = CreateGraphicsPipelineHandle(checked((ulong)createdPrograms.Count + 1));
             createdPrograms.Add(handle);
             programDescriptors.Add(descriptor);
             return handle;
@@ -1128,6 +1097,7 @@ public abstract class RenderRuntimeFixture : IDisposable
 
         public void Dispose() {}
 
+        internal Task<RenderTextureReadbackResult>? activeReadback { get; set; }
         internal List<GraphicsPipelineHandle> createdPrograms { get; } = [];
         internal List<GraphicsPipelineHandle> destroyedPrograms { get; } = [];
         internal List<GraphicsPipelineDescriptor> programDescriptors { get; } = [];

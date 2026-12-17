@@ -6,7 +6,7 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 public sealed class ShaderSourceNodeDefinitionTests
 {
-    private static readonly GraphNodeRecord NODE = new(new GraphNodeID("test-node"), "inno.shader.source");
+    private readonly GraphNodeRecord m_node = new(new GraphNodeID("test-node"), "inno.shader.source");
 
     [Fact]
     public void FunctionPortsUseSemanticNamesAndInOutCreatesBothDirections()
@@ -24,10 +24,10 @@ public sealed class ShaderSourceNodeDefinitionTests
         );
         Assert.Equal(
             ["input.uv", "input.color", "output.color", "return"],
-            definition.GetPorts(NODE).Select(static port => port.id.value)
+            definition.GetPorts(m_node).Select(static port => port.id.value)
         );
-        Assert.Equal(GraphPortCapacity.Multiple, definition.GetPorts(NODE)[2].capacity);
-        Assert.Same(definition.GetPorts(NODE), definition.GetPorts(NODE));
+        Assert.Equal(GraphPortCapacity.Multiple, definition.GetPorts(m_node)[2].capacity);
+        Assert.Same(definition.GetPorts(m_node), definition.GetPorts(m_node));
     }
 
     [Fact]
@@ -47,9 +47,9 @@ public sealed class ShaderSourceNodeDefinitionTests
         );
         Assert.Equal(
             ["input.surface", "input.surface.normal", "return", "return.normal"],
-            definition.GetPorts(NODE).Select(static port => port.id.value)
+            definition.GetPorts(m_node).Select(static port => port.id.value)
         );
-        Assert.Equal(definition.GetPorts(NODE)[0].valueTypeID, definition.GetPorts(NODE)[2].valueTypeID);
+        Assert.Equal(definition.GetPorts(m_node)[0].valueTypeID, definition.GetPorts(m_node)[2].valueTypeID);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class ShaderSourceNodeDefinitionTests
     {
         string FirstPortType(ShaderSourceType type)
             => new ShaderSourceNodeDefinition(new ShaderSourceFunction("Shade", type, [], new ShaderSourcePosition("source", 1, 1)))
-                .GetPorts(NODE)[0].valueTypeID;
+                .GetPorts(m_node)[0].valueTypeID;
         Assert.NotEqual(
             FirstPortType(ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("float"), 2)),
             FirstPortType(ShaderSourceType.ArrayOf(ShaderSourceType.Atomic("float"), 3))

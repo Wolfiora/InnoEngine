@@ -1,9 +1,7 @@
 namespace Inno.Player.MacOSArm64;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
     private static int Main(string[] arguments)
     {
         var player = new MacOSArm64PlayerComposition();

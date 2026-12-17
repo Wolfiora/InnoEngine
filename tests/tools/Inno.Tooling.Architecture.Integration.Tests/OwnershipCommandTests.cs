@@ -142,24 +142,25 @@ public sealed class OwnershipCommandTests : IDisposable
             internal sealed class Probe
             {
                 private static readonly object PROPERTY = new();
-                private static readonly System.Collections.Generic.List<int> VALUES = new();
+                private static readonly System.Collections.Immutable.ImmutableArray<int> VALUES = [1, 2];
                 private static readonly System.Lazy<object> LOCK = new(() => new object());
                 internal static readonly StyledProperty<double> INDENT = StyledProperty<double>.Register();
-                internal static Probe empty { get; } = new();
-                internal static event System.Action Changed;
                 static Probe() { Register(PROPERTY); }
                 private static void Register(object key) {}
-                public static int count => VALUES.Count;
+                public static int count => VALUES.Length;
                 public static Probe Create() => new();
+                public double indent { get; set; }
             }
             internal sealed class StyledProperty<T>
             {
                 private StyledProperty() {}
+                public T defaultValue { get; init; }
                 public static StyledProperty<T> Register() => new();
             }
             internal sealed class Catalog
             {
-                private Catalog(int revision) {}
+                private Catalog(int revision) => this.revision = revision;
+                public int revision { get; }
                 public static Catalog empty { get; } = new(0);
                 public static Catalog Create(int revision) => new Catalog(revision);
             }
@@ -168,6 +169,21 @@ public sealed class OwnershipCommandTests : IDisposable
                 private Context(string value) {}
                 public static Context empty { get; } = new("");
                 public Context With(string value) => new(value);
+            }
+            internal static class CommandIDs { public const string OPEN = "open"; }
+            internal static class Percentage
+            {
+                internal static int Clamp(int value) => System.Math.Clamp(value, 0, 100);
+                internal static double ToFraction(int value) => Clamp(value) / 100.0;
+            }
+            internal static class TextExtensions
+            {
+                public static bool HasContent(this string text) => !string.IsNullOrWhiteSpace(text);
+            }
+            internal static class NativeMethods
+            {
+                [System.Runtime.InteropServices.DllImport("example")]
+                internal static extern int ReadVersion();
             }
             """);
 
@@ -192,7 +208,10 @@ public sealed class OwnershipCommandTests : IDisposable
 
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
 
-        Assert.Equal(3, Findings(output, "R02").Length);
+        string[] findings = Findings(output, "R02");
+        Assert.Equal(4, findings.Length);
+        Assert.Equal(3, findings.Count(line => line.Contains("Static singleton storage", StringComparison.Ordinal)));
+        Assert.Single(findings, line => line.Contains("only static members", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -222,25 +241,121 @@ public sealed class OwnershipCommandTests : IDisposable
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
 
         string[] storage = Findings(output, "R02");
-        Assert.Equal(3, storage.Length);
+        Assert.Equal(4, storage.Length);
+        Assert.Single(storage, line => line.Contains("only static members", StringComparison.Ordinal));
         Assert.Contains(storage, line => line.Contains("Service.OWNER", StringComparison.Ordinal));
         Assert.Contains(storage, line => line.Contains("Service.DEFERRED", StringComparison.Ordinal));
         Assert.Contains(storage, line => line.Contains("Service.pending", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void VerifyRejectsNonForwardingStaticTypes()
+    public void VerifyChecksInstanceOwnershipAcrossDeclarations()
+    {
+        Write(PROBE, "Commands.cs", """
+            namespace Inno.Core.Probe;
+            internal sealed partial class Commands
+            {
+                private Commands() {}
+                internal sealed class Entry { public int value { get; init; } }
+            }
+            internal sealed partial class Session
+            {
+                public const string KEY = "session";
+            }
+            internal sealed class Names { public const string NAME = "probe"; }
+            internal readonly struct Keys { public const string KEY = "key"; }
+            internal abstract class Factory { protected static int Create() => 1; }
+            """);
+        Write(PROBE, "Commands.More.cs", """
+            namespace Inno.Core.Probe;
+            internal sealed partial class Commands
+            {
+                internal static void Submit() {}
+                private void Unused() {}
+            }
+            internal sealed partial class Session
+            {
+                public string name { get; init; } = KEY;
+            }
+            """);
+
+        (int code, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        Assert.Equal(1, code);
+        string[] failures = Findings(output, "R02");
+        Assert.Equal(4, failures.Length);
+        Assert.Contains(failures, line => line.Contains("Probe.Commands", StringComparison.Ordinal));
+        Assert.Contains(failures, line => line.Contains("Probe.Names", StringComparison.Ordinal));
+        Assert.Contains(failures, line => line.Contains("Probe.Keys", StringComparison.Ordinal));
+        Assert.Contains(failures, line => line.Contains("Probe.Factory", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void VerifyRejectsStoredStateAndMixedRolesRegardlessOfTypeName()
     {
         Write(PROBE, "Probe.cs", """
             namespace Inno.Core.Probe;
             internal static class Empty {}
-            internal static class Names { internal const string NAME = "probe"; }
-            internal static class Utility { internal static int Add(int value) => value + 1; }
+            internal static class CommandIDs
+            {
+                public const string OPEN = "open";
+                public static int Size(string value) => value.Length;
+            }
+            internal static class Timing
+            {
+                public static int Elapsed(int start) => System.Environment.TickCount - start;
+            }
+            internal static class Writer
+            {
+                public static int Set(int[] values) => values[0] = 1;
+            }
+            internal sealed class Ledger
+            {
+                public int revision { get; }
+                private static readonly System.Collections.Generic.List<string> NAMES = [];
+                public static event System.Action changed;
+                public static int total { get; private set; }
+            }
             """);
 
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
 
-        Assert.Equal(3, Findings(output, "R02").Length);
+        string[] errors = Findings(output, "R02");
+        Assert.Contains(errors, line => line.Contains("Probe.Empty", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Probe.CommandIDs", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Timing.Elapsed", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Writer.Set", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Ledger.NAMES", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Ledger.changed", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Ledger.total", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void VerifyUsesTheSelectedEntryPointAndReservesManagerBeforeRoleChecks()
+    {
+        Write(PROBE, "Program.cs", """
+            namespace Inno.Core.Probe;
+            internal static class Program { private static int Main(string[] args) => args.Length; }
+            internal static class Alternate { private static int Main(string[] args) => args.Length; }
+            internal static class IndexManager { public const string NAME = "index"; }
+            internal interface IIndexManager {}
+            """);
+        File.WriteAllText(Path.Combine(m_root, PROBE, "Inno.Core.Probe.csproj"), """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <OutputType>Exe</OutputType>
+                <StartupObject>Inno.Core.Probe.Program</StartupObject>
+              </PropertyGroup>
+            </Project>
+            """);
+
+        (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
+
+        string[] errors = Findings(output, "R02");
+        Assert.DoesNotContain(errors, line => line.Contains("Program.Main", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Alternate.Main", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Probe.IndexManager", StringComparison.Ordinal));
+        Assert.Contains(errors, line => line.Contains("Probe.IIndexManager", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -252,14 +367,15 @@ public sealed class OwnershipCommandTests : IDisposable
             """);
         Write("benchmark/Inno.Benchmark.Probe", "Helper.cs", """
             namespace Inno.Benchmark.Probe;
-            internal static class BenchmarkHelper { internal static int Read() => 2; }
+            internal static class BenchmarkHelper { internal static int read() => 2; }
             """);
 
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only", "--strict-ownership");
 
         string[] failures = Findings(output, "R02");
         Assert.Contains(failures, line => line.Contains("TestHelper.Read()", StringComparison.Ordinal));
-        Assert.Contains(failures, line => line.Contains("BenchmarkHelper.Read()", StringComparison.Ordinal));
+        Assert.Contains(failures, line => line.Contains("BenchmarkHelper.read()", StringComparison.Ordinal));
+        Assert.Contains(Findings(output, "NM-03"), line => line.Contains("benchmark/", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -362,6 +478,8 @@ public sealed class OwnershipCommandTests : IDisposable
             internal sealed partial class ProbeManager
             {
                 private ProbeManager() {}
+                public int registrations { get; private set; }
+                public void Register() => registrations++;
             }
             """);
         Write(
@@ -453,6 +571,8 @@ public sealed class OwnershipCommandTests : IDisposable
             {
                 internal static Binding current => Manager.instance.Resolve<object, Binding>();
                 internal static Inno.Core.Execution.ExecutionSlot<Binding> CreateSlot() => new();
+                internal static int ImplicitRead() => current.Read();
+                internal static int ExplicitRead(Binding owner) => owner.Read();
                 internal bool disposed => false;
                 internal int this[int index] => index;
                 internal int Read() => 1;
@@ -509,7 +629,10 @@ public sealed class OwnershipCommandTests : IDisposable
 
         (_, string output) = ArchitectureCommandFixture.Run(m_root, "--source-only");
 
-        string[] probe = Findings(output, "R02").Where(line => line.Contains(".Probe.Probe.", StringComparison.Ordinal)).ToArray();
+        string[] errors = Findings(output, "R02");
+        Assert.Contains(errors, line => line.Contains("Binding.ImplicitRead", StringComparison.Ordinal));
+        Assert.DoesNotContain(errors, line => line.Contains("Binding.ExplicitRead", StringComparison.Ordinal));
+        string[] probe = errors.Where(line => line.Contains(".Probe.Probe.", StringComparison.Ordinal)).ToArray();
         Assert.Equal(13, probe.Length);
         Assert.Contains(probe, line => line.Contains("SlotEffect()", StringComparison.Ordinal));
         Assert.Contains(probe, line => line.Contains("ThrowEffect()", StringComparison.Ordinal));

@@ -272,22 +272,7 @@ internal sealed class ValidationInputs
             .Concat(BackendPayloads(plan, check))
             .Append(new KeyValuePair<string, string>("environment", plan.environment))
             .Append(new KeyValuePair<string, string>("configuration", plan.configuration))
-            .Append(
-                new KeyValuePair<string, string>(
-                    "context",
-                    check.context is null
-                    ? string.Empty
-                    : JsonSerializer.Serialize(
-                        plan.contexts
-                            .GetValueOrDefault(check.context)?.properties
-                            .ToDictionary(
-                                static pair => pair.Key,
-                                pair => ValidationPlanTransport.Logical(plan.root, plan.dotnet, pair.Value),
-                                StringComparer.Ordinal
-                            )
-                    )
-                )
-            )
+            .Append(new KeyValuePair<string, string>("context", ContextProperties(plan, check)))
             .Append(new KeyValuePair<string, string>("definition", JsonSerializer.Serialize(check)))
     );
 
@@ -343,6 +328,21 @@ internal sealed class ValidationInputs
             );
         }
         return revision;
+    }
+
+    private static string ContextProperties(
+        ValidationPlan plan,
+        ValidationCheck check
+    ) {
+        if (check.context is null) return string.Empty;
+        var transport = new ValidationPlanTransport(plan.root, plan.dotnet);
+        return JsonSerializer.Serialize(
+            plan.contexts.GetValueOrDefault(check.context)?.properties.ToDictionary(
+                static pair => pair.Key,
+                pair => transport.Logical(pair.Value),
+                StringComparer.Ordinal
+            )
+        );
     }
 
     private static IEnumerable<KeyValuePair<string, string>> BackendPayloads(

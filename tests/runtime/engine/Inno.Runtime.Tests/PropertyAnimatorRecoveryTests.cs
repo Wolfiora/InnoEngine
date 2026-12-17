@@ -48,14 +48,14 @@ public sealed class PropertyAnimatorRecoveryTests
                 Assert.True(assets.Save(overridePath, overrideController));
                 overrideID = overrideController.identity.persistentID;
 
-                GameObject source = SceneManager.LoadNewScene("Prefab source").CreateObject("Source");
+                GameObject source = World.LoadNewScene("Prefab source").CreateObject("Source");
                 PropertyAnimatorFixture original = source.AddComponent<PropertyAnimatorFixture>();
                 original.controller = sourceController;
                 source.AddComponent<ComponentLink>().target = original;
                 PrefabAsset prefab = PrefabAsset.Capture(source, host.serialization, assets);
                 Assert.True(assets.Save(prefabPath, prefab));
 
-                GameScene scene = SceneManager.LoadNewScene("With override");
+                GameScene scene = World.LoadNewScene("With override");
                 GameObject instance = prefab.Instantiate(scene, host.serialization, assets);
                 PropertyAnimatorFixture animator = instance.GetComponent<PropertyAnimatorFixture>()!;
                 animator.controller = overrideController;

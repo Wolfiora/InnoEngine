@@ -85,7 +85,7 @@ internal sealed class EditorProcess : IAsyncDisposable
     internal static async Task<EditorProcess> OpenAsync(string project)
     {
         Directory.CreateDirectory(project);
-        (Process process, Task<string> errors) = EditorExecutable.Start(redirectInput: false, project);
+        (Process process, Task<string> errors) = new EditorExecutable().Start(redirectInput: false, project);
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         try
         {
@@ -116,7 +116,7 @@ internal sealed class EditorProcess : IAsyncDisposable
 
     internal static async Task AssertProjectLockedAsync(string project)
     {
-        (Process process, Task<string> errors) = EditorExecutable.Start(redirectInput: false, project);
+        (Process process, Task<string> errors) = new EditorExecutable().Start(redirectInput: false, project);
         using (process)
         {
             Task<string> output = process.StandardOutput.ReadToEndAsync();

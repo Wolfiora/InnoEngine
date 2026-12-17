@@ -1,26 +1,19 @@
-using System.Collections.Generic;
 using Inno.Core.Serialization.Converters;
 
 namespace Inno.Core.Serialization.Tests;
 
 internal sealed class CaptureConvertedValueConverter : SerializationConverter<CaptureConvertedValue>
 {
-    internal static readonly List<string> EVENTS = [];
-    internal static int calls;
-
-    public CaptureConvertedValueConverter()
-    {
-        EVENTS.Add("construct");
-    }
+    private int m_calls;
 
     public override void Write(
         SerializationWriter writer,
         CaptureConvertedValue value
     ) {
-        EVENTS.Add("convert-write");
+        value.onWrite?.Invoke();
         writer.Write("number", value.number);
-        writer.Write("call", ++calls);
+        writer.Write("call", ++m_calls);
     }
 
-    public override CaptureConvertedValue Read(SerializationReader reader) => new() { number = reader.Read<int>("number") };
+    public override CaptureConvertedValue Read(SerializationReader reader) => new(reader.Read<int>("number"));
 }

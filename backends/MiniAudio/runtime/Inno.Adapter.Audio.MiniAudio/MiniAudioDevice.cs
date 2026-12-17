@@ -126,7 +126,7 @@ public sealed unsafe partial class MiniAudioDevice :
     /// <summary>
     /// Gets the non-zero generation encoded into every handle created by this device.
     /// </summary>
-    public uint generation { get; }
+    public override uint generation { get; }
 
     /// <summary>
     /// Gets current native output availability without exposing a MiniAudio device type.
@@ -291,7 +291,7 @@ public sealed unsafe partial class MiniAudioDevice :
         ulong identity = m_nextIdentity++;
         m_clips.Add(identity, descriptor);
         m_clipPreparations.Add(identity, lease);
-        return CreateClipHandle(identity, generation);
+        return CreateClipHandle(identity);
     }
 
     AudioClipState IAudioDevice.GetClipState(AudioClipHandle clip)
@@ -437,7 +437,7 @@ public sealed unsafe partial class MiniAudioDevice :
                 startPending = deferred
             });
             admitted = true;
-            return CreateVoiceHandle(identity, generation);
+            return CreateVoiceHandle(identity);
         }
         finally
         {
@@ -583,7 +583,7 @@ public sealed unsafe partial class MiniAudioDevice :
                        ? m_api.Raw.EngineGetEndpoint(m_engine)
                        : parentRecord.group;
         m_buses.Add(identity, new BusRecord(id, parentRecord, group, target));
-        return CreateBusHandle(identity, generation);
+        return CreateBusHandle(identity);
     }
 
     bool IAudioDevice.DestroyBus(AudioBusHandle bus)
@@ -698,7 +698,7 @@ public sealed unsafe partial class MiniAudioDevice :
         ulong identity = m_nextIdentity++;
         m_listeners.Add(identity, listenerIndex);
         ApplyListener(listenerIndex, state, true);
-        return CreateListenerHandle(identity, generation);
+        return CreateListenerHandle(identity);
     }
 
     bool IAudioDevice.SetListener(
@@ -1163,7 +1163,7 @@ public sealed unsafe partial class MiniAudioDevice :
         VoiceRecord record,
         AudioCompletionReason reason
     ) {
-        AudioDeviceVoiceHandle handle = CreateVoiceHandle(identity, generation);
+        AudioDeviceVoiceHandle handle = CreateVoiceHandle(identity);
         m_voices.Remove(identity);
         ReleaseVoice(record);
         m_completions.Enqueue(new AudioDeviceCompletion(handle, reason));

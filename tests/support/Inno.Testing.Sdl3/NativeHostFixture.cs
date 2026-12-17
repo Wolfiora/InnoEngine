@@ -6,11 +6,33 @@ using Inno.Integration.WindowsX64.Sdl3;
 namespace Inno.Testing.Sdl3;
 
 /// <summary>
-/// Selects the SDL3 host integration of the desktop that runs the native window contracts.
+/// Owns the SDL3 application and platform integration used by one native window contract.
 /// </summary>
-public sealed class NativeHostFixture
+public sealed class NativeHostFixture : IDisposable
 {
-    private NativeHostFixture() {}
+    /// <summary>
+    /// Starts a desktop application with the current platform integration.
+    /// </summary>
+    public NativeHostFixture()
+    {
+        this.integration = Create();
+        this.application = new Sdl3PlatformApplication(integration);
+    }
+
+    /// <summary>
+    /// The desktop integration used by the application.
+    /// </summary>
+    public ISdl3HostIntegration integration { get; }
+
+    /// <summary>
+    /// The application under test.
+    /// </summary>
+    public Sdl3PlatformApplication application { get; }
+
+    /// <summary>
+    /// Releases the application and its windows.
+    /// </summary>
+    public void Dispose() => application.Dispose();
 
     /// <summary>
     /// Creates the host integration of the current desktop.

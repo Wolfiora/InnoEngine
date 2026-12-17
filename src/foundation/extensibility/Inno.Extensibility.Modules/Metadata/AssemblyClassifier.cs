@@ -20,11 +20,7 @@ public sealed class AssemblyClassifier
     /// </summary>
     public AssemblyClassifier()
     {
-        lock (AppDomain.CurrentDomain)
-        {
-            m_classifications = (ClassificationTable?)AppContext.GetData(AssemblyClassificationManager.KEY)
-                                ?? AssemblyClassificationManager.Acquire().state;
-        }
+        m_classifications = AssemblyClassificationManager.Connect();
     }
 
     /// <summary>

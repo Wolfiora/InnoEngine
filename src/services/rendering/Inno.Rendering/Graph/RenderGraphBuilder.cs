@@ -10,6 +10,8 @@ namespace Inno.Rendering;
 /// </summary>
 public sealed partial class RenderGraphBuilder
 {
+    // Graph handles are transient and local to the loaded rendering assembly. Allocation is atomic.
+    // Restarting the assembly resets the sequence. A checked conversion rejects exhausted 32-bit prefixes.
     private static long s_nextGraphID;
 
     private readonly RenderGraphValidator m_renderGraphValidator = new();

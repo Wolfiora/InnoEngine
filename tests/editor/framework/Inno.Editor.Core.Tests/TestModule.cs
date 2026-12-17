@@ -10,69 +10,58 @@ namespace Inno.Editor.Core.Tests;
 [EditorModule("tests.state")]
 public sealed class TestModule : EditorModule
 {
-    public static int startCount;
-    public static int stopCount;
-    public static int stateValue;
-    public static int restoredStateValue;
-    public static int configurationAtStart;
-    public static bool rebuildDuringRestore;
-    public static bool captureFailure;
-    public static bool throwOnStart;
-    public static bool throwOnStop;
-    public static int pendingStops;
-
+    private EditorRuntimeProbe m_probe = null!;
     private TypeCatalog? m_types;
 
     [SerializableProperty(PropertyVisibility.Hide)]
     public int configuration { get; set; }
 
-    internal static bool rebuildDuringStart { get; set; }
-
     protected override void Capture(EditorState state)
     {
-        if (captureFailure)
+        if (m_probe.captureFailure)
         {
             throw new InvalidOperationException("The test module state cannot be captured.");
         }
-        state.Set("value", stateValue);
+        state.Set("value", m_probe.stateValue);
     }
 
     protected override void Restore(EditorState state)
     {
-        restoredStateValue = state.Get("value", 0);
-        if (!rebuildDuringRestore)
+        m_probe.restoredStateValue = state.Get("value", 0);
+        if (!m_probe.rebuildDuringRestore)
         {
             return;
         }
-        rebuildDuringRestore = false;
+        m_probe.rebuildDuringRestore = false;
         m_types!.Rebuild();
     }
 
     protected override void OnStart(EditorContext context)
     {
+        m_probe = context.services.Get<EditorRuntimeProbe>();
         m_types = context.services.Get<TypeCatalog>();
-        configurationAtStart = configuration;
-        startCount++;
-        if (throwOnStart)
+        m_probe.configurationAtStart = configuration;
+        m_probe.startCount++;
+        if (m_probe.throwOnStart)
         {
             throw new InvalidOperationException("Injected module startup failure.");
         }
-        if (rebuildDuringStart)
+        if (m_probe.rebuildDuringStart)
         {
-            rebuildDuringStart = false;
+            m_probe.rebuildDuringStart = false;
             m_types.Rebuild();
         }
     }
 
     protected override void OnStop(EditorContext context)
     {
-        stopCount++;
-        ShutdownOrder.events.Add("module.stop");
-        if (pendingStops-- > 0)
+        m_probe.stopCount++;
+        m_probe.events.Add("module.stop");
+        if (m_probe.pendingStops-- > 0)
         {
             throw new RetirementPendingException("Module-owned work has not drained.");
         }
-        if (throwOnStop)
+        if (m_probe.throwOnStop)
         {
             throw new InvalidOperationException("Injected module stop failure.");
         }

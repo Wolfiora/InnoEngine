@@ -48,7 +48,7 @@ internal sealed class ParameterCloseStyleRule : StyleRule
             int last = source.LineNumber(moved.Span.End);
             for (int line = first; line <= last; line++)
             {
-                StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                 if (shift is not null) edits.Add(shift);
             }
         }
@@ -68,7 +68,7 @@ internal sealed class ParameterCloseStyleRule : StyleRule
             string? gap = Gap(parameters, next);
             if (gap is null) continue;
             string actual = source.content[close.Span.End..next.SpanStart];
-            if (actual == gap || !StyleLayout.IsBlank(actual, 0, actual.Length)) continue;
+            if (actual == gap || !StyleSource.IsBlank(actual, 0, actual.Length)) continue;
             yield return (close, next, gap);
         }
     }

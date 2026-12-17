@@ -5,6 +5,8 @@ namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 
 public sealed class BgfxDeviceFixture : IDisposable
 {
+    internal const string COLLECTION = "BGFX device";
+
     public BgfxDeviceFixture()
     {
         this.device = CreateDevice();

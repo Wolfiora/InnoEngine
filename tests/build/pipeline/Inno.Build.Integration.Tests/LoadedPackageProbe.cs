@@ -10,11 +10,9 @@ using Xunit.Sdk;
 
 namespace Inno.Build.Integration.Tests;
 
-internal sealed class LoadedPackageProbe
+internal sealed class LoadedPackageProbe(string expectedPath)
 {
     internal const string VERIFIED = "loaded-content-mismatch-rejected;context-collected;assembly-collected";
-
-    private LoadedPackageProbe() {}
 
     internal static void AssertLoadedContent(
         string expected,
@@ -24,24 +22,8 @@ internal sealed class LoadedPackageProbe
         Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(loaded.Location)))
     );
 
-    private static void Main(string[] args)
-    {
-        if (args.Length != 2)
-        {
-            throw new ArgumentException("Expected the restored assembly path and the mismatched assembly path.");
-        }
-        (WeakReference retired, WeakReference retiredAssembly) = LoadMismatchedContent(args[0], args[1], typeof(Utf8Codec).Assembly);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        Assert.False(retired.IsAlive);
-        Assert.False(retiredAssembly.IsAlive);
-        Console.WriteLine(VERIFIED);
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (WeakReference context, WeakReference assembly) LoadMismatchedContent(
-        string expected,
+    private (WeakReference context, WeakReference assembly) LoadMismatchedContent(
         string mismatch,
         Assembly loaded
     ) {
@@ -51,12 +33,30 @@ internal sealed class LoadedPackageProbe
             Assembly different = context.LoadFromAssemblyPath(mismatch);
             Assert.Equal(loaded.GetName().FullName, different.GetName().FullName);
             Assert.Equal(loaded.ManifestModule.ModuleVersionId, different.ManifestModule.ModuleVersionId);
-            Assert.Throws<EqualException>(() => AssertLoadedContent(expected, different));
+            Assert.Throws<EqualException>(() => AssertLoadedContent(expectedPath, different));
             return (new WeakReference(context), new WeakReference(different));
         }
         finally
         {
             context.Unload();
         }
+    }
+
+    private static void Main(string[] args)
+    {
+        if (args.Length != 2)
+        {
+            throw new ArgumentException("Expected the restored assembly path and the mismatched assembly path.");
+        }
+        (WeakReference retired, WeakReference retiredAssembly) = new LoadedPackageProbe(args[0]).LoadMismatchedContent(
+            args[1],
+            typeof(Utf8Codec).Assembly
+        );
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(retired.IsAlive);
+        Assert.False(retiredAssembly.IsAlive);
+        Console.WriteLine(VERIFIED);
     }
 }

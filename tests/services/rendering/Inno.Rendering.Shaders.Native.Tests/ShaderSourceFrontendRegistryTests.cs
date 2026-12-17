@@ -5,10 +5,10 @@ using Inno.Adapter.Modules.DotNet;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
+using Inno.Testing.Runtime;
 
 namespace Inno.Rendering.Shaders.Native.Tests;
 
-[Collection("Shader registry fault injection")]
 public sealed class ShaderSourceFrontendRegistryTests
 {
     [Fact]
@@ -24,10 +24,10 @@ public sealed class ShaderSourceFrontendRegistryTests
             Assert.True(registry.Analyze("tests.registry.language", request).succeeded);
             fixture.modules.Rebuild();
             Assert.True(registry.Analyze("tests.registry.language", request).succeeded);
-            Assert.True(RegistryFrontendProbe.created > 1);
-            Assert.Equal(RegistryFrontendProbe.created - 1, RegistryFrontendProbe.disposed);
+            Assert.True(fixture.registry.created > 1);
+            Assert.Equal(fixture.registry.created - 1, fixture.registry.disposed);
         }
-        Assert.Equal(RegistryFrontendProbe.created, RegistryFrontendProbe.disposed);
+        Assert.Equal(fixture.registry.created, fixture.registry.disposed);
     }
 
     [Fact]
@@ -37,17 +37,17 @@ public sealed class ShaderSourceFrontendRegistryTests
         using var fixture = new Fixture();
         using var registry = new ShaderSourceFrontendRegistry(fixture.types);
         Assert.Contains("tests.registry.language", registry.languageIDs);
-        RegistryFrontendProbe.conflict = true;
+        fixture.registry.conflict = true;
         try
         {
             Assert.ThrowsAny<ArgumentException>(fixture.modules.Rebuild);
         }
         finally
         {
-            RegistryFrontendProbe.conflict = false;
+            fixture.registry.conflict = false;
         }
         Assert.Contains("tests.registry.language", registry.languageIDs);
-        Assert.Equal(1, RegistryFrontendProbe.created - RegistryFrontendProbe.disposed);
+        Assert.Equal(1, fixture.registry.created - fixture.registry.disposed);
     }
 
     private sealed class NoIncludes : IShaderSourceResolver
@@ -60,26 +60,21 @@ public sealed class ShaderSourceFrontendRegistryTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderRegistry", Guid.NewGuid().ToString("N"));
-
         internal Fixture()
         {
-            RegistryFrontendProbe.created = 0;
-            RegistryFrontendProbe.disposed = 0;
-            RegistryFrontendProbe.conflict = false;
             this.modules = new ModuleHost(
                 new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(ShaderSourceFrontendRegistryTests).Assembly)}
             );
-            this.types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
+            this.types = new TypeCatalog(modules, new ProbeTypeCatalogSource(registry.Bind));
         }
 
         public void Dispose()
         {
+            using ModuleHost owner = modules;
             types.Dispose();
-            modules.Dispose();
-            if (Directory.Exists(m_root)) Directory.Delete(m_root, true);
         }
 
+        internal RegistryObservations registry { get; } = new();
         internal ModuleHost modules { get; }
         internal TypeCatalog types { get; }
     }

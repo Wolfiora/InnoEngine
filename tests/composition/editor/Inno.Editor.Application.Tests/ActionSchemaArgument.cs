@@ -5,11 +5,9 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed class ActionSchemaArgument : ISerializable
 {
-    public static int constructionCount;
-
     public ActionSchemaArgument()
     {
-        constructionCount++;
+        InvocationProbe.Record(nameof(ActionSchemaArgument));
     }
 
     [SerializableProperty]

@@ -31,7 +31,7 @@ internal sealed class LeadingOperatorStyleRule : StyleRule
     {
         List<StyleEdit> edits = [];
         var seen = new HashSet<int>();
-        foreach ((SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators) in StyleOperators.Chains(source.root))
+        foreach ((SyntaxNode chain, SyntaxToken anchor, IReadOnlyList<SyntaxToken> operators) in source.OperatorChains())
         {
             // W-02: a conditional expression that breaks before its ':' starts a line with '?' and with ':'.
             if (chain is ConditionalExpressionSyntax conditional
@@ -42,7 +42,7 @@ internal sealed class LeadingOperatorStyleRule : StyleRule
                 {
                     SyntaxToken before = token.GetPreviousToken();
                     if (source.IsFirstOnLine(token) || source.IsLastOnLine(token)) continue;
-                    if (!StyleLayout.IsBlank(source.content, before.Span.End, token.SpanStart) || !seen.Add(token.SpanStart))
+                    if (!StyleSource.IsBlank(source.content, before.Span.End, token.SpanStart) || !seen.Add(token.SpanStart))
                     {
                         continue;
                     }
@@ -57,7 +57,7 @@ internal sealed class LeadingOperatorStyleRule : StyleRule
                 if (source.LineNumber(token.SpanStart) == source.LineNumber(next.SpanStart)) continue;
                 if (source.LineNumber(token.SpanStart) != source.LineNumber(previous.Span.End)) continue;
                 string gap = source.content[token.Span.End..next.SpanStart];
-                if (!StyleLayout.IsBlank(gap, 0, gap.Length) || !seen.Add(token.SpanStart)) continue;
+                if (!StyleSource.IsBlank(gap, 0, gap.Length) || !seen.Add(token.SpanStart)) continue;
                 edits.Add(new StyleEdit(previous.Span.End, next.SpanStart, gap + token.Text + " "));
             }
         }

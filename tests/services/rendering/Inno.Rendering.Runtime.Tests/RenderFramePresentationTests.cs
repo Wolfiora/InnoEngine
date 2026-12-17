@@ -252,13 +252,13 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         var asset = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
-        TestRequestProvider.pipeline = asset;
-        TestRequestProvider.enabled = true;
+        m_provider.pipeline = asset;
+        m_provider.enabled = true;
         var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
 
         runtime.RenderFrame(1f / 60f);
 
-        Assert.Equal(1, TestRequestProvider.submitCount);
+        Assert.Equal(1, m_provider.submitCount);
         Assert.Equal(1, proxy.executeCount);
         CompiledRenderPass pass = Assert.Single(Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes);
         Assert.Equal("Request[0] Provider Request/Visible", pass.name);
@@ -273,14 +273,14 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         using var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, diagnostics));
         using IDisposable executionScope = runtime.EnterExecutionScope();
         var pipeline = new RenderPipelineAsset { pipelineTypeId = SideEffectPipeline.EXTENSION_ID };
-        TestRequestProvider.pipeline = pipeline;
-        TestRequestProvider.enabled = true;
-        TestRequestProvider.failAfterSubmit = true;
+        m_provider.pipeline = pipeline;
+        m_provider.enabled = true;
+        m_provider.failAfterSubmit = true;
         runtime.Submit(CreateRequest("Independent Request", pipeline));
 
         runtime.RenderFrame(0f);
         Assert.Throws<InvalidOperationException>(
-            () => TestRequestProvider.lastSink!.Submit(CreateRequest("Expired Request", pipeline))
+            () => m_provider.lastSink!.Submit(CreateRequest("Expired Request", pipeline))
         );
 
         CompiledRenderPass pass = Assert.Single(Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes);
@@ -296,8 +296,11 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
         var view = new RenderView("probe", new RenderViewport(0, 0, 8, 8), Matrix.identity, Matrix.identity);
+        var content = new TestContent();
+        m_identities.Register(content);
+        using var scope = new ContentReadScope([content.identity], content.identity.persistentID);
         var context = new ViewContentContext(
-            ContentReadScope.empty,
+            scope,
             "content-source-probe",
             view,
             0,
@@ -306,8 +309,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         );
 
         ViewContentItem item = Assert.Single(runtime.Collect(context));
-        Assert.Same(WorkingContentSource.ITEM, item);
-        Assert.Throws<InvalidOperationException>(() => FailingContentSource.borrowed!.Submit(item));
+        Assert.Same(content.item, item);
+        Assert.Throws<InvalidOperationException>(() => content.borrowed!.Submit(item));
     }
 
     [Fact]
@@ -321,7 +324,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         var scope = new ContentReadScope([content.identity], contentID);
         Assert.True(scope.TryGetValue(contentID, out TestContent? resolved));
         Assert.Same(content, resolved);
-        TestRequestProvider.enabled = true;
+        m_provider.enabled = true;
         var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink(), contentScopeProvider: () => scope)
@@ -329,7 +332,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         runtime.RenderFrame(0f);
 
-        Assert.Same(scope, TestRequestProvider.lastContent);
+        Assert.Same(scope, m_provider.lastContent);
         Assert.Throws<ObjectDisposedException>(() => scope.TryGetValue(contentID, out TestContent? _));
         runtime.Dispose();
     }
@@ -339,7 +342,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = new RenderPresentationSize(1000, 1000);
-        TestRequestProvider.enabled = true;
+        m_provider.enabled = true;
         var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RendererOptions(
@@ -356,7 +359,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         runtime.RenderFrame(0f);
 
-        Assert.Equal(new RenderViewport(0, 219, 1000, 562), TestRequestProvider.lastPresentationViewport);
+        Assert.Equal(new RenderViewport(0, 219, 1000, 562), m_provider.lastPresentationViewport);
         CompiledRenderPass pass = Assert.Single(Assert.IsType<CompiledRenderGraph>(proxy.lastGraph).passes);
         Assert.Equal("Primary Presentation Background", pass.name);
         Assert.True(pass.clearsPresentationTarget);
@@ -381,8 +384,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             homogeneousDepth: false
         );
         proxy.presentationSize = new RenderPresentationSize(1000, 1000);
-        FirstTestRenderModel.enabled = true;
-        SecondTestRenderModel.enabled = true;
+        m_firstModel.enabled = true;
+        m_secondModel.enabled = true;
         using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RendererOptions(
@@ -394,8 +397,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         );
 
         runtime.RenderFrame(0f);
-        Assert.Equal(0, FirstTestRenderModel.buildCount);
-        Assert.Equal(0, SecondTestRenderModel.buildCount);
+        Assert.Equal(0, m_firstModel.buildCount);
+        Assert.Equal(0, m_secondModel.buildCount);
         Assert.Contains(diagnostics.items, item => (
             item.code == "RENDER_OUTPUT_MODEL_UNAVAILABLE"
             && item.message.Contains("Multiple rendering models", StringComparison.Ordinal)
@@ -410,12 +413,9 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             )
         );
         runtime.RenderFrame(0f);
-        Assert.Equal(1, FirstTestRenderModel.buildCount);
-        Assert.Equal(1, SecondTestRenderModel.buildCount);
-        Assert.Equal(
-            [new RenderViewport(0, 0, 800, 600), new RenderViewport(0, 0, 800, 600)],
-            CompositionLayerPipeline.viewports
-        );
+        Assert.Equal(1, m_firstModel.buildCount);
+        Assert.Equal(1, m_secondModel.buildCount);
+        Assert.Equal([new RenderViewport(0, 0, 800, 600), new RenderViewport(0, 0, 800, 600)], m_viewports);
         Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_MODEL_UNAVAILABLE");
         Assert.DoesNotContain(diagnostics.items, item => (
             item.code == "RENDER_OUTPUT_MODEL_UNAVAILABLE"
@@ -436,8 +436,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = null;
         proxy.primaryPresentationEncodesSrgb = false;
-        FirstTestRenderModel.enabled = true;
-        FirstTestRenderModel.requiresTextureTarget = true;
+        m_firstModel.enabled = true;
+        m_firstModel.requiresTextureTarget = true;
         var target = new RenderTexture(
             "Offscreen model output",
             new RenderTextureDescriptor(64, 32, RenderTextureFormat.RGBA8Srgb, RenderTextureUsage.ColorAttachment)
@@ -451,8 +451,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         runtime.RenderFrame(0f);
 
         Assert.Null(device.primaryPresentationSize);
-        Assert.Equal(1, FirstTestRenderModel.buildCount);
-        Assert.Equal(new RenderViewport(0, 0, 64, 32), Assert.Single(CompositionLayerPipeline.viewports));
+        Assert.Equal(1, m_firstModel.buildCount);
+        Assert.Equal(new RenderViewport(0, 0, 64, 32), Assert.Single(m_viewports));
         Assert.True(runtime.targets.TryGetTexture(target, out PersistentTextureHandle texture));
         Assert.Equal(Assert.Single(proxy.createdTextures), texture);
         Assert.True(proxy.lastGraph is not null, string.Join("\n", diagnostics.items.Select(item => item.message)));
@@ -482,8 +482,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.primaryPresentationEncodesSrgb = false;
         proxy.presentationSize = new RenderPresentationSize(800, 600);
-        FirstTestRenderModel.enabled = true;
-        SecondTestRenderModel.enabled = true;
+        m_firstModel.enabled = true;
+        m_secondModel.enabled = true;
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
@@ -528,8 +528,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.primaryPresentationEncodesSrgb = presentationEncodesSrgb;
         proxy.presentationSize = new RenderPresentationSize(800, 600);
-        FirstTestRenderModel.enabled = true;
-        FirstTestRenderModel.requiresTextureTarget = requiresTextureTarget;
+        m_firstModel.enabled = true;
+        m_firstModel.requiresTextureTarget = requiresTextureTarget;
         var diagnostics = new TestDiagnosticSink();
         using var runtime = new Renderer(
             m_types,
@@ -542,7 +542,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         runtime.RenderFrame(0f);
 
-        Assert.Equal(1, FirstTestRenderModel.buildCount);
+        Assert.Equal(1, m_firstModel.buildCount);
         Assert.DoesNotContain(diagnostics.items, item => item.code == "RENDER_OUTPUT_COMPOSITION_FAILED");
         Assert.NotNull(proxy.lastGraph);
         Assert.Equal(
@@ -633,7 +633,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
                 new PresentationObservation("Base", false),
                 new PresentationObservation("Overlay", true)
             },
-            PresentationPipeline.observations
+            m_presentations
         );
         Assert.Equal(1, proxy.executeCount);
         runtime.Dispose();
@@ -687,9 +687,9 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
             m_serialization,
             SerializationContext.empty
         );
-        PendingShaderPipeline.material = new MaterialAsset { shader = shader };
-        PendingShaderPipeline.contract = contract;
-        PendingShaderPipeline.role = role;
+        m_shader.material = new MaterialAsset { shader = shader };
+        m_shader.contract = contract;
+        m_shader.role = role;
 
         var diagnostics = new TestDiagnosticSink();
         var compiler = new DelayedTextureArtifactSource();
@@ -713,7 +713,7 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
 
         runtime.RenderFrame(0f);
 
-        Assert.False(PendingShaderPipeline.resolved);
+        Assert.False(m_shader.resolved);
         Assert.Equal(shaderStatus, runtime.targets.GetOutputStatus(dependent, frame));
         Assert.Equal(RenderTargetArtifactStatus.Ready, runtime.targets.GetOutputStatus(independent, frame));
         Assert.Null(runtime.targets.GetOutputStatus(independent, runtime.currentFrameIndex));
@@ -781,18 +781,18 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     {
         IRenderDevice device = TestDeviceProxy.Create(out TestDeviceProxy proxy);
         proxy.presentationSize = null;
-        FirstTestRenderModel.enabled = true;
-        TestRequestProvider.enabled = true;
+        m_firstModel.enabled = true;
+        m_provider.enabled = true;
         using var runtime = new Renderer(
             m_types,
             new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink())
         );
         runtime.RenderFrame(0f);
-        Assert.Equal(0, FirstTestRenderModel.buildCount);
+        Assert.Equal(0, m_firstModel.buildCount);
         device.SetPrimaryPresentationSize(new RenderPresentationSize(2560, 1440));
         runtime.RenderFrame(0f);
-        Assert.Equal(1, FirstTestRenderModel.buildCount);
-        Assert.Equal(new RenderViewport(0, 0, 2560, 1440), TestRequestProvider.lastPresentationViewport);
+        Assert.Equal(1, m_firstModel.buildCount);
+        Assert.Equal(new RenderViewport(0, 0, 2560, 1440), m_provider.lastPresentationViewport);
         proxy.ReleaseRecordedGraph();
     }
 
@@ -810,7 +810,11 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         Assert.Equal(1, proxy.endFrameCount);
     }
 
-    private sealed class TestContent : IdentityObject;
+    private sealed class TestContent : IdentityObject
+    {
+        internal readonly ViewContentItem item = new(default, default, default, default, new EmptyDrawable());
+        internal IViewContentSink? borrowed;
+    }
 
     [RenderPipelineExtension(EXTENSION_ID)]
     private sealed class StatisticsPipeline : RenderPipeline
@@ -868,7 +872,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public sealed class WorkingContentSource : IViewContentSource
     {
         internal const string ID = "tests.content.a-working";
-        internal static readonly ViewContentItem ITEM = new(default, default, default, default, new EmptyDrawable());
 
         public void Collect(
             ViewContentContext context,
@@ -876,7 +879,8 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         ) {
             if (context.sessionID == "content-source-probe")
             {
-                sink.Submit(ITEM);
+                TestContent content = Assert.Single(context.content.GetValues<TestContent>());
+                sink.Submit(content.item);
             }
         }
 
@@ -887,7 +891,6 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
     public sealed class FailingContentSource : IViewContentSource
     {
         internal const string ID = "tests.content.b-failing";
-        internal static IViewContentSink? borrowed;
 
         public void Collect(
             ViewContentContext context,
@@ -895,13 +898,14 @@ public sealed class RenderFramePresentationTests : RenderRuntimeFixture
         ) {
             if (context.sessionID == "content-source-probe")
             {
-                borrowed = sink;
-                sink.Submit(WorkingContentSource.ITEM);
+                TestContent content = Assert.Single(context.content.GetValues<TestContent>());
+                content.borrowed = sink;
+                sink.Submit(content.item);
                 throw new InvalidOperationException("View content source failed after submitting an item.");
             }
         }
 
-        public void Dispose() => borrowed = null;
+        public void Dispose() {}
     }
 
     private sealed class EmptyDrawable : IViewDrawable

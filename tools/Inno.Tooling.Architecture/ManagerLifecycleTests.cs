@@ -89,7 +89,7 @@ public sealed class ManagerLifecycleTests(string root)
         if (string.IsNullOrWhiteSpace(name)) return matches;
 
         string className = name.Split('.').Last();
-        foreach (string file in RepositorySourceInventory.Files(Path.Combine(root, "tests"), "*.cs"))
+        foreach (string file in new RepositorySourceInventory(Path.Combine(root, "tests")).Files("*.cs"))
         {
             string source = File.ReadAllText(file);
             if (!source.Contains(className, StringComparison.Ordinal)) continue;

@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -15,7 +16,14 @@ namespace Inno.Testing.Processes;
 /// </summary>
 public sealed class EditorWindowClose
 {
-    private EditorWindowClose() {}
+    private readonly Process m_editor;
+    private readonly List<nint> m_windows = [];
+    private ExceptionDispatchInfo? m_failure;
+
+    private EditorWindowClose(Process editor)
+    {
+        m_editor = editor;
+    }
 
     /// <summary>
     /// Requests close using the host's window system without terminating the process.
@@ -33,15 +41,21 @@ public sealed class EditorWindowClose
         {
             return false;
         }
+        var request = new EditorWindowClose(editor);
         if (OperatingSystem.IsWindows())
         {
-            return RequestWindowsClose(editor.Id);
+            return request.RequestWindowsClose();
         }
         if (!OperatingSystem.IsMacOS())
         {
             throw new PlatformNotSupportedException("The host has no Editor quit transport.");
         }
 
+        return await request.RequestMacCloseAsync();
+    }
+
+    private async Task<bool> RequestMacCloseAsync()
+    {
         const string QUIT = """
             use framework "AppKit"
             on run arguments
@@ -58,7 +72,7 @@ public sealed class EditorWindowClose
         start.ArgumentList.Add("-e");
         start.ArgumentList.Add(QUIT);
         start.ArgumentList.Add("--");
-        start.ArgumentList.Add(editor.Id.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add(m_editor.Id.ToString(CultureInfo.InvariantCulture));
         using Process close = Process.Start(start) ?? throw new IOException("Cannot start the Editor quit transport.");
         Task<string> errors = close.StandardError.ReadToEndAsync();
         try
@@ -66,7 +80,7 @@ public sealed class EditorWindowClose
             await close.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
             if (close.ExitCode != 0)
             {
-                if (editor.HasExited)
+                if (m_editor.HasExited)
                 {
                     return false;
                 }
@@ -77,46 +91,56 @@ public sealed class EditorWindowClose
         finally
         {
             NativeProcessTestHost.TerminateIfRunning(close);
+            await errors;
         }
     }
 
-    private static bool RequestWindowsClose(int process)
-    {
-        List<nint> windows = [];
-        if (!EnumWindows((
-            window,
-            state
-        ) =>
+    private bool CaptureWindow(
+        nint window,
+        nint state
+    ) {
+        try
         {
             GetWindowThreadProcessId(window, out uint owner);
-            if (owner == (uint)process)
+            if (owner == (uint)m_editor.Id)
             {
                 var title = new StringBuilder(256);
                 GetWindowText(window, title, title.Capacity);
                 if (title.ToString() == "InnoEngine Editor")
                 {
-                    windows.Add(window);
+                    m_windows.Add(window);
                 }
             }
             return true;
-        }, nint.Zero)
-        ) {
+        }
+        catch (Exception failure)
+        {
+            m_failure = ExceptionDispatchInfo.Capture(failure);
+            return false;
+        }
+    }
+
+    private bool RequestWindowsClose()
+    {
+        if (!EnumWindows(CaptureWindow, nint.Zero))
+        {
+            m_failure?.Throw();
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }
-        if (windows.Count == 0)
+        if (m_windows.Count == 0)
         {
             return false;
         }
-        if (windows.Count != 1)
+        if (m_windows.Count != 1)
         {
             throw new InvalidOperationException("The owned Editor has an ambiguous primary window.");
         }
-        GetWindowThreadProcessId(windows[0], out uint currentOwner);
-        if (currentOwner != (uint)process)
+        GetWindowThreadProcessId(m_windows[0], out uint currentOwner);
+        if (currentOwner != (uint)m_editor.Id)
         {
             throw new InvalidOperationException("The Editor window ownership changed before close.");
         }
-        if (!PostMessage(windows[0], 0x0010, nint.Zero, nint.Zero))
+        if (!PostMessage(m_windows[0], 0x0010, nint.Zero, nint.Zero))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }

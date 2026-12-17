@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -11,7 +12,7 @@ internal sealed class BuiltInTypeStyleRule : StyleRule
 {
     private const string ID = "E-03";
 
-    private static readonly Dictionary<string, string> KEYWORDS = new()
+    private static readonly FrozenDictionary<string, string> KEYWORDS = new Dictionary<string, string>
     {
         ["Boolean"] = "bool",
         ["Byte"] = "byte",
@@ -30,7 +31,7 @@ internal sealed class BuiltInTypeStyleRule : StyleRule
         ["UIntPtr"] = "nuint",
         ["Object"] = "object",
         ["String"] = "string"
-    };
+    }.ToFrozenDictionary();
 
     internal override string id => ID;
 

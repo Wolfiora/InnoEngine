@@ -43,7 +43,7 @@ internal sealed class AssignmentBreakStyleRule : StyleRule
 
             // A value that an earlier fix of this round reaches waits for the next round.
             if (source.LineNumber(left.SpanStart) <= fixedLine) continue;
-            if (!StyleLayout.IsBlank(source.content, left.Span.End, right.SpanStart)) continue;
+            if (!StyleSource.IsBlank(source.content, left.Span.End, right.SpanStart)) continue;
             edits.Add(new StyleEdit(left.Span.End, right.SpanStart, " "));
 
             // The continuation lines were indented from the moved line; they now hang from the statement.
@@ -56,7 +56,7 @@ internal sealed class AssignmentBreakStyleRule : StyleRule
             {
                 for (int line = firstLine + 1; line <= lastLine; line++)
                 {
-                    StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                    StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                     if (shift is not null) edits.Add(shift);
                 }
             }

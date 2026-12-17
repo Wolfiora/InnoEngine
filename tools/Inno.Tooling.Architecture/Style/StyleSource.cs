@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Inno.Tooling.Architecture;
 
-internal sealed class StyleSource
+internal sealed partial class StyleSource
 {
     private static readonly CSharpParseOptions PARSE_OPTIONS = new(LanguageVersion.CSharp14);
 

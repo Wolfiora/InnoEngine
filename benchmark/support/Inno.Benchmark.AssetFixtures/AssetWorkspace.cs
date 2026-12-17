@@ -12,10 +12,12 @@ namespace Inno.Benchmark.AssetFixtures;
 /// </summary>
 public sealed class AssetWorkspace : IDisposable
 {
+    private readonly BenchmarkDirectory m_directory;
+
     public AssetWorkspace(int assetCount)
     {
         this.services = new BenchmarkServices(typeof(AssetWorkspace).Assembly);
-        this.root = BenchmarkPaths.CreateRoot("Assets");
+        m_directory = new BenchmarkDirectory("Assets");
         this.assetRoot = Path.Combine(root, "Assets");
         this.libraryRoot = Path.Combine(root, "Library");
         this.paths = new AssetPath[assetCount];
@@ -30,10 +32,15 @@ public sealed class AssetWorkspace : IDisposable
     }
 
     public BenchmarkServices services { get; }
-    public string root { get; }
+    public string root => m_directory.root;
     public string assetRoot { get; }
     public string libraryRoot { get; }
     public AssetPath[] paths { get; }
+
+    /// <summary>
+    /// Gets the destination under this workspace used for deployment measurements.
+    /// </summary>
+    public string deploymentRoot => Path.Combine(root, "Deploy");
 
     public AssetPipeline CreatePipeline()
         => new(
@@ -46,7 +53,12 @@ public sealed class AssetWorkspace : IDisposable
             AssetPipelineOptions.Create(assetRoot, libraryRoot) with { enableFileSystemWatcher = false }
         );
 
-    public void ClearLibrary() => BenchmarkPaths.Delete(libraryRoot);
+    public void ClearLibrary() => m_directory.ClearSubdirectory("Library");
+
+    /// <summary>
+    /// Clears only the deployment output so the next export starts with no existing artifacts.
+    /// </summary>
+    public void ClearDeployment() => m_directory.ClearSubdirectory("Deploy");
 
     public long LoadAll(AssetPipeline pipeline)
     {
@@ -61,6 +73,6 @@ public sealed class AssetWorkspace : IDisposable
     public void Dispose()
     {
         services.Dispose();
-        BenchmarkPaths.Delete(root);
+        m_directory.Dispose();
     }
 }

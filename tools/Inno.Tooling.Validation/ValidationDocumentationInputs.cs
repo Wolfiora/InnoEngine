@@ -28,6 +28,7 @@ internal sealed class ValidationDocumentationInputs
                     Path.GetRelativePath(plan.root, snapshot.GetProperty("Path").GetString()!).Replace('\\', '/')
                 )))
             .ToDictionary(StringComparer.Ordinal);
+        var graph = new ValidationCompiledGraph(plan);
         return check.projects.Select(project =>
         {
             // Script example execution also consumes its separately declared projection hosts.
@@ -40,7 +41,7 @@ internal sealed class ValidationDocumentationInputs
                                  .ToArray()
                              : [project];
             ValidationCheck selected = check with { projects = roots };
-            JsonElement[] instances = ValidationCompiledGraph.Select(plan, selected).ToArray();
+            JsonElement[] instances = graph.Select(selected).ToArray();
             string[] closure = instances.Select(instance => owners[instance.GetProperty("Identity").GetString()!])
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)

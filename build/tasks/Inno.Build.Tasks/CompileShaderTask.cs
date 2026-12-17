@@ -24,6 +24,7 @@ namespace Inno.Build.Tasks;
 /// </summary>
 public sealed class CompileShaderTask : BuildTask, ICancelableTask
 {
+    private readonly JobResourceClient m_jobs = new();
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
@@ -353,7 +354,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         {
             start.ArgumentList.Add(path);
         }
-        ProcessOutput result = JobResourceManager.instance.RunProcessAsync(start, cancellationToken: cancellationToken)
+        ProcessOutput result = m_jobs.RunProcessAsync(start, cancellationToken: cancellationToken)
             .GetAwaiter()
             .GetResult();
         Log.LogMessage(MessageImportance.Normal, "{0}", result.output);

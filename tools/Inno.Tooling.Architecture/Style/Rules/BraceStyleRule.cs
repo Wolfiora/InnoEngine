@@ -57,7 +57,7 @@ internal sealed class BraceStyleRule : StyleRule
                 int indentation = source.IsFirstOnLine(pair.open)
                                   ? source.Column(pair.open.SpanStart)
                                   : source.Indentation(previous.SpanStart);
-                if (!source.IsFirstOnLine(pair.open) && !StyleLayout.ClosesMultiLineHeader(source, previous))
+                if (!source.IsFirstOnLine(pair.open) && !source.ClosesMultiLineHeader(previous))
                 {
                     yield return (pair.open.SpanStart, new string(' ', indentation), "Put the opening brace on its own line.");
                 }
@@ -67,7 +67,7 @@ internal sealed class BraceStyleRule : StyleRule
                 {
                     yield return (next.SpanStart, new string(
                         ' ',
-                        indentation + StyleLayout.INDENT
+                        indentation + StyleSource.INDENT
                     ), "Nothing follows an opening brace on its line.");
                 }
 

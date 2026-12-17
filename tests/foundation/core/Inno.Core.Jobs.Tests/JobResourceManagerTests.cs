@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -16,6 +18,34 @@ public sealed class JobResourceManagerTests
 {
     private readonly JobResourceManager m_jobs = JobResourceManager.instance;
     private readonly TimeSpan m_timeout = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public void IsolatedToolsShareCapacityWithoutAcquiringProcessPolicy()
+    {
+        var isolated = new AssemblyLoadContext("Jobs tool client", isCollectible: true);
+        JobComputeStatistics original = m_jobs.GetComputeStatistics();
+        try
+        {
+            Assembly jobs = isolated.LoadFromAssemblyPath(typeof(JobResourceClient).Assembly.Location);
+            object client = jobs.CreateInstance(typeof(JobResourceClient).FullName!)!;
+            Type owner = jobs.GetType(typeof(JobResourceManager).FullName!, throwOnError: true)!;
+            TargetInvocationException failure = Assert.Throws<TargetInvocationException>(
+                () => owner.GetProperty(nameof(JobResourceManager.instance))!.GetValue(null)
+            );
+            Assert.IsType<InvalidOperationException>(failure.GetBaseException());
+
+            m_jobs.ConfigureCompute(1, isPlaying: !original.isPlaying);
+            object statistics = client.GetType().GetMethod(nameof(JobResourceClient.GetComputeStatistics))!.Invoke(client, null)!;
+            Assert.Equal(1, statistics.GetType().GetProperty(nameof(JobComputeStatistics.capacity))!.GetValue(statistics));
+            object? playing = statistics.GetType().GetProperty(nameof(JobComputeStatistics.isPlaying))!.GetValue(statistics);
+            Assert.Equal(!original.isPlaying, playing);
+        }
+        finally
+        {
+            m_jobs.ConfigureCompute(original.capacity, original.isPlaying);
+            isolated.Unload();
+        }
+    }
 
     [Fact]
     public async Task OneUnitAlternatesWorkersAndQueuedRequestsWhileOwnersCanHelp()
@@ -335,6 +365,8 @@ public sealed class JobResourceManagerTests
         Assert.Equal(1, m_jobs.GetProcessStatistics().processes);
         Assert.Equal(0, m_jobs.GetProcessStatistics().pending);
         using IDisposable next = m_jobs.EnterEntry();
+        entry.Dispose();
+        Assert.Throws<InvalidOperationException>(() => m_jobs.EnterEntry());
         ProcessOutput result = await m_jobs.RunProcessAsync(Shell("exit 0", "exit 0"), m_jobs.processCapacity);
         Assert.Equal(0, result.exitCode);
     }

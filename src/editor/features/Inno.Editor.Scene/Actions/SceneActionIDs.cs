@@ -3,7 +3,7 @@ namespace Inno.Editor.Scene;
 /// <summary>
 /// Identifies scene authoring actions shared by presentation and automation.
 /// </summary>
-public sealed class SceneActionIDs
+public static class SceneActionIDs
 {
     /// <summary>
     /// Identifies changing the lifecycle enabled state of a behavior or system.
@@ -14,10 +14,6 @@ public sealed class SceneActionIDs
     /// Identifies explicit local or world transform assignment through the scene's history owner.
     /// </summary>
     public const string SET_TRANSFORM = "scene/set-transform";
-
-    /// <summary>
-    /// Identifies setting the explicit active state of all addressed objects.
-    /// </summary>
 
     /// <summary>
     /// Identifies assigning the tag of all addressed objects.
@@ -163,6 +159,4 @@ public sealed class SceneActionIDs
     /// Names the result value that reports the source-relative path written by a save action.
     /// </summary>
     public const string PATH_VALUE = "path";
-
-    private SceneActionIDs() {}
 }

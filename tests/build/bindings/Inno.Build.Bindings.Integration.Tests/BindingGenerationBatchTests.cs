@@ -13,6 +13,7 @@ namespace Inno.Build.Bindings.Integration.Tests;
 [Trait("ExternalDependency", "BGCS")]
 public sealed class BindingGenerationBatchTests : IDisposable
 {
+    private readonly BindingTestProfile m_profile = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingBatch", Guid.NewGuid().ToString("N"));
 
     public BindingGenerationBatchTests()
@@ -41,7 +42,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
             "fixture",
             NativeBindingOutputMode.TargetArtifacts
         );
-        NativeBindingGenerator generator = BindingTestProfiles.Generator();
+        NativeBindingGenerator generator = m_profile.CreateGenerator();
         var initial = new NativeBuildContext(m_root, "release");
         string identity = await generator.ComputeInputFingerprintAsync(initial, request, CancellationToken.None);
         File.WriteAllText(unselected, "{\"changed\":true}");
@@ -67,7 +68,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
     public async Task ActiveConsumersBlockReplacementAndReleaseAllowsRepair()
     {
         NativeComponentDescriptor component = CreateComponent("reader");
-        NativeBindingGenerator generator = BindingTestProfiles.Generator();
+        NativeBindingGenerator generator = m_profile.CreateGenerator();
         var request = new NativeBindingGenerationRequest(
             [component],
             "fixture",
@@ -116,7 +117,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
     {
         NativeComponentDescriptor first = CreateComponent("first");
         NativeComponentDescriptor second = CreateComponent("second");
-        NativeBindingGenerator generator = BindingTestProfiles.Generator();
+        NativeBindingGenerator generator = m_profile.CreateGenerator();
         var request = new NativeBindingGenerationRequest(
             [first, second],
             "fixture",
@@ -156,7 +157,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         string firstSdk = CreateSdk("sdk-first", "int");
         string secondSdk = CreateSdk("sdk-second", "long long");
         string? original = Environment.GetEnvironmentVariable(variable);
-        NativeBindingGenerator generator = BindingTestProfiles.Generator();
+        NativeBindingGenerator generator = m_profile.CreateGenerator();
         var request = new NativeBindingGenerationRequest(
             [component],
             "fixture",
@@ -186,7 +187,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         string variable = "INNO_BINDING_SDK_" + Guid.NewGuid().ToString("N");
         NativeComponentDescriptor component = CreateSdkComponent();
         string sdk = CreateSdk("sdk", "int");
-        NativeBindingGenerator generator = BindingTestProfiles.Generator();
+        NativeBindingGenerator generator = m_profile.CreateGenerator();
         var request = new NativeBindingGenerationRequest(
             [component],
             "fixture",

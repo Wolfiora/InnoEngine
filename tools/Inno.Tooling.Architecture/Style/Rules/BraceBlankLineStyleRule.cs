@@ -31,10 +31,10 @@ internal sealed class BraceBlankLineStyleRule : StyleRule
         int count = source.text.Lines.Count;
         for (int line = 1; line < count - 1; line++)
         {
-            if (!StyleLines.IsBlank(source, line)) continue;
-            bool afterOpen = StyleLines.LastToken(source, line - 1).IsKind(SyntaxKind.OpenBraceToken);
-            bool beforeClose = StyleLines.FirstToken(source, line + 1).IsKind(SyntaxKind.CloseBraceToken);
-            if (afterOpen || beforeClose) edits.Add(StyleLines.Remove(source, line));
+            if (!source.IsBlankLine(line)) continue;
+            bool afterOpen = source.LastTokenOnLine(line - 1).IsKind(SyntaxKind.OpenBraceToken);
+            bool beforeClose = source.FirstTokenOnLine(line + 1).IsKind(SyntaxKind.CloseBraceToken);
+            if (afterOpen || beforeClose) edits.Add(source.RemoveLine(line));
         }
 
         return edits;

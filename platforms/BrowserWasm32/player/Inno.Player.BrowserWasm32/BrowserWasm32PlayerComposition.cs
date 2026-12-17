@@ -79,7 +79,7 @@ internal sealed class BrowserWasm32PlayerComposition
     private static async ValueTask NextFrameAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Task opportunity = BrowserWasm32Bridge.WaitForFrame();
+        Task opportunity = BrowserWasm32Bridge.WaitForFrameAsync();
         using CancellationTokenRegistration cancellation = cancellationToken.Register(BrowserWasm32Bridge.CancelFrame);
         await opportunity.WaitAsync(cancellationToken);
     }

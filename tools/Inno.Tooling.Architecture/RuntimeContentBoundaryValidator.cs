@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -9,12 +10,14 @@ namespace Inno.Tooling.Architecture;
 
 internal sealed class RuntimeContentBoundaryValidator
 {
-    private static readonly HashSet<string> PHYSICAL_IO_TYPES = new(StringComparer.Ordinal)
-    {
-        "System.IO.File", "System.IO.Directory", "System.IO.Path", "System.IO.FileStream",
-        "System.IO.FileInfo", "System.IO.DirectoryInfo", "Inno.Core.IO.AtomicFile",
-        "Inno.Core.IO.AtomicDirectory", "Inno.Core.IO.FileLease", "Inno.Core.IO.FileByteDocumentStore"
-    };
+    private static readonly FrozenSet<string> PHYSICAL_IO_TYPES = FrozenSet.ToFrozenSet(
+        [
+            "System.IO.File", "System.IO.Directory", "System.IO.Path", "System.IO.FileStream",
+            "System.IO.FileInfo", "System.IO.DirectoryInfo", "Inno.Core.IO.AtomicFile",
+            "Inno.Core.IO.AtomicDirectory", "Inno.Core.IO.FileLease", "Inno.Core.IO.FileByteDocumentStore"
+        ],
+        StringComparer.Ordinal
+    );
 
     internal void Validate(
         string relative,

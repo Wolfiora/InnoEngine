@@ -16,7 +16,20 @@ namespace Inno.Tooling.Validation;
 /// </summary>
 public sealed class ValidationTestExecution
 {
-    private ValidationTestExecution() {}
+    private readonly AtomicFile m_atomicFile = new();
+    private readonly List<TestStage> m_stages = [];
+    private readonly string m_root;
+    private readonly string m_summary;
+    private DateTimeOffset m_started;
+    private long m_tick;
+
+    private ValidationTestExecution(
+        string root,
+        string results
+    ) {
+        m_root = root;
+        m_summary = Path.Combine(results, "execution-summary.json");
+    }
 
     /// <summary>
     /// Runs the selected solution and records per-owner discovery, execution receipts and TRX files.
@@ -70,7 +83,6 @@ public sealed class ValidationTestExecution
         CancellationToken cancellationToken
     ) {
         var process = new ValidationProcess();
-        var atomicFile = new AtomicFile();
         if (assemblies.Count == 0 || assemblies.Any(pair => !File.Exists(pair.Value)) || !File.Exists(logger))
         {
             throw new InvalidDataException("Execution requires compiled test assemblies and their VSTest discovery logger.");
@@ -111,9 +123,8 @@ public sealed class ValidationTestExecution
             "xUnit.LongRunningTestSeconds=60",
             "xUnit.MaxParallelThreads=" + Math.Min(Environment.ProcessorCount, 4)
         ];
-        List<TestStage> stages = [];
-        DateTimeOffset started = DateTimeOffset.UtcNow;
-        long tick = Stopwatch.GetTimestamp();
+        var execution = new ValidationTestExecution(root, results);
+        execution.BeginStage();
         try
         {
             await process.RunAsync(dotnet, [
@@ -141,15 +152,14 @@ public sealed class ValidationTestExecution
                 ..sharedEnvironment,
                 ..settings
             ], root, sharedLog, progressFile: progress, cancellationToken: cancellationToken).ConfigureAwait(false);
-            Record("Shared", solution);
+            execution.Record("Shared", solution);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            Record("Shared", solution, error: failure.Message);
+            execution.Record("Shared", solution, error: failure.Message);
         }
 
-        started = DateTimeOffset.UtcNow;
-        tick = Stopwatch.GetTimestamp();
+        execution.BeginStage();
         var contracts = new Dictionary<string, string[]>(StringComparer.Ordinal);
         try
         {
@@ -209,7 +219,7 @@ public sealed class ValidationTestExecution
         {
             foreach (string owner in assemblies.Keys)
             {
-                Record("Discovery", owner, owner, failure.Message);
+                execution.Record("Discovery", owner, owner, failure.Message);
             }
             throw;
         }
@@ -217,19 +227,18 @@ public sealed class ValidationTestExecution
         {
             if (contracts.TryGetValue(owner, out string[]? names))
             {
-                Record("Discovery", owner, owner, names: names);
+                execution.Record("Discovery", owner, owner, names: names);
             }
             else
             {
-                Record("Discovery", owner, owner, error: "The compiled owner discovered zero test cases.");
+                execution.Record("Discovery", owner, owner, error: "The compiled owner discovered zero test cases.");
             }
         }
         foreach ((string owner, string[] names) in contracts)
         {
             foreach (string name in names)
             {
-                started = DateTimeOffset.UtcNow;
-                tick = Stopwatch.GetTimestamp();
+                execution.BeginStage();
                 string id = "isolated-" + Guid.NewGuid().ToString("N");
                 try
                 {
@@ -256,43 +265,18 @@ public sealed class ValidationTestExecution
                         cancellationToken: cancellationToken
                     ).ConfigureAwait(false);
                     Verify(Path.Combine(results, id + ".trx"), name);
-                    Record("Isolated", name, owner);
+                    execution.Record("Isolated", name, owner);
                 }
                 catch (Exception failure) when (failure is not OperationCanceledException)
                 {
-                    Record("Isolated", name, owner, failure.Message);
+                    execution.Record("Isolated", name, owner, failure.Message);
                 }
             }
         }
-        TestStage? first = stages.FirstOrDefault(stage => stage.status != "Passed");
+        TestStage? first = execution.m_stages.FirstOrDefault(static stage => stage.status != "Passed");
         if (first != null)
         {
             throw new InvalidDataException(first.stage + ": " + first.diagnostic + " See " + results);
-        }
-
-        void Record(
-            string stage,
-            string identity,
-            string owner = "",
-            string? error = null,
-            string[]? names = null
-        ) {
-            stages.Add(
-                new TestStage(
-                    stage,
-                    stage == "Discovery"
-                    ? Path.GetFullPath(identity, root)
-                    : identity,
-                    error == null ? "Passed" : "Failed",
-                    error == null ? 0 : -1,
-                    error ?? string.Empty,
-                    owner.Length == 0 ? owner : Path.GetFullPath(owner, root),
-                    names ?? [],
-                    started,
-                    Stopwatch.GetElapsedTime(tick).TotalSeconds
-                )
-            );
-            atomicFile.WriteAllBytes(Path.Combine(results, "execution-summary.json"), JsonSerializer.SerializeToUtf8Bytes(stages));
         }
     }
 
@@ -327,6 +311,37 @@ public sealed class ValidationTestExecution
         ) {
             throw new InvalidDataException("Isolated execution did not certify " + name + ": " + path);
         }
+    }
+
+    private void BeginStage()
+    {
+        m_started = DateTimeOffset.UtcNow;
+        m_tick = Stopwatch.GetTimestamp();
+    }
+
+    private void Record(
+        string stage,
+        string identity,
+        string owner = "",
+        string? error = null,
+        string[]? names = null
+    ) {
+        m_stages.Add(
+            new TestStage(
+                stage,
+                stage == "Discovery"
+                ? Path.GetFullPath(identity, m_root)
+                : identity,
+                error == null ? "Passed" : "Failed",
+                error == null ? 0 : -1,
+                error ?? string.Empty,
+                owner.Length == 0 ? owner : Path.GetFullPath(owner, m_root),
+                names ?? [],
+                m_started,
+                Stopwatch.GetElapsedTime(m_tick).TotalSeconds
+            )
+        );
+        m_atomicFile.WriteAllBytes(m_summary, JsonSerializer.SerializeToUtf8Bytes(m_stages));
     }
 
     private sealed record TestStage(

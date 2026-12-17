@@ -4,11 +4,9 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Core.Tests;
 
 [EditorHistoryHandler(NeutralHistoryHandler.KIND)]
-public sealed class NeutralHistoryHandler : EditorHistoryHandler
+public sealed class NeutralHistoryHandler(EditorActionProbe probe) : EditorHistoryHandler
 {
     public const string KIND = "tests/neutral-value";
-    public static int value;
-    public static bool rejectUndo;
 
     public static EditorHistoryChange CreateChange(
         int before,
@@ -32,7 +30,7 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         EditorHistoryContext context,
         EditorHistoryChange change,
         EditorHistoryDirection direction
-    ) => !rejectUndo && change.payload.length >= sizeof(int) * 2
+    ) => !probe.rejectUndo && change.payload.length >= sizeof(int) * 2
          ? EditorHistoryAvailability.Available()
          : EditorHistoryAvailability.Unavailable("The neutral value payload is truncated.");
 
@@ -42,7 +40,7 @@ public sealed class NeutralHistoryHandler : EditorHistoryHandler
         EditorHistoryDirection direction
     ) {
         byte[] bytes = change.payload.ReadBytes();
-        value = BitConverter.ToInt32(bytes, direction == EditorHistoryDirection.Undo ? 0 : sizeof(int));
+        probe.historyValue = BitConverter.ToInt32(bytes, direction == EditorHistoryDirection.Undo ? 0 : sizeof(int));
         return EditorHistoryResult.Success();
     }
 }

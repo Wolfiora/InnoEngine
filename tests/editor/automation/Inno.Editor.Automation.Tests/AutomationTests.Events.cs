@@ -59,7 +59,8 @@ public sealed partial class AutomationTests
     public void DeferredActionCompletionIsJournaledOnceOnlyWhenSuccessful()
     {
         using var resources = new LifetimeScope();
-        EditorInteractionRuntime host = OpenInteractions(resources);
+        var completion = new AutomationDeferredCompletion();
+        EditorInteractionRuntime host = StartInteractions(resources, OpenProduct(resources), completion);
         int ownerThread = Environment.CurrentManagedThreadId;
         int observed = 0;
         using EventHub hub = host.interactions.events.CreateHub();
@@ -72,8 +73,8 @@ public sealed partial class AutomationTests
         );
 
         long successCursor = host.interactions.eventJournal.latestCursor;
-        EditorActionResult pending = BeginDeferredAction(host);
-        Task.Run(() => AutomationDeferredCompletionAction.Complete(EditorActionResult.Success())).GetAwaiter().GetResult();
+        EditorActionResult pending = BeginDeferredAction(host, completion);
+        Task.Run(() => completion.Complete(EditorActionResult.Success())).GetAwaiter().GetResult();
         Assert.True(pending.completion!.GetAwaiter().GetResult().succeeded);
         Assert.Equal(0, observed);
         host.Update(default);
@@ -89,10 +90,8 @@ public sealed partial class AutomationTests
         Assert.Equal("Succeeded", completed.status);
 
         long failedCursor = host.interactions.eventJournal.latestCursor;
-        EditorActionResult failed = BeginDeferredAction(host);
-        AutomationDeferredCompletionAction.Complete(
-            EditorActionResult.Failure(EditorActionStatus.Conflict, "A newer edit changed the value.")
-        );
+        EditorActionResult failed = BeginDeferredAction(host, completion);
+        completion.Complete(EditorActionResult.Failure(EditorActionStatus.Conflict, "A newer edit changed the value."));
         EditorActionResult conflict = failed.completion!.GetAwaiter().GetResult();
         Assert.Equal(EditorActionStatus.Conflict, conflict.status);
         Assert.NotNull(conflict.diagnostic);
@@ -102,10 +101,8 @@ public sealed partial class AutomationTests
         Assert.Empty(host.interactions.eventJournal.Read(failedCursor, [EditorEventKinds.ACTION], 10).events);
 
         long canceledCursor = host.interactions.eventJournal.latestCursor;
-        EditorActionResult canceled = BeginDeferredAction(host);
-        AutomationDeferredCompletionAction.Complete(
-            EditorActionResult.Failure(EditorActionStatus.Canceled, "Deferred cancellation.")
-        );
+        EditorActionResult canceled = BeginDeferredAction(host, completion);
+        completion.Complete(EditorActionResult.Failure(EditorActionStatus.Canceled, "Deferred cancellation."));
         Assert.Equal(EditorActionStatus.Canceled, canceled.completion!.GetAwaiter().GetResult().status);
         host.Update(default);
         host.Flush();
@@ -113,8 +110,8 @@ public sealed partial class AutomationTests
         Assert.Equal(1, observed);
 
         long faultedCursor = host.interactions.eventJournal.latestCursor;
-        EditorActionResult faulted = BeginDeferredAction(host);
-        AutomationDeferredCompletionAction.Fail(new InvalidOperationException("Deferred task failure."));
+        EditorActionResult faulted = BeginDeferredAction(host, completion);
+        completion.Fail(new InvalidOperationException("Deferred task failure."));
         EditorActionResult fault = faulted.completion!.GetAwaiter().GetResult();
         Assert.Equal(EditorActionStatus.Failed, fault.status);
         Assert.Equal("Deferred task failure.", fault.message);
@@ -126,9 +123,11 @@ public sealed partial class AutomationTests
         Assert.Equal(1, observed);
     }
 
-    private static EditorActionResult BeginDeferredAction(EditorInteractionRuntime host)
-    {
-        AutomationDeferredCompletionAction.Begin();
+    private static EditorActionResult BeginDeferredAction(
+        EditorInteractionRuntime host,
+        AutomationDeferredCompletion completion
+    ) {
+        completion.Begin();
         EditorActionResult result = host.interactions.Execute(
             new EditorActionRequest("tests/automation-deferred-completion")
         );

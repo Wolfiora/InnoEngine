@@ -10,21 +10,20 @@ namespace Inno.Rendering;
 public abstract class RenderDevice
 {
     /// <summary>
+    /// Gets the generation stamped on handles created by this device.
+    /// </summary>
+    public abstract uint generation { get; }
+
+    /// <summary>
     /// Encodes a persistent texture identity into a backend-neutral handle.
     /// </summary>
     /// <param name="value">
     /// The backend-owned non-zero texture identity.
     /// </param>
-    /// <param name="generation">
-    /// The device generation that owns the texture.
-    /// </param>
     /// <returns>
     /// An opaque texture handle suitable for the public render-device contract.
     /// </returns>
-    protected static PersistentTextureHandle CreatePersistentTextureHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected PersistentTextureHandle CreatePersistentTextureHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a persistent buffer identity into a backend-neutral handle.
@@ -32,16 +31,10 @@ public abstract class RenderDevice
     /// <param name="value">
     /// The backend-owned non-zero buffer identity.
     /// </param>
-    /// <param name="generation">
-    /// The device generation that owns the buffer.
-    /// </param>
     /// <returns>
     /// An opaque buffer handle suitable for the public render-device contract.
     /// </returns>
-    protected static PersistentBufferHandle CreatePersistentBufferHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected PersistentBufferHandle CreatePersistentBufferHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a graphics pipeline identity into a backend-neutral handle.
@@ -49,16 +42,10 @@ public abstract class RenderDevice
     /// <param name="value">
     /// The backend-owned non-zero pipeline identity.
     /// </param>
-    /// <param name="generation">
-    /// The device generation that owns the pipeline.
-    /// </param>
     /// <returns>
     /// An opaque graphics pipeline handle.
     /// </returns>
-    protected static GraphicsPipelineHandle CreateGraphicsPipelineHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected GraphicsPipelineHandle CreateGraphicsPipelineHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a compute pipeline identity into a backend-neutral handle.
@@ -66,16 +53,10 @@ public abstract class RenderDevice
     /// <param name="value">
     /// The backend-owned non-zero pipeline identity.
     /// </param>
-    /// <param name="generation">
-    /// The device generation that owns the pipeline.
-    /// </param>
     /// <returns>
     /// An opaque compute pipeline handle.
     /// </returns>
-    protected static ComputePipelineHandle CreateComputePipelineHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected ComputePipelineHandle CreateComputePipelineHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a presentation-surface identity into a backend-neutral handle.
@@ -83,16 +64,10 @@ public abstract class RenderDevice
     /// <param name="value">
     /// The backend-owned non-zero surface identity.
     /// </param>
-    /// <param name="generation">
-    /// The device generation that owns the surface.
-    /// </param>
     /// <returns>
     /// An opaque presentation-surface handle.
     /// </returns>
-    protected static RenderSurfaceHandle CreateRenderSurfaceHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected RenderSurfaceHandle CreateRenderSurfaceHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a texture-readback identity into a backend-neutral handle.
@@ -100,16 +75,10 @@ public abstract class RenderDevice
     /// <param name="value">
     /// The backend-owned non-zero readback identity.
     /// </param>
-    /// <param name="generation">
-    /// The device generation that owns the readback.
-    /// </param>
     /// <returns>
     /// An opaque texture-readback handle.
     /// </returns>
-    protected static RenderTextureReadbackHandle CreateRenderTextureReadbackHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected RenderTextureReadbackHandle CreateRenderTextureReadbackHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Decodes a persistent texture handle for backend lookup and generation validation.

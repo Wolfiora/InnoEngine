@@ -6,21 +6,20 @@ namespace Inno.Audio;
 public abstract class AudioDevice
 {
     /// <summary>
+    /// Gets the generation stamped on handles created by this device.
+    /// </summary>
+    public abstract uint generation { get; }
+
+    /// <summary>
     /// Encodes a clip identity into a backend-neutral handle.
     /// </summary>
     /// <param name="value">
     /// Non-zero backend clip identity.
     /// </param>
-    /// <param name="generation">
-    /// Owning device generation.
-    /// </param>
     /// <returns>
     /// An opaque clip handle.
     /// </returns>
-    protected static AudioClipHandle CreateClipHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected AudioClipHandle CreateClipHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a voice identity into a backend-neutral handle.
@@ -28,16 +27,10 @@ public abstract class AudioDevice
     /// <param name="value">
     /// Non-zero backend voice identity.
     /// </param>
-    /// <param name="generation">
-    /// Owning device generation.
-    /// </param>
     /// <returns>
     /// An opaque voice handle.
     /// </returns>
-    protected static AudioDeviceVoiceHandle CreateVoiceHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected AudioDeviceVoiceHandle CreateVoiceHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a bus identity into a backend-neutral handle.
@@ -45,16 +38,10 @@ public abstract class AudioDevice
     /// <param name="value">
     /// Non-zero backend bus identity.
     /// </param>
-    /// <param name="generation">
-    /// Owning device generation.
-    /// </param>
     /// <returns>
     /// An opaque bus handle.
     /// </returns>
-    protected static AudioBusHandle CreateBusHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected AudioBusHandle CreateBusHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Encodes a listener identity into a backend-neutral handle.
@@ -62,16 +49,10 @@ public abstract class AudioDevice
     /// <param name="value">
     /// Non-zero backend listener identity.
     /// </param>
-    /// <param name="generation">
-    /// Owning device generation.
-    /// </param>
     /// <returns>
     /// An opaque listener handle.
     /// </returns>
-    protected static AudioListenerHandle CreateListenerHandle(
-        ulong value,
-        uint generation
-    ) => new(value, generation);
+    protected AudioListenerHandle CreateListenerHandle(ulong value) => new(value, generation);
 
     /// <summary>
     /// Decodes a clip handle for backend lookup and generation validation.

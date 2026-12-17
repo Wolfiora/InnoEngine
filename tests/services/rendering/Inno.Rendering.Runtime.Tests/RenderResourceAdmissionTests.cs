@@ -71,21 +71,21 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         );
         owner.Initialize(geometry, AssetPath.Project("triangle.obj"), "first", bytes, false, 1);
         RenderGeometry? first = null;
-        ResourceProbePipeline.action = resources => resources.TryResolveGeometry(geometry, out first);
-        RunResourceFrame(runtime);
+        Action<IRenderResourceService> inspect = resources => resources.TryResolveGeometry(geometry, out first);
+        RunResourceFrame(runtime, inspect);
         Assert.NotNull(first);
         Assert.Equal(2, device.createdBuffers.Count);
         device.failBufferCreationAt = 4;
         owner.Initialize(geometry, AssetPath.Project("triangle.obj"), "second", bytes, false, 2);
         RenderGeometry? failed = null;
-        ResourceProbePipeline.action = resources => resources.TryResolveGeometry(geometry, out failed);
-        RunResourceFrame(runtime);
+        inspect = resources => resources.TryResolveGeometry(geometry, out failed);
+        RunResourceFrame(runtime, inspect);
         Assert.NotNull(failed);
         Assert.Equal(first!.vertexBuffer, failed!.vertexBuffer);
         Assert.Equal(first.indexBuffer, failed.indexBuffer);
         Assert.Equal(device.createdBuffers[2], Assert.Single(device.destroyedBuffers));
         device.failBufferCreationAt = 0;
-        RunResourceFrame(runtime);
+        RunResourceFrame(runtime, inspect);
         Assert.NotEqual(first.vertexBuffer, failed.vertexBuffer);
         Assert.NotEqual(first.indexBuffer, failed.indexBuffer);
         Assert.Equal(3, device.destroyedBuffers.Count);
@@ -93,7 +93,6 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         Assert.Equal(device.createdBuffers.Count, device.destroyedBuffers.Count);
         owner.Release(geometry);
         m_identities.Unregister(geometry);
-        ResourceProbePipeline.action = null;
     }
 
     [Fact]
@@ -113,7 +112,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         for (int frame = 0; frame < 256; frame++)
         {
             long revision = frame;
-            ResourceProbePipeline.action = resources =>
+            Action<IRenderResourceService> inspect = resources =>
             {
                 _ = resources.AcquireBuffer(new RenderPersistentResourceID("owned"), revision, descriptor, new byte[16], "owned");
                 try
@@ -125,7 +124,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
                     rejected++;
                 }
             };
-            RunResourceFrame(runtime);
+            RunResourceFrame(runtime, inspect);
             Assert.Equal(1, runtime.resourceStatistics.activeResources);
         }
         Assert.Equal(256, rejected);
@@ -133,7 +132,6 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         runtime.Dispose();
         Assert.Equal(256, device.createdBuffers.Count);
         Assert.Equal(256, device.destroyedBuffers.Count);
-        ResourceProbePipeline.action = null;
     }
 
     [Fact]
@@ -174,7 +172,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         );
         Task<RenderTextureReadbackResult>? readback = null;
         bool rejected = false;
-        ResourceProbePipeline.action = resources =>
+        Action<IRenderResourceService> inspect = resources =>
         {
             readback = resources.ReadTextureAsync(device.textureHandle).AsTask();
             try
@@ -186,8 +184,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
                 rejected = true;
             }
         };
-        RunResourceFrame(runtime);
-        ResourceProbePipeline.action = null;
+        RunResourceFrame(runtime, inspect);
         Assert.True(rejected);
         Assert.Equal(1, runtime.resourceStatistics.pendingReadbacks);
         Assert.Equal(1, runtime.resourceStatistics.rejectedReadbacks);
@@ -254,7 +251,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public async Task PersistentTextureRegionUpdateAndReadbackCompleteAcrossFrameBoundaries()
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
-        ReadbackPipeline.texture = device.textureHandle;
+        m_readback.texture = device.textureHandle;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
         var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Readback", asset));
@@ -264,7 +261,7 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         Assert.Equal(new RenderTextureRegion(0, 1, 1, 0, 2, 2), device.updatedRegion);
         Assert.Equal(Enumerable.Range(0, 16).Select(static value => (byte)value), device.updatedBytes);
         Task<RenderTextureReadbackResult> readback = Assert.IsType<Task<RenderTextureReadbackResult>>(
-            ReadbackPipeline.readback
+            m_readback.readback
         );
         Assert.False(readback.IsCompleted);
 
@@ -284,12 +281,13 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
     public async Task PendingUploadOrReadbackRetirementPreservesDependentWork(bool pendingReadback)
     {
         var device = new RecordingRenderDevice(supportsReadback: true);
-        ReadbackPipeline.texture = device.textureHandle;
+        m_readback.texture = device.textureHandle;
         var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Upload", new RenderPipelineAsset { pipelineTypeId = UploadPipeline.EXTENSION_ID }));
         runtime.Submit(CreateRequest("Readback", new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID }));
         runtime.RenderFrame(0f);
-        Task<RenderTextureReadbackResult> readback = Assert.IsType<Task<RenderTextureReadbackResult>>(ReadbackPipeline.readback);
+        Task<RenderTextureReadbackResult> readback = Assert.IsType<Task<RenderTextureReadbackResult>>(m_readback.readback);
+        device.activeReadback = readback;
         device.pendingBufferRetirements = pendingReadback ? 0 : 1;
         device.readbackRetirementFramesAfterCancellation = pendingReadback ? 1 : 0;
 
@@ -310,16 +308,17 @@ public sealed class RenderResourceAdmissionTests : RenderRuntimeFixture
         var device = new RecordingRenderDevice(supportsReadback: true);
         device.readbackRetirementFramesAfterCancellation = 1;
         using var cancellation = new CancellationTokenSource();
-        ReadbackPipeline.texture = device.textureHandle;
-        ReadbackPipeline.cancellationToken = cancellation.Token;
+        m_readback.texture = device.textureHandle;
+        m_readback.cancellationToken = cancellation.Token;
         var asset = new RenderPipelineAsset { pipelineTypeId = ReadbackPipeline.EXTENSION_ID };
         var runtime = new Renderer(m_types, new Inno.Rendering.Runtime.RendererOptions(device, new TestDiagnosticSink()));
         runtime.Submit(CreateRequest("Canceled Readback", asset));
 
         runtime.RenderFrame(0f);
+        device.activeReadback = m_readback.readback;
         cancellation.Cancel();
         Task<RenderTextureReadbackResult> readback = Assert.IsType<Task<RenderTextureReadbackResult>>(
-            ReadbackPipeline.readback
+            m_readback.readback
         );
         Assert.False(readback.IsCompleted);
         runtime.RenderFrame(0f);

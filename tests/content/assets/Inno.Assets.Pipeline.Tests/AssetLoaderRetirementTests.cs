@@ -179,7 +179,7 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         Task<AssetObject?> loading = loader.LoadAsync(AssetPath.Project("value.slowasset"), typeof(SlowAsset)).AsTask();
         try
         {
-            Assert.True(SlowAssetImporter.IMPORT_STARTED.Wait(TimeSpan.FromSeconds(3)));
+            Assert.True(m_imports.importStarted.Wait(TimeSpan.FromSeconds(3)));
             Assert.Throws<RetirementPendingException>(loader.Dispose);
             Assert.Throws<ObjectDisposedException>(
                 () => loader.LoadAsync(AssetPath.Project("value.slowasset"), typeof(SlowAsset))
@@ -187,7 +187,7 @@ public sealed class AssetLoaderRetirementTests : AssetLoaderFixture
         }
         finally
         {
-            SlowAssetImporter.ALLOW_IMPORT.Set();
+            m_imports.allowImport.Set();
         }
         AssetObject asset = Assert.IsType<SlowAsset>(await loading);
         Assert.NotNull(asset.identity.runtimeID);

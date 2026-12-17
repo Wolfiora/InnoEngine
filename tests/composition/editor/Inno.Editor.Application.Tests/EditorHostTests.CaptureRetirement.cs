@@ -688,7 +688,7 @@ public sealed partial class EditorHostTests
         private readonly Dictionary<PersistentTextureHandle, string> m_textures = [];
         private readonly EmptyRenderCommandEncoder m_encoder = new();
         private readonly Dictionary<PersistentTextureHandle, RenderTextureDescriptor> m_readbackTextures = [];
-        private readonly RenderTextureReadbackHandle m_readback = CreateRenderTextureReadbackHandle(1, 1);
+        private readonly RenderTextureReadbackHandle m_readback;
         private RenderTextureDescriptor? m_readbackDescriptor;
         private ulong m_nextTexture;
         private uint m_frame;
@@ -698,6 +698,7 @@ public sealed partial class EditorHostTests
 
         internal ControlledReadbackRenderDevice()
         {
+            m_readback = CreateRenderTextureReadbackHandle(1);
             this.capabilities = new GraphicsCapabilities(
                 GraphicsApi.noop,
                 GraphicsCapability.TextureReadback | GraphicsCapability.TextureBlit,
@@ -712,7 +713,7 @@ public sealed partial class EditorHostTests
         }
 
         public GraphicsCapabilities capabilities { get; }
-        public uint generation => 1;
+        public override uint generation => 1;
         public RenderPresentationSize? primaryPresentationSize => null;
         public bool primaryPresentationEncodesSrgb => false;
 
@@ -772,7 +773,7 @@ public sealed partial class EditorHostTests
             string name
         ) {
             createdTextureCount++;
-            PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture, generation);
+            PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture);
             m_textures.Add(handle, name);
             if (completeReadback)
             {
@@ -789,7 +790,7 @@ public sealed partial class EditorHostTests
         ) {
             Assert.True(m_frameOpen);
             encodedTextureCount++;
-            PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture, generation);
+            PersistentTextureHandle handle = CreatePersistentTextureHandle(++m_nextTexture);
             m_textures.Add(handle, name);
             return handle;
         }
@@ -862,7 +863,7 @@ public sealed partial class EditorHostTests
             PersistentBufferDescriptor descriptor,
             ReadOnlySpan<byte> initialData,
             string name
-        ) => CreatePersistentBufferHandle(1, generation);
+        ) => CreatePersistentBufferHandle(1);
 
         public void UpdateBuffer(
             PersistentBufferHandle buffer,
@@ -875,14 +876,14 @@ public sealed partial class EditorHostTests
         public GraphicsPipelineHandle CreateGraphicsPipeline(
             GraphicsPipelineDescriptor descriptor,
             string name
-        ) => CreateGraphicsPipelineHandle(1, generation);
+        ) => CreateGraphicsPipelineHandle(1);
 
         public void DestroyGraphicsPipeline(GraphicsPipelineHandle pipeline) {}
 
         public ComputePipelineHandle CreateComputePipeline(
             ComputePipelineDescriptor descriptor,
             string name
-        ) => CreateComputePipelineHandle(1, generation);
+        ) => CreateComputePipelineHandle(1);
 
         public void DestroyComputePipeline(ComputePipelineHandle pipeline) {}
 

@@ -6,7 +6,7 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed class TransformTests : IDisposable
 {
     private readonly IDisposable m_sceneScope;
@@ -18,7 +18,7 @@ public sealed class TransformTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadActiveScene();
+        World.UnloadActiveScene();
         m_sceneScope.Dispose();
     }
 

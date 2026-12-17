@@ -28,8 +28,8 @@ public sealed partial class SceneSerializationTests
         );
 
         Assert.Equal(stableTypeID, Assert.Single(dependencies.dependencies).type.stableID);
-        SceneManager.LoadScene(scene);
-        Assert.True(SceneManager.UnloadScene(scene));
+        World.LoadScene(scene);
+        Assert.True(World.UnloadScene(scene));
         GameScene restored = m_serialization.Deserialize<GameScene>(
             graph,
             m_serializationContext.With<IAssetReferenceResolver>(new SceneAssetResolver(asset, stableTypeID))
@@ -41,7 +41,7 @@ public sealed partial class SceneSerializationTests
     public void PropertyReferencesRestoreCurrentObjectComponentAndSystemInstancesAfterReplacement()
     {
         var scene = new GameScene("Property references");
-        SceneManager.LoadScene(scene);
+        World.LoadScene(scene);
         GameObject owner = scene.CreateObject("Owner");
         GameObject target = scene.CreateObject("Target");
         ReferenceComponent component = target.AddComponent<ReferenceComponent>();
@@ -53,9 +53,9 @@ public sealed partial class SceneSerializationTests
         IAssetReferenceResolver assets = m_serializationContext.GetRequired<IAssetReferenceResolver>();
         byte[] properties = m_scenePropertySerialization.CaptureProperties(probe, m_serialization, assets);
         byte[] graph = m_serialization.Serialize(scene, m_serializationContext);
-        Assert.True(SceneManager.UnloadScene(scene));
+        Assert.True(World.UnloadScene(scene));
         GameScene replacement = m_serialization.Deserialize<GameScene>(graph, m_serializationContext);
-        SceneManager.LoadScene(replacement);
+        World.LoadScene(replacement);
         PropertyReferenceProbe restored = replacement.GetObjects()
             .Single(value => value.name == "Owner")
             .GetComponents()

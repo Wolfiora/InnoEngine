@@ -33,11 +33,11 @@ public sealed partial class EditorRuntimeTests
         Assert.True(page.HandleInput(down with { phase = EditorSceneInputPhase.Move, position = new Vector2(-3f, -8f) }).handled);
         Assert.True(page.HandleInput(down with { phase = EditorSceneInputPhase.Up }).release);
         Assert.Null(page.capturedPointerID);
-        Assert.Equal(2, NeutralHistoryHandler.value);
+        Assert.Equal(2, m_actions.historyValue);
         IEditorHistory history = m_runtime.interactions.history;
         Assert.Equal("Paint", history.undoName);
         Assert.True(history.Undo().succeeded);
-        Assert.Equal(0, NeutralHistoryHandler.value);
+        Assert.Equal(0, m_actions.historyValue);
         Assert.False(history.canUndo);
     }
 
@@ -95,7 +95,7 @@ public sealed partial class EditorRuntimeTests
         viewport.SetTool(new SceneBrushProbe());
         mode.events.Clear();
         Assert.True(viewport.HandleInput(new EditorSceneInput(EditorSceneInputPhase.Down, pointerID: 3)).capture);
-        Assert.Equal(1, NeutralHistoryHandler.value);
+        Assert.Equal(1, m_actions.historyValue);
 
         switch (reason)
         {
@@ -121,7 +121,7 @@ public sealed partial class EditorRuntimeTests
         }
 
         Assert.Null(viewport.capturedPointerID);
-        Assert.Equal(0, NeutralHistoryHandler.value);
+        Assert.Equal(0, m_actions.historyValue);
         Assert.False(m_runtime.interactions.history.canUndo);
         if (reason == EditorSceneCancelReason.ExtensionsReloaded)
         {
@@ -188,14 +188,14 @@ public sealed partial class EditorRuntimeTests
         Assert.True(host.OpenSceneTool(viewport, "tests.scene.brush"));
         Assert.False(host.OpenSceneTool(viewport, "tests.scene.incompatible"));
         Assert.True(viewport.HandleInput(new EditorSceneInput(EditorSceneInputPhase.Down, pointerID: 1)).capture);
-        Assert.Equal(1, NeutralHistoryHandler.value);
+        Assert.Equal(1, m_actions.historyValue);
 
         m_types.Rebuild();
         _ = m_runtime.panelCount;
 
         Assert.False(viewport.hasMode);
         Assert.Null(viewport.capturedPointerID);
-        Assert.Equal(0, NeutralHistoryHandler.value);
+        Assert.Equal(0, m_actions.historyValue);
         Assert.False(host.history.canUndo);
         Assert.Null(viewport.DescribeView(default));
         Assert.True(host.OpenSceneMode(viewport, "tests.scene.page"));

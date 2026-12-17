@@ -14,13 +14,15 @@ namespace Inno.Benchmark.Plugins;
 /// </summary>
 public sealed class PluginScanFixture : System.IDisposable
 {
+    private readonly BenchmarkDirectory m_directory;
+
     public PluginScanFixture(
         int pluginCount,
         int assetsPerPlugin,
         int? payloadBytes = null
     ) {
         this.services = new BenchmarkServices(typeof(PluginScanFixture).Assembly);
-        this.root = BenchmarkPaths.CreateRoot("PluginScan");
+        m_directory = new BenchmarkDirectory("PluginScan");
         this.plugins = Path.Combine(root, "Plugins");
         this.library = Path.Combine(root, "Library");
         Directory.CreateDirectory(plugins);
@@ -31,7 +33,7 @@ public sealed class PluginScanFixture : System.IDisposable
     }
 
     public BenchmarkServices services { get; }
-    public string root { get; }
+    public string root => m_directory.root;
     public string plugins { get; }
     public string library { get; }
 
@@ -67,12 +69,12 @@ public sealed class PluginScanFixture : System.IDisposable
 
     public PluginSourceService CreateService() => new(services.serialization, plugins, library);
 
-    public void ClearLibrary() => BenchmarkPaths.Delete(library);
+    public void ClearLibrary() => m_directory.ClearSubdirectory("Library");
 
     public void Dispose()
     {
         services.Dispose();
-        BenchmarkPaths.Delete(root);
+        m_directory.Dispose();
     }
 
     private static void Write(

@@ -2197,14 +2197,14 @@ public sealed class EditorPlayExecutionTests
                         {
                             runtimeParent = gameObject.scene.CreateObject("Runtime");
                             gameObject.transform.SetParent(runtimeParent.transform);
-                            SceneManager.LoadNewSceneAdditive("Extra");
+                            World.LoadNewSceneAdditive("Extra");
                         }
                         else if (gameObject.scene.FindObject("Runtime") is { } spawned)
                         {
                             gameObject.transform.SetParent(null);
                             runtimeParent = null;
                             gameObject.scene.DestroyObject(spawned);
-                            SceneManager.UnloadActiveScene();
+                            World.UnloadActiveScene();
                             rejectCapture = true;
                         }
                         else if (count == 4)

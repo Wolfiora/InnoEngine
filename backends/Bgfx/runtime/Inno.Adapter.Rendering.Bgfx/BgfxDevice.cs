@@ -212,7 +212,7 @@ public sealed unsafe partial class BgfxDevice : RenderDevice, IRenderDevice, IRe
     /// <summary>
     /// Gets the generation identity that owns this value.
     /// </summary>
-    public uint generation => m_disposed ? 0 : m_processGeneration;
+    public override uint generation => m_disposed ? 0 : m_processGeneration;
 
     /// <summary>
     /// Gets the current drawable pixel size of the main presentation surface.

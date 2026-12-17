@@ -34,6 +34,8 @@ public sealed partial class EditorRuntimeTests : IDisposable
     private readonly IDisposable m_diagnosticScope;
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
+    private readonly EditorRuntimeProbe m_probe = new();
+    private readonly EditorActionProbe m_actions = new();
     private readonly EditorInteractionRuntime m_runtime;
 
     public EditorRuntimeTests()
@@ -44,53 +46,10 @@ public sealed partial class EditorRuntimeTests : IDisposable
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorRuntimeTests).Assembly) }
         );
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
-        TestModule.rebuildDuringStart = false;
-        TestModule.startCount = 0;
-        TestModule.stopCount = 0;
-        TestModule.stateValue = 0;
-        TestModule.restoredStateValue = 0;
-        TestModule.rebuildDuringRestore = false;
-        TestModule.captureFailure = false;
-        TestModule.throwOnStart = false;
-        TestModule.throwOnStop = false;
-        TestModule.pendingStops = 0;
-        TestPanel.openCount = 0;
-        TestPanel.closeCount = 0;
-        TestPanel.pendingCloses = 0;
-        TestPanel.throwOnOpen = false;
-        TestPanel.throwOnClose = false;
-        TestPanel.attachCount = 0;
-        TestPanel.detachCount = 0;
-        TestPanel.firstAttachPrecededModuleStart = false;
-        DeferredAction.executeCount = 0;
-        NeutralHistoryHandler.value = 0;
-        UpdateBarrierModule.block = false;
-        UpdateBarrierModule.throwWhenRead = false;
-        UpdateBarrierModule.barrierReadCount = 0;
-        FollowingUpdateModule.updateCount = 0;
-        TestPanel.throwFromWindowPadding = false;
-        TestPanel.throwOnAttach = false;
-        TestPanel.throwOnDetach = false;
-        TestPanel.pendingDetaches = 0;
-        MultiShortcutAction.executeCount = 0;
-        ParameterizedShortcutAction.executeCount = 0;
-        ParameterizedShortcutAction.received = string.Empty;
-        TestShortcutArguments.value = null;
-        TestShortcutArguments.capturing = null;
-        TestShortcutArguments.captureCount = 0;
-        TestShortcutArguments.disposeCount = 0;
-        ToolbarAction.isChecked = false;
-        ToolbarAction.executeCount = 0;
-        MetadataAction.targetTypeReadCount = 0;
-        MetadataAction.throwWhenRead = false;
-        NeutralHistoryHandler.rejectUndo = false;
-        AStopObserverModule.historyAvailableDuringStop = false;
-        AStopObserverModule.stopCount = 0;
-        ZThrowingStopModule.stopCount = 0;
-        ZThrowingStopModule.throwOnStop = false;
-        ShutdownOrder.events.Clear();
-        ChainDependentModule.startCycle = false;
-        m_runtime = CreateRuntime(new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")));
+        m_runtime = CreateRuntime(
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            m_probe
+        );
         m_runtime.Start();
     }
 
@@ -141,7 +100,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.NotNull(first);
         Assert.True(m_runtime.interactions.TryGetModule<TestModule>(out TestModule? again));
         Assert.Same(first, again);
-        UpdateBarrierModule.throwWhenRead = true;
+        m_probe.throwWhenRead = true;
         m_runtime.Update(new EditorFrame());
         Assert.False(m_runtime.interactions.TryGetModule<UpdateBarrierModule>(out UpdateBarrierModule? quarantined));
         Assert.Null(quarantined);
@@ -152,11 +111,11 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void DiscoveredModulesReplaceInstancesWhenStartupRequestsAnotherGeneration()
     {
         TestModule original = m_runtime.context.modules.Get<TestModule>();
-        TestModule.rebuildDuringStart = true;
+        m_probe.rebuildDuringStart = true;
         m_types.Rebuild();
         Assert.NotSame(original, m_runtime.context.modules.Get<TestModule>());
-        Assert.Equal(3, TestModule.startCount);
-        Assert.Equal(2, TestModule.stopCount);
+        Assert.Equal(3, m_probe.startCount);
+        Assert.Equal(2, m_probe.stopCount);
     }
 
     [Fact]
@@ -176,16 +135,17 @@ public sealed partial class EditorRuntimeTests : IDisposable
     {
         m_runtime.Dispose();
 
-        string[] chain = ShutdownOrder.events.Where(static value => value.StartsWith("chain-", StringComparison.Ordinal)).ToArray();
+        string[] chain = m_probe.events.Where(static value => value.StartsWith("chain-", StringComparison.Ordinal)).ToArray();
         Assert.Equal(new[] { "chain-b.start", "chain-a.start", "chain-a.stop", "chain-b.stop" }, chain);
     }
 
     [Fact]
     public void ModuleStartupCycleReportsTheCompleteChain()
     {
-        ChainDependentModule.startCycle = true;
+        var probe = new EditorRuntimeProbe { startCycle = true };
         using EditorInteractionRuntime runtime = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            probe
         );
 
         Exception? failure = Record.Exception(runtime.Start);
@@ -242,13 +202,14 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void InteractionRuntimeRejectsExtensionWhenHostServiceIsUnavailable()
     {
-        HostServicePanel.current = null;
+        var probe = new EditorRuntimeProbe();
         using EditorInteractionRuntime runtime = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            probe
         );
         runtime.Start();
         Assert.DoesNotContain(runtime.panels, static panel => panel.id == "tests.host-service");
-        Assert.Null(HostServicePanel.current);
+        Assert.Null(probe.hostService);
     }
 
     [Fact]
@@ -367,64 +328,64 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.True(history.canUndo);
         Assert.Equal("Paint Tile", history.undoName);
         Assert.True(history.Undo().succeeded);
-        Assert.Equal(0, NeutralHistoryHandler.value);
+        Assert.Equal(0, m_actions.historyValue);
     }
 
     [Fact]
     public void RuntimeDiscoversModulesAndPanelsWithoutRegistrationCalls()
     {
-        Assert.True(TestModule.startCount > 0);
-        Assert.True(TestPanel.attachCount > 0);
-        Assert.False(TestPanel.firstAttachPrecededModuleStart);
+        Assert.True(m_probe.startCount > 0);
+        Assert.True(m_probe.attachCount > 0);
+        Assert.False(m_probe.firstAttachPrecededModuleStart);
         Assert.True(m_runtime.panelCount >= 1);
     }
 
     [Fact]
     public void BlockingModuleDefersOnlyModulesOrderedAfterIt()
     {
-        UpdateBarrierModule.block = true;
+        m_probe.block = true;
         m_runtime.Update(new EditorFrame(0.016f, 0.016f, isFocused: true));
-        Assert.Equal(0, FollowingUpdateModule.updateCount);
-        UpdateBarrierModule.block = false;
+        Assert.Equal(0, m_probe.updateCount);
+        m_probe.block = false;
         m_runtime.Update(new EditorFrame(0.016f, 0.032f, isFocused: true));
-        Assert.Equal(1, FollowingUpdateModule.updateCount);
+        Assert.Equal(1, m_probe.updateCount);
     }
 
     [Fact]
     public void ThrowingModuleBarrierIsQuarantinedWithoutStoppingFollowingModules()
     {
-        UpdateBarrierModule.throwWhenRead = true;
+        m_probe.throwWhenRead = true;
         m_runtime.Update(new EditorFrame(0.016f, 0.016f, isFocused: true));
         m_runtime.Update(new EditorFrame(0.016f, 0.032f, isFocused: true));
-        Assert.Equal(1, UpdateBarrierModule.barrierReadCount);
-        Assert.Equal(2, FollowingUpdateModule.updateCount);
+        Assert.Equal(1, m_probe.barrierReadCount);
+        Assert.Equal(2, m_probe.updateCount);
     }
 
     [Fact]
     public void QueuedActionExecutesAtRuntimeSafePoint()
     {
         m_runtime.interactions.For("tests/other").Enqueue("tests.deferred");
-        Assert.Equal(0, DeferredAction.executeCount);
+        Assert.Equal(0, m_actions.deferredCount);
         m_runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
-        Assert.Equal(1, DeferredAction.executeCount);
+        Assert.Equal(1, m_actions.deferredCount);
     }
 
     [Fact]
     public void BuiltInUndoAndRedoActionsExposeHistoryThroughMenusAndShortcuts()
     {
-        NeutralHistoryHandler.value = 1;
+        m_actions.historyValue = 1;
         m_runtime.interactions.history.RecordApplied("Change Test Value", NeutralHistoryHandler.CreateChange(before: 0, after: 1));
         EditorInteraction global = m_runtime.interactions.For("editor/global");
         EditorActionAvailability undo = global.Query("editor/undo");
         Assert.True(undo.canExecute);
         Assert.Equal("Undo Change Test Value", global.Describe("editor/undo").displayName);
         Assert.True(global.Execute("editor/undo").accepted);
-        Assert.Equal(0, NeutralHistoryHandler.value);
+        Assert.Equal(0, m_actions.historyValue);
         EditorActionAvailability redo = global.Query("editor/redo");
         Assert.True(redo.canExecute);
         Assert.Equal("Redo Change Test Value", global.Describe("editor/redo").displayName);
         Assert.True(global.Execute("editor/redo").accepted);
-        Assert.Equal(1, NeutralHistoryHandler.value);
+        Assert.Equal(1, m_actions.historyValue);
     }
 
     [Fact]
@@ -443,7 +404,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void LargeNeutralPayloadSpillsToTheBoundedSessionDiskStore()
     {
-        NeutralHistoryHandler.value = 32;
+        m_actions.historyValue = 32;
         var bytes = new byte[128 * 1024];
         BitConverter.GetBytes(9).CopyTo(bytes, 0);
         BitConverter.GetBytes(32).CopyTo(bytes, sizeof(int));
@@ -454,7 +415,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.Equal(0, m_runtime.interactions.history.residentBytes);
         Assert.Equal(bytes.LongLength, m_runtime.interactions.history.diskBytes);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        Assert.Equal(9, NeutralHistoryHandler.value);
+        Assert.Equal(9, m_actions.historyValue);
     }
 
     [Fact]
@@ -482,14 +443,14 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.Equal(EditorToolbarIcon.Play, initial.icon);
         Assert.Equal("Start Runtime", initial.tooltip);
         Assert.False(initial.presentation.isChecked);
-        ToolbarAction.isChecked = true;
+        m_actions.isChecked = true;
         EditorToolbarItem active = Assert.Single(interaction.BuildToolbar().items);
         Assert.Equal(EditorToolbarIcon.Stop, active.icon);
         Assert.Equal("Stop Runtime", active.tooltip);
         Assert.True(active.presentation.isChecked);
         interaction.Enqueue(active.actionID);
         m_runtime.Update(new EditorFrame(0.016f, 1f, isFocused: true));
-        Assert.Equal(1, ToolbarAction.executeCount);
+        Assert.Equal(1, m_actions.toolbarCount);
     }
 
     [Fact]
@@ -588,7 +549,7 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [Fact]
     public void ThrowingPanelPresentationPropertyQuarantinesOnlyThatPanel()
     {
-        TestPanel.throwFromWindowPadding = true;
+        m_probe.throwFromWindowPadding = true;
         EditorPanelExtension panel = Assert.Single(m_runtime.panels.Where(static value => value.id == "tests.panel"));
         Assert.False(panel.TryGetWindowPresentation(out _, out _, out _));
         Assert.False(panel.isOpen);
@@ -598,36 +559,37 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void ShutdownDetachesPanelsBeforeStoppingModulesThenDisposesInteractionsAndExtensions()
     {
         IEditorHistory history = m_runtime.interactions.history;
-        ZThrowingStopModule.throwOnStop = true;
+        m_probe.failLateStop = true;
         AggregateException failure = Assert.Throws<AggregateException>(m_runtime.Dispose);
         Assert.Contains("Injected module stop failure", failure.ToString());
         Assert.Equal(GenerationState.Faulted, m_modules.generations.state);
         Assert.Throws<InvalidOperationException>(() => m_modules.generations.EnsureReady("reload after failed extension retirement"));
-        Assert.True(AStopObserverModule.historyAvailableDuringStop);
+        Assert.True(m_probe.historyAvailableDuringStop);
         Assert.Throws<ObjectDisposedException>(() => history.BeginTransaction("Disposed probe"));
-        Assert.True(ShutdownOrder.events.IndexOf("panel.detach") < ShutdownOrder.events.IndexOf("module.stop"));
-        Assert.Equal(1, AStopObserverModule.stopCount);
-        Assert.Equal(1, ZThrowingStopModule.stopCount);
+        Assert.True(m_probe.events.IndexOf("panel.detach") < m_probe.events.IndexOf("module.stop"));
+        Assert.Equal(1, m_probe.observerStops);
+        Assert.Equal(1, m_probe.throwingStops);
     }
 
     [Fact]
     public void FailedModuleStartIsStoppedBeforeCandidateDisposal()
     {
         m_runtime.Dispose();
-        int stops = TestModule.stopCount;
-        TestModule.throwOnStart = true;
+        int stops = m_probe.stopCount;
+        m_probe.throwOnStart = true;
         using EditorInteractionRuntime runtime = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            m_probe
         );
         try
         {
             Assert.Throws<InvalidOperationException>(runtime.Start);
-            Assert.Equal(stops + 1, TestModule.stopCount);
+            Assert.Equal(stops + 1, m_probe.stopCount);
             Assert.Equal(GenerationState.Ready, m_modules.generations.state);
         }
         finally
         {
-            TestModule.throwOnStart = false;
+            m_probe.throwOnStart = false;
         }
     }
 
@@ -635,23 +597,24 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void FailedPanelAttachmentIsCompensatedBeforeItIsQuarantined()
     {
         m_runtime.Dispose();
-        int detaches = TestPanel.detachCount;
-        TestPanel.throwOnAttach = true;
+        int detaches = m_probe.detachCount;
+        m_probe.throwOnAttach = true;
         using EditorInteractionRuntime runtime = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            m_probe
         );
         try
         {
             runtime.Start();
-            Assert.Equal(detaches + 1, TestPanel.detachCount);
+            Assert.Equal(detaches + 1, m_probe.detachCount);
             Assert.DoesNotContain(runtime.panels, static panel => panel.id == "tests.panel");
             Assert.Equal(GenerationState.Ready, m_modules.generations.state);
             runtime.Dispose();
-            Assert.Equal(detaches + 1, TestPanel.detachCount);
+            Assert.Equal(detaches + 1, m_probe.detachCount);
         }
         finally
         {
-            TestPanel.throwOnAttach = false;
+            m_probe.throwOnAttach = false;
         }
     }
 
@@ -660,23 +623,23 @@ public sealed partial class EditorRuntimeTests : IDisposable
     [InlineData(true)]
     public void LifecycleFailureIsReportedAfterAllCompletedStagesAndFaultsAdmission(bool panelFailure)
     {
-        TestModule.throwOnStop = !panelFailure;
-        TestPanel.throwOnDetach = panelFailure;
+        m_probe.throwOnStop = !panelFailure;
+        m_probe.throwOnDetach = panelFailure;
         try
         {
             AggregateException failure = Assert.Throws<AggregateException>(m_runtime.Dispose);
             Assert.Contains(panelFailure ? "Injected panel detach failure" : "Injected module stop failure", failure.ToString());
-            Assert.Equal(1, TestModule.stopCount);
-            Assert.Equal(1, TestPanel.detachCount);
-            Assert.Equal(1, AStopObserverModule.stopCount);
+            Assert.Equal(1, m_probe.stopCount);
+            Assert.Equal(1, m_probe.detachCount);
+            Assert.Equal(1, m_probe.observerStops);
             Assert.Equal(GenerationState.Faulted, m_modules.generations.state);
             m_runtime.Dispose();
-            Assert.Equal(1, TestModule.stopCount);
+            Assert.Equal(1, m_probe.stopCount);
         }
         finally
         {
-            TestModule.throwOnStop = false;
-            TestPanel.throwOnDetach = false;
+            m_probe.throwOnStop = false;
+            m_probe.throwOnDetach = false;
         }
     }
 
@@ -684,25 +647,25 @@ public sealed partial class EditorRuntimeTests : IDisposable
     public void PendingPanelAndModuleDrainBeforeHistoryAndExtensionResourcesAreDisposed()
     {
         IEditorHistory history = m_runtime.interactions.history;
-        TestPanel.pendingDetaches = 2;
-        TestModule.pendingStops = 2;
+        m_probe.pendingDetaches = 2;
+        m_probe.pendingStops = 2;
         m_runtime.Dispose();
-        Assert.Equal(3, TestPanel.detachCount);
-        Assert.Equal(3, TestModule.stopCount);
-        Assert.True(AStopObserverModule.historyAvailableDuringStop);
+        Assert.Equal(3, m_probe.detachCount);
+        Assert.Equal(3, m_probe.stopCount);
+        Assert.True(m_probe.historyAvailableDuringStop);
         Assert.Throws<ObjectDisposedException>(() => history.BeginTransaction("Disposed probe"));
-        Assert.Equal(1, AStopObserverModule.stopCount);
+        Assert.Equal(1, m_probe.observerStops);
         Assert.Equal(GenerationState.Ready, m_modules.generations.state);
         Assert.Equal(
             new[] { "panel.detach", "panel.detach", "panel.detach", "module.stop", "module.stop", "module.stop" },
-            ShutdownOrder.events.Where(static value => value is "panel.detach" or "module.stop")
+            m_probe.events.Where(static value => value is "panel.detach" or "module.stop")
         );
     }
 
     [Fact]
     public void ModuleStateAndPanelVisibilityRestoreForTheSameProject()
     {
-        TestModule.stateValue = 42;
+        m_probe.stateValue = 42;
         EditorPanelExtension panel = Assert.Single(m_runtime.panels.Where(static value => value.id == "tests.panel"));
         Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
         m_runtime.Update(new EditorFrame(0.016f, 3f, isFocused: true));
@@ -713,10 +676,11 @@ public sealed partial class EditorRuntimeTests : IDisposable
         Assert.Contains("[InnoEditor][Module.tests.state]", document);
         Assert.DoesNotContain("[InnoEditor][Module.tests.update-barrier]", document);
         using EditorInteractionRuntime restored = CreateRuntime(
-            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"))
+            new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
+            m_probe
         );
         restored.Start();
-        Assert.Equal(42, TestModule.restoredStateValue);
+        Assert.Equal(42, m_probe.restoredStateValue);
         Assert.True(Assert.Single(restored.panels.Where(static value => value.id == "tests.panel")).isOpen);
     }
 
@@ -727,10 +691,10 @@ public sealed partial class EditorRuntimeTests : IDisposable
         var context = new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super"));
         context.SetLayoutSection("Module.tests.state", new Dictionary<string, string> { ["value"] = "not-json" });
         context.SaveLayout();
-        TestModule.restoredStateValue = -1;
-        using EditorInteractionRuntime restored = CreateRuntime(context);
+        m_probe.restoredStateValue = -1;
+        using EditorInteractionRuntime restored = CreateRuntime(context, m_probe);
         restored.Start();
-        Assert.Equal(0, TestModule.restoredStateValue);
+        Assert.Equal(0, m_probe.restoredStateValue);
     }
 
     [Fact]
@@ -740,19 +704,19 @@ public sealed partial class EditorRuntimeTests : IDisposable
         m_diagnostics.RegisterSink(sink);
         try
         {
-            TestModule.captureFailure = true;
+            m_probe.captureFailure = true;
             m_runtime.Update(new EditorFrame(0.016f, 3f, isFocused: true));
             DiagnosticReport report = Assert.Single(
                 sink.reports.Values.Where(static value => value.source.displayName == "Editor State Capture")
             );
             Assert.Equal("EDITOR-STATE-CAPTURE", Assert.Single(report.diagnostics).code);
-            TestModule.captureFailure = false;
+            m_probe.captureFailure = false;
             m_runtime.Update(new EditorFrame(0.016f, 6f, isFocused: true));
             Assert.DoesNotContain(sink.reports.Values, static value => value.source.displayName == "Editor State Capture");
         }
         finally
         {
-            TestModule.captureFailure = false;
+            m_probe.captureFailure = false;
             m_diagnostics.UnregisterSink(sink);
         }
     }
@@ -802,12 +766,13 @@ public sealed partial class EditorRuntimeTests : IDisposable
 
     private EditorInteractionRuntime CreateRuntime(
         EditorContext context,
+        EditorRuntimeProbe? probe = null,
         params object[] hostServices
     ) => new(
         context,
         m_types,
         m_logs,
-        [m_types, m_identities, m_secondaryIdentities, m_diagnostics, ..hostServices],
+        [m_types, m_identities, m_secondaryIdentities, m_diagnostics, m_actions, probe ?? new EditorRuntimeProbe(), .. hostServices],
         moduleIDs: [
             "tests.stop-observer",
             "tests.chain-b",

@@ -261,20 +261,25 @@ public sealed class AssetImportTests : AssetLoaderFixture
         using var cancellation = new CancellationTokenSource();
 
         ValueTask<AssetObject?> first = loader.LoadAsync(AssetPath.Project("Slow/item.slowasset"), typeof(SlowAsset));
-        Assert.True(SlowAssetImporter.IMPORT_STARTED.Wait(TimeSpan.FromSeconds(3)));
-        ValueTask<AssetObject?> second = loader.LoadAsync(
-            AssetPath.Project("Slow/item.slowasset"),
-            typeof(SlowAsset),
-            cancellation.Token
-        );
-        cancellation.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await second);
-        SlowAssetImporter.ALLOW_IMPORT.Set();
+        try
+        {
+            Assert.True(m_imports.importStarted.Wait(TimeSpan.FromSeconds(3)));
+            ValueTask<AssetObject?> second = loader.LoadAsync(
+                AssetPath.Project("Slow/item.slowasset"),
+                typeof(SlowAsset),
+                cancellation.Token
+            );
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await second);
+        }
+        finally
+        {
+            m_imports.allowImport.Set();
+        }
         SlowAsset loaded = Assert.IsType<SlowAsset>(await first);
 
         Assert.Equal("value", loaded.value);
-        Assert.Equal(1, SlowAssetImporter.importCount);
+        Assert.Equal(1, m_imports.importCount);
     }
 
     [Fact]

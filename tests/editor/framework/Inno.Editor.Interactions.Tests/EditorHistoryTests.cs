@@ -27,9 +27,9 @@ public sealed class EditorHistoryTests
         }
 
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(1, fixture.values.GetValue(1));
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(1));
     }
 
     [Fact]
@@ -38,14 +38,14 @@ public sealed class EditorHistoryTests
         using var fixture = new HistoryFixture();
         using var gesture = new EditorEditGesture(fixture.runtime.interactions, "Drag Value");
         Assert.True(fixture.history.Execute("Update", NeutralValueHistoryHandler.CreateChange(1, 0, 5, gesture.mergeKey)).succeeded);
-        NeutralValueHistoryHandler.Block(1, EditorHistoryDirection.Undo);
+        fixture.values.Block(1, EditorHistoryDirection.Undo);
         Assert.False(gesture.Cancel().succeeded);
         Assert.True(gesture.isActive);
-        Assert.Equal(5, NeutralValueHistoryHandler.GetValue(1));
-        NeutralValueHistoryHandler.Unblock(1, EditorHistoryDirection.Undo);
+        Assert.Equal(5, fixture.values.GetValue(1));
+        fixture.values.Unblock(1, EditorHistoryDirection.Undo);
         Assert.True(gesture.Cancel().succeeded);
         Assert.False(gesture.isActive);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(1));
         Assert.False(fixture.history.canUndo);
     }
 
@@ -75,14 +75,14 @@ public sealed class EditorHistoryTests
                     break;
             }
         });
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
-        Assert.Equal(2, NeutralValueHistoryHandler.GetValue(2));
+        Assert.Equal(1, fixture.values.GetValue(1));
+        Assert.Equal(2, fixture.values.GetValue(2));
         Assert.True(inner.Rollback().succeeded);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(2));
+        Assert.Equal(0, fixture.values.GetValue(2));
         outer.Commit();
         Assert.Equal("Outer", fixture.history.undoName);
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(1));
         Assert.False(fixture.history.canUndo);
     }
 
@@ -95,13 +95,13 @@ public sealed class EditorHistoryTests
             NeutralValueHistoryHandler.CreateChange(slot: 1, before: 0, after: 10)
         );
         Assert.True(applied.succeeded);
-        Assert.Equal(10, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(10, fixture.values.GetValue(1));
         Assert.Equal("Change Value", fixture.history.undoName);
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(1));
         Assert.Equal("Change Value", fixture.history.redoName);
         Assert.True(fixture.history.Redo().succeeded);
-        Assert.Equal(10, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(10, fixture.values.GetValue(1));
     }
 
     [Fact]
@@ -111,35 +111,35 @@ public sealed class EditorHistoryTests
         Assert.True(
             fixture.history.Execute("Conditional", NeutralValueHistoryHandler.CreateChange(slot: 1, before: 0, after: 1)).succeeded
         );
-        NeutralValueHistoryHandler.Block(slot: 1, EditorHistoryDirection.Undo);
+        fixture.values.Block(slot: 1, EditorHistoryDirection.Undo);
         Assert.False(fixture.history.Undo().succeeded);
         Assert.True(fixture.history.canUndo);
         Assert.Equal("Conditional", fixture.history.undoName);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
-        NeutralValueHistoryHandler.Unblock(slot: 1, EditorHistoryDirection.Undo);
+        Assert.Equal(1, fixture.values.GetValue(1));
+        fixture.values.Unblock(slot: 1, EditorHistoryDirection.Undo);
         Assert.True(fixture.history.Undo().succeeded);
-        NeutralValueHistoryHandler.Block(slot: 1, EditorHistoryDirection.Redo);
+        fixture.values.Block(slot: 1, EditorHistoryDirection.Redo);
         Assert.False(fixture.history.Redo().succeeded);
         Assert.True(fixture.history.canRedo);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
-        NeutralValueHistoryHandler.Unblock(slot: 1, EditorHistoryDirection.Redo);
+        Assert.Equal(0, fixture.values.GetValue(1));
+        fixture.values.Unblock(slot: 1, EditorHistoryDirection.Redo);
         Assert.True(fixture.history.Redo().succeeded);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(1, fixture.values.GetValue(1));
     }
 
     [Fact]
     public void AdjacentChangesWithTheSameStableMergeKeyCoalesce()
     {
         using var fixture = new HistoryFixture();
-        NeutralValueHistoryHandler.SetValue(slot: 1, value: 2);
+        fixture.values.SetValue(slot: 1, value: 2);
         fixture.history.RecordApplied("Change Value", NeutralValueHistoryHandler.CreateChange(1, 1, 2, mergeKey: "value/1"));
-        NeutralValueHistoryHandler.SetValue(slot: 1, value: 3);
+        fixture.values.SetValue(slot: 1, value: 3);
         fixture.history.RecordApplied("Change Value", NeutralValueHistoryHandler.CreateChange(1, 2, 3, mergeKey: "value/1"));
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(1, fixture.values.GetValue(1));
         Assert.False(fixture.history.canUndo);
         Assert.True(fixture.history.Redo().succeeded);
-        Assert.Equal(3, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(3, fixture.values.GetValue(1));
     }
 
     [Fact]
@@ -155,11 +155,11 @@ public sealed class EditorHistoryTests
 
         Assert.Equal("Batch", fixture.history.undoName);
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(2));
+        Assert.Equal(0, fixture.values.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(2));
         Assert.True(fixture.history.Redo().succeeded);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(2));
+        Assert.Equal(1, fixture.values.GetValue(1));
+        Assert.Equal(1, fixture.values.GetValue(2));
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class EditorHistoryTests
         Assert.True(fixture.history.canRedo);
         Assert.True(fixture.history.Execute("Replacement", NeutralValueHistoryHandler.CreateChange(1, 0, 2)).succeeded);
         Assert.False(fixture.history.canRedo);
-        Assert.Equal(2, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(2, fixture.values.GetValue(1));
     }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class EditorHistoryTests
         Assert.True(fixture.history.canRedo);
         Assert.Equal("Edit Value", fixture.history.redoName);
         Assert.True(fixture.history.Redo().succeeded);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(1, fixture.values.GetValue(1));
     }
 
     [Fact]
@@ -202,16 +202,16 @@ public sealed class EditorHistoryTests
         EditorHistoryTransaction transaction = fixture.history.BeginTransaction("Batch");
         Assert.True(fixture.history.Execute("First", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);
         Assert.True(fixture.history.Execute("Second", NeutralValueHistoryHandler.CreateChange(2, 0, 1)).succeeded);
-        NeutralValueHistoryHandler.Block(slot: 1, EditorHistoryDirection.Undo);
+        fixture.values.Block(slot: 1, EditorHistoryDirection.Undo);
         EditorHistoryResult firstAttempt = transaction.Rollback();
         Assert.False(firstAttempt.succeeded);
         Assert.True(firstAttempt.statePreserved);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(2));
-        NeutralValueHistoryHandler.Unblock(slot: 1, EditorHistoryDirection.Undo);
+        Assert.Equal(1, fixture.values.GetValue(1));
+        Assert.Equal(1, fixture.values.GetValue(2));
+        fixture.values.Unblock(slot: 1, EditorHistoryDirection.Undo);
         Assert.True(transaction.Rollback().succeeded);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(2));
+        Assert.Equal(0, fixture.values.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(2));
         Assert.False(fixture.history.canUndo);
     }
 
@@ -222,14 +222,14 @@ public sealed class EditorHistoryTests
         EditorHistoryTransaction transaction = fixture.history.BeginTransaction("Batch");
         Assert.True(fixture.history.Execute("First", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);
         Assert.True(fixture.history.Execute("Second", NeutralValueHistoryHandler.CreateChange(2, 0, 1)).succeeded);
-        NeutralValueHistoryHandler.Block(slot: 1, EditorHistoryDirection.Undo);
-        NeutralValueHistoryHandler.Block(slot: 2, EditorHistoryDirection.Redo);
+        fixture.values.Block(slot: 1, EditorHistoryDirection.Undo);
+        fixture.values.Block(slot: 2, EditorHistoryDirection.Redo);
         EditorHistoryResult result = transaction.Rollback();
         Assert.False(result.succeeded);
         Assert.False(result.statePreserved);
         Assert.True(fixture.history.isFaulted);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(2));
+        Assert.Equal(1, fixture.values.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(2));
         Assert.Throws<InvalidOperationException>(() => fixture.history.BeginTransaction("Rejected"));
         transaction.Dispose();
     }
@@ -240,15 +240,15 @@ public sealed class EditorHistoryTests
         using var fixture = new HistoryFixture();
         EditorHistoryTransaction transaction = fixture.history.BeginTransaction("Uncommitted");
         Assert.True(fixture.history.Execute("Value", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);
-        NeutralValueHistoryHandler.Block(1, EditorHistoryDirection.Undo);
+        fixture.values.Block(1, EditorHistoryDirection.Undo);
         Assert.Throws<InvalidOperationException>(transaction.Dispose);
         Assert.Null(fixture.history.undoName);
         Assert.False(fixture.history.canUndo);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
-        NeutralValueHistoryHandler.Unblock(1, EditorHistoryDirection.Undo);
+        Assert.Equal(1, fixture.values.GetValue(1));
+        fixture.values.Unblock(1, EditorHistoryDirection.Undo);
         transaction.Dispose();
         Assert.Null(fixture.history.undoName);
-        Assert.Equal(0, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(0, fixture.values.GetValue(1));
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public sealed class EditorHistoryTests
         BitConverter.GetBytes(1).CopyTo(payload, 0);
         BitConverter.GetBytes(9).CopyTo(payload, sizeof(int));
         BitConverter.GetBytes(32).CopyTo(payload, sizeof(int) * 2);
-        NeutralValueHistoryHandler.SetValue(slot: 1, value: 32);
+        fixture.values.SetValue(slot: 1, value: 32);
         fixture.history.RecordApplied(
             "Large Neutral Change",
             new EditorHistoryChange(NeutralValueHistoryHandler.KIND, EditorHistoryPayload.FromBytes(payload))
@@ -281,7 +281,7 @@ public sealed class EditorHistoryTests
         Assert.Equal(0, fixture.history.residentBytes);
         Assert.Equal(payload.LongLength, fixture.history.diskBytes);
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(9, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(9, fixture.values.GetValue(1));
     }
 
     [Theory]
@@ -302,13 +302,13 @@ public sealed class EditorHistoryTests
             Assert.True(fixture.history.Execute("Valid child", NeutralValueHistoryHandler.CreateChange(1, 0, 1)).succeeded);
             batch.Commit();
         }
-        int applications = NeutralValueHistoryHandler.applicationCount;
+        int applications = fixture.values.applicationCount;
         Assert.False(fixture.history.canUndo);
         EditorHistoryResult result = fixture.history.Undo();
         Assert.False(result.succeeded);
         Assert.True(result.statePreserved);
-        Assert.Equal(applications, NeutralValueHistoryHandler.applicationCount);
-        Assert.Equal(1, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(applications, fixture.values.applicationCount);
+        Assert.Equal(1, fixture.values.GetValue(1));
         Assert.Equal("Invalid batch", fixture.history.undoName);
         Assert.Contains(missingHandler ? "Required history handler" : "invalid length", result.message);
     }
@@ -317,15 +317,15 @@ public sealed class EditorHistoryTests
     public void NeutralHistorySurvivesATypeCatalogGenerationChange()
     {
         using var fixture = new HistoryFixture();
-        NeutralValueHistoryHandler.SetValue(slot: 1, value: 14);
+        fixture.values.SetValue(slot: 1, value: 14);
         fixture.history.RecordApplied("Change Neutral Value", NeutralValueHistoryHandler.CreateChange(1, 3, 14));
         fixture.types.Rebuild();
         _ = fixture.runtime.panelCount;
         Assert.True(fixture.history.canUndo);
         Assert.True(fixture.history.Undo().succeeded);
-        Assert.Equal(3, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(3, fixture.values.GetValue(1));
         Assert.True(fixture.history.Redo().succeeded);
-        Assert.Equal(14, NeutralValueHistoryHandler.GetValue(1));
+        Assert.Equal(14, fixture.values.GetValue(1));
     }
 
     private sealed class HistoryFixture : IDisposable
@@ -337,7 +337,6 @@ public sealed class EditorHistoryTests
         internal HistoryFixture()
         {
             Directory.CreateDirectory(Path.Combine(m_projectRoot, "Assets"));
-            NeutralValueHistoryHandler.Reset();
             m_modules = new ModuleHost(
                 new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(EditorHistoryTests).Assembly) }
             );
@@ -346,7 +345,7 @@ public sealed class EditorHistoryTests
                 new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
                 types,
                 m_logs,
-                [types],
+                [types, values],
                 moduleIDs: []
             );
             runtime.Start();
@@ -364,6 +363,7 @@ public sealed class EditorHistoryTests
             }
         }
 
+        internal HistoryValues values { get; } = new();
         internal TypeCatalog types { get; }
         internal EditorInteractionRuntime runtime { get; }
         internal IEditorHistory history => runtime.interactions.history;

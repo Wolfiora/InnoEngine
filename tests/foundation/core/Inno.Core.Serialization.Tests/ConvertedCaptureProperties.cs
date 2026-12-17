@@ -6,7 +6,7 @@ namespace Inno.Core.Serialization.Tests;
 internal sealed class ConvertedCaptureProperties : IdentityObject, ISerializable
 {
     [SerializableProperty]
-    public CaptureConvertedValue value = new() { number = 1 };
+    public CaptureConvertedValue value = new(1);
 
     private ulong? revision => 0;
 }

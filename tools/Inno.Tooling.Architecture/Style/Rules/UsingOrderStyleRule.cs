@@ -49,7 +49,7 @@ internal sealed class UsingOrderStyleRule : StyleRule
         int end = usings[^1].Span.End;
         for (int index = 1; index < usings.Length; index++)
         {
-            if (!StyleLayout.IsBlank(source.content, usings[index - 1].Span.End, usings[index].SpanStart)) return null;
+            if (!StyleSource.IsBlank(source.content, usings[index - 1].Span.End, usings[index].SpanStart)) return null;
         }
 
         List<string> lines = [];

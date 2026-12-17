@@ -10,9 +10,7 @@ public sealed class EditSceneContributor : EditorViewportContributor
 
     public override EditorViewportContribution Build(EditorViewportContext context)
     {
-        builds++;
+        ((PreviewRenderingHost)context.viewContent).editBuilds++;
         return new EditorViewportContribution(new RenderFrameData());
     }
-
-    internal static int builds { get; private set; }
 }

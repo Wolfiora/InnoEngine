@@ -52,7 +52,7 @@ public sealed class SessionSnapshotTests : IDisposable
         using RuntimeSession session = CreateSession();
         using IDisposable play = m_host.generations.AcquireRead("active Play Mode session");
         using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("Unchanged");
+        GameScene scene = World.LoadNewScene("Unchanged");
         TextAsset definition = m_assets.Load<TextAsset>(AssetPath.Project("item.txt"));
         var original = new Progress
         {
@@ -69,7 +69,7 @@ public sealed class SessionSnapshotTests : IDisposable
         Assert.Same(definition, candidate.inventory[0].definition);
         Array.Clear(bytes);
         Assert.Equal(new byte[] { 1, 2, 3 }, candidate.marker);
-        Assert.Same(scene, Assert.Single(SceneManager.loadedScenes));
+        Assert.Same(scene, Assert.Single(World.loadedScenes));
         Assert.Empty(scene.GetObjects());
     }
 
@@ -78,7 +78,7 @@ public sealed class SessionSnapshotTests : IDisposable
     {
         using RuntimeSession session = CreateSession();
         using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("Still running");
+        GameScene scene = World.LoadNewScene("Still running");
         var current = new Progress { quests = new Dictionary<string, int> { ["Active"] = 11 } };
         byte[] valid = SessionSnapshots.Serialize(current);
         Assert.Throws<InvalidDataException>(() => SessionSnapshots.Deserialize<Progress>(valid.AsSpan(0, valid.Length / 2)));
@@ -93,7 +93,7 @@ public sealed class SessionSnapshotTests : IDisposable
         m_assets.Rescan();
         Assert.Throws<InvalidDataException>(() => SessionSnapshots.Deserialize<Progress>(withAsset));
         Assert.Equal(11, current.quests["Active"]);
-        Assert.Same(scene, Assert.Single(SceneManager.loadedScenes));
+        Assert.Same(scene, Assert.Single(World.loadedScenes));
         Assert.Empty(scene.GetObjects());
     }
 
@@ -103,7 +103,7 @@ public sealed class SessionSnapshotTests : IDisposable
         using RuntimeSession session = CreateSession();
         using (session.EnterExecutionScope())
         {
-            GameScene scene = SceneManager.LoadNewScene("Live");
+            GameScene scene = World.LoadNewScene("Live");
             GameObject owner = scene.CreateObject("Owner");
             Assert.Throws<InvalidOperationException>(() => SessionSnapshots.Serialize(scene));
             Assert.Throws<InvalidOperationException>(() => SessionSnapshots.Serialize(new LiveState { target = owner }));
@@ -146,37 +146,37 @@ public sealed class SessionSnapshotTests : IDisposable
         RuntimeIdentity firstRegistration;
         using (first.EnterExecutionScope())
         {
-            GameScene source = SceneManager.LoadNewScene("Source");
+            GameScene source = World.LoadNewScene("Source");
             GameObject target = source.CreateObject();
             targetID = target.identity.persistentID;
             firstRegistration = target.identity.runtimeIdentity!.Value;
             asset.CaptureFrom(source, m_host.serialization, m_assets);
-            Assert.Same(target, SceneManager.FindCommitted<GameObject>(firstRegistration));
+            Assert.Same(target, World.FindCommitted<GameObject>(firstRegistration));
         }
 
         using (second.EnterExecutionScope())
         {
-            GameScene primary = SceneManager.LoadNewScene("Primary");
+            GameScene primary = World.LoadNewScene("Primary");
             GameScene candidate = asset.Restore(m_host.serialization, m_assets);
             GameObject restored = Assert.Single(candidate.GetObjects());
             Assert.Equal(targetID, restored.identity.persistentID);
-            Assert.Null(SceneManager.FindCommitted<GameObject>(targetID));
-            SceneManager.LoadSceneAdditive(candidate, makeActive: false);
-            Assert.Same(primary, SceneManager.activeScene);
-            Assert.Same(restored, SceneManager.FindCommitted<GameObject>(targetID));
-            Assert.Null(SceneManager.FindCommitted<GameObject>(firstRegistration));
+            Assert.Null(World.FindCommitted<GameObject>(targetID));
+            World.LoadSceneAdditive(candidate, makeActive: false);
+            Assert.Same(primary, World.activeScene);
+            Assert.Same(restored, World.FindCommitted<GameObject>(targetID));
+            Assert.Null(World.FindCommitted<GameObject>(firstRegistration));
             RuntimeIdentity restoredRegistration = restored.identity.runtimeIdentity!.Value;
             Transform restoredTransform = restored.transform;
             RuntimeIdentity transformRegistration = restoredTransform.identity.runtimeIdentity!.Value;
-            SceneManager.LoadScene(candidate);
-            Assert.Same(candidate, Assert.Single(SceneManager.loadedScenes));
-            Assert.Same(restored, SceneManager.FindCommitted<GameObject>(restoredRegistration));
-            Assert.Same(restoredTransform, SceneManager.FindCommitted<Transform>(transformRegistration));
-            Assert.True(SceneManager.UnloadScene(candidate));
-            SceneManager.LoadSceneAdditive(asset.Restore(m_host.serialization, m_assets));
-            Assert.NotNull(SceneManager.FindCommitted<GameObject>(targetID));
-            Assert.Null(SceneManager.FindCommitted<GameObject>(restoredRegistration));
-            Assert.Null(SceneManager.FindCommitted<Transform>(transformRegistration));
+            World.LoadScene(candidate);
+            Assert.Same(candidate, Assert.Single(World.loadedScenes));
+            Assert.Same(restored, World.FindCommitted<GameObject>(restoredRegistration));
+            Assert.Same(restoredTransform, World.FindCommitted<Transform>(transformRegistration));
+            Assert.True(World.UnloadScene(candidate));
+            World.LoadSceneAdditive(asset.Restore(m_host.serialization, m_assets));
+            Assert.NotNull(World.FindCommitted<GameObject>(targetID));
+            Assert.Null(World.FindCommitted<GameObject>(restoredRegistration));
+            Assert.Null(World.FindCommitted<Transform>(transformRegistration));
         }
 
         Assert.NotNull(first.scenes.FindCommitted<GameObject>(firstRegistration));

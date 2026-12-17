@@ -16,10 +16,10 @@ namespace Inno.Rendering.Assets;
 [StableTypeID("e174b6eb-f79a-470f-a460-84f88ab49d0e")]
 public sealed class TextureAsset : AssetObject, IRenderTextureArtifactSource
 {
-    private static readonly RenderTextureArtifactSlot[] LINEAR_TEXTURE_ARTIFACTS =
+    private static readonly IReadOnlyList<RenderTextureArtifactSlot> LINEAR_TEXTURE_ARTIFACTS =
         [new RenderTextureArtifactSlot("main", "source", TextureColorSpace.Linear)];
 
-    private static readonly RenderTextureArtifactSlot[] RGB_TEXTURE_ARTIFACTS =
+    private static readonly IReadOnlyList<RenderTextureArtifactSlot> RGB_TEXTURE_ARTIFACTS =
         [new RenderTextureArtifactSlot("main", "source", TextureColorSpace.Srgb)];
 
     internal TextureAsset() {}

@@ -11,9 +11,12 @@ namespace Inno.Adapter.Rendering.Bgfx;
 /// </summary>
 /// <remarks>
 /// <lifetime scope="process" tests="Inno.Adapter.Rendering.Bgfx.Native.Tests.BgfxProcessLifetimeTests"/>
+/// Only the default load context may expose an owner for the process-wide native runtime.
 /// </remarks>
 internal sealed class BgfxProcessDeviceManager
 {
+    private static readonly BgfxProcessDeviceManager OWNER = new();
+
     private readonly object m_sync = new();
     private uint m_lastGeneration;
     private uint m_activeGeneration;
@@ -25,19 +28,23 @@ internal sealed class BgfxProcessDeviceManager
 
     private BgfxProcessDeviceManager() {}
 
-    internal static BgfxProcessDeviceManager instance { get; } = new();
+    internal static BgfxProcessDeviceManager instance
+    {
+        get
+        {
+            if (AssemblyLoadContext.GetLoadContext(typeof(BgfxProcessDeviceManager).Assembly) != AssemblyLoadContext.Default)
+            {
+                throw new InvalidOperationException("BGFX devices must use the shared rendering adapter in the default load context.");
+            }
+            return OWNER;
+        }
+    }
 
     /// <summary>
     /// Reserves a unique nonzero generation before the first native call.
     /// </summary>
     internal uint Acquire()
     {
-        // An isolated copy has its own static slot, but BGFX still has one process-wide native runtime.
-        if (AssemblyLoadContext.GetLoadContext(typeof(BgfxProcessDeviceManager).Assembly) != AssemblyLoadContext.Default)
-        {
-            throw new InvalidOperationException("BGFX devices must use the shared rendering adapter in the default load context.");
-        }
-
         lock (m_sync)
         {
             if (m_pendingModule is null)

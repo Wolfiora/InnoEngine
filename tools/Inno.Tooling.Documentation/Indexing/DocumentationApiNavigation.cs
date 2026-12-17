@@ -10,12 +10,15 @@ namespace Inno.Tooling.Documentation.Indexing;
 
 internal sealed class DocumentationApiNavigation
 {
+    private readonly DocumentationApiPresentation m_presentation = new();
+
     internal IReadOnlyDictionary<string, string> Create(
         IEnumerable<DocumentationApiContentEntry> entries,
         IReadOnlyDictionary<string, DocumentationApiFact[]> facts,
-        IReadOnlyDictionary<string, string> descriptions,
+        string root,
         IReadOnlyDictionary<string, DocumentationApiFragment>? fragments = null
     ) {
+        IReadOnlyDictionary<string, string> descriptions = m_presentation.ProjectDescriptions(root);
         var pages = new SortedDictionary<string, string>(StringComparer.Ordinal);
         DocumentationApiContentEntry[] types = entries
             .Where(entry => entry.type == entry.symbol && facts.ContainsKey(entry.symbol))
@@ -127,7 +130,7 @@ internal sealed class DocumentationApiNavigation
         return pages;
     }
 
-    private static void AppendType(
+    private void AppendType(
         StringBuilder text,
         string page,
         DocumentationApiContentEntry type,
@@ -147,7 +150,7 @@ internal sealed class DocumentationApiNavigation
                 fragments is not null && fragments.TryGetValue(type.symbol, out DocumentationApiFragment? fragment)
                 ? fragment.TableDescription(facts[type.symbol][0].documentation)
                 : DocumentationApiPresentation.Cell(
-                    DocumentationApiPresentation.Summary(DocumentationXml.Read(facts[type.symbol][0].documentation).summary)
+                    m_presentation.Summary(DocumentationXml.Read(facts[type.symbol][0].documentation).summary)
                 )
             )
             .Append(" |\n");

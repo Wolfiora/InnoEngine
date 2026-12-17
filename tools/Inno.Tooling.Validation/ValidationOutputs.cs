@@ -8,16 +8,17 @@ using System.Threading;
 
 namespace Inno.Tooling.Validation;
 
-internal sealed class ValidationOutputs
-{
-    private ValidationOutputs() {}
+internal sealed class ValidationOutputs(
+    ValidationPlan plan,
+    CancellationToken cancellationToken
+) {
+    private readonly ValidationCompiledGraph m_graph = new(plan);
+    private readonly Dictionary<string, string> m_directoryCache = new(StringComparer.Ordinal);
 
-    internal static Dictionary<string, string> Capture(
-        ValidationPlan plan,
-        ValidationCheck check,
-        Dictionary<string, string>? directoryCache = null,
-        CancellationToken cancellationToken = default
-    ) {
+    internal void Clear() => m_directoryCache.Clear();
+
+    internal Dictionary<string, string> Capture(ValidationCheck check)
+    {
         var outputs = new Dictionary<string, string>(StringComparer.Ordinal);
         if (check.kind is not ("build"
                                or "test"
@@ -40,7 +41,7 @@ internal sealed class ValidationOutputs
             using FileStream stream = File.OpenRead(Path.Combine(plan.artifacts, ARCHIVE));
             outputs[ARCHIVE] = Convert.ToHexStringLower(SHA256.HashData(stream));
         }
-        foreach (string target in ValidationCompiledGraph.Select(plan, check)
+        foreach (string target in m_graph.Select(check)
             .Select(static instance => instance.GetProperty("TargetPath").GetString()!)
             .Distinct(StringComparer.Ordinal)
         ) {
@@ -59,7 +60,7 @@ internal sealed class ValidationOutputs
             string relativeDirectory = Path.GetRelativePath(plan.artifacts, directory);
             ValidationInputs.Resolve(plan.artifacts, relativeDirectory);
             string key = relativeDirectory.Replace('\\', '/');
-            if (directoryCache is not null && directoryCache.TryGetValue(key, out string? existing))
+            if (m_directoryCache.TryGetValue(key, out string? existing))
             {
                 outputs[key] = existing;
                 continue;
@@ -73,20 +74,14 @@ internal sealed class ValidationOutputs
             }
             string identity = ValidationInputs.Identity(files);
             outputs[key] = identity;
-            if (directoryCache is not null)
-            {
-                directoryCache[key] = identity;
-            }
+            m_directoryCache[key] = identity;
         }
         return outputs;
     }
 
-    internal static bool Matches(
-        ValidationPlan plan,
+    internal bool Matches(
         ValidationCheck check,
-        ValidationResult result,
-        Dictionary<string, string>? directoryCache = null,
-        CancellationToken cancellationToken = default
+        ValidationResult result
     ) {
         if (result.outputs is null)
         {
@@ -94,9 +89,7 @@ internal sealed class ValidationOutputs
         }
         try
         {
-            return ValidationInputs.Identity(
-                Capture(plan, check, directoryCache, cancellationToken)
-            ) == ValidationInputs.Identity(result.outputs);
+            return ValidationInputs.Identity(Capture(check)) == ValidationInputs.Identity(result.outputs);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {

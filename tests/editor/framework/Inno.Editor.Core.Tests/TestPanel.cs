@@ -8,53 +8,41 @@ namespace Inno.Editor.Core.Tests;
 [EditorPanel("tests.panel", "Test", defaultOpen: false, menuPath: "Testing")]
 public sealed class TestPanel(
     TestModule module,
+    EditorRuntimeProbe probe,
     IEditorInteractionHost interactions
 ) : EditorPanel
 {
-    public static int openCount;
-    public static int closeCount;
-    public static int pendingCloses;
-    public static bool throwOnOpen;
-    public static bool throwOnClose;
-    public static int attachCount;
-    public static int detachCount;
-    public static bool firstAttachPrecededModuleStart;
-    public static bool throwFromWindowPadding;
-    public static bool throwOnAttach;
-    public static bool throwOnDetach;
-    public static int pendingDetaches;
-
     private EditorActionClient? m_client;
 
     public override bool useWindowPadding
-        => throwFromWindowPadding ? throw new InvalidOperationException("Injected panel presentation failure.") : true;
+        => probe.throwFromWindowPadding ? throw new InvalidOperationException("Injected panel presentation failure.") : true;
 
     protected override void OnOpen(EditorContext context)
     {
-        openCount++;
+        probe.openCount++;
         m_client = interactions.CreateClient();
-        if (throwOnOpen) throw new InvalidOperationException("Injected open failure after acquiring the client.");
+        if (probe.throwOnOpen) throw new InvalidOperationException("Injected open failure after acquiring the client.");
     }
 
     protected override void OnClose(EditorContext context)
     {
-        if (pendingCloses-- > 0) throw new RetirementPendingException("Visible panel work has not drained.");
-        if (throwOnClose) throw new InvalidOperationException("Injected visible resource retirement failure.");
+        if (probe.pendingCloses-- > 0) throw new RetirementPendingException("Visible panel work has not drained.");
+        if (probe.throwOnClose) throw new InvalidOperationException("Injected visible resource retirement failure.");
         m_client?.Dispose();
         m_client = null;
-        closeCount++;
-        ShutdownOrder.events.Add("panel.close");
+        probe.closeCount++;
+        probe.events.Add("panel.close");
     }
 
     protected override void OnAttach(EditorContext context)
     {
         _ = module;
-        if (attachCount == 0)
+        if (probe.attachCount == 0)
         {
-            firstAttachPrecededModuleStart = TestModule.startCount == 0;
+            probe.firstAttachPrecededModuleStart = probe.startCount == 0;
         }
-        attachCount++;
-        if (throwOnAttach)
+        probe.attachCount++;
+        if (probe.throwOnAttach)
         {
             throw new InvalidOperationException("Injected panel attachment failure.");
         }
@@ -62,13 +50,13 @@ public sealed class TestPanel(
 
     protected override void OnDetach(EditorContext context)
     {
-        detachCount++;
-        ShutdownOrder.events.Add("panel.detach");
-        if (pendingDetaches-- > 0)
+        probe.detachCount++;
+        probe.events.Add("panel.detach");
+        if (probe.pendingDetaches-- > 0)
         {
             throw new RetirementPendingException("Panel-owned work has not drained.");
         }
-        if (throwOnDetach)
+        if (probe.throwOnDetach)
         {
             throw new InvalidOperationException("Injected panel detach failure.");
         }

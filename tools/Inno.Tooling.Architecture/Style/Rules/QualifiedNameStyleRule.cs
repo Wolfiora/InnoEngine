@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -15,7 +16,7 @@ internal sealed class QualifiedNameStyleRule : StyleRule
     private const string ID = "N-05";
     private const string ALIAS_ID = "N-06";
 
-    private static readonly string[] ROOT_NAMESPACES =
+    private static readonly ImmutableArray<string> ROOT_NAMESPACES =
     [
         "Inno",
         "Microsoft",

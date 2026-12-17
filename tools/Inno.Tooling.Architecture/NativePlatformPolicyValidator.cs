@@ -17,7 +17,7 @@ internal sealed class NativePlatformPolicyValidator
         {
             return;
         }
-        foreach (string definition in RepositorySourceInventory.Files(backends, "bindings.props"))
+        foreach (string definition in new RepositorySourceInventory(backends).Files("bindings.props"))
         {
             string bindings = Path.GetDirectoryName(definition)!;
             string relative = Path.GetRelativePath(root, bindings).Replace('\\', '/');

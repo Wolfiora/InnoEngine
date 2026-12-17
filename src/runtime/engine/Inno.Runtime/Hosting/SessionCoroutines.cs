@@ -28,7 +28,7 @@ public static class SessionCoroutines
     public static CoroutineHandle Start(
         object owner,
         IEnumerator routine
-    ) => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StartCoroutine(owner, routine);
+    ) => ExecutionBindingManager.instance.Resolve<RuntimeSession.CoroutineBindingKey, RuntimeSession>().StartCoroutine(owner, routine);
 
     /// <summary>
     /// Requests cancellation when the handle belongs to the current session generation.
@@ -40,7 +40,7 @@ public static class SessionCoroutines
     /// Whether the live routine was scheduled for cancellation.
     /// </returns>
     public static bool Stop(CoroutineHandle handle)
-        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StopCoroutine(handle);
+        => ExecutionBindingManager.instance.Resolve<RuntimeSession.CoroutineBindingKey, RuntimeSession>().StopCoroutine(handle);
 
     /// <summary>
     /// Stops the current generation's routines owned by the supplied object.
@@ -49,7 +49,5 @@ public static class SessionCoroutines
     /// The exact owner supplied on admission.
     /// </param>
     public static void StopAll(object owner)
-        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().StopCoroutines(owner);
-
-    internal sealed class BindingKey;
+        => ExecutionBindingManager.instance.Resolve<RuntimeSession.CoroutineBindingKey, RuntimeSession>().StopCoroutines(owner);
 }

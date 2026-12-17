@@ -30,11 +30,7 @@ internal sealed class TypeIdentityRegistry
 
     internal TypeIdentityRegistry()
     {
-        lock (AppDomain.CurrentDomain)
-        {
-            m_runtimeSequence = (StrongBox<int>?)AppContext.GetData(RuntimeTypeIDManager.KEY)
-                                ?? RuntimeTypeIDManager.Acquire().state;
-        }
+        m_runtimeSequence = RuntimeTypeIDManager.Connect();
     }
 
     /// <summary>

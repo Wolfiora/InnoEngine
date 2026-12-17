@@ -21,7 +21,16 @@ namespace Inno.Tooling.Documentation;
 /// </summary>
 public sealed class DocumentationStore
 {
-    private DocumentationStore() {}
+    private readonly string m_output;
+    private readonly PathBoundary m_paths;
+
+    private DocumentationStore(
+        string output,
+        PathBoundary paths
+    ) {
+        m_output = output;
+        m_paths = paths;
+    }
 
     /// <summary>
     /// Explicitly scans a Docs checkout and publishes a consistent generation using reusable parsed pages.
@@ -107,7 +116,8 @@ public sealed class DocumentationStore
             publisher,
             cancellationToken
         ).ConfigureAwait(false);
-        DocumentationManifest? previous = TryReadCurrent(output);
+        var store = new DocumentationStore(output, paths);
+        DocumentationManifest? previous = store.TryReadCurrent();
         Dictionary<string, DocumentationPageReference> reusable = previous?.parserSchema == parserSchema
             ? previous.pages.Values.ToDictionary(static page => page.key, StringComparer.Ordinal)
             : new Dictionary<string, DocumentationPageReference>(StringComparer.Ordinal);
@@ -169,7 +179,7 @@ public sealed class DocumentationStore
                     long started = Stopwatch.GetTimestamp();
                     page = markdown.Parse(relative, text);
                     Interlocked.Add(ref parsingTicks, Stopwatch.GetTimestamp() - started);
-                    bytes = JsonSerializer.SerializeToUtf8Bytes(page, json);
+                    bytes = JsonSerializer.SerializeToUtf8Bytes(page);
                     cancellation.ThrowIfCancellationRequested();
                     atomicFile.WriteAllBytes(payload, bytes);
                     Interlocked.Increment(ref parsed);
@@ -252,7 +262,7 @@ public sealed class DocumentationStore
             composed.inputs,
             composed.origins
         );
-        string identity = DocumentationMarkdown.Hash(JsonSerializer.SerializeToUtf8Bytes(manifest, json));
+        string identity = DocumentationMarkdown.Hash(JsonSerializer.SerializeToUtf8Bytes(manifest));
         manifest = manifest with { identity = identity };
         string generation = Path.Combine(output, "generations", identity);
         string generationLease = Path.Combine(output, "leases", identity + ".lock");
@@ -301,7 +311,7 @@ public sealed class DocumentationStore
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).ConfigureAwait(false);
-        atomicFile.WriteAllBytes(Path.Combine(generation, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest, json));
+        atomicFile.WriteAllBytes(Path.Combine(generation, "manifest.json"), JsonSerializer.SerializeToUtf8Bytes(manifest));
         publisher.Record(
             generation,
             generationLease,
@@ -397,7 +407,8 @@ public sealed class DocumentationStore
         ).ConfigureAwait(false);
         try
         {
-            DocumentationManifest manifest = ReadManifest(output, identity);
+            var store = new DocumentationStore(output, paths);
+            DocumentationManifest manifest = store.ReadManifest(identity);
             cancellationToken.ThrowIfCancellationRequested();
             sourceEvidence?.RequireMatch(manifest);
             return new(output, manifest, reading, expectedSourceTree, sourceEvidence);
@@ -409,13 +420,12 @@ public sealed class DocumentationStore
         }
     }
 
-    internal static JsonSerializerOptions json { get; } = new() { WriteIndented = false };
     // Snapshot format compatibility is a parser/index protocol, not a compilation artifact identity.
     // MVID includes build provenance and can differ between adapters compiling identical parser sources.
     internal static string schema { get; } = CreateSchemaIdentity();
 
     internal static T Deserialize<T>(byte[] bytes)
-        => JsonSerializer.Deserialize<T>(bytes, json) ?? throw new InvalidDataException("Documentation payload is null.");
+        => JsonSerializer.Deserialize<T>(bytes) ?? throw new InvalidDataException("Documentation payload is null.");
 
     internal static void RequireHash(
         string value,
@@ -441,8 +451,52 @@ public sealed class DocumentationStore
         "Inno.Tooling.Documentation.csproj"
     );
 
+    private DocumentationManifest ReadManifest(
+        string identity,
+        bool requireCurrentSchema = true
+    ) {
+        string path = m_paths.RequireUnlinkedPath(m_output, Path.Combine(m_output, "generations", identity, "manifest.json"));
+        DocumentationManifest manifest = Deserialize<DocumentationManifest>(File.ReadAllBytes(path));
+        if (manifest.identity != identity
+            || (requireCurrentSchema && (manifest.schema != schema || manifest.parserSchema != parserSchema || manifest.references is null))
+            || DocumentationMarkdown.Hash(JsonSerializer.SerializeToUtf8Bytes(manifest with { identity = string.Empty })) != identity
+        ) {
+            throw new InvalidDataException("Documentation snapshot integrity or schema mismatch; explicitly rebuild its index.");
+        }
+        return manifest;
+    }
+
+    private DocumentationManifest? TryReadCurrent()
+    {
+        try
+        {
+            string pointer = m_paths.RequireUnlinkedPath(m_output, Path.Combine(m_output, "current.json"));
+            if (!File.Exists(pointer))
+            {
+                return null;
+            }
+            string identity = Deserialize<string>(File.ReadAllBytes(pointer));
+            RequireHash(identity, "snapshot");
+            // A verified older query generation can still supply matching immutable parsed-page payloads.
+            // It is never exposed through OpenAsync until the current catalog and index have been rebuilt.
+            return ReadManifest(identity, requireCurrentSchema: false);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+    }
+
     private static string[] EnumerateContent(string content)
-{
+    {
         var paths = new PathBoundary();
         return paths.EnumerateFiles(content)
             .Where(static path => path.EndsWith(".md", StringComparison.Ordinal))
@@ -474,52 +528,5 @@ public sealed class DocumentationStore
             inputs.Add(source + "\0" + DocumentationMarkdown.Hash(reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal)));
         }
         return DocumentationMarkdown.SCHEMA + ":" + DocumentationMarkdown.Hash(string.Join('\n', inputs));
-    }
-
-    private static DocumentationManifest ReadManifest(
-        string output,
-        string identity,
-        bool requireCurrentSchema = true
-    ) {
-        var paths = new PathBoundary();
-        string path = paths.RequireUnlinkedPath(output, Path.Combine(output, "generations", identity, "manifest.json"));
-        DocumentationManifest manifest = Deserialize<DocumentationManifest>(File.ReadAllBytes(path));
-        if (manifest.identity != identity
-            || (requireCurrentSchema && (manifest.schema != schema || manifest.parserSchema != parserSchema || manifest.references is null))
-            || DocumentationMarkdown.Hash(JsonSerializer.SerializeToUtf8Bytes(manifest with { identity = string.Empty }, json)) != identity
-        ) {
-            throw new InvalidDataException("Documentation snapshot integrity or schema mismatch; explicitly rebuild its index.");
-        }
-        return manifest;
-    }
-
-    private static DocumentationManifest? TryReadCurrent(string output)
-    {
-        var paths = new PathBoundary();
-        try
-        {
-            string pointer = paths.RequireUnlinkedPath(output, Path.Combine(output, "current.json"));
-            if (!File.Exists(pointer))
-            {
-                return null;
-            }
-            string identity = Deserialize<string>(File.ReadAllBytes(pointer));
-            RequireHash(identity, "snapshot");
-            // A verified older query generation can still supply matching immutable parsed-page payloads.
-            // It is never exposed through OpenAsync until the current catalog and index have been rebuilt.
-            return ReadManifest(output, identity, requireCurrentSchema: false);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        catch (InvalidDataException)
-        {
-            return null;
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
     }
 }

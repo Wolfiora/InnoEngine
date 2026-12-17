@@ -4,9 +4,9 @@ using Inno.Testing.Processes;
 
 namespace Inno.Adapter.Rendering.Bgfx.Native.Tests;
 
-internal sealed class NativeWindowTestHost
+internal sealed class NativeWindowTestHost : NativeContractHost
 {
-    private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
+    protected override IReadOnlyDictionary<string, Action> contracts { get; } = new Dictionary<string, Action>
     {
         ["BgfxProcessLifetimeTests.RetiredDeviceCannotReleaseOrUseItsSuccessor"] = () => new BgfxProcessLifetimeTests()
             .RetiredDeviceCannotReleaseOrUseItsSuccessor(),
@@ -33,11 +33,9 @@ internal sealed class NativeWindowTestHost
             .InvalidIntegrationFailsBeforeTakingTheProcessOwner()
     };
 
-    private static readonly NativeContractHost HOST = new(typeof(NativeWindowTestHost).Assembly.Location, CONTRACTS);
+    internal static bool RunIfRequired(string contract)
+        => RunIfRequired(typeof(NativeWindowTestHost).Assembly, contract);
 
-    private NativeWindowTestHost() {}
-
-    internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
-
-    private static int Main(string[] arguments) => ExecutionRenderingTests.TryRunWorker(arguments) ? 0 : HOST.Execute(arguments);
+    private static int Main(string[] arguments)
+        => ExecutionRenderingTests.TryRunWorker(arguments) ? 0 : new NativeWindowTestHost().Execute(arguments);
 }

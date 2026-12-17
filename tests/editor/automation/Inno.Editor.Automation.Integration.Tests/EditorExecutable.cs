@@ -10,17 +10,16 @@ namespace Inno.Editor.Automation.Integration.Tests;
 
 internal sealed class EditorExecutable
 {
-    private EditorExecutable() {}
+    private readonly string m_assembly;
+    private readonly string m_dotnet;
 
-    internal static (Process process, Task<string> errors) Start(
-        bool redirectInput,
-        params string[] arguments
-    ) {
-        string assembly = typeof(EditorExecutable).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+    internal EditorExecutable()
+    {
+        m_assembly = typeof(EditorExecutable).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(attribute => attribute.Key == "Inno.Testing.EditorExecutable").Value!;
-        if (!File.Exists(assembly))
+        if (!File.Exists(m_assembly))
         {
-            throw new FileNotFoundException("The Editor process input does not exist.", assembly);
+            throw new FileNotFoundException("The Editor process input does not exist.", m_assembly);
         }
         string hostPath = Path.Combine(
             RuntimeEnvironment.GetRuntimeDirectory(),
@@ -29,16 +28,22 @@ internal sealed class EditorExecutable
             "..",
             OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"
         );
-        string dotnet = Path.GetFullPath(hostPath);
-        var start = new ProcessStartInfo(dotnet)
+        m_dotnet = Path.GetFullPath(hostPath);
+    }
+
+    internal (Process process, Task<string> errors) Start(
+        bool redirectInput,
+        params string[] arguments
+    ) {
+        var start = new ProcessStartInfo(m_dotnet)
         {
             RedirectStandardInput = redirectInput,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false
         };
-        start.Environment["DOTNET_HOST_PATH"] = dotnet;
-        start.ArgumentList.Add(assembly);
+        start.Environment["DOTNET_HOST_PATH"] = m_dotnet;
+        start.ArgumentList.Add(m_assembly);
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);

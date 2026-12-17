@@ -28,7 +28,7 @@ public sealed partial class EditorRuntimeTests
         EditorActionResult result = m_runtime.interactions.For("tests/global").Execute("tests.deferred");
         Assert.Equal(expected, result.status);
         Assert.NotNull(result.diagnostic);
-        Assert.Equal(0, DeferredAction.executeCount);
+        Assert.Equal(0, m_actions.deferredCount);
     }
 
     [Fact]
@@ -66,9 +66,9 @@ public sealed partial class EditorRuntimeTests
         Assert.Equal("tests.deferred", before.action);
         Assert.Equal(EditorActionStatus.Conflict, actions.Query(request).status);
         Assert.Equal(EditorActionStatus.Conflict, actions.Execute(request).status);
-        Assert.Equal(0, DeferredAction.executeCount);
+        Assert.Equal(0, m_actions.deferredCount);
         Assert.True(actions.Execute(new EditorActionRequest(after.action, expectedGeneration: after.generation)).succeeded);
-        Assert.Equal(1, DeferredAction.executeCount);
+        Assert.Equal(1, m_actions.deferredCount);
     }
 
     [Fact]

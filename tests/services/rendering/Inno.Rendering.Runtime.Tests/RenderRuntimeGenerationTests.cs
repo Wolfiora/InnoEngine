@@ -35,13 +35,13 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
 
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
-        Assert.Equal(1, DisposablePipeline.createdCount);
-        Assert.Equal(0, DisposablePipeline.disposedCount);
+        Assert.Equal(1, m_pipeline.createdCount);
+        Assert.Equal(0, m_pipeline.disposedCount);
 
         m_types.Rebuild();
         runtime.RenderFrame(0f);
 
-        Assert.Equal(1, DisposablePipeline.disposedCount);
+        Assert.Equal(1, m_pipeline.disposedCount);
 
         runtime.Dispose();
     }
@@ -54,11 +54,11 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             new Inno.Rendering.Runtime.RendererOptions(TestDeviceProxy.Create(out _), new TestDiagnosticSink())
         );
         Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
-        TestRequestProvider.pendingRetirements = 2;
+        m_provider.pendingRetirements = 2;
 
         m_types.Rebuild();
 
-        Assert.Equal(3, TestRequestProvider.retirementAttempts);
+        Assert.Equal(3, m_provider.retirementAttempts);
         Assert.True(runtime.TryActivateDefaultPipeline(new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID }));
     }
 
@@ -78,7 +78,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             )
         ));
         m_types.Rebuild();
-        Assert.Equal(0, TestRequestProvider.retirementAttempts);
+        Assert.Equal(0, m_provider.retirementAttempts);
     }
 
     [Fact]
@@ -98,15 +98,15 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
                 features = [new RenderFeatureConfiguration(PendingFeature.EXTENSION_ID)]
             })
         );
-        PendingFeature.pendingRetirements = 2;
-        DisposablePipeline.pendingRetirements = 1;
+        m_pipeline.pendingFeatureRetirements = 2;
+        m_pipeline.pendingRetirements = 1;
 
         runtime.Dispose();
         runtime.Dispose();
 
-        Assert.Equal(3, PendingFeature.retirementAttempts);
-        Assert.Equal(2, DisposablePipeline.retirementAttempts);
-        Assert.Equal(1, DisposablePipeline.disposedCount);
+        Assert.Equal(3, m_pipeline.featureRetirementAttempts);
+        Assert.Equal(2, m_pipeline.retirementAttempts);
+        Assert.Equal(1, m_pipeline.disposedCount);
         Assert.Equal(1, device.endFrameCount);
         Assert.Throws<ObjectDisposedException>(() => runtime.Submit(CreateRequest("Late", new RenderPipelineAsset())));
     }
@@ -120,15 +120,15 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         );
         var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
-        DisposablePipeline.rejectConfiguration = true;
-        DisposablePipeline.pendingRetirements = 2;
+        m_pipeline.rejectConfiguration = true;
+        m_pipeline.pendingRetirements = 2;
         asset.pipelineState = new SerializedRenderExtensionState(Guid.NewGuid(), [1]);
 
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
 
-        Assert.Equal(3, DisposablePipeline.retirementAttempts);
-        Assert.Equal(1, DisposablePipeline.disposedCount);
-        DisposablePipeline.rejectConfiguration = false;
+        Assert.Equal(3, m_pipeline.retirementAttempts);
+        Assert.Equal(1, m_pipeline.disposedCount);
+        m_pipeline.rejectConfiguration = false;
     }
 
     [Theory]
@@ -144,7 +144,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         IRenderRuntimeReloadTransaction transaction = runtime.BeginExtensionReload();
         transaction.Prepare();
         transaction.Activate();
-        DisposablePipeline.pendingRetirements = 2;
+        m_pipeline.pendingRetirements = 2;
 
         if (commit)
         {
@@ -155,8 +155,8 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             transaction.Rollback();
         }
 
-        Assert.Equal(3, DisposablePipeline.retirementAttempts);
-        Assert.Equal(1, DisposablePipeline.disposedCount);
+        Assert.Equal(3, m_pipeline.retirementAttempts);
+        Assert.Equal(1, m_pipeline.disposedCount);
         runtime.BeginExtensionReload().Rollback();
     }
 
@@ -260,7 +260,7 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         {
             catalogSource = new DotNetAssemblyCatalogSource(typeof(EmptyRenderingKernelTests).Assembly)
         });
-        var types = new TypeCatalog(modules, new ReflectionTypeCatalogSource());
+        TypeCatalog types = CreateCatalog(modules);
         var runtime = new Renderer(
             types,
             new Inno.Rendering.Runtime.RendererOptions(
@@ -270,13 +270,13 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
         );
         var asset = new RenderPipelineAsset { pipelineTypeId = DisposablePipeline.EXTENSION_ID };
         Assert.True(runtime.TryActivateDefaultPipeline(asset));
-        DisposablePipeline.retirementExpired = true;
+        m_pipeline.retirementExpired = true;
         try
         {
             if (duringFrame)
             {
                 asset.pipelineState = new SerializedRenderExtensionState(Guid.NewGuid(), [1]);
-                DisposablePipeline.rejectConfiguration = true;
+                m_pipeline.rejectConfiguration = true;
                 runtime.Submit(CreateRequest("Faulting candidate", asset));
                 Assert.Throws<RetirementTimeoutException>(() => runtime.RenderFrame(0f));
                 Assert.True(device.frameOpen);
@@ -289,21 +289,21 @@ public sealed class RenderRuntimeGenerationTests : RenderRuntimeFixture
             Assert.Throws<InvalidOperationException>(() => runtime.RegisterContributor(new SideEffectContributor()));
             Assert.Throws<InvalidOperationException>(() => runtime.BeginExtensionReload());
             Assert.ThrowsAny<Exception>(() => types.Rebuild());
-            Assert.Equal(1, DisposablePipeline.retirementAttempts);
-            Assert.Equal(0, TestRequestProvider.retirementAttempts);
+            Assert.Equal(1, m_pipeline.retirementAttempts);
+            Assert.Equal(0, m_provider.retirementAttempts);
             Assert.Equal(0, device.endFrameCount);
 
-            DisposablePipeline.retirementExpired = false;
+            m_pipeline.retirementExpired = false;
             Assert.ThrowsAny<RetirementPendingException>(runtime.Dispose);
             Assert.ThrowsAny<RetirementPendingException>(types.Dispose);
             Assert.ThrowsAny<RetirementPendingException>(modules.Dispose);
-            Assert.Equal(1, DisposablePipeline.retirementAttempts);
+            Assert.Equal(1, m_pipeline.retirementAttempts);
             Assert.Equal(0, device.endFrameCount);
         }
         finally
         {
-            DisposablePipeline.retirementExpired = false;
-            DisposablePipeline.rejectConfiguration = false;
+            m_pipeline.retirementExpired = false;
+            m_pipeline.rejectConfiguration = false;
         }
     }
 

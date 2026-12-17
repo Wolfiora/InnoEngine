@@ -12,7 +12,7 @@ using Inno.Scene.Layers;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed partial class EngineAssetIntegrationTests : IDisposable
 {
     private readonly string m_root = Path.Combine(
@@ -51,7 +51,7 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         m_assets.Dispose();
         m_sceneScope.Dispose();
         if (Directory.Exists(m_root))
@@ -172,10 +172,10 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         PrefabInstantiationBehavior spawner = targetScene.CreateObject("Spawner")
             .AddComponent<PrefabInstantiationBehavior>();
         spawner.prefab = prefab;
-        SceneManager.LoadScene(targetScene);
+        World.LoadScene(targetScene);
 
-        SceneManager.Update(0.016f);
-        SceneManager.Update(0.016f);
+        World.Update(0.016f);
+        World.Update(0.016f);
 
         Assert.Equal(2, spawner.instances.Count);
         Assert.Equal(5, targetScene.GetObjects().Count);
@@ -190,7 +190,7 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         }
 
         DestroyScene(sourceScene);
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
     }
 
     [Fact]
@@ -258,11 +258,11 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
 
         Assert.Equal(0, m_assets.UnloadUnusedAssets());
         Assert.True(sourceAsset.IsAlive);
-        SceneManager.UnloadActiveScene();
+        World.UnloadActiveScene();
         Assert.Equal(0, m_assets.UnloadUnusedAssets());
         Assert.True(sourceAsset.IsAlive);
 
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         Assert.Equal(1, m_assets.UnloadUnusedAssets());
         Assert.False(sourceAsset.IsAlive);
     }
@@ -275,7 +275,7 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         Assert.Equal(0, m_assets.UnloadUnusedAssets());
         Assert.True(sourceAsset.IsAlive);
 
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         Assert.Equal(1, m_assets.UnloadUnusedAssets());
         Assert.False(sourceAsset.IsAlive);
     }
@@ -409,8 +409,8 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         GameScene first = loaded.Instantiate(m_fixture.serialization, m_assets);
         GameScene second = loaded.Instantiate(m_fixture.serialization, m_assets);
         DestroyScene(source);
-        SceneManager.LoadScene(first);
-        SceneManager.LoadSceneAdditive(second);
+        World.LoadScene(first);
+        World.LoadSceneAdditive(second);
         return new WeakReference(loaded);
     }
 
@@ -425,7 +425,7 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
         var target = new GameScene("Target");
         _ = loaded.Instantiate(target, m_fixture.serialization, m_assets);
         DestroyScene(source);
-        SceneManager.LoadScene(target);
+        World.LoadScene(target);
         return new WeakReference(loaded);
     }
 
@@ -442,11 +442,11 @@ public sealed partial class EngineAssetIntegrationTests : IDisposable
     {
         if (scene.isLoaded)
         {
-            SceneManager.UnloadScene(scene);
+            World.UnloadScene(scene);
             return;
         }
 
-        SceneManager.LoadScene(scene);
-        SceneManager.UnloadScene(scene);
+        World.LoadScene(scene);
+        World.UnloadScene(scene);
     }
 }

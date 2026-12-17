@@ -8,7 +8,7 @@ public sealed class CycleSecondModule : EditorModule
 {
     protected override void OnStart(EditorContext context)
     {
-        if (ChainDependentModule.startCycle)
+        if (context.services.Get<EditorRuntimeProbe>().startCycle)
         {
             context.modules.Get<ChainDependentModule>();
         }

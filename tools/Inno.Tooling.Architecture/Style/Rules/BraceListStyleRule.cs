@@ -74,17 +74,17 @@ internal sealed class BraceListStyleRule : StyleRule
                 if (node is not (InitializerExpressionSyntax or AnonymousObjectCreationExpressionSyntax)) continue;
                 if (!source.IsFirstOnLine(list.open) || node is AnonymousObjectCreationExpressionSyntax) continue;
                 SyntaxToken owner = list.open.GetPreviousToken();
-                if (!StyleLayout.IsBlank(source.content, owner.Span.End, list.open.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, owner.Span.End, list.open.SpanStart)) continue;
                 TextLine ownerLine = source.Line(owner.Span.End);
                 TextLine braceLine = source.Line(list.open.SpanStart);
                 if (owner.Span.End == ownerLine.End
-                    && ownerLine.End - ownerLine.Start + 1 + braceLine.End - list.open.SpanStart <= StyleLayout.WIDTH
+                    && ownerLine.End - ownerLine.Start + 1 + braceLine.End - list.open.SpanStart <= StyleSource.WIDTH
                 ) {
                     yield return (list, [new StyleEdit(owner.Span.End, list.open.SpanStart, " ")]);
                     continue;
                 }
 
-                List<StyleEdit>? expanded = StyleLayout.Expand(source, list, protectedSpans);
+                List<StyleEdit>? expanded = source.Expand(list, protectedSpans);
                 if (expanded is not null && expanded.Count > 0) yield return (list, expanded);
                 continue;
             }
@@ -97,27 +97,27 @@ internal sealed class BraceListStyleRule : StyleRule
                     source.LineNumber(list.open.SpanStart),
                     source.LineNumber(list.close.SpanStart) - source.LineNumber(list.open.SpanStart) + 1
                 )
-                .Any(line => source.text.Lines[line].End - source.text.Lines[line].Start > StyleLayout.HARD_WIDTH);
+                .Any(line => source.text.Lines[line].End - source.text.Lines[line].Start > StyleSource.HARD_WIDTH);
             if (list.items.Count > 1 && !isWide && list.items.All(static item => IsLiteral(item))) continue;
             SyntaxToken previous = list.open.GetPreviousToken();
             bool opensLine = node is not CollectionExpressionSyntax || node.Parent is EqualsValueClauseSyntax or AssignmentExpressionSyntax;
             if (opensLine && !source.IsFirstOnLine(list.open))
             {
-                if (!StyleLayout.IsBlank(source.content, previous.Span.End, list.open.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, previous.Span.End, list.open.SpanStart)) continue;
                 int indentation = source.Indentation(previous.SpanStart);
                 // After a wrapped '=>' the braces sit at the column of the declaration (M-03).
-                SyntaxToken lineStart = StyleLines.FirstToken(source, source.LineNumber(previous.SpanStart));
+                SyntaxToken lineStart = source.FirstTokenOnLine(source.LineNumber(previous.SpanStart));
                 if (lineStart.IsKind(SyntaxKind.EqualsGreaterThanToken)
                     && lineStart.Parent is ArrowExpressionClauseSyntax
                 ) {
-                    indentation -= StyleLayout.INDENT;
+                    indentation -= StyleSource.INDENT;
                 }
                 yield return (list, [new StyleEdit(previous.Span.End, list.open.SpanStart, "\n" + new string(' ', indentation))]);
                 continue;
             }
 
-            if (StyleLayout.IsExpanded(source, list)) continue;
-            List<StyleEdit>? edits = StyleLayout.Expand(source, list, protectedSpans);
+            if (source.IsExpanded(list)) continue;
+            List<StyleEdit>? edits = source.Expand(list, protectedSpans);
             if (edits is not null && edits.Count > 0) yield return (list, edits);
         }
     }

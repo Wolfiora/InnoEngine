@@ -21,7 +21,20 @@ public sealed partial class InputPlayerBindings
 {
     private const int MAX_BYTES = 256 * 1024;
 
-    private InputPlayerBindings() {}
+    private readonly Dictionary<(string action, string binding), Assignment> m_slots = [];
+
+    private InputPlayerBindings(IReadOnlyList<Assignment> assignments)
+    {
+        ArgumentNullException.ThrowIfNull(assignments);
+        foreach (Assignment assignment in assignments)
+        {
+            if (string.IsNullOrWhiteSpace(assignment.actionID) || string.IsNullOrWhiteSpace(assignment.bindingID)
+                || !m_slots.TryAdd((assignment.actionID, assignment.bindingID), assignment)
+            ) {
+                throw new InvalidOperationException("Player input bindings must target unique, nonempty action and slot IDs.");
+            }
+        }
+    }
 
     /// <summary>
     /// Atomically writes the complete override list to the application's storage sandbox.
@@ -58,7 +71,9 @@ public sealed partial class InputPlayerBindings
         CancellationToken cancellationToken = default
     ) {
         StorageKey key = KeyFor(profile);
-        Apply(profile, assignments, static message => throw new InvalidOperationException(message));
+        profile.Validate();
+        var bindings = new InputPlayerBindings(assignments);
+        bindings.Apply(profile, static message => throw new InvalidOperationException(message));
         byte[] bytes = serialization.Serialize(new Document { assignments = assignments.ToArray() });
         if (bytes.Length > MAX_BYTES)
         {
@@ -111,36 +126,14 @@ public sealed partial class InputPlayerBindings
             throw new InvalidDataException("Player input bindings exceed the override size limit.");
         }
         Document document = serialization.Deserialize<Document>(bytes);
-        return Apply(profile, document.assignments, reportStaleSlot);
+        profile.Validate();
+        return new InputPlayerBindings(document.assignments).Apply(profile, reportStaleSlot);
     }
 
-    private static StorageKey KeyFor(InputActionProfile profile)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        Guid id = profile.identity.persistentID;
-        if (id == Guid.Empty || profile.isMissing)
-        {
-            throw new InvalidOperationException("Player overrides require a deployed Input Action Profile with a persistent identity.");
-        }
-        return new StorageKey($"input/bindings/{id:N}.inno");
-    }
-
-    private static InputActionProfile Apply(
+    private InputActionProfile Apply(
         InputActionProfile profile,
-        IReadOnlyList<Assignment> assignments,
         Action<string> onStaleSlot
     ) {
-        ArgumentNullException.ThrowIfNull(assignments);
-        profile.Validate();
-        var slots = new Dictionary<(string action, string binding), Assignment>();
-        foreach (Assignment assignment in assignments)
-        {
-            if (string.IsNullOrWhiteSpace(assignment.actionID) || string.IsNullOrWhiteSpace(assignment.bindingID)
-                || !slots.TryAdd((assignment.actionID, assignment.bindingID), assignment)
-            ) {
-                throw new InvalidOperationException("Player input bindings must target unique, nonempty action and slot IDs.");
-            }
-        }
         var result = new InputActionProfile
         {
             maps = profile.maps.Select(map => new InputActionMap
@@ -157,7 +150,7 @@ public sealed partial class InputPlayerBindings
             }).ToArray()
         };
         result.Validate();
-        foreach (var slot in slots.Keys)
+        foreach (var slot in m_slots.Keys)
         {
             onStaleSlot($"Stored input assignment '{slot.action}/{slot.binding}' has no authored binding slot.");
         }
@@ -167,7 +160,7 @@ public sealed partial class InputPlayerBindings
             string actionID,
             InputActionBinding binding
         ) {
-            if (slots.Remove((actionID, binding.id), out Assignment assignment))
+            if (m_slots.Remove((actionID, binding.id), out Assignment assignment))
             {
                 binding.deviceID = assignment.deviceID;
                 binding.controlID = assignment.controlID;
@@ -175,6 +168,17 @@ public sealed partial class InputPlayerBindings
             }
             return binding;
         }
+    }
+
+    private static StorageKey KeyFor(InputActionProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        Guid id = profile.identity.persistentID;
+        if (id == Guid.Empty || profile.isMissing)
+        {
+            throw new InvalidOperationException("Player overrides require a deployed Input Action Profile with a persistent identity.");
+        }
+        return new StorageKey($"input/bindings/{id:N}.inno");
     }
 
     /// <summary>

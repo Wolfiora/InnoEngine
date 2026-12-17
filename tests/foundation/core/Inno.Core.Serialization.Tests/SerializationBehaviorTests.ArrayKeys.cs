@@ -102,11 +102,13 @@ public sealed partial class SerializationBehaviorTests
         var identities = new IdentityAllocator();
         var row = new CaptureArrayRow();
         Assert.True(identities.Register(row));
+        int calls = 0;
+        row.state.value = row.state.value with { onWrite = () => calls++ };
         var source = new CaptureArrayRoot { rows = [row], stateful = true };
         SerializationSnapshot before = m_serialization.CaptureSnapshot(source);
-        int calls = CaptureConvertedValueConverter.calls;
+        Assert.Equal(1, calls);
         SerializationSnapshot changed = m_serialization.CaptureSnapshot(source, previous: before);
-        Assert.Equal(calls + 1, CaptureConvertedValueConverter.calls);
+        Assert.Equal(2, calls);
         Assert.Equal(2, row.writes);
         Assert.NotEqual(before.ToArray(), changed.ToArray());
     }

@@ -84,7 +84,7 @@ public sealed class PropertyAnimationTests
         AnimationPlaybackHandle clipHandle;
         using (session.EnterExecutionScope())
         {
-            GameScene scene = SceneManager.LoadNewScene("Animation");
+            GameScene scene = World.LoadNewScene("Animation");
             owner = scene.CreateObject();
             owner.transform.localPosition = new Vector3(0f, 4f, 5f);
             owner.transform.localEulerAnglesXYZDegrees = new Vector3(15f, 0f, 30f);

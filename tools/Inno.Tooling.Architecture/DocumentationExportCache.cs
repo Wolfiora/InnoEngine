@@ -21,8 +21,8 @@ namespace Inno.Tooling.Architecture;
 internal sealed class DocumentationExportCache : IDisposable
 {
     private static readonly string TOOL_IDENTITY = ToolIdentity();
-    private static readonly JsonSerializerOptions JSON = new() { WriteIndented = true, NewLine = "\n" };
 
+    private readonly JsonSerializerOptions m_json = new() { WriteIndented = true, NewLine = "\n" };
     private readonly BuildArtifactManifest m_buildArtifactManifest = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
     private readonly PathBoundary m_paths = new();
@@ -117,7 +117,7 @@ internal sealed class DocumentationExportCache : IDisposable
         try
         {
             Directory.CreateDirectory(Path.Combine(staging, "facts"));
-            File.WriteAllBytes(Path.Combine(staging, "facts", "project.json"), JsonSerializer.SerializeToUtf8Bytes(captured, JSON));
+            File.WriteAllBytes(Path.Combine(staging, "facts", "project.json"), JsonSerializer.SerializeToUtf8Bytes(captured, m_json));
             m_buildArtifactManifest.Write(staging, key, ["facts"]);
             cancellationToken.ThrowIfCancellationRequested();
             Directory.CreateDirectory(Path.GetDirectoryName(directory)!);

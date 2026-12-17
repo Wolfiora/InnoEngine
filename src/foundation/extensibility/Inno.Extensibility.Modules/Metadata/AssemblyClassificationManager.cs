@@ -13,13 +13,21 @@ namespace Inno.Extensibility.Modules;
 /// </remarks>
 internal sealed class AssemblyClassificationManager
 {
-    internal const string KEY = "Inno.Extensibility.Modules.AssemblyClassificationManager";
+    private const string KEY = "Inno.Extensibility.Modules.AssemblyClassificationManager";
+
+    private readonly ClassificationTable m_state = new();
 
     private AssemblyClassificationManager() {}
 
-    internal ClassificationTable state { get; } = new();
+    internal static ClassificationTable Connect()
+    {
+        lock (AppDomain.CurrentDomain)
+        {
+            return (ClassificationTable?)AppContext.GetData(KEY) ?? Acquire().m_state;
+        }
+    }
 
-    internal static AssemblyClassificationManager Acquire()
+    private static AssemblyClassificationManager Acquire()
     {
         lock (AppDomain.CurrentDomain)
         {
@@ -28,7 +36,7 @@ internal sealed class AssemblyClassificationManager
                 throw new InvalidOperationException("The process already owns the AssemblyClassificationManager registration.");
             }
             var owner = new AssemblyClassificationManager();
-            AppContext.SetData(KEY, owner.state);
+            AppContext.SetData(KEY, owner.m_state);
             return owner;
         }
     }

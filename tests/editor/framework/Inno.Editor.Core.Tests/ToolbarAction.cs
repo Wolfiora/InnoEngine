@@ -4,20 +4,17 @@ namespace Inno.Editor.Core.Tests;
 
 [EditorAction("tests.toolbar", "tests/toolbar")]
 [EditorToolbarItem("tests.toolbar", "tests/toolbar", EditorToolbarIcon.Play, "Start Runtime", activeIcon: EditorToolbarIcon.Stop)]
-public sealed class ToolbarAction : EditorAction
+public sealed class ToolbarAction(EditorActionProbe probe) : EditorAction
 {
-    public static bool isChecked;
-    public static int executeCount;
-
     protected override EditorActionPresentation Describe(EditorActionContext context)
-        => new(true, isChecked, isChecked ? "Stop Runtime" : "Start Runtime");
+        => new(true, probe.isChecked, probe.isChecked ? "Stop Runtime" : "Start Runtime");
 
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
     protected override EditorActionResult Execute(EditorActionContext context)
     {
-        executeCount++;
+        probe.toolbarCount++;
         return EditorActionResult.Success();
     }
 }

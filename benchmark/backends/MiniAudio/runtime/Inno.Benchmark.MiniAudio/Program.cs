@@ -6,15 +6,17 @@ using Inno.Native.LibraryLoading;
 
 namespace Inno.Benchmark.MiniAudio;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
     private static int Main(string[] args)
-        => BenchmarkRunner.Run(typeof(Program).Assembly, args, new Dictionary<string, Action<ProbeReport>>
+    {
+        var probes = new Dictionary<string, Action<ProbeReport>>(StringComparer.Ordinal)
         {
-            ["processor-buffer"] = ProcessorBufferProbe.Measure
-        }, Available);
+            ["processor-buffer"] = OfflineAudioBenchmarks.MeasureProbe
+        };
+
+        return new BenchmarkRunner(typeof(Program).Assembly).Run(args, probes, Available);
+    }
 
     private static bool Available()
     {
@@ -24,9 +26,9 @@ internal sealed class Program
             _ = loader.FindNativeLibrary("miniaudio-release");
             return true;
         }
-        catch (IOException error)
+        catch (IOException exception)
         {
-            Console.Error.WriteLine("Unavailable: " + error.Message);
+            Console.Error.WriteLine("Unavailable: " + exception.Message);
             return false;
         }
     }

@@ -53,7 +53,7 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
     /// <summary>
     /// Gets the non-zero logical device generation.
     /// </summary>
-    public uint generation { get; }
+    public override uint generation { get; }
 
     /// <summary>
     /// Gets <see cref="AudioDeviceState.Muted"/> until this device is disposed.
@@ -99,7 +99,7 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
         }
         ulong id = m_nextIdentity++;
         m_clips.Add(id, descriptor);
-        return CreateClipHandle(id, generation);
+        return CreateClipHandle(id);
     }
 
     AudioClipState IAudioDevice.GetClipState(AudioClipHandle clip)
@@ -160,7 +160,7 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
                 scheduledDspTime ?? m_dspTime
             )
         );
-        return CreateVoiceHandle(id, generation);
+        return CreateVoiceHandle(id);
     }
 
     bool IAudioDevice.Stop(AudioDeviceVoiceHandle voice) => CompleteVoice(voice, AudioCompletionReason.Stopped);
@@ -246,7 +246,7 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
         }
         ulong identity = m_nextIdentity++;
         m_buses.Add(identity, new BusRecord(id, parentIdentity.value));
-        return CreateBusHandle(identity, generation);
+        return CreateBusHandle(identity);
     }
 
     bool IAudioDevice.DestroyBus(AudioBusHandle bus)
@@ -313,7 +313,7 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
         }
         ulong id = m_nextIdentity++;
         m_listeners.Add(id, new ListenerRecord(state));
-        return CreateListenerHandle(id, generation);
+        return CreateListenerHandle(id);
     }
 
     bool IAudioDevice.SetListener(
@@ -358,7 +358,7 @@ public sealed class MutedAudioDevice : AudioDevice, IAudioDevice
             {
                 voice.state = AudioPlaybackState.Completed;
                 m_completions.Enqueue(
-                    new AudioDeviceCompletion(CreateVoiceHandle(id, generation), AudioCompletionReason.NaturalEnd)
+                    new AudioDeviceCompletion(CreateVoiceHandle(id), AudioCompletionReason.NaturalEnd)
                 );
             }
             else if (voice.loop && voice.duration > 0d && voice.position >= voice.duration)

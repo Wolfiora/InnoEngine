@@ -7,11 +7,13 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal sealed class DocumentationXml
-{
-    private DocumentationXml() {}
+internal sealed record DocumentationXml(
+    string[] summaries,
+    string body
+) {
+    internal string summary => string.Join("\n\n", summaries);
 
-    internal static DocumentationXmlContent Read(string xml)
+    internal static DocumentationXml Read(string xml)
     {
         if (string.IsNullOrWhiteSpace(xml)) return new(["No XML description is available."], string.Empty);
         using XmlReader reader = XmlReader.Create(
@@ -178,11 +180,4 @@ internal sealed class DocumentationXml
             ))
         ) + "\n\n";
     }
-}
-
-internal sealed record DocumentationXmlContent(
-    string[] summaries,
-    string body
-) {
-    internal string summary => string.Join("\n\n", summaries);
 }

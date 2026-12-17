@@ -17,7 +17,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(PrefabInstanceInfo), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(PrefabAsset), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(SceneAsset), ScriptingApiScope.Runtime)]
-[assembly: ScriptingApiExport(typeof(SceneManager), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(World), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(Transform), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GameLayer), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(GameLayerDefinition), ScriptingApiScope.Runtime)]

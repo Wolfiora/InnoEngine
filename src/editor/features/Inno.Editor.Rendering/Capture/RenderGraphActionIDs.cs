@@ -3,7 +3,7 @@ namespace Inno.Editor.Rendering;
 /// <summary>
 /// Identifies render graph operations independent of the workspace presentation.
 /// </summary>
-public sealed class RenderGraphActionIDs
+public static class RenderGraphActionIDs
 {
     /// <summary>
     /// Requests a capture of the next final graph built by the Editor rendering host.

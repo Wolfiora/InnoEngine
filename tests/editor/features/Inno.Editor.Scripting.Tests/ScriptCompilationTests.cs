@@ -348,9 +348,9 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     foreach (FixtureSceneComponent component in GetComponents<FixtureSceneComponent>())
                     {
                         if (component.identity.runtimeIdentity is { } live &&
-                            ReferenceEquals(component, SceneManager.FindCommitted<FixtureSceneComponent>(live)) &&
+                            ReferenceEquals(component, World.FindCommitted<FixtureSceneComponent>(live)) &&
                             ReferenceEquals(component.gameObject,
-                                SceneManager.FindCommitted<GameObject>(component.gameObject.identity.persistentID)))
+                                World.FindCommitted<GameObject>(component.gameObject.identity.persistentID)))
                         {
                             component.value++;
                         }
@@ -1660,13 +1660,13 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             .Where(File.Exists)
             .SelectMany(path => XDocument.Load(path).Descendants("member"))
             .ToArray();
-        XElement manager = Assert.Single(members.Where(member => member.Attribute("name")?.Value == "T:InnoEngine.Scene.SceneManager"));
+        XElement manager = Assert.Single(members.Where(member => member.Attribute("name")?.Value == "T:InnoEngine.Scene.World"));
         Assert.Contains("scene operations", manager.Element("summary")!.Value, StringComparison.Ordinal);
         Assert.Contains(manager.Descendants("see"), reference => reference.Attribute("cref")?.Value == "T:InnoEngine.Scene.SceneWorld");
         Assert.Contains(
             members,
             member => (
-                member.Attribute("name")?.Value == "P:InnoEngine.Scene.SceneManager.activeScene"
+                member.Attribute("name")?.Value == "P:InnoEngine.Scene.World.activeScene"
                 && member.Element("summary")?.Value.Contains("active scene", StringComparison.Ordinal) == true
             )
         );

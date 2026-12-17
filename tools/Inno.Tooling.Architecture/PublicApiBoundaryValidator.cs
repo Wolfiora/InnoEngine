@@ -21,7 +21,7 @@ internal sealed class PublicApiBoundaryValidator
         CancellationToken cancellationToken = default
     ) {
         Project[] projects = new[] { "entry", "src", "backends", "platforms", "build" }
-            .SelectMany(folder => RepositorySourceInventory.Files(Path.Combine(root, folder), "*.csproj"))
+            .SelectMany(folder => new RepositorySourceInventory(Path.Combine(root, folder)).Projects())
             .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
             // Binding extensions run only while generating source; they are not runtime or solution assemblies.
             .Where(path => !path.Split(Path.DirectorySeparatorChar).Contains("Bindings", StringComparer.Ordinal))
@@ -92,7 +92,7 @@ internal sealed class PublicApiBoundaryValidator
             else if (project.product)
             {
                 // Foreign product SDKs are not needed to audit the public composition contract.
-                SyntaxTree[] sources = RepositorySourceInventory.Files(Path.GetDirectoryName(project.path)!, "*.cs")
+                SyntaxTree[] sources = new RepositorySourceInventory(Path.GetDirectoryName(project.path)!).Files("*.cs")
                     .Select(path => CSharpSyntaxTree.ParseText(File.ReadAllText(path), path: path))
                     .ToArray();
                 assembly = CSharpCompilation.Create(

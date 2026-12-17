@@ -46,7 +46,7 @@ internal sealed class DocumentationExportPlan
         {
             throw new ArgumentException("Unsupported API export configuration.");
         }
-        string[] projects = RepositorySourceInventory.Projects(root).Where(project =>
+        string[] projects = new RepositorySourceInventory(root).Projects().Where(project =>
         {
             string relative = Path.GetRelativePath(root, project).Replace('\\', '/');
             return (relative.StartsWith("src/", StringComparison.Ordinal) || relative.StartsWith("build/", StringComparison.Ordinal))

@@ -353,7 +353,7 @@ public sealed class CSharp14ScriptingTests
     public void SourceDocumentationContentSelectsANewReferenceGeneration()
     {
         // This suite is serial. Only its own deployed XML sidecar is changed, and it is restored on failure.
-        string source = Path.ChangeExtension(typeof(SceneManager).Assembly.Location, ".xml");
+        string source = Path.ChangeExtension(typeof(World).Assembly.Location, ".xml");
         Assert.StartsWith(Path.GetFullPath(AppContext.BaseDirectory), Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
         byte[] original = File.ReadAllBytes(source);
         DateTime timestamp = File.GetLastWriteTimeUtc(source);
@@ -364,7 +364,7 @@ public sealed class CSharp14ScriptingTests
             XDocument document = XDocument.Parse(Encoding.UTF8.GetString(original));
             XElement member = document.Root!.Element("members")!
                 .Elements("member")
-                .Single(value => (string?)value.Attribute("name") == "T:Inno.Scene.SceneManager");
+                .Single(value => (string?)value.Attribute("name") == "T:Inno.Scene.World");
             member.SetElementValue("summary", "Documentation generation Alpha.");
             document.Save(source);
             fixture.compiler.GenerateProjectFiles();
@@ -382,8 +382,8 @@ public sealed class CSharp14ScriptingTests
             Assert.Equal(frozen, File.ReadAllBytes(first));
             XElement origin = XDocument.Load(second).Root!.Element("provenance")!
                 .Elements("type")
-                .Single(value => (string?)value.Attribute("source") == "T:Inno.Scene.SceneManager");
-            Assert.Equal("T:InnoEngine.Scene.SceneManager", (string?)origin.Attribute("id"));
+                .Single(value => (string?)value.Attribute("source") == "T:Inno.Scene.World");
+            Assert.Equal("T:InnoEngine.Scene.World", (string?)origin.Attribute("id"));
         }
         finally
         {

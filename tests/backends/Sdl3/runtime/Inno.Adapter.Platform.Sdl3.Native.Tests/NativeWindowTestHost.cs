@@ -4,9 +4,9 @@ using Inno.Testing.Processes;
 
 namespace Inno.Adapter.Platform.Sdl3.Native.Tests;
 
-internal sealed class NativeWindowTestHost
+internal sealed class NativeWindowTestHost : NativeContractHost
 {
-    private static readonly IReadOnlyDictionary<string, Action> CONTRACTS = new Dictionary<string, Action>
+    protected override IReadOnlyDictionary<string, Action> contracts { get; } = new Dictionary<string, Action>
     {
         ["TextEntryTests.HostOwnsNativeActivationCaretReplacementAndFocusLoss"] = () => new TextEntryTests().HostOwnsNativeActivationCaretReplacementAndFocusLoss(),
         ["GamepadTests.VirtualConnectionsOwnIndependentNativeHandlesAndOrderedValues"] = () => new GamepadTests().VirtualConnectionsOwnIndependentNativeHandlesAndOrderedValues(),
@@ -39,11 +39,8 @@ internal sealed class NativeWindowTestHost
         )
     };
 
-    private static readonly NativeContractHost HOST = new(typeof(NativeWindowTestHost).Assembly.Location, CONTRACTS);
+    internal static bool RunIfRequired(string contract)
+        => RunIfRequired(typeof(NativeWindowTestHost).Assembly, contract);
 
-    private NativeWindowTestHost() {}
-
-    internal static bool RunIfRequired(string contract) => HOST.RunIfRequired(contract);
-
-    private static int Main(string[] arguments) => HOST.Execute(arguments);
+    private static int Main(string[] arguments) => new NativeWindowTestHost().Execute(arguments);
 }

@@ -5,13 +5,13 @@ using Inno.Core.Identity;
 namespace Inno.Scene;
 
 /// <summary>
-/// Provides Unity-style scene operations by resolving the world in the current runtime execution context.
+/// Provides scene operations for the world bound to the current runtime execution context.
 /// </summary>
 /// <remarks>
 /// This façade owns no mutable scene state. Engine internals should depend on a concrete <see cref="SceneWorld"/>
 /// and only script-facing code should use this type.
 /// </remarks>
-public static class SceneManager
+public static class World
 {
     /// <summary>
     /// Gets the active scene in the current runtime session.

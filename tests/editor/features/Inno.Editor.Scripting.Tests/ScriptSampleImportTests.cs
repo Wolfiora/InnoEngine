@@ -286,7 +286,9 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         using var fixture = new ScriptingFixture(WriteSamplePlugin);
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         WaitForInitialScriptCompilation(fixture, runtime, scripting);
         Assert.True(
             fixture.assets.TryGetFileSystemEntry(new AssetPath(new AssetSourceID("tests.samples"), "~Starter"), out AssetFileEntry sample)
@@ -323,10 +325,11 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         using var fixture = new ScriptingFixture(WriteSamplePlugin);
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         WaitForInitialScriptCompilation(fixture, runtime, scripting);
         using var control = new ControlledSampleSourceRewriter.Control();
-        ControlledSampleSourceRewriter.current = control;
         try
         {
             Assert.True(
@@ -365,7 +368,6 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         finally
         {
             control.release.Set();
-            ControlledSampleSourceRewriter.current = null;
             Assert.True(
                 SpinWait.SpinUntil(() =>
                 {

@@ -14,6 +14,7 @@ namespace Inno.Build.Toolchains;
 
 internal sealed class NativeInputReadCache
 {
+    private readonly JobResourceClient m_jobs = new();
     private readonly NativeBuildInputState m_state;
     private readonly string m_phase;
     private readonly Dictionary<string, IReadOnlyList<(string relative, string physical)>> m_roots;
@@ -117,7 +118,7 @@ internal sealed class NativeInputReadCache
             }
             else if (pending.Count > 1)
             {
-                JobResourceManager.instance.ForEach(
+                m_jobs.ForEach(
                     Enumerable.Range(0, pending.Count),
                     new ParallelOptions
                     {

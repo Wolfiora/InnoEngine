@@ -83,7 +83,6 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         });
         var rendering = new PreviewRenderingHost();
         using var inputs = new EditorViewportInputs(_ => 7);
-        PreviewViewportContributor.names.Clear();
         using var audio = new EditorAudioHost(
             fixture.host.types,
             fixture.assets,
@@ -129,7 +128,9 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             ]
         }, rendering, inputs, new EditorPlayModeLoop { execution = worker }, play, audio);
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         ScriptCompilationResult initial = AwaitCompilation(previousResult: null);
         Assert.True(initial.success, FormatDiagnostics(initial));
         using EditorActionClient client = runtime.interactions.CreateClient();
@@ -150,7 +151,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(previews.TryGetOutput(Assert.Single(previews.Capture()).id, out EditorPreviewHandle output));
         Assert.Equal(320, output.pixelWidth);
         string viewportID = Assert.Single(rendering.submitted);
-        Assert.Equal("Tick 1", PreviewViewportContributor.names[viewportID]);
+        Assert.Equal("Tick 1", rendering.sceneNames[viewportID]);
         VerifyCapture(fixture, runtime, client, previews, rendering, scene);
         (scene, viewportID) = VerifyCaptureRetirement(fixture, runtime, client, previews, rendering, scene);
         inputs.BeginFrame();
@@ -217,7 +218,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STEP, [restored.scene])).succeeded);
         Assert.Equal("Tick 2", Assert.Single(previews.Capture()).name);
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, [restored.scene])).succeeded);
-        VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews);
+        VerifyOrdinaryPlayRetirement(fixture, runtime, client, previews, rendering);
 
         ScriptCompilationResult AwaitCompilation(ScriptCompilationResult? previousResult)
         {
@@ -334,7 +335,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         EditorObjectReference source;
         using (fixture.editorSession.EnterExecutionScope())
         {
-            source = EditorObjectReference.Capture(Assert.IsType<GameScene>(SceneManager.activeScene));
+            source = EditorObjectReference.Capture(Assert.IsType<GameScene>(World.activeScene));
         }
         EditorObjectReference sameClient = Start(client, source);
         Assert.Equal(EditorActionStatus.Unavailable, client.Execute(Capture(sameClient)).status);
@@ -535,7 +536,8 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         ScriptingFixture fixture,
         EditorInteractionRuntime runtime,
         EditorActionClient client,
-        IEditorPreviewSessions previews
+        IEditorPreviewSessions previews,
+        PreviewRenderingHost rendering
     ) {
         IEditorInteractionHost actions = runtime.interactions;
         Assert.True(actions.TryGetModule(out IEditorAuthoring? extension));
@@ -591,10 +593,10 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
             Assert.Equal(EditorPlayModeState.Editing, playMode!.state);
             Assert.True(actions.TryGetModule(out IEditorGameScenePresentation? scenes));
             Assert.True(actions.TryGetModule(out EditorRenderingModule? renderer));
-            int before = EditSceneContributor.builds;
+            int before = rendering.editBuilds;
             renderer!.SetContentScope("scene-view", scenes!.Capture());
             Assert.True(renderer.TrySubmit(new EditorViewportKindID("inno.editor.viewport.scene"), "scene-view", 320, 200, out _));
-            Assert.Equal(before + 1, EditSceneContributor.builds);
+            Assert.Equal(before + 1, rendering.editBuilds);
             renderer.Release("scene-view");
         }
     }
@@ -606,7 +608,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         IEditorPreviewSessions previews
     ) {
         using IDisposable execution = fixture.editorSession.EnterExecutionScope();
-        GameScene source = SceneManager.LoadNewSceneAdditive("Panel source");
+        GameScene source = World.LoadNewSceneAdditive("Panel source");
         AttachSystem(source, runtime.interactions);
         runtime.interactions.SetSelection(source);
         Assert.True(runtime.interactions.For("editor/global").Execute("editor/open-panel", "tests.preview-panel").succeeded);
@@ -634,7 +636,7 @@ public sealed class PreviewPluginTests : ScriptingPipelineFixture
         GameScene source;
         using (fixture.editorSession.EnterExecutionScope())
         {
-            source = SceneManager.LoadNewScene("Editing");
+            source = World.LoadNewScene("Editing");
             AttachSystem(source, actions);
         }
         EditorActionResult created = client.Execute(

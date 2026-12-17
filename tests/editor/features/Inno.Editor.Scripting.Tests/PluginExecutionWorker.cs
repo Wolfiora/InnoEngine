@@ -212,14 +212,14 @@ internal sealed class PluginExecutionWorker(
         using IDisposable scope = session.EnterExecutionScope();
         TypeCacheSnapshot catalog = host.types.current;
         Type[] pluginTypes = [.. catalog.types.Select(reference => reference.Resolve(catalog))];
-        GameScene scene = SceneManager.LoadNewScene("Plugin scene");
+        GameScene scene = World.LoadNewScene("Plugin scene");
         GameObject owner = scene.CreateObject("Plugin owner");
         GameBehavior component = owner.AddComponent(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneComponent"));
         GameSystem system = scene.AddSystem(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneSystem"));
 
         session.Tick(deltaTime);
 
-        Assert.Same(system, SceneManager.FindCommitted<GameSystem>(system.identity.persistentID));
+        Assert.Same(system, World.FindCommitted<GameSystem>(system.identity.persistentID));
         SerializedProperty value = Assert.Single(host.serialization.GetProperties(component), property => property.name == "value");
         Assert.Equal(1, Assert.IsType<int>(value.GetValue()));
     }
@@ -270,7 +270,7 @@ internal sealed class PluginExecutionWorker(
             {
                 using IDisposable scope = sessions[index].EnterExecutionScope();
                 using IDisposable lookup = assetContext.EnterScope(assets);
-                GameScene scene = SceneManager.LoadNewScene(commands[index]);
+                GameScene scene = World.LoadNewScene(commands[index]);
                 scene.AddSystem(system);
                 sessions[index].Tick(0.01f);
                 commands[index] = scene.name;
@@ -329,7 +329,7 @@ internal sealed class PluginExecutionWorker(
         EventInputSource input
     ) {
         using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("input");
+        GameScene scene = World.LoadNewScene("input");
         TypeCacheSnapshot types = host.types.current;
         Type system = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "InputSystem");
         scene.AddSystem(system);
@@ -363,7 +363,7 @@ internal sealed class PluginExecutionWorker(
         using IDisposable scope = session.EnterExecutionScope();
         TypeCacheSnapshot types = host.types.current;
         Type driver = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "AnimationDriver");
-        GameObject owner = SceneManager.LoadNewScene("Animation").CreateObject("Before");
+        GameObject owner = World.LoadNewScene("Animation").CreateObject("Before");
         owner.AddComponent(driver);
         session.Tick(0.1f);
         File.WriteAllLines(trace + ".results", [owner.name]);

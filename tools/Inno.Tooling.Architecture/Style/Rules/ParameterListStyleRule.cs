@@ -42,13 +42,13 @@ internal sealed class ParameterListStyleRule : StyleRule
             if (spans.Any(outer => outer.Contains(span))) continue;
             if (expand)
             {
-                List<StyleEdit>? listEdits = StyleLayout.Expand(source, list, protectedSpans);
+                List<StyleEdit>? listEdits = source.Expand(list, protectedSpans);
                 if (listEdits is null) continue;
                 edits.AddRange(listEdits);
             }
             else
             {
-                string? joined = StyleLayout.Join(source, list.open, list.close);
+                string? joined = source.Join(list.open, list.close);
                 if (joined is null) continue;
                 edits.Add(new StyleEdit(span.Start, span.End, joined));
             }
@@ -72,14 +72,14 @@ internal sealed class ParameterListStyleRule : StyleRule
             bool multiLine = source.LineNumber(list.open.SpanStart) != source.LineNumber(list.close.SpanStart);
             if (list.items.Count >= 2)
             {
-                if (!StyleLayout.IsExpanded(source, list)) yield return (list, true);
+                if (!source.IsExpanded(list)) yield return (list, true);
             }
             else if (multiLine)
             {
                 // The hard line limit (F-04) outranks the one-line form of a single parameter.
-                string? joined = StyleLayout.Join(source, list.open, list.close);
+                string? joined = source.Join(list.open, list.close);
                 int tail = source.Line(list.close.SpanStart).End - list.close.Span.End;
-                if (joined is null || source.Column(list.open.SpanStart) + joined.Length + tail > StyleLayout.HARD_WIDTH)
+                if (joined is null || source.Column(list.open.SpanStart) + joined.Length + tail > StyleSource.HARD_WIDTH)
                 {
                     continue;
                 }

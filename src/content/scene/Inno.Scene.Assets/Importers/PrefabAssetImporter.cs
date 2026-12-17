@@ -15,7 +15,7 @@ namespace Inno.Scene.Assets.Importers;
 [AssetImporter("inno.engine.prefab")]
 internal sealed class PrefabAssetImporter : AssetImporter<PrefabAsset>
 {
-    private static readonly IReadOnlyList<string> EXTENSIONS = new[] { ".iprefab" };
+    private static readonly IReadOnlyList<string> EXTENSIONS = [".iprefab"];
 
     /// <summary>
     /// Gets the normalized source extensions accepted by this importer.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -16,9 +17,16 @@ internal sealed partial class NamingStyleRule : StyleRule
     private const string ID = "NM-02";
     private const string PREFIX = "NM-";
 
-    private static readonly string[] CONTRACT_ATTRIBUTES = ["DllImport", "LibraryImport", "UnmanagedCallersOnly", "JSImport", "JSExport"];
+    private static readonly ImmutableArray<string> CONTRACT_ATTRIBUTES =
+    [
+        "DllImport",
+        "LibraryImport",
+        "UnmanagedCallersOnly",
+        "JSImport",
+        "JSExport"
+    ];
 
-    private static readonly string[] WIRE_ATTRIBUTES =
+    private static readonly ImmutableArray<string> WIRE_ATTRIBUTES =
     [
         "SerializableProperty",
         "JsonPropertyName",
@@ -27,7 +35,7 @@ internal sealed partial class NamingStyleRule : StyleRule
     ];
 
     // Members that reflection-based JSON models and the engine serializer persist without a marking attribute.
-    private static readonly string[] WIRE_NAMES = ["logicalId", "pageId", "processId", "productId", "rootId", "stableTypeId"];
+    private static readonly ImmutableArray<string> WIRE_NAMES = ["logicalId", "pageId", "processId", "productId", "rootId", "stableTypeId"];
 
     internal override string id => ID;
 

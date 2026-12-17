@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -16,24 +18,29 @@ namespace Inno.Tooling.Architecture;
 /// </summary>
 public sealed partial class ArchitectureValidator
 {
-    private static readonly string[] PRODUCTION_ROOTS = ["entry", "src", "backends", "platforms", "build", "tools"];
+    internal static readonly ImmutableArray<string> SUPPORT_ROOTS = ["tests", "benchmark"];
+    private static readonly ImmutableArray<string> PRODUCTION_ROOTS = ["entry", "src", "backends", "platforms", "build", "tools"];
 
-    private static readonly HashSet<string> IGNORED_DIRECTORIES = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "bin",
-        "obj",
-        "dependencies",
-        "Generated"
-    };
+    private static readonly FrozenSet<string> IGNORED_DIRECTORIES = FrozenSet.ToFrozenSet(
+        [
+            "bin",
+            "obj",
+            "dependencies",
+            "Generated"
+        ],
+        StringComparer.OrdinalIgnoreCase
+    );
 
-    private static readonly HashSet<string> FORBIDDEN_DIRECTORY_NAMES = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Legacy",
-        "Compatibility",
-        "Migration",
-        "Former",
-        "Deprecated"
-    };
+    private static readonly FrozenSet<string> FORBIDDEN_DIRECTORY_NAMES = FrozenSet.ToFrozenSet(
+        [
+            "Legacy",
+            "Compatibility",
+            "Migration",
+            "Former",
+            "Deprecated"
+        ],
+        StringComparer.OrdinalIgnoreCase
+    );
 
     private readonly CSharpStyleValidator m_style = new();
     private readonly PublicApiDocumentationValidator m_documentation = new();
@@ -245,30 +252,27 @@ public sealed partial class ArchitectureValidator
         var validator = new ArchitectureValidator();
         if (!metadataOnly)
         {
-        foreach (string rootName in PRODUCTION_ROOTS)
-        {
-            string root = Path.Combine(repositoryRoot, rootName);
-            if (!Directory.Exists(root))
+            foreach (string rootName in PRODUCTION_ROOTS)
             {
-                continue;
+                string root = Path.Combine(repositoryRoot, rootName);
+                if (!Directory.Exists(root))
+                {
+                    continue;
+                }
+                ValidateDirectories(repositoryRoot, root, failures);
+                validator.ValidateSources(
+                    repositoryRoot,
+                    root,
+                    failures,
+                    documentationModels,
+                    sourceTrees,
+                    sourceOnly,
+                    selectedSources: selectedSources,
+                    suppressions: suppressions
+                );
             }
-            ValidateDirectories(repositoryRoot, root, failures);
-            validator.ValidateSources(
-                repositoryRoot,
-                root,
-                failures,
-                documentationModels,
-                sourceTrees,
-                sourceOnly,
-                selectedSources: selectedSources,
-                suppressions: suppressions
-            );
-        }
-        }
 
-        if (!metadataOnly)
-        {
-            validator.ValidateTestStyle(repositoryRoot, failures, selectedSources, suppressions);
+            validator.ValidateSupportStyle(repositoryRoot, failures, selectedSources, suppressions);
             new UsingPolicyValidator().Validate(repositoryRoot, failures, sourceTrees);
             ValidateProjectReferences(repositoryRoot, failures);
             ValidateProductionSolutionFolders(repositoryRoot, failures);
@@ -305,7 +309,7 @@ public sealed partial class ArchitectureValidator
         if (metadataOnly)
         {
             IEnumerable<string> projects = apiProjects.Count == 0
-                ? PRODUCTION_ROOTS.SelectMany(root => RepositorySourceInventory.Files(Path.Combine(repositoryRoot, root), "*.csproj"))
+                ? PRODUCTION_ROOTS.SelectMany(root => new RepositorySourceInventory(Path.Combine(repositoryRoot, root)).Projects())
                 : apiProjects.Select(project => Path.GetFullPath(project, repositoryRoot));
             foreach (string project in projects.Where(
                 project => !Relative(repositoryRoot, project).StartsWith("tests/", StringComparison.Ordinal)
@@ -371,14 +375,14 @@ public sealed partial class ArchitectureValidator
         return sources;
     }
 
-    // Test sources follow the style rulebook; the production contracts below do not apply to them.
-    private void ValidateTestStyle(
+    // Tests and benchmarks follow the same style rules and have separate API contracts.
+    private void ValidateSupportStyle(
         string repositoryRoot,
         ICollection<string> failures,
         IReadOnlySet<string>? selectedSources,
         ICollection<StyleSuppression> suppressions
     ) {
-        foreach (string path in EnumerateFiles(Path.Combine(repositoryRoot, "tests"), "*.cs"))
+        foreach (string path in SUPPORT_ROOTS.SelectMany(name => EnumerateFiles(Path.Combine(repositoryRoot, name), "*.cs")))
         {
             string relative = Relative(repositoryRoot, path);
             if (selectedSources is null || selectedSources.Contains(relative))
@@ -1161,12 +1165,12 @@ public sealed partial class ArchitectureValidator
         }
     }
 
-    private static IEnumerable<string> EnumerateDirectories(string root) => RepositorySourceInventory.Directories(root);
+    private static IEnumerable<string> EnumerateDirectories(string root) => new RepositorySourceInventory(root).Directories();
 
     private static IEnumerable<string> EnumerateFiles(
         string root,
         string pattern
-    ) => RepositorySourceInventory.Files(root, pattern);
+    ) => new RepositorySourceInventory(root).Files(pattern);
 
     private static bool IsIgnoredPath(string path) => path.Split(Path.DirectorySeparatorChar).Any(IGNORED_DIRECTORIES.Contains);
 

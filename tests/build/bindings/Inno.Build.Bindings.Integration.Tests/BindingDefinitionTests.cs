@@ -10,6 +10,7 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class BindingDefinitionTests : IDisposable
 {
+    private readonly BindingTestProfile m_profile = new();
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoBindingDefinition", Guid.NewGuid().ToString("N"));
 
     public BindingDefinitionTests()
@@ -36,7 +37,7 @@ public sealed class BindingDefinitionTests : IDisposable
             bindingDefinition: "bindings.props"
         );
         var request = new NativeBindingGenerationRequest([descriptor], "fixture", NativeBindingOutputMode.HostSource);
-        await Assert.ThrowsAsync<InvalidDataException>(async () => await BindingTestProfiles.Generator()
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await m_profile.CreateGenerator()
             .GenerateAsync(new NativeBuildContext(m_root, "release"), request, CancellationToken.None));
         Assert.False(Directory.Exists(Path.Combine(m_root, "obj")));
     }
@@ -58,7 +59,7 @@ public sealed class BindingDefinitionTests : IDisposable
             "unknown",
             NativeBindingOutputMode.TargetArtifacts
         );
-        await Assert.ThrowsAsync<NotSupportedException>(async () => await BindingTestProfiles.Generator()
+        await Assert.ThrowsAsync<NotSupportedException>(async () => await m_profile.CreateGenerator()
             .GenerateAsync(new NativeBuildContext(m_root, "release"), request, CancellationToken.None));
         Assert.False(Directory.Exists(Path.Combine(m_root, "obj")));
     }

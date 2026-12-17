@@ -15,6 +15,7 @@ namespace Inno.Build.Toolchains;
 /// </summary>
 public sealed class ToolchainEnvironment
 {
+    private readonly JobResourceClient m_jobs = new();
     private readonly bool? m_allowParallelism;
 
     /// <summary>
@@ -602,7 +603,7 @@ public sealed class ToolchainEnvironment
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
-        await using OwnedProcess child = await JobResourceManager.instance.StartToolProcessAsync(
+        await using OwnedProcess child = await m_jobs.StartToolProcessAsync(
             start,
             m_allowParallelism ?? Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase),
             cancellationToken: cancellationToken

@@ -7,14 +7,10 @@ using Inno.Core.IO;
 
 namespace Inno.Tooling.Documentation.Indexing;
 
-internal sealed class DocumentationApiFacts
+internal sealed class DocumentationApiFacts(string root)
 {
-    private DocumentationApiFacts() {}
-
-    internal static IReadOnlyDictionary<string, DocumentationApiFact[]> Read(
-        string root,
-        DocumentationBinding binding
-    ) {
+    internal IReadOnlyDictionary<string, DocumentationApiFact[]> Read(DocumentationBinding binding)
+    {
         string inventoryPath = Resolve(root, binding.projectManifest);
         byte[] inventoryBytes = File.ReadAllBytes(inventoryPath);
         if (DocumentationMarkdown.Hash(inventoryBytes) != binding.projectManifestIdentity)

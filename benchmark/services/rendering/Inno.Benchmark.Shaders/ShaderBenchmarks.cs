@@ -1,10 +1,11 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
 using Inno.Benchmark.Rendering.Fixtures;
+using Inno.Benchmark.Runner;
 using Inno.Benchmark.Services;
 using Inno.Build.Toolchains.Bgfx.Tools;
 using Inno.Core.Collections;
@@ -52,7 +53,7 @@ public class ShaderBenchmarks
         m_stage = Lower();
         m_toolchain = new CountingShaderToolchain();
         m_warmCompiler = new ShaderCompiler(m_toolchain);
-        m_target = m_warmCompiler.CreateTarget(BenchmarkGraphicsCapabilities.Create());
+        m_target = m_warmCompiler.CreateTarget(CountingRenderDevice.CreateCapabilities());
         _ = m_warmCompiler.CompileAsync(m_stage, m_target).AsTask().GetAwaiter().GetResult();
         m_encodedGraph = m_graphCodec.Encode(m_graph, m_services.serialization);
     }
@@ -83,19 +84,13 @@ public class ShaderBenchmarks
         GraphDocument graph = m_graphCodec.Decode(m_encodedGraph, m_services.serialization);
         ShaderGraphLoweringRequest request = Request(
             graph,
-            System.Linq.Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("source")),
-            System.Linq.Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("color")),
+            Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("source")),
+            Enumerable.First(graph.nodes, static node => node.id == new GraphNodeID("color")),
             m_module
         );
         ShaderIrStage stage = Stage(m_catalog.Lower(request, m_services.serialization, SerializationContext.empty));
         return m_warmCompiler.CompileAsync(stage, m_target).AsTask().GetAwaiter().GetResult().bytes.Length;
     }
-
-    internal CountingShaderToolchain toolchain => m_toolchain;
-    internal ShaderIrStage stage => m_stage;
-    internal ShaderCompileTarget target => m_target;
-
-    internal ShaderIrStage Lower() => Stage(m_catalog.Lower(m_request, m_services.serialization, SerializationContext.empty));
 
     internal static GraphDocument BuildGraph(
         SerializationRegistry serialization,
@@ -139,12 +134,85 @@ public class ShaderBenchmarks
             )]
         );
 
+    internal static void MeasureProbe(ProbeReport report)
+    {
+        long baseline = ProbeReport.Settle();
+        var bench = new ShaderBenchmarks { chainLength = 8 };
+        bench.Setup();
+        try
+        {
+            CountingShaderToolchain counter = bench.m_toolchain;
+            int start = counter.invocations;
+            var compiler = new ShaderCompiler(counter);
+            for (int index = 0; index < 100; index++)
+            {
+                _ = compiler.CompileAsync(bench.m_stage, bench.m_target).AsTask().GetAwaiter().GetResult();
+            }
+            report.Row("shader.100 compiles same stage: toolchain calls (misses)", counter.invocations - start);
+            ShaderIrStage relowered = bench.Lower();
+            int beforeRelower = counter.invocations;
+            _ = compiler.CompileAsync(relowered, bench.m_target).AsTask().GetAwaiter().GetResult();
+            report.Row("shader.re-lowered identical graph: misses", counter.invocations - beforeRelower);
+        }
+        finally
+        {
+            bench.Cleanup();
+        }
+
+        report.Row("shader.retained after dispose KiB", (ProbeReport.Settle() - baseline) / 1024.0);
+    }
+
+    internal static void MeasureShaderCapacity(
+        ProbeReport report,
+        bool byteLimit
+    ) {
+        int count = byteLimit ? 7 : 257;
+        var counter = new CountingShaderToolchain(byteLimit ? 5 * 1024 * 1024 : 4096);
+        var compiler = new ShaderCompiler(counter);
+        var bench = new ShaderBenchmarks { chainLength = 8 };
+        bench.Setup();
+        try
+        {
+            var stages = new List<ShaderIrStage>(count);
+            for (int length = 1; length <= count; length++)
+            {
+                var variant = new ShaderBenchmarks { chainLength = length };
+                variant.Setup();
+                try
+                {
+                    stages.Add(variant.m_stage);
+                }
+                finally
+                {
+                    variant.Cleanup();
+                }
+            }
+            foreach (ShaderIrStage shaderStage in stages)
+            {
+                _ = compiler.CompileAsync(shaderStage, bench.m_target).AsTask().GetAwaiter().GetResult();
+            }
+            report.Row("shader.distinct inserts: toolchain calls", counter.invocations);
+            int before = counter.invocations;
+            foreach (ShaderIrStage shaderStage in stages.Take(byteLimit ? 1 : 255))
+            {
+                _ = compiler.CompileAsync(shaderStage, bench.m_target).AsTask().GetAwaiter().GetResult();
+            }
+            report.Row("shader.revisit: toolchain calls", counter.invocations - before);
+        }
+        finally
+        {
+            bench.Cleanup();
+        }
+    }
+
+    private ShaderIrStage Lower() => Stage(m_catalog.Lower(m_request, m_services.serialization, SerializationContext.empty));
+
     private static ShaderIrStage Stage(ShaderGraphLoweringResult result)
     {
         if (!result.succeeded)
         {
             throw new InvalidDataException(
-                string.Join("\n", System.Linq.Enumerable.Select(result.diagnostics, static value => value.message))
+                string.Join("\n", Enumerable.Select(result.diagnostics, static value => value.message))
             );
         }
         return new ShaderIrStage(ShaderStage.Fragment, result.block!, [], [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]);

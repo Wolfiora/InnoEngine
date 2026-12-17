@@ -9,8 +9,7 @@ public sealed partial class SerializationBehaviorTests
     [Fact]
     public void ConcurrentCapturedOperationsPublishOneConverterAndRetireItAfterTheLastLease()
     {
-        ConcurrentCaptureConverter.constructions = 0;
-        ConcurrentCaptureConverter.disposals = 0;
+        using var probe = new ConcurrentCaptureProbe();
         using SerializationGeneration generation = m_serialization.CaptureGeneration();
         var scalar = new DefaultSample { count = 73, name = "Pinned" };
         byte[] expected = generation.Serialize(scalar);
@@ -23,12 +22,12 @@ public sealed partial class SerializationBehaviorTests
             Assert.Equal(expected, generation.Serialize(scalar));
         });
 
-        Assert.Equal(1, ConcurrentCaptureConverter.constructions);
+        Assert.Equal(1, probe.constructions);
         m_serialization.Dispose();
-        Assert.Equal(0, ConcurrentCaptureConverter.disposals);
+        Assert.Equal(0, probe.disposals);
         Assert.Equal(expected, generation.Serialize(scalar));
         generation.Dispose();
-        Assert.Equal(1, ConcurrentCaptureConverter.disposals);
+        Assert.Equal(1, probe.disposals);
         Assert.Throws<ObjectDisposedException>(() => generation.Serialize(scalar));
     }
 }

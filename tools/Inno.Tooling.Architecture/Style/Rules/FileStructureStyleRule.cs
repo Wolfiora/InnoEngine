@@ -32,9 +32,9 @@ internal sealed class FileStructureStyleRule : StyleRule
         List<StyleEdit> edits = [];
         int count = source.text.Lines.Count;
         int leading = 0;
-        while (leading < count - 1 && StyleLines.IsBlank(source, leading))
+        while (leading < count - 1 && source.IsBlankLine(leading))
         {
-            edits.Add(StyleLines.Remove(source, leading));
+            edits.Add(source.RemoveLine(leading));
             leading++;
         }
 
@@ -45,13 +45,13 @@ internal sealed class FileStructureStyleRule : StyleRule
             int first = source.LineNumber(scope.NamespaceKeyword.SpanStart);
             int last = source.LineNumber(scope.SemicolonToken.SpanStart);
             // A comment or an attribute directly above the namespace belongs to it.
-            while (first > leading && !StyleLines.IsBlank(source, first - 1) && StyleLines.FirstToken(source, first - 1).Span.Length == 0)
+            while (first > leading && !source.IsBlankLine(first - 1) && source.FirstTokenOnLine(first - 1).Span.Length == 0)
             {
                 first--;
             }
 
             if (first > leading) Separate(source, edits, first - 1, -1, leading);
-            if (last < count - 1 && !StyleLayout.IsBlank(source.content, source.text.Lines[last].End, source.content.Length))
+            if (last < count - 1 && !StyleSource.IsBlank(source.content, source.text.Lines[last].End, source.content.Length))
             {
                 Separate(source, edits, last + 1, 1, count);
             }
@@ -69,11 +69,11 @@ internal sealed class FileStructureStyleRule : StyleRule
         int bound
     ) {
         int blank = 0;
-        for (int current = line; current != bound && StyleLines.IsBlank(source, current); current += direction)
+        for (int current = line; current != bound && source.IsBlankLine(current); current += direction)
         {
-            if (++blank > 1) edits.Add(StyleLines.Remove(source, current));
+            if (++blank > 1) edits.Add(source.RemoveLine(current));
         }
 
-        if (blank == 0) edits.Add(StyleLines.InsertBefore(source, direction < 0 ? line + 1 : line));
+        if (blank == 0) edits.Add(source.InsertBlankLineBefore(direction < 0 ? line + 1 : line));
     }
 }

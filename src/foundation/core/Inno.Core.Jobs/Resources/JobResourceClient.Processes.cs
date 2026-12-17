@@ -10,36 +10,9 @@ using System.Threading.Tasks;
 
 namespace Inno.Core.Jobs;
 
-public sealed partial class JobResourceManager
+public partial class JobResourceClient
 {
     private const int MAX_STREAM_BYTES = 16 * 1024 * 1024;
-
-    /// <summary>
-    /// Binds the application entry's cancellation and child drain to all tool and role launches.
-    /// </summary>
-    /// <param name="cancellationToken">
-    /// Requests shutdown of outstanding child processes and admission waits.
-    /// </param>
-    /// <returns>
-    /// The unique entry lease. Disposal cancels outstanding work and waits for exit confirmation.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// Another entry owns this process.
-    /// </exception>
-    public IDisposable EnterEntry(CancellationToken cancellationToken = default)
-    {
-        lock (m_state)
-        {
-            if (m_state.ContainsKey(ENTRY_KEY))
-            {
-                throw new InvalidOperationException("The process already has a Jobs entry.");
-            }
-
-            var owner = new Entry(m_state, cancellationToken);
-            m_state.Add(ENTRY_KEY, (owner.stop, owner.outstanding, owner.children));
-            return owner;
-        }
-    }
 
     /// <summary>
     /// Samples the entry and its directly owned children, including workers still retiring.
@@ -384,7 +357,7 @@ public sealed partial class JobResourceManager
             if (!independent)
             {
                 string grant = claim.quota.ToString(CultureInfo.InvariantCulture);
-                start.Environment[QUOTA_VARIABLE] = grant;
+                start.Environment[JobAdmissionManager.QUOTA_VARIABLE] = grant;
                 start.Environment["DOTNET_PROCESSOR_COUNT"] = grant;
                 start.Environment["CMAKE_BUILD_PARALLEL_LEVEL"] = grant;
             }
@@ -406,47 +379,4 @@ public sealed partial class JobResourceManager
 
     private (CancellationTokenSource stop, CountdownEvent outstanding, Dictionary<object, int> children)? GetEntry()
         => m_state.GetValueOrDefault(ENTRY_KEY) as (CancellationTokenSource, CountdownEvent, Dictionary<object, int>)?;
-
-    private sealed class Entry(
-        Dictionary<string, object> state,
-        CancellationToken cancellationToken
-    ) : IDisposable
-    {
-        private bool m_stopping;
-        private bool m_disposed;
-
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            lock (this)
-            {
-                if (m_disposed) return;
-                if (!m_stopping)
-                {
-                    m_stopping = true;
-                    stop.Cancel();
-                    lock (state)
-                    {
-                        outstanding.Signal();
-                    }
-                }
-                if (!outstanding.Wait(TimeSpan.FromSeconds(10)))
-                {
-                    throw new TimeoutException("Outstanding child processes did not exit during Jobs shutdown.");
-                }
-
-                lock (state)
-                {
-                    state.Remove(ENTRY_KEY);
-                }
-                outstanding.Dispose();
-                stop.Dispose();
-                m_disposed = true;
-            }
-        }
-
-        internal CancellationTokenSource stop { get; } = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        internal CountdownEvent outstanding { get; } = new(1);
-        internal Dictionary<object, int> children { get; } = [];
-    }
 }

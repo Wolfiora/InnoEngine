@@ -6,7 +6,7 @@ using Inno.Scene.Components;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed class SceneFacadeTests : IDisposable
 {
     private readonly IDisposable m_sceneScope;
@@ -37,7 +37,7 @@ public sealed class SceneFacadeTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         m_sceneScope.Dispose();
     }
 
@@ -83,15 +83,15 @@ public sealed class SceneFacadeTests : IDisposable
         var first = new GameScene("First");
         var second = new GameScene("Second");
         var third = new GameScene("Third");
-        SceneManager.LoadSceneAdditive(first);
-        SceneManager.LoadSceneAdditive(second);
-        SceneManager.LoadSceneAdditive(third);
+        World.LoadSceneAdditive(first);
+        World.LoadSceneAdditive(second);
+        World.LoadSceneAdditive(third);
 
-        SceneManager.SetSceneIndex(first, 2);
+        World.SetSceneIndex(first, 2);
 
-        Assert.Equal([second, third, first], SceneManager.loadedScenes);
-        Assert.Equal(2, SceneManager.GetSceneIndex(first));
-        Assert.Same(third, SceneManager.activeScene);
+        Assert.Equal([second, third, first], World.loadedScenes);
+        Assert.Equal(2, World.GetSceneIndex(first));
+        Assert.Same(third, World.activeScene);
     }
 
     [Fact]
@@ -172,11 +172,11 @@ public sealed class SceneFacadeTests : IDisposable
         var scene = new GameScene("Test");
         GameObject gameObject = scene.CreateObject("Actor");
         TestBehaviour behaviour = gameObject.AddComponent<TestBehaviour>();
-        SceneManager.LoadScene(scene);
+        World.LoadScene(scene);
 
-        SceneManager.FixedUpdate(0.02f);
-        SceneManager.Update(0.016f);
-        SceneManager.LateUpdate(0.016f);
+        World.FixedUpdate(0.02f);
+        World.Update(0.016f);
+        World.LateUpdate(0.016f);
 
         Assert.Equal(1, behaviour.awakeCount);
         Assert.Equal(1, behaviour.startCount);
@@ -187,7 +187,7 @@ public sealed class SceneFacadeTests : IDisposable
 
         behaviour.enabled = false;
         Assert.Equal(1, behaviour.disableCount);
-        SceneManager.Update(0.016f);
+        World.Update(0.016f);
 
         Assert.Equal(1, behaviour.disableCount);
     }
@@ -198,10 +198,10 @@ public sealed class SceneFacadeTests : IDisposable
         var scene = new GameScene("Phase-indexed Behaviors");
         GameObject gameObject = scene.CreateObject("Late Actor");
         LateOnlyBehaviour behaviour = gameObject.AddComponent<LateOnlyBehaviour>();
-        SceneManager.LoadScene(scene);
+        World.LoadScene(scene);
 
-        SceneManager.Update(0.016f);
-        SceneManager.LateUpdate(0.016f);
+        World.Update(0.016f);
+        World.LateUpdate(0.016f);
 
         Assert.Equal(1, behaviour.startCount);
         Assert.Equal(1, behaviour.lateUpdateCount);
@@ -225,17 +225,17 @@ public sealed class SceneFacadeTests : IDisposable
     }
 
     [Fact]
-    public void SceneManagerLoadSceneReplacesActiveScene()
+    public void WorldLoadSceneReplacesActiveScene()
     {
         var first = new GameScene("First");
         var second = new GameScene("Second");
 
-        SceneManager.LoadScene(first);
-        SceneManager.LoadScene(second);
+        World.LoadScene(first);
+        World.LoadScene(second);
 
         Assert.False(first.isLoaded);
         Assert.True(second.isLoaded);
-        Assert.Same(second, SceneManager.activeScene);
+        Assert.Same(second, World.activeScene);
     }
 
     private sealed class TestBehaviour : GameBehavior

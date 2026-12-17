@@ -2,6 +2,58 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Static ownership audit
+
+Windows x64 with .NET SDK 10.0.402. The branch `refactor/enforce-static-ownership` starts at `98a97867ebd794bcdc82144dc315a08b785abf1a` (PR #154). The PR target is `master` at `2493d407ddc547aecf0ac0a023880a0c95daca7c`. The SHA-256 of `git diff --binary --no-ext-diff 98a97867e HEAD -- '*.cs' '*.csproj'` at delivery is `49c6b9b6e366ab143541d0a8cbbd66cd67ffb1217d95cb973d501dc284a77068`. The inventories below compare the static ownership work with #154. The impact plan and compiled API project selection compare the combined changes with master.
+
+### Source inventory
+
+The local Roslyn inventory merges partial declarations and counts nested types separately. The before and after inventories cover 4,122 and 4,124 handwritten C# files. Five generated native binding files under the Bgfx, MiniAudio, RmlUi, Sdl3 and Text backends follow the generator contract. The handwritten adapters remain in scope. Generated source embedded in strings is data for the source scan.
+
+| Declaration | Before | After |
+| --- | ---: | ---: |
+| Ordinary types containing only static members | 109 | 0 |
+| Static classes | 17 | 61 |
+| Static methods | 3,368 | 3,292 |
+| Constant fields | 1,073 | 1,071 |
+| Static readonly fields | 354 | 341 |
+| Writable static fields | 82 | 2 |
+| Static properties with setters | 44 | 3 |
+| Static events | 1 | 1 |
+
+The 61 static declarations comprise 17 live facades, 21 constant catalogs, 22 executable entry points and one JavaScript interop bridge. The 196 original catalog values, their visibility and all 12 script export declarations match the base. The scene facade is now `World`. It resolves `SceneWorld.current` per call. The script namespace remains `InnoEngine.Scene`. Consumers must rename the old symbol. Concrete audio and render devices override `generation` and create opaque handles from the value alone. Provider implementations must respect the new protected factory signatures.
+
+The two writable fields are the atomic render graph prefix counter and a deliberate unload test root. The test also owns the event retention probe. The writable properties forward to the active clock and graphics settings. Test callbacks that have no fixture parameter use disposable, flow-local observations. The eleven managers retain distinct admissions for scope, binding, identity, dispatch, job policy, job capacity, workers, classification, type IDs, shell and rendering. Isolated tools borrow the same capacity through ordinary `JobResourceClient` instances. The process table holds framework data and the default load context owns policy.
+
+| Handwritten area | Files | Static types | Static methods | Constants | Static readonly fields | Writable static fields |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Core | 273 | 4 | 368 | 42 | 70 | 0 |
+| Foundation outside Core | 94 | 0 | 25 | 5 | 1 | 0 |
+| Content | 300 | 4 | 270 | 72 | 10 | 0 |
+| Runtime | 208 | 4 | 266 | 177 | 24 | 0 |
+| Services | 554 | 6 | 250 | 44 | 15 | 1 |
+| Editor | 1,016 | 19 | 560 | 410 | 94 | 0 |
+| Composition | 52 | 0 | 68 | 13 | 6 | 0 |
+| Adapters | 61 | 0 | 1 | 0 | 0 | 0 |
+| Backends | 137 | 0 | 187 | 40 | 20 | 0 |
+| Platforms | 84 | 4 | 125 | 76 | 11 | 0 |
+| Entry | 5 | 0 | 9 | 0 | 0 | 0 |
+| Build | 208 | 1 | 206 | 19 | 18 | 0 |
+| Tools | 181 | 1 | 440 | 96 | 29 | 0 |
+| Benchmarks | 66 | 18 | 58 | 8 | 1 | 0 |
+| Tests | 885 | 0 | 459 | 69 | 42 | 1 |
+
+### Local verification
+
+Logs and TRX results are local under `artifacts/static-review-98a97867e`. The Release entry evidence is under `benchmark/artifacts/static-review-98a97867e/entry-ownership/final`.
+
+- `rules select` validated 40 rule files. The final SourceDebug solution build completed with zero errors and zero warnings on the incremental run. Earlier builds reported existing test warnings. Initial failures exposed omitted handle generation arguments, incomplete XML, obsolete readback references and overlapping output locks. The changes restored those inputs and serialized rebuilds with the running validator.
+- `verify --source-only --strict-ownership` passed. The dedicated full style check found eight benchmark layout findings missed by the initial architecture pass. The final validator includes benchmark style and both commands passed. All 4,124 handwritten files have zero open naming or formatting diagnostics. The two retained NM-08 suppressions are required by Avalonia XAML on `EditorTreeGuide`. No ownership suppression was added. Debug compiled API validation passed for all 50 selected projects.
+- The four local syntax inventories used Windows Debug, macOS Debug, native import symbols and Windows Release. Each found zero static-only ordinary types. These are source checks. The R02 pre-build analysis uses the repository source graph and framework symbols. Indirect effects, runtime registration, external contracts and target-specific generator output still require separate evidence.
+- Twelve final TRX files contain 1,715 passing results for 1,551 distinct test IDs. The architecture integration suite passed 361 cases before benchmark style was included in verify. The affected ownership, style and routing suites passed 149 cases after that final change. Coverage included job admission across load contexts, deliberate retention and release, process timeout, scene access, scripts and IDE projection, editor previews, snapshots, input, rendering, audio, serialization, build policy and plugin reload. The process support suite was rerun directly after a fixture filter selected no tests.
+- All 23 benchmark projects built in Release. The 16 BenchmarkDotNet programs retained 163 measurements and 10 probes. The scripting entry returned the expected invalid-arguments status. Product listing and seven process-exit metrics were verified.
+- The impact plan against master identified 267 affected owners and 354 required checks. This is focused local acceptance. The complete platform and product plan, hardware validation, native publication, browser and macOS execution, AOT, GUI inspection, long-running memory measurements and actual benchmarks were not run. Package restore used local dependencies with NuGet audit disabled. No external documentation build or publication was performed.
+
 ## Gameplay feature integration
 
 Windows x64 Debug. Base `master` at `a0d08b001`, scene PR #148 at `3b3b1dfe6`. Source commit `be46e91e2`, tree `eb3377438d2b91e96f24304485f2cb4a66a6f3e2`. Build logs and test results are local under `artifacts/gameplay-integration-3b3b1dfe6`. The integration started at #148. The source branches and master were unchanged.

@@ -4,18 +4,9 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 internal sealed class RegistryFrontendProbe : IShaderSourceFrontend, IDisposable
 {
-    internal static int created;
-    internal static int disposed;
-    internal static bool conflict;
-    private readonly string m_languageID;
+    private RegistryObservations? m_observations;
 
-    public RegistryFrontendProbe()
-    {
-        created++;
-        m_languageID = conflict ? "inno.shader-language.bgfx-sc" : "tests.registry.language";
-    }
-
-    public string languageID => m_languageID;
+    public string languageID { get; private set; } = "tests.registry.language";
 
     public ShaderSourceAnalysis Analyze(ShaderSourceRequest request)
         => new(
@@ -29,5 +20,15 @@ internal sealed class RegistryFrontendProbe : IShaderSourceFrontend, IDisposable
             []
         );
 
-    public void Dispose() => disposed++;
+    public void Dispose()
+    {
+        if (m_observations is { } observations) observations.disposed++;
+    }
+
+    internal void Bind(RegistryObservations observations)
+    {
+        m_observations = observations;
+        observations.created++;
+        if (observations.conflict) languageID = "inno.shader-language.bgfx-sc";
+    }
 }

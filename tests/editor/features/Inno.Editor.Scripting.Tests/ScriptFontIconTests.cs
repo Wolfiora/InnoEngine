@@ -65,7 +65,9 @@ public sealed class ScriptFontIconTests : ScriptingPipelineFixture
             m_assetSerializationContext.Create(fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly))
         );
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         Assert.True(runtime.interactions.TryGetModule(out EditorTypeIconCatalog? icons));
         Assert.NotNull(icons);

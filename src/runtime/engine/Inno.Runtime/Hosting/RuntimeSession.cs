@@ -169,8 +169,8 @@ public sealed partial class RuntimeSession : IDisposable
             scopes.Add(scenes.EnterScope());
             scopes.Add(m_clock.EnterScope());
             scopes.Add(ExecutionBindingManager.instance.Enter<BindingKey, RuntimeSession>(this, threadAffine: true));
-            scopes.Add(ExecutionBindingManager.instance.Enter<SessionCoroutines.BindingKey, RuntimeSession>(this, threadAffine: true));
-            scopes.Add(ExecutionBindingManager.instance.Enter<SessionSnapshots.BindingKey, RuntimeSession>(this, threadAffine: true));
+            scopes.Add(ExecutionBindingManager.instance.Enter<CoroutineBindingKey, RuntimeSession>(this, threadAffine: true));
+            scopes.Add(ExecutionBindingManager.instance.Enter<SnapshotBindingKey, RuntimeSession>(this, threadAffine: true));
             if (((IAssetLookup?)m_assets ?? options.assetLookup) is { } assets)
             {
                 scopes.Add(m_assetExecutionContext.EnterScope(assets));
@@ -442,9 +442,9 @@ public sealed partial class RuntimeSession : IDisposable
         try
         {
             using IDisposable? scope = scenes is null ? null : EnterExecutionScope();
-            using IDisposable snapshotAdmission = ExecutionBindingManager.instance.Suspend<SessionSnapshots.BindingKey, RuntimeSession>();
+            using IDisposable snapshotAdmission = ExecutionBindingManager.instance.Suspend<SnapshotBindingKey, RuntimeSession>();
             m_scenePreparation?.Dispose();
-            using (ExecutionBindingManager.instance.Suspend<SessionCoroutines.BindingKey, RuntimeSession>())
+            using (ExecutionBindingManager.instance.Suspend<CoroutineBindingKey, RuntimeSession>())
             {
                 DisposeStage(m_coroutineGenerations, ref m_retirementFailures);
                 DisposeStage(m_coroutines, ref m_retirementFailures);
@@ -602,6 +602,10 @@ public sealed partial class RuntimeSession : IDisposable
             m_disposed = true;
         }
     }
+
+    internal sealed class CoroutineBindingKey;
+
+    internal sealed class SnapshotBindingKey;
 
     private sealed class BindingKey;
 }

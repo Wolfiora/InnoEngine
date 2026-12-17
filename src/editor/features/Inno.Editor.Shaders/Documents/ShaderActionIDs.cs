@@ -3,7 +3,7 @@ namespace Inno.Editor.Shaders;
 /// <summary>
 /// Defines Shader source operations independent of canvas selection and presentation.
 /// </summary>
-public sealed class ShaderActionIDs
+public static class ShaderActionIDs
 {
     /// <summary>
     /// Inserts a ShaderRerouteCreation into an explicit edge and returns the new nodeID.
@@ -99,6 +99,4 @@ public sealed class ShaderActionIDs
     /// Applies a versioned ShaderGraphEdit through shared History without saving its source.
     /// </summary>
     public const string EDIT_DRAFT = "shader/edit-draft";
-
-    private ShaderActionIDs() {}
 }

@@ -16,7 +16,7 @@ internal sealed class CliProcess : IAsyncDisposable
 
     internal CliProcess(params string[] arguments)
     {
-        (m_process, m_errors) = EditorExecutable.Start(redirectInput: true, arguments);
+        (m_process, m_errors) = new EditorExecutable().Start(redirectInput: true, arguments);
     }
 
     public async ValueTask DisposeAsync()

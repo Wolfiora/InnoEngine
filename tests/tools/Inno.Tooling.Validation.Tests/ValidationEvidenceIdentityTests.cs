@@ -15,8 +15,8 @@ using Inno.Tooling.Validation;
 
 namespace Inno.Tooling.Validation.Tests;
 
-[Collection(nameof(ValidationPlanFixture))]
-public sealed class ValidationEvidenceIdentityTests : ValidationPlanFixture
+[Collection(nameof(ValidationRepository))]
+public sealed class ValidationEvidenceIdentityTests
 {
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
 

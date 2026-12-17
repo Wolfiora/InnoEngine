@@ -52,7 +52,7 @@ internal sealed class MemberSpacingStyleRule : StyleRule
                 int start = source.LineNumber(current.SpanStart);
                 if (start <= end) continue;
                 int next = end + 1;
-                while (next < start && StyleLines.IsBlank(source, next))
+                while (next < start && source.IsBlankLine(next))
                 {
                     next++;
                 }
@@ -61,7 +61,7 @@ internal sealed class MemberSpacingStyleRule : StyleRule
                 {
                     for (int line = end + 1; line < next; line++)
                     {
-                        yield return (StyleLines.Remove(source, line), "Do not separate enum members with blank lines.");
+                        yield return (source.RemoveLine(line), "Do not separate enum members with blank lines.");
                     }
 
                     continue;
@@ -70,7 +70,7 @@ internal sealed class MemberSpacingStyleRule : StyleRule
                 if (next > end + 1 || !(IsSeparated(source, previous) || IsSeparated(source, current))) continue;
                 // A preprocessor directive between two members keeps its position.
                 if (current.GetLeadingTrivia().Any(static trivia => trivia.IsDirective)) continue;
-                yield return (StyleLines.InsertBefore(source, next), "Separate these members with one blank line.");
+                yield return (source.InsertBlankLineBefore(next), "Separate these members with one blank line.");
             }
         }
     }

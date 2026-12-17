@@ -12,13 +12,21 @@ namespace Inno.Extensibility.Types;
 /// </remarks>
 internal sealed class RuntimeTypeIDManager
 {
-    internal const string KEY = "Inno.Extensibility.Types.RuntimeTypeIDManager";
+    private const string KEY = "Inno.Extensibility.Types.RuntimeTypeIDManager";
+
+    private readonly StrongBox<int> m_state = new();
 
     private RuntimeTypeIDManager() {}
 
-    internal StrongBox<int> state { get; } = new();
+    internal static StrongBox<int> Connect()
+    {
+        lock (AppDomain.CurrentDomain)
+        {
+            return (StrongBox<int>?)AppContext.GetData(KEY) ?? Acquire().m_state;
+        }
+    }
 
-    internal static RuntimeTypeIDManager Acquire()
+    private static RuntimeTypeIDManager Acquire()
     {
         lock (AppDomain.CurrentDomain)
         {
@@ -27,7 +35,7 @@ internal sealed class RuntimeTypeIDManager
                 throw new InvalidOperationException("The process already owns the RuntimeTypeIDManager registration.");
             }
             var owner = new RuntimeTypeIDManager();
-            AppContext.SetData(KEY, owner.state);
+            AppContext.SetData(KEY, owner.m_state);
             return owner;
         }
     }
