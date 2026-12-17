@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -16,10 +17,19 @@ internal sealed partial class DocumentationLayoutStyleRule : StyleRule
 
     private const string EXTERIOR = "///";
 
-    private static readonly string[] TAG_ORDER = ["summary", "typeparam", "param", "returns", "value", "exception", "remarks"];
+    private static readonly ImmutableArray<string> TAG_ORDER =
+    [
+        "summary",
+        "typeparam",
+        "param",
+        "returns",
+        "value",
+        "exception",
+        "remarks"
+    ];
 
     // Elements whose inner line breaks and indentation carry meaning.
-    private static readonly string[] PRESERVED = ["<code", "<list", "<para", "<!--", "<![CDATA["];
+    private static readonly ImmutableArray<string> PRESERVED = ["<code", "<list", "<para", "<!--", "<![CDATA["];
 
     internal override string id => ID;
 
@@ -128,7 +138,7 @@ internal sealed partial class DocumentationLayoutStyleRule : StyleRule
         string? name,
         IReadOnlyList<string> signature
     ) {
-        int group = Array.IndexOf(TAG_ORDER, tag);
+        int group = TAG_ORDER.IndexOf(tag);
         if (group < 0) group = TAG_ORDER.Length;
         int position = name is null ? -1 : signature.ToList().IndexOf(name);
         // Parameters follow the signature; an unknown name keeps its place after the known ones.

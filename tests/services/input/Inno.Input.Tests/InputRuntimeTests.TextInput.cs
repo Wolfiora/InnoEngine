@@ -1,6 +1,7 @@
 using System;
 using Xunit;
 using Inno.Adapter.Input;
+using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Input.Runtime;
@@ -9,6 +10,34 @@ namespace Inno.Input.Tests;
 
 public sealed partial class InputRuntimeTests
 {
+    [Fact]
+    public void LosingWindowFocusCancelsCompositionAndKeepsTheTextOwnerUsable()
+    {
+        using var source = new EventInputSource(1, supportsTextInput: true);
+        using InputModule runtime = StartInput(source.CreateBackend);
+        source.ProcessEvent(new WindowFocusChangedEvent(1, true));
+        var area = new TextInputArea(0, 0, 1, 18);
+        using TextInputSession text = runtime.BeginTextInput(area);
+        source.ProcessEvent(new TextCompositionEvent(1, new TextComposition("ni")));
+        runtime.BeginFrame(default);
+        Assert.NotNull(runtime.snapshot.composition);
+        runtime.EndFrame(default);
+
+        source.ProcessEvent(new WindowFocusChangedEvent(1, false));
+        runtime.BeginFrame(default);
+        Assert.Null(runtime.snapshot.composition);
+        Assert.Contains(runtime.snapshot.changes, change => change.kind == InputChangeKind.CompositionCancelled);
+        runtime.EndFrame(default);
+
+        source.ProcessEvent(new WindowFocusChangedEvent(1, true));
+        text.Update(area);
+        source.ProcessEvent(new TextInputEvent(1, "你"));
+        runtime.BeginFrame(default);
+        Assert.Equal(text.identity.runtimeIdentity, source.textInputRequest!.owner);
+        Assert.Equal("你", Assert.Single(runtime.snapshot.textInput));
+        runtime.EndFrame(default);
+    }
+
     [Fact]
     public void TextEntryUsesTheCurrentSessionAndRetiresWithItsOwner()
     {

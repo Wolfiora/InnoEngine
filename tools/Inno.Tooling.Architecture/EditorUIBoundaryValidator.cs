@@ -15,11 +15,11 @@ internal sealed class EditorUIBoundaryValidator
         ICollection<string> failures
     ) {
         string editorRoot = Path.Combine(repositoryRoot, "src/editor");
-        var projects = new List<string>(RepositorySourceInventory.Files(editorRoot, "*.csproj"));
-        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/composition/editor"), "*.csproj"));
-        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/runtime"), "*.csproj"));
-        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "src/composition/player"), "*.csproj"));
-        projects.AddRange(RepositorySourceInventory.Files(Path.Combine(repositoryRoot, "platforms"), "Inno.Player.*.csproj"));
+        var projects = new List<string>(new RepositorySourceInventory(editorRoot).Projects());
+        projects.AddRange(new RepositorySourceInventory(Path.Combine(repositoryRoot, "src/composition/editor")).Projects());
+        projects.AddRange(new RepositorySourceInventory(Path.Combine(repositoryRoot, "src/runtime")).Projects());
+        projects.AddRange(new RepositorySourceInventory(Path.Combine(repositoryRoot, "src/composition/player")).Projects());
+        projects.AddRange(new RepositorySourceInventory(Path.Combine(repositoryRoot, "platforms")).Files("Inno.Player.*.csproj"));
         string sdkHost = Path.Combine(repositoryRoot, "build/cli/Inno.Build.Cli/Inno.Build.Cli.csproj");
         if (File.Exists(sdkHost))
         {

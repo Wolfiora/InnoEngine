@@ -1,10 +1,19 @@
+using System;
+
 namespace Inno.Rendering;
 
 /// <summary>
 /// Provides protected slice construction for replaceable frame-upload service implementations.
 /// </summary>
-public abstract class RenderFrameUploadProvider
+public abstract class RenderFrameUploadProvider : IRenderFrameUploadService
 {
+    /// <inheritdoc/>
+    public abstract RenderBufferSlice UploadBuffer(
+        RenderBufferUploadDescriptor descriptor,
+        ReadOnlyMemory<byte> data,
+        string name
+    );
+
     /// <summary>
     /// Creates a frame-scoped slice over a provider-owned persistent upload buffer.
     /// </summary>

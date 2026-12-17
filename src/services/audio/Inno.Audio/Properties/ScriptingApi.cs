@@ -33,6 +33,8 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(AudioMixer), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AudioMixerBuilder), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(SerializedAudioExtensionState), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(AudioMixerBusConfiguration), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(AudioMixerProcessorConfiguration), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AudioMixerFeatureConfiguration), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AudioMixerAsset), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(AudioMixerExtensionAttribute), ScriptingApiScope.Runtime)]

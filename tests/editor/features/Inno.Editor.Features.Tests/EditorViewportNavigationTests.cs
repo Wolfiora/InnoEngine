@@ -8,6 +8,21 @@ namespace Inno.Editor.Features.Tests;
 public sealed class EditorViewportNavigationTests
 {
     [Fact]
+    public void DetachedPickTestsTheSampledCameraAndHalfOpenBounds()
+    {
+        var region = new EditorViewportPickRegion(default, 1f, 2f, 3f, 4f)
+        {
+            sampleOrigin = new Vector2(4f, 1f),
+            sampleHorizontal = new Vector2(0f, 4f),
+            sampleVertical = new Vector2(-4f, 0f)
+        };
+
+        Assert.True(region.Contains(0.25f, 0.75f));
+        Assert.False(region.Contains(0.5f, 0.25f));
+        Assert.False(region.Contains(0.75f, 0.5f));
+    }
+
+    [Fact]
     public void ProfileRejectsDefaultModeMissingFromCapabilities()
     {
         Assert.Throws<ArgumentException>(() => new EditorViewportNavigationProfile(

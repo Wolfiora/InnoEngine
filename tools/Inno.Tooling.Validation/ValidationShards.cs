@@ -5,54 +5,12 @@ using System.Linq;
 
 namespace Inno.Tooling.Validation;
 
-internal sealed class ValidationShards
+internal sealed class ValidationShards(ValidationPlan plan)
 {
     internal const int EVIDENCE_VERSION = 2;
 
-    private ValidationShards() {}
-
-    internal static ValidationShard[] Create(ValidationCheck[] checks)
+    internal ValidationShard Require(string id)
     {
-        Dictionary<string, string> owners = checks.ToDictionary(
-            static check => check.id,
-            static check => (
-                check.exclusion is not null || check.context is null
-                ? "architecture"
-                : check.context == "managed" ? "managed" : "native"
-            ),
-            StringComparer.Ordinal
-        );
-        List<ValidationShard> shards = [];
-        foreach (IGrouping<string, ValidationCheck> group in checks.GroupBy(check => owners[check.id], StringComparer.Ordinal))
-        {
-            var prerequisites = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string required in group.Where(static check => check.exclusion is null)
-                .SelectMany(static check => check.prerequisites)
-            ) {
-                if (!owners.TryGetValue(required, out string? owner))
-                {
-                    throw new InvalidDataException("A shard requires an unplanned check: " + required);
-                }
-                if (owner != group.Key)
-                {
-                    prerequisites.Add(owner);
-                }
-            }
-            shards.Add(
-                new ValidationShard(
-                    group.Key,
-                    group.Select(static check => check.id).ToArray(),
-                    prerequisites.Order(StringComparer.Ordinal).ToArray()
-                )
-            );
-        }
-        return shards.ToArray();
-    }
-
-    internal static ValidationShard Require(
-        ValidationPlan plan,
-        string id
-    ) {
         ValidationShard[] expected = Create(plan.checks);
         if (plan.shards is null
             || plan.shards.Length != expected.Length
@@ -73,10 +31,8 @@ internal sealed class ValidationShards
         return expected.SingleOrDefault(shard => shard.id == id) ?? throw new InvalidDataException("Unknown validation shard: " + id);
     }
 
-    internal static HashSet<string>? InvalidatedChecks(
-        ValidationPlan plan,
-        ValidationEvidence? previous
-    ) {
+    internal HashSet<string>? InvalidatedChecks(ValidationEvidence? previous)
+    {
         if (previous is not { completed: true, version: EVIDENCE_VERSION, failures: not null }
             || previous.environment != plan.environment
             || previous.results.DistinctBy(result => result.id).Count() != previous.results.Length
@@ -131,8 +87,7 @@ internal sealed class ValidationShards
         return invalid;
     }
 
-    internal static ValidationResult[] ValidateEvidence(
-        ValidationPlan plan,
+    internal ValidationResult[] ValidateEvidence(
         ValidationEvidence evidence,
         string? shard = null
     ) {
@@ -148,7 +103,7 @@ internal sealed class ValidationShards
         ) {
             throw new InvalidDataException("Validation evidence has a different candidate, plan, environment or execution scope.");
         }
-        HashSet<string>? selected = shard is null ? null : Require(plan, shard).checks.ToHashSet(StringComparer.Ordinal);
+        HashSet<string>? selected = shard is null ? null : Require(shard).checks.ToHashSet(StringComparer.Ordinal);
         ValidationCheck[] checks = plan.checks.Where(check => selected is null || selected.Contains(check.id)).ToArray();
         if (checks.Length == 0)
         {
@@ -196,8 +151,7 @@ internal sealed class ValidationShards
         return evidence.results;
     }
 
-    internal static ValidationResult[] Prerequisites(
-        ValidationPlan plan,
+    internal ValidationResult[] Prerequisites(
         ValidationShard shard,
         IReadOnlyList<ValidationEvidence> evidence
     ) {
@@ -212,14 +166,12 @@ internal sealed class ValidationShards
             {
                 throw new InvalidDataException("Missing or duplicate prerequisite shard: " + id);
             }
-            return ValidateEvidence(plan, matches[0], id);
+            return ValidateEvidence(matches[0], id);
         }).ToArray();
     }
 
-    internal static ValidationEvidence Join(
-        ValidationPlan plan,
-        IReadOnlyList<ValidationEvidence> evidence
-    ) {
+    internal ValidationEvidence Join(IReadOnlyList<ValidationEvidence> evidence)
+    {
         if (plan.shards is null || evidence.Count != plan.shards.Length)
         {
             throw new InvalidDataException("The required shard matrix is incomplete or duplicated.");
@@ -227,13 +179,13 @@ internal sealed class ValidationShards
         List<ValidationResult> results = [];
         foreach (ValidationShard shard in plan.shards)
         {
-            _ = Require(plan, shard.id);
+            _ = Require(shard.id);
             ValidationEvidence[] matches = evidence.Where(receipt => receipt.shard == shard.id).ToArray();
             if (matches.Length != 1)
             {
                 throw new InvalidDataException("Missing or duplicate execution shard: " + shard.id);
             }
-            results.AddRange(ValidateEvidence(plan, matches[0], shard.id));
+            results.AddRange(ValidateEvidence(matches[0], shard.id));
         }
 
         var joined = new ValidationEvidence(
@@ -290,7 +242,45 @@ internal sealed class ValidationShards
         static bool IsDigest(string? value)
             => value?.Length == 64 && value.All(character => char.IsAsciiDigit(character) || character is >= 'a' and <= 'f');
 
-        _ = ValidateEvidence(plan, joined);
+        _ = ValidateEvidence(joined);
         return joined;
+    }
+
+    internal static ValidationShard[] Create(ValidationCheck[] checks)
+    {
+        Dictionary<string, string> owners = checks.ToDictionary(
+            static check => check.id,
+            static check => (
+                check.exclusion is not null || check.context is null
+                ? "architecture"
+                : check.context == "managed" ? "managed" : "native"
+            ),
+            StringComparer.Ordinal
+        );
+        List<ValidationShard> shards = [];
+        foreach (IGrouping<string, ValidationCheck> group in checks.GroupBy(check => owners[check.id], StringComparer.Ordinal))
+        {
+            var prerequisites = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string required in group.Where(static check => check.exclusion is null)
+                .SelectMany(static check => check.prerequisites)
+            ) {
+                if (!owners.TryGetValue(required, out string? owner))
+                {
+                    throw new InvalidDataException("A shard requires an unplanned check: " + required);
+                }
+                if (owner != group.Key)
+                {
+                    prerequisites.Add(owner);
+                }
+            }
+            shards.Add(
+                new ValidationShard(
+                    group.Key,
+                    group.Select(static check => check.id).ToArray(),
+                    prerequisites.Order(StringComparer.Ordinal).ToArray()
+                )
+            );
+        }
+        return shards.ToArray();
     }
 }

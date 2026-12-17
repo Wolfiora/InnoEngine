@@ -43,7 +43,7 @@ internal sealed class DocumentationApiComposition
         {
             throw new InvalidDataException("Unsupported API content registry.");
         }
-        IReadOnlyDictionary<string, DocumentationApiFact[]> facts = DocumentationApiFacts.Read(root, binding);
+        IReadOnlyDictionary<string, DocumentationApiFact[]> facts = new DocumentationApiFacts(root).Read(binding);
         Dictionary<string, DocumentationApiContentEntry> entries = registry.entries.ToDictionary(
             entry => entry.symbol,
             StringComparer.Ordinal
@@ -119,7 +119,7 @@ internal sealed class DocumentationApiComposition
             ).Append("\n\n");
             text.Append("# ").Append(WebUtility.HtmlEncode(entry.title)).Append("\n\n");
             // Preserve XML element boundaries: multiple paragraphs in one summary are still one item.
-            DocumentationXmlContent xml = DocumentationXml.Read(fact.documentation);
+            DocumentationXml xml = DocumentationXml.Read(fact.documentation);
             string summary = string.Join(
                 "\n\n",
                 fragment.Summaries(fact.documentation).Select(part => "- " + part.Replace("\n", "\n  ", StringComparison.Ordinal))
@@ -210,7 +210,7 @@ internal sealed class DocumentationApiComposition
         foreach (KeyValuePair<string, string> category in new DocumentationApiNavigation().Create(
             registry.entries,
             facts,
-            DocumentationApiPresentation.ProjectDescriptions(root),
+            root,
             fragments
         )) {
             pages[category.Key] = category.Value;

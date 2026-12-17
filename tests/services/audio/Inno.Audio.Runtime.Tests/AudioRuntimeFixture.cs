@@ -26,6 +26,7 @@ public abstract class AudioRuntimeFixture : IDisposable
     private readonly string m_root;
     protected readonly ModuleHost m_modules;
     protected readonly TypeCatalog m_types;
+    protected readonly RetirementProbe m_retirement = new();
 
     protected AudioRuntimeFixture()
     {
@@ -36,17 +37,23 @@ public abstract class AudioRuntimeFixture : IDisposable
             catalogSource = new DotNetAssemblyCatalogSource(typeof(AudioRuntimeFixture).Assembly)
         });
         _ = typeof(TestMixerExtension);
-        m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        m_types = new TypeCatalog(m_modules, new ProbeTypeCatalogSource(BindProbe));
         m_types.Rebuild();
     }
 
     public void Dispose()
     {
-        m_types.Dispose();
-        m_modules.Dispose();
-        if (Directory.Exists(m_root))
+        try
         {
-            Directory.Delete(m_root, recursive: true);
+            using ModuleHost modules = m_modules;
+            m_types.Dispose();
+        }
+        finally
+        {
+            if (Directory.Exists(m_root))
+            {
+                Directory.Delete(m_root, recursive: true);
+            }
         }
     }
 
@@ -71,11 +78,13 @@ public abstract class AudioRuntimeFixture : IDisposable
         )
     );
 
-    protected AudioClipAsset CreateClip(long frameCount)
-    {
+    protected AudioClipAsset CreateClip(
+        long frameCount,
+        AudioClipMetadata? metadata = null
+    ) {
         var clip = new AudioClipAsset();
         byte[] payload = m_audioClipMetadataCodec.Encode(
-            new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
+            metadata ?? new AudioClipMetadata(AudioCodecID.wav, 2, 48_000, frameCount, 256)
         );
         new AssetRuntimeOwner().Initialize(
             clip,
@@ -87,6 +96,31 @@ public abstract class AudioRuntimeFixture : IDisposable
         );
         m_artifacts.Add(clip.identity.persistentID, Path.Combine(m_root, $"{clip.identity.persistentID:N}.wav"));
         return clip;
+    }
+
+    private void BindProbe(object extension)
+    {
+        if (extension is RetirementProviderFirst first)
+        {
+            first.probe = m_retirement;
+        }
+        if (extension is RetirementProviderSecond second)
+        {
+            second.probe = m_retirement;
+            if (m_retirement.failConstruction)
+            {
+                throw new InvalidOperationException("Expected provider candidate failure.");
+            }
+        }
+    }
+
+    protected sealed class RetirementProbe
+    {
+        internal bool fail;
+        internal int firstDisposals;
+        internal int pendingRetirements;
+        internal bool failConstruction;
+        internal int secondDisposals;
     }
 
     protected sealed class TestAudioContent : IdentityObject
@@ -135,20 +169,19 @@ public abstract class AudioRuntimeFixture : IDisposable
     [AudioContentProviderExtension("tests.retirement.first", -100)]
     protected sealed class RetirementProviderFirst : AudioContentProvider
     {
-        internal static bool fail;
-        internal static int disposals;
-        internal static int pendingRetirements;
-
         public override void Submit(AudioContentProviderContext context) {}
+
+        internal RetirementProbe probe { private get; set; } = null!;
 
         protected override void Dispose(bool disposing)
         {
-            disposals++;
-            if (pendingRetirements-- > 0)
+            probe.firstDisposals++;
+            if (probe.pendingRetirements > 0)
             {
+                probe.pendingRetirements--;
                 throw new RetirementPendingException("Expected provider drain.");
             }
-            if (fail)
+            if (probe.fail)
             {
                 throw new InvalidOperationException("Expected provider retirement failure.");
             }
@@ -158,20 +191,11 @@ public abstract class AudioRuntimeFixture : IDisposable
     [AudioContentProviderExtension("tests.retirement.second", 100)]
     protected sealed class RetirementProviderSecond : AudioContentProvider
     {
-        internal static bool failConstruction;
-        internal static int disposals;
-
-        public RetirementProviderSecond()
-        {
-            if (failConstruction)
-            {
-                throw new InvalidOperationException("Expected provider candidate failure.");
-            }
-        }
-
         public override void Submit(AudioContentProviderContext context) {}
 
-        protected override void Dispose(bool disposing) => disposals++;
+        internal RetirementProbe probe { private get; set; } = null!;
+
+        protected override void Dispose(bool disposing) => probe.secondDisposals++;
     }
 
     protected sealed class RecordingSink : IDiagnosticSink

@@ -17,7 +17,7 @@ public interface IRenderGraphCapture
     /// Requests a detached graph snapshot from the Editor's render runtime.
     /// </summary>
     /// <returns>
-    /// A task completed by the next final graph compilation.
+    /// A task completed after the runtime submits the next final graph, or when compilation produces diagnostics without a graph.
     /// </returns>
     Task<RenderGraphSnapshot> CaptureGraphAsync();
 }

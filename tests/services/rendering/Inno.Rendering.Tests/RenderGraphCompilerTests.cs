@@ -7,13 +7,15 @@ using Inno.Rendering;
 
 namespace Inno.Rendering.Tests;
 
-public sealed class RenderGraphCompilerTests
+public sealed class RenderGraphCompilerTests : RenderDevice
 {
     private static readonly RenderPhaseID GEOMETRY = new("tests.geometry");
     private static readonly RenderPhaseID PROCESS = new("tests.process");
     private static readonly RenderPhaseID TRANSPARENT = new("tests.transparent");
     private static readonly RenderPhaseID POST = new("tests.post");
     private static readonly RenderPhaseID FINAL = new("tests.final");
+
+    public override uint generation => 1;
 
     [Fact]
     public void NameScopesIsolateRepeatedProducerNamesInsideOneFrameGraph()
@@ -165,7 +167,7 @@ public sealed class RenderGraphCompilerTests
         );
         RenderTextureHandle source = graph.CreateTexture("Source", descriptor);
         RenderTextureHandle destination = graph.CreateTexture("Destination", descriptor);
-        RenderTextureHandle external = graph.ImportTexture("External", DeviceHandles.texture, descriptor);
+        RenderTextureHandle external = graph.ImportTexture("External", CreatePersistentTextureHandle(1), descriptor);
         graph
             .AddRasterPass("Scratch", GEOMETRY, 0, static (
                 _,
@@ -824,11 +826,6 @@ public sealed class RenderGraphCompilerTests
         }
 
         return names;
-    }
-
-    private sealed class DeviceHandles : RenderDevice
-    {
-        internal static PersistentTextureHandle texture => CreatePersistentTextureHandle(1, 1);
     }
 
     private sealed class RecordingBackend : IRenderGraphBackend

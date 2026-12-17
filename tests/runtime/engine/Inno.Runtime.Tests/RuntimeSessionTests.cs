@@ -32,17 +32,17 @@ public sealed class RuntimeSessionTests : IDisposable
         using RuntimeSession second = host.CreateSession(CreateOptions("second", RuntimeSessionKind.Play));
         first.Tick(0.01f);
         using IDisposable outer = first.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("First");
+        GameScene scene = World.LoadNewScene("First");
         using IDisposable inner = second.EnterExecutionScope();
         Assert.Throws<InvalidOperationException>(outer.Dispose);
         Assert.Equal(0, Time.frameCount);
-        Assert.Empty(SceneManager.loadedScenes);
+        Assert.Empty(World.loadedScenes);
         Assert.Same(second.identities, IdentityAllocator.current);
         Assert.Equal(second.sessionID, LogSessionContext.current);
 
         inner.Dispose();
         Assert.Equal(1, Time.frameCount);
-        Assert.Same(scene, Assert.Single(SceneManager.loadedScenes));
+        Assert.Same(scene, Assert.Single(World.loadedScenes));
         Assert.Same(first.identities, IdentityAllocator.current);
         Assert.Equal(first.sessionID, LogSessionContext.current);
         first.Dispose();
@@ -51,7 +51,7 @@ public sealed class RuntimeSessionTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => Random.insideUnitCircle);
         Assert.Throws<ObjectDisposedException>(() => SessionCoroutines.StopAll(this));
         Assert.Throws<ObjectDisposedException>(() => SessionSnapshots.Serialize(new GamePresentationSettings()));
-        Assert.Throws<ObjectDisposedException>(() => SceneManager.loadedScenes);
+        Assert.Throws<ObjectDisposedException>(() => World.loadedScenes);
         Assert.Throws<ObjectDisposedException>(() => Log.Info("retired"));
         Assert.Throws<ObjectDisposedException>(() => Diagnostics.Clear("retired"));
         Assert.Throws<ObjectDisposedException>(() => IdentityAllocator.current);
@@ -59,7 +59,7 @@ public sealed class RuntimeSessionTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => Time.frameCount);
         Assert.Throws<InvalidOperationException>(() => SessionCoroutines.StopAll(this));
         Assert.Throws<InvalidOperationException>(() => SessionSnapshots.Serialize(new GamePresentationSettings()));
-        Assert.Throws<InvalidOperationException>(() => SceneManager.loadedScenes);
+        Assert.Throws<InvalidOperationException>(() => World.loadedScenes);
         Assert.Throws<InvalidOperationException>(() => Log.Info("unbound"));
     }
 
@@ -145,11 +145,11 @@ public sealed class RuntimeSessionTests : IDisposable
 
         using (first.EnterExecutionScope())
         {
-            _ = SceneManager.LoadNewScene("First Scene");
+            _ = World.LoadNewScene("First Scene");
         }
         using (second.EnterExecutionScope())
         {
-            _ = SceneManager.LoadNewScene("Second Scene");
+            _ = World.LoadNewScene("Second Scene");
         }
 
         first.Tick(0.02f);
@@ -157,13 +157,13 @@ public sealed class RuntimeSessionTests : IDisposable
 
         using (first.EnterExecutionScope())
         {
-            Assert.Equal("First Scene", Assert.Single(SceneManager.loadedScenes).name);
+            Assert.Equal("First Scene", Assert.Single(World.loadedScenes).name);
             Assert.Equal(0.02f, Time.time);
             Assert.Equal(0.02f, Time.deltaTime);
         }
         using (second.EnterExecutionScope())
         {
-            Assert.Equal("Second Scene", Assert.Single(SceneManager.loadedScenes).name);
+            Assert.Equal("Second Scene", Assert.Single(World.loadedScenes).name);
             Assert.Equal(0.04f, Time.time);
             Assert.Equal(0.04f, Time.deltaTime);
         }
@@ -180,20 +180,20 @@ public sealed class RuntimeSessionTests : IDisposable
         GameObject firstObject;
         using (first.EnterExecutionScope())
         {
-            firstScene = SceneManager.LoadNewScene("First");
+            firstScene = World.LoadNewScene("First");
             firstObject = firstScene.CreateObject("First object");
             foreign = new GameScene("Detached foreign scene");
         }
 
         using (second.EnterExecutionScope())
         {
-            GameScene secondScene = SceneManager.LoadNewScene("Second");
-            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(firstScene));
-            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadScene(foreign));
-            Assert.Throws<InvalidOperationException>(() => SceneManager.LoadSceneAdditive(foreign));
+            GameScene secondScene = World.LoadNewScene("Second");
+            Assert.Throws<InvalidOperationException>(() => World.LoadScene(firstScene));
+            Assert.Throws<InvalidOperationException>(() => World.LoadScene(foreign));
+            Assert.Throws<InvalidOperationException>(() => World.LoadSceneAdditive(foreign));
             Assert.Throws<InvalidOperationException>(() => firstScene.CreateObject());
             Assert.Throws<InvalidOperationException>(() => firstScene.DestroyObject(firstObject));
-            Assert.Same(secondScene, Assert.Single(SceneManager.loadedScenes));
+            Assert.Same(secondScene, Assert.Single(World.loadedScenes));
             Assert.Throws<InvalidOperationException>(
                 () => second.scenes.MoveGameObjectToScene(secondScene.CreateObject(), firstScene)
             );
@@ -201,9 +201,9 @@ public sealed class RuntimeSessionTests : IDisposable
 
         using (first.EnterExecutionScope())
         {
-            SceneManager.LoadSceneAdditive(foreign, makeActive: false);
-            Assert.Equal([firstScene, foreign], SceneManager.loadedScenes);
-            Assert.Same(firstScene, SceneManager.activeScene);
+            World.LoadSceneAdditive(foreign, makeActive: false);
+            Assert.Equal([firstScene, foreign], World.loadedScenes);
+            Assert.Same(firstScene, World.activeScene);
             Assert.Same(firstObject, Assert.Single(firstScene.GetObjects()));
         }
     }
@@ -289,7 +289,7 @@ public sealed class RuntimeSessionTests : IDisposable
     [Fact]
     public void ScriptFacadesRejectCallsOutsideAnActiveSession()
     {
-        Assert.Throws<InvalidOperationException>(() => _ = SceneManager.loadedScenes);
+        Assert.Throws<InvalidOperationException>(() => _ = World.loadedScenes);
         Assert.Throws<InvalidOperationException>(() => _ = Time.deltaTime);
     }
 
@@ -302,7 +302,7 @@ public sealed class RuntimeSessionTests : IDisposable
         bool retired = false;
         using (first.EnterExecutionScope())
         {
-            SceneManager.LoadNewScene("Owner");
+            World.LoadNewScene("Owner");
             SessionCoroutines.Start(this, Routine());
         }
         second.Tick(0.02f);
@@ -328,7 +328,7 @@ public sealed class RuntimeSessionTests : IDisposable
             }
             finally
             {
-                Assert.Equal("Owner", Assert.Single(SceneManager.loadedScenes).name);
+                Assert.Equal("Owner", Assert.Single(World.loadedScenes).name);
                 retired = true;
             }
         }

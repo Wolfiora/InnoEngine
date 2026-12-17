@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,14 +12,16 @@ namespace Inno.Tooling.Architecture;
 
 internal sealed class MSBuildProjectGraphValidator
 {
-    private static readonly HashSet<string> EXECUTABLE_PRODUCTS = new(StringComparer.Ordinal)
-    {
-        "InnoEngine.Editor", "InnoEngine.Build"
-    };
+    private static readonly FrozenSet<string> EXECUTABLE_PRODUCTS = FrozenSet.ToFrozenSet(
+        [
+            "InnoEngine.Editor", "InnoEngine.Build"
+        ],
+        StringComparer.Ordinal
+    );
 
     // Suites that prove one behavior across several production projects, so no single project names them.
     // Each one lives in the test directory of the production directory that owns most of that behavior.
-    private static readonly Dictionary<string, string> CROSS_PROJECT_TEST_SUBJECTS = new(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> CROSS_PROJECT_TEST_SUBJECTS = new Dictionary<string, string>
     {
         // Native producer selection, caching and publication across the Build pipeline and its toolchains.
         ["Inno.Build.NativeProducer"] = "tests/build/pipeline",
@@ -32,7 +35,7 @@ internal sealed class MSBuildProjectGraphValidator
         ["Inno.Editor.Features"] = "tests/editor/features",
         // Native layout, keyboard and lifecycle behavior of the Editor panels composed together.
         ["Inno.Editor.Panels"] = "tests/editor/panels"
-    };
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     internal async Task<IReadOnlyDictionary<string, string>> ValidateAsync(
         string root,
@@ -50,12 +53,12 @@ internal sealed class MSBuildProjectGraphValidator
         {
             throw new ArgumentException("Architecture SDK evaluation requires an existing absolute dotnet executable.", nameof(dotnetHost));
         }
-        string[] projects = RepositorySourceInventory.Projects(root)
+        string[] projects = new RepositorySourceInventory(root).Projects()
             .Where(project => selectedOwners is null || selectedOwners.Contains(Relative(root, project)))
             .Order(StringComparer.Ordinal)
             .ToArray();
         // A test directory mirrors the directory of its subject; production roots other than src keep their name.
-        Dictionary<string, string> owners = RepositorySourceInventory.Projects(root)
+        Dictionary<string, string> owners = new RepositorySourceInventory(root).Projects()
             .GroupBy(static project => Path.GetFileNameWithoutExtension(project), StringComparer.Ordinal)
             .ToDictionary(
                 static project => project.Key,

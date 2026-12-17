@@ -1,5 +1,8 @@
 using System;
+using System.Reflection;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Assets;
 
@@ -10,11 +13,12 @@ namespace Inno.Editor.Assets;
 /// Derivation is the discovery contract. <see cref="AssetCreationMenuAttribute"/> supplies only
 /// source-format and presentation data that the asset inheritance hierarchy cannot express.
 /// </remarks>
-public abstract class AssetCreationTemplate
+public abstract class AssetCreationTemplate : IAuthoringAssetTemplate
 {
     /// <summary>
     /// Gets the concrete asset type produced by this template.
     /// </summary>
+    [ScriptingApiIgnore]
     public abstract Type assetType { get; }
 
     /// <summary>
@@ -50,6 +54,31 @@ public abstract class AssetCreationTemplate
         ArgumentNullException.ThrowIfNull(asset);
         return context.EncodeNative(asset);
     }
+
+    AuthoringAssetTemplate IAuthoringAssetTemplate.Capture(
+        AssetSerializationServices services,
+        Guid typeID
+    ) {
+        AssetCreationMenuAttribute menu = GetType().GetCustomAttribute<AssetCreationMenuAttribute>(false)
+                                          ?? throw new InvalidOperationException($"Template '{GetType().FullName}' has no creation menu.");
+        AssetObject value = Create();
+        if (value.GetType() != assetType)
+        {
+            throw new InvalidOperationException($"Asset creation template '{menu.id}' returned an incompatible asset.");
+        }
+        return new AuthoringAssetTemplate(
+            menu.id,
+            menu.menuPath,
+            menu.extension,
+            menu.defaultName,
+            menu.groupOrder,
+            menu.itemOrder,
+            menu.separatorBeforeGroup,
+            menu.showInCreateMenu,
+            typeID,
+            Encode(new AssetCreationContext(services), value)
+        );
+    }
 }
 
 /// <summary>
@@ -64,6 +93,7 @@ public abstract class AssetCreationTemplate<TAsset> : AssetCreationTemplate
     /// <summary>
     /// Gets the asset type created by this Editor template.
     /// </summary>
+    [ScriptingApiIgnore]
     public sealed override Type assetType => typeof(TAsset);
 
     /// <summary>

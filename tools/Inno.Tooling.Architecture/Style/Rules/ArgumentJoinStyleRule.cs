@@ -51,10 +51,10 @@ internal sealed class ArgumentJoinStyleRule : StyleRule
             int openLine = source.LineNumber(list.open.SpanStart);
             int closeLine = source.LineNumber(list.close.SpanStart);
             if (openLine == closeLine) continue;
-            string? joined = StyleLayout.Join(source, list.open, list.close);
+            string? joined = source.Join(list.open, list.close);
             if (joined is null) continue;
             int tail = source.text.Lines[closeLine].End - list.close.Span.End;
-            if (source.Column(list.open.SpanStart) + joined.Length + tail > StyleLayout.WIDTH) continue;
+            if (source.Column(list.open.SpanStart) + joined.Length + tail > StyleSource.WIDTH) continue;
             yield return (list, joined);
         }
     }

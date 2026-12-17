@@ -31,6 +31,7 @@ public abstract class AssetLoaderFixture : IDisposable
     protected readonly LogRouter m_logs = new();
     protected readonly IdentityAllocator m_identities = new();
     protected readonly DiagnosticHub m_diagnostics = new();
+    private protected readonly AssetImportProbe m_imports = new();
     private readonly IDisposable m_diagnosticScope;
     private readonly IDisposable m_identityScope;
 
@@ -39,20 +40,14 @@ public abstract class AssetLoaderFixture : IDisposable
         _ = typeof(PrivateConstructorAssetImporter);
         _ = typeof(DeferredAssetImporter);
         _ = typeof(TestBuildProcessor);
-        DeferredAssetImporter.isAvailable = true;
-        ExtensionDependentImporter.available = false;
-        ExtensionDependentImporter.attempts = 0;
         m_identityScope = m_identities.EnterScope();
         m_diagnosticScope = m_diagnostics.EnterScope();
         m_modules = new ModuleHost(new ModuleHostOptions
         {
             catalogSource = new DotNetAssemblyCatalogSource(typeof(AssetLoaderFixture).Assembly)
         });
-        m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
+        m_types = new TypeCatalog(m_modules, m_imports);
         m_serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
-        SlowAssetImporter.Reset();
-        ImporterConflictProbe.duplicateExtension = false;
-        MutableAssetImporter.attempts = 0;
     }
 
     public void Dispose()
@@ -60,6 +55,7 @@ public abstract class AssetLoaderFixture : IDisposable
         m_serialization.Dispose();
         m_types.Dispose();
         m_modules.Dispose();
+        m_imports.Dispose();
         m_logs.Dispose();
         m_diagnosticScope.Dispose();
         m_identityScope.Dispose();
@@ -101,7 +97,6 @@ public abstract class AssetLoaderFixture : IDisposable
 
         public void Dispose()
         {
-            SlowAssetImporter.ALLOW_IMPORT.Set();
             if (Directory.Exists(m_root))
             {
                 Directory.Delete(m_root, recursive: true);

@@ -7,11 +7,9 @@ namespace Inno.Assets.Pipeline.Tests;
 [AssetImporter("inno.tests.deferred")]
 internal sealed class DeferredAssetImporter : AssetImporter<DeferredAsset>
 {
-    private static readonly IReadOnlyList<string> EXTENSIONS = [".deferredasset"];
+    public override IReadOnlyList<string> supportedExtensions => isAvailable ? [".deferredasset"] : [];
 
-    public override IReadOnlyList<string> supportedExtensions => isAvailable ? EXTENSIONS : [];
-
-    internal static bool isAvailable { get; set; } = true;
+    internal bool isAvailable { get; set; } = true;
 
     protected override ValueTask ImportAsync(
         AssetImportContext context,

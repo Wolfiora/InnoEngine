@@ -22,6 +22,8 @@ namespace Inno.Editor.Shaders;
 [EditorModule("rendering.shader-preview-providers", order = 175)]
 public sealed class ShaderPreviewProviders : EditorModule
 {
+    private const string MISSING_PROVIDER = "No preview provider for this Shader contract.";
+
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
 
     private readonly AssetSerializationContext m_assetSerializationContext = new();
@@ -29,6 +31,7 @@ public sealed class ShaderPreviewProviders : EditorModule
     private Registry m_registry = default!;
     private AssetPipeline m_assets = default!;
     private SerializationRegistry m_serialization = default!;
+    private IEditorInteractionHost? m_interactions;
 
     /// <summary>
     /// Captures a standalone raster draft with an Editor-local preview technique when the graph has no authored techniques.
@@ -96,8 +99,19 @@ public sealed class ShaderPreviewProviders : EditorModule
         ArgumentNullException.ThrowIfNull(previews);
         using IDisposable operation = m_types.AcquireOperation("Build isolated Shader preview");
         handle = default;
-        if (!TryResolve(context, out ShaderPreviewProvider? provider, out unavailableReason))
+        if (!TryResolve(m_registry.providers, context, out ShaderPreviewProvider? provider, out unavailableReason))
         {
+            if (unavailableReason == MISSING_PROVIDER
+                && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true && documents is not null
+            ) {
+                (_, EditorViewportComposition? image, string? error) = documents.RenderAsset(
+                    context.resourceID.value,
+                    (context.pixelWidth, context.pixelHeight),
+                    EditorShaderDocuments.Capture(context, m_serialization, m_assetSerializationContext.Create(m_assets))
+                );
+                unavailableReason = error;
+                return image is not null && previews.TryRender(image, out handle);
+            }
             return false;
         }
         EditorViewportLayer layer = provider.CreateLayer(context);
@@ -126,14 +140,15 @@ public sealed class ShaderPreviewProviders : EditorModule
         m_registry = new Registry(types);
         m_assets = assets;
         m_serialization = serialization;
+        _ = context.services.TryGet(out m_interactions);
     }
 
-    private bool TryResolve(
+    internal static bool TryResolve(
+        IReadOnlyDictionary<string, ShaderPreviewProvider> providers,
         ShaderPreviewContext context,
         [NotNullWhen(true)] out ShaderPreviewProvider? provider,
         out string? unavailableReason
     ) {
-        IReadOnlyDictionary<string, ShaderPreviewProvider> providers = m_registry.providers;
         ShaderTechniqueID selected = context.material.techniqueId;
         provider = null;
         string? contract = null;
@@ -157,14 +172,14 @@ public sealed class ShaderPreviewProviders : EditorModule
         }
         if (provider is null)
         {
-            unavailableReason = "No preview provider for this Shader contract.";
+            unavailableReason = MISSING_PROVIDER;
             return false;
         }
         unavailableReason = null;
         return true;
     }
 
-    private sealed class Registry(TypeCatalog types) : TypeRegistry<IReadOnlyDictionary<string, ShaderPreviewProvider>>(types)
+    internal sealed class Registry(TypeCatalog types) : TypeRegistry<IReadOnlyDictionary<string, ShaderPreviewProvider>>(types)
     {
         internal IReadOnlyDictionary<string, ShaderPreviewProvider> providers => current;
 

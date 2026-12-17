@@ -6,7 +6,7 @@ using Inno.Rendering;
 
 namespace Inno.Rendering.Runtime;
 
-internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRenderFrameUploadService, IDisposable
+internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IDisposable
 {
     private const int MINIMUM_PAGE_ELEMENTS = 256;
     private const ulong UNUSED_FRAME_LIMIT = 240;
@@ -49,7 +49,7 @@ internal sealed class RenderFrameUploadService : RenderFrameUploadProvider, IRen
     /// <returns>
     /// The validated render buffer slice that represents the completed operation.
     /// </returns>
-    public RenderBufferSlice UploadBuffer(
+    public override RenderBufferSlice UploadBuffer(
         RenderBufferUploadDescriptor descriptor,
         ReadOnlyMemory<byte> data,
         string name

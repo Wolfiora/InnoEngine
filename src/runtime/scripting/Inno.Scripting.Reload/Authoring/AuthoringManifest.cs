@@ -50,6 +50,9 @@ namespace Inno.Scripting.Reload;
 /// <param name="settings">
 /// Editor settings backed by the host document.
 /// </param>
+/// <param name="templates">
+/// Asset creation declarations and source defaults captured by this worker.
+/// </param>
 public sealed record AuthoringManifest(
     long revision,
     IReadOnlyList<AuthoringCommand> commands,
@@ -64,7 +67,8 @@ public sealed record AuthoringManifest(
     IReadOnlyList<AuthoringTextQuery> queries,
     IReadOnlyList<AuthoringContributor> contributors,
     IReadOnlyList<AuthoringDataType> dataTypes,
-    IReadOnlyList<AuthoringSetting> settings
+    IReadOnlyList<AuthoringSetting> settings,
+    IReadOnlyList<AuthoringAssetTemplate> templates
 );
 
 /// <summary>
@@ -83,10 +87,13 @@ public sealed record AuthoringManifest(
 /// Scene role of a document type, or none for other contributions.
 /// </param>
 /// <param name="defaults">
-/// Detached serialized properties for a new scene element or the effective project setting.
+/// Detached serialized defaults for a new scene element or a project setting.
 /// </param>
 /// <param name="settingID">
 /// Stable setting key for a project setting, otherwise null.
+/// </param>
+/// <param name="editorSections">
+/// Published setting paths or an empty array for a scene inspector. Null when no editor is registered.
 /// </param>
 public sealed record AuthoringType(
     Guid id,
@@ -94,7 +101,8 @@ public sealed record AuthoringType(
     IReadOnlyDictionary<string, string> properties,
     AuthoringElementKind kind,
     byte[] defaults,
-    string? settingID
+    string? settingID,
+    string[]? editorSections = null
 );
 
 /// <summary>

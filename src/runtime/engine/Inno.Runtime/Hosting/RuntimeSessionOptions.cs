@@ -101,6 +101,12 @@ public sealed record RuntimeSessionOptions
     public Func<RuntimeSession, IReadOnlyList<object>> createServices { get; init; } = static _ => [];
 
     /// <summary>
+    /// Gets a value indicating whether the session activates external Runtime modules.
+    /// Disable for presentation mirrors and audition workers. Explicit built-in module factories remain active.
+    /// </summary>
+    public bool discoverModules { get; init; } = true;
+
+    /// <summary>
     /// Gets or initializes the seed of the session's <see cref="Random"/> stream, or null to draw one from operating
     /// system entropy.
     /// </summary>

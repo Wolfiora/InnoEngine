@@ -10,7 +10,7 @@ using Inno.Extensibility.Types;
 
 namespace Inno.Extensibility.Types.Tests;
 
-[Collection(TypeCacheCollection.NAME)]
+[Collection(nameof(TypeCacheCollection))]
 public sealed class RegistryRetirementTests
 {
     [Fact]

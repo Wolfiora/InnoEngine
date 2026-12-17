@@ -44,7 +44,7 @@ internal sealed class EmbeddedBraceStyleRule : StyleRule
             if (source.LineNumber(previous.SpanStart) == source.LineNumber(body.SpanStart))
             {
                 edits.Add(
-                    new StyleEdit(previous.Span.End, body.SpanStart, "\n" + indent + "{\n" + indent + new string(' ', StyleLayout.INDENT))
+                    new StyleEdit(previous.Span.End, body.SpanStart, "\n" + indent + "{\n" + indent + new string(' ', StyleSource.INDENT))
                 );
             }
             else
@@ -89,7 +89,7 @@ internal sealed class EmbeddedBraceStyleRule : StyleRule
             if (node is IfStatementSyntax { Else: null } compact
                 && compact.Parent is not ElseClauseSyntax
                 && source.LineNumber(compact.SpanStart) == source.LineNumber(compact.Span.End)
-                && source.text.Lines[source.LineNumber(compact.SpanStart)].Span.Length <= StyleLayout.WIDTH
+                && source.text.Lines[source.LineNumber(compact.SpanStart)].Span.Length <= StyleSource.WIDTH
             ) {
                 continue;
             }

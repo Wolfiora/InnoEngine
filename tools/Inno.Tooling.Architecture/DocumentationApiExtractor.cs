@@ -13,7 +13,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Inno.Tooling.Architecture;
 
-internal sealed class DocumentationApiExtractor
+internal sealed class DocumentationApiExtractor(Compilation compilation)
 {
     private static readonly SymbolDisplayFormat SIGNATURE = new(
         globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
@@ -32,51 +32,23 @@ internal sealed class DocumentationApiExtractor
         | SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers
     );
 
-    private DocumentationApiExtractor() {}
+    internal IReadOnlyList<ScriptExport> exports { get; } = ReadExports(compilation);
 
-    internal static IReadOnlyList<ScriptExport> ReadExports(Compilation? compilation)
-    {
-        List<ScriptExport> exports = [];
-        foreach (AttributeData attribute in compilation?.Assembly.GetAttributes() ?? [])
-        {
-            if (attribute.AttributeClass?.ToDisplayString() != "Inno.Scripting.Api.ScriptingApiExportAttribute"
-                || attribute.ConstructorArguments.Length < 2
-                || attribute.ConstructorArguments[0].Value is not INamedTypeSymbol exported
-            ) {
-                continue;
-            }
-            TypedConstant scope = attribute.ConstructorArguments[^1];
-            string? name = scope.Type?.GetMembers()
-                .OfType<IFieldSymbol>()
-                .SingleOrDefault(field => field.HasConstantValue && Equals(field.ConstantValue, scope.Value))?.Name;
-            if (name is not ("Runtime" or "Editor" or "Authoring"))
-            {
-                throw new InvalidDataException("Unknown scripting API scope for " + exported);
-            }
-            exports.Add(new ScriptExport(exported.ContainingAssembly.Name, exported.OriginalDefinition.GetDocumentationCommentId()!, name));
-        }
-        return exports
-            .OrderBy(export => export.assembly, StringComparer.Ordinal)
-            .ThenBy(export => export.type, StringComparer.Ordinal)
-            .ToArray();
-    }
-
-    internal static IReadOnlyList<DocumentationApiEntry> Capture(
+    internal IReadOnlyList<DocumentationApiEntry> Capture(
         string root,
         string project,
         string? page,
-        Compilation? compilation,
         ICollection<string> failures,
         CancellationToken cancellationToken
     ) {
         List<DocumentationApiEntry> result = [];
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        Dictionary<string, string> scopes = ReadExports(compilation).Where(export => export.assembly == compilation?.AssemblyName)
+        Dictionary<string, string> scopes = exports.Where(export => export.assembly == compilation.AssemblyName)
             .ToDictionary(export => export.type, export => export.scope, StringComparer.Ordinal);
-        foreach (SyntaxTree tree in compilation?.SyntaxTrees ?? [])
+        foreach (SyntaxTree tree in compilation.SyntaxTrees)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            SemanticModel model = compilation!.GetSemanticModel(tree);
+            SemanticModel model = compilation.GetSemanticModel(tree);
             foreach (SyntaxNode node in model.SyntaxTree.GetRoot(cancellationToken)
                 .DescendantNodes()
                 .Where(static node => node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
@@ -226,6 +198,33 @@ internal sealed class DocumentationApiExtractor
                 VisitType(child);
             }
         }
+    }
+
+    private static IReadOnlyList<ScriptExport> ReadExports(Compilation compilation)
+    {
+        List<ScriptExport> exports = [];
+        foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() != "Inno.Scripting.Api.ScriptingApiExportAttribute"
+                || attribute.ConstructorArguments.Length < 2
+                || attribute.ConstructorArguments[0].Value is not INamedTypeSymbol exported
+            ) {
+                continue;
+            }
+            TypedConstant scope = attribute.ConstructorArguments[^1];
+            string? name = scope.Type?.GetMembers()
+                .OfType<IFieldSymbol>()
+                .SingleOrDefault(field => field.HasConstantValue && Equals(field.ConstantValue, scope.Value))?.Name;
+            if (name is not ("Runtime" or "Editor" or "Authoring"))
+            {
+                throw new InvalidDataException("Unknown scripting API scope for " + exported);
+            }
+            exports.Add(new ScriptExport(exported.ContainingAssembly.Name, exported.OriginalDefinition.GetDocumentationCommentId()!, name));
+        }
+        return exports
+            .OrderBy(static export => export.assembly, StringComparer.Ordinal)
+            .ThenBy(static export => export.type, StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static bool HasUnresolvedContract(ISymbol symbol)

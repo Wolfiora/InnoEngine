@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -24,7 +25,7 @@ internal sealed class StyleEngine
 
     private static readonly UTF8Encoding ENCODING = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    private static readonly string[] SKIPPED_DIRECTORIES = [".git", "bin", "obj", "extern", "artifacts", "node_modules"];
+    private static readonly ImmutableArray<string> SKIPPED_DIRECTORIES = [".git", "bin", "obj", "extern", "artifacts", "node_modules"];
 
     private readonly IReadOnlyList<StyleRule> m_rules =
     [

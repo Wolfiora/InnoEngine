@@ -49,7 +49,7 @@ internal sealed class StatementLineStyleRule : StyleRule
             int delta = indentation - source.Indentation(statement.SpanStart);
             for (int line = first + 1; delta != 0 && line <= last; line++)
             {
-                StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                 if (shift is not null) edits.Add(shift);
             }
 
@@ -79,14 +79,14 @@ internal sealed class StatementLineStyleRule : StyleRule
                     continue;
             }
 
-            if (anchor.IsMissing || StyleLayout.IsInInterpolation(node) || IsGrid(source, statements)) continue;
-            int indentation = source.Indentation(anchor.SpanStart) + StyleLayout.INDENT;
+            if (anchor.IsMissing || StyleSource.IsInInterpolation(node) || IsGrid(source, statements)) continue;
+            int indentation = source.Indentation(anchor.SpanStart) + StyleSource.INDENT;
             for (int index = first; index < statements.Count; index++)
             {
                 StatementSyntax statement = statements[index];
                 SyntaxToken token = statement.GetFirstToken();
                 if (source.IsFirstOnLine(token)) continue;
-                if (!StyleLayout.IsBlank(source.content, token.GetPreviousToken().Span.End, token.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, token.GetPreviousToken().Span.End, token.SpanStart)) continue;
                 yield return (statement, indentation);
             }
         }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -12,9 +13,9 @@ namespace Inno.Tooling.Architecture;
 
 internal sealed partial class ArchitectureRules
 {
-    private static readonly string[] SCAN_ROOTS = ["entry", "src", "backends", "platforms", "build", "tests"];
+    private static readonly ImmutableArray<string> SCAN_ROOTS = ["entry", "src", "backends", "platforms", "build", "tests"];
 
-    private static readonly string[] FORBIDDEN_PLAYER_PROJECT_FRAGMENTS =
+    private static readonly ImmutableArray<string> FORBIDDEN_PLAYER_PROJECT_FRAGMENTS =
     [
         "Inno.Editor.",
         "Inno.Build",
@@ -31,9 +32,16 @@ internal sealed partial class ArchitectureRules
         "Toolchains"
     ];
 
-    private static readonly string[] FORBIDDEN_IMPLEMENTATION_WORDS = ["Legacy", "Compatibility", "Migration", "Former", "Deprecated"];
+    private static readonly ImmutableArray<string> FORBIDDEN_IMPLEMENTATION_WORDS =
+    [
+        "Legacy",
+        "Compatibility",
+        "Migration",
+        "Former",
+        "Deprecated"
+    ];
 
-    private static readonly string[] REMOVED_PROJECT_NAMES =
+    private static readonly ImmutableArray<string> REMOVED_PROJECT_NAMES =
     [
         "Inno.Core.Framework",
         "Inno.Core.Assemblies",
@@ -53,7 +61,7 @@ internal sealed partial class ArchitectureRules
         "Inno.Build.Platform.Browser"
     ];
 
-    private static readonly string[] CONCRETE_ADAPTER_MARKERS =
+    private static readonly ImmutableArray<string> CONCRETE_ADAPTER_MARKERS =
     [
         "Inno.Adapter.Platform.Sdl3",
         "Inno.Adapter.Storage.FileSystem",
@@ -846,7 +854,7 @@ internal sealed partial class ArchitectureRules
     private static IEnumerable<string> EnumerateFiles(
         string root,
         string pattern
-    ) => RepositorySourceInventory.Files(root, pattern);
+    ) => new RepositorySourceInventory(root).Files(pattern);
 
     private static string Relative(
         string repositoryRoot,

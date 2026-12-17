@@ -451,7 +451,7 @@ internal sealed partial class AvaloniaFileBrowser : Grid
             return;
         }
         var shaders = new MenuItem { Header = "Shader Graph" };
-        foreach (ShaderGraphTemplateInfo template in definitions.templates.templates)
+        foreach (ShaderGraphTemplateInfo template in definitions.availableTemplates)
         {
             var creation = new AssetCreationRequest { directory = destination.ToString(), template = template.id };
             EditorActionRequest request = m_interactions.CreateRequest(ShaderActionIDs.CREATE_ASSET, creation);

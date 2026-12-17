@@ -246,7 +246,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(m_fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         ScriptAuthoringSession session = GetAuthoring(runtime);
         using Process original = Process.GetProcessById(Assert.IsType<int>(session.processID));
@@ -292,7 +294,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(m_fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         AssertCompilationModalHidden(runtime);
         ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
@@ -344,7 +348,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         fixture.Rescan();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         WriteVersion(fixture, 2);
@@ -368,7 +374,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         fixture.Rescan();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         ScriptCompilationResult? previous = scripting.lastCompilation;
         fixture.Move("VersionedBehavior.cs", "Moved.cs");
@@ -408,7 +416,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         var reloads = new EditorReloadCoordinator();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime(reloads);
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(
             fixture,
             runtime,
@@ -472,7 +482,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         fixture.Rescan();
         using EditorInteractionRuntime runtime = fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
         IScriptCompilationTicket ticket = scripting.RequestCompilation();
         runtime.Update(new EditorFrame(1f / 60f, 0, true));
@@ -493,7 +505,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
         _ = runtime.panelCount;
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         IScriptCompilationTicket first = scripting.RequestCompilation();
         IScriptCompilationTicket second = scripting.RequestCompilation();
         Assert.Equal(ScriptCompilationTicketState.Superseded, first.state);
@@ -577,7 +591,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(
             m_fixture,
             runtime,
@@ -661,7 +677,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.True(m_fixture.RefreshPlugins());
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(
             m_fixture,
             runtime,

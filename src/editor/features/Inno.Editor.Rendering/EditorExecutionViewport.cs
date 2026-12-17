@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using Inno.Core.Identity;
 using Inno.Core.Mathematics;
 using Inno.Extensibility.Types;
 using Inno.References;
@@ -19,15 +20,10 @@ public sealed class EditorExecutionViewport : IDisposable
     private static readonly EditorViewportKindID SCENE = new("inno.editor.viewport.scene");
 
     private readonly EditorViewportContributorRegistry m_registry;
+    private readonly EditorGizmoProviderRegistry m_gizmos;
     private readonly EditorViewportNavigationState m_game = new();
     private readonly EditorViewportNavigationState m_scene = new();
     private readonly EditorViewportNavigation m_sceneNavigation = new();
-
-    private readonly EditorViewportNavigationProfile m_sceneProfile = new(
-        new EditorViewportNavigationProfileID("inno.editor.navigation.execution-scene"),
-        EditorViewportNavigationCapabilities.Planar,
-        EditorViewportNavigationMode.Planar
-    );
 
     /// <summary>
     /// Creates a viewport owner for the execution worker's loaded modules.
@@ -38,6 +34,7 @@ public sealed class EditorExecutionViewport : IDisposable
     public EditorExecutionViewport(TypeCatalog types)
     {
         m_registry = new EditorViewportContributorRegistry(types);
+        m_gizmos = new EditorGizmoProviderRegistry(types);
     }
 
     /// <summary>
@@ -57,35 +54,18 @@ public sealed class EditorExecutionViewport : IDisposable
     /// </returns>
     public bool HasContributors(bool scene) => m_registry.contributors.byKind.ContainsKey(scene ? SCENE : GAME);
 
-    /// <summary>
-    /// Applies a camera gesture to the initialized worker Scene view only.
-    /// </summary>
-    /// <param name="pan">
-    /// Drag relative to viewport height.
-    /// </param>
-    /// <param name="zoom">
-    /// Logical wheel steps centered at the viewport midpoint.
-    /// </param>
-    public void NavigateScene(
-        ViewportVector pan,
-        float zoom
-    ) {
-        if (!m_scene.isInitialized)
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        try
         {
-            return;
+            m_gizmos.Dispose();
         }
-        if (pan != ViewportVector.Zero)
+        finally
         {
-            m_sceneNavigation.Pan(m_scene, pan, 1f);
-        }
-        if (zoom != 0f)
-        {
-            m_sceneNavigation.Zoom(m_scene, m_sceneProfile, zoom, new ViewportVector(0.5f), 1f);
+            m_registry.Dispose();
         }
     }
-
-    /// <inheritdoc/>
-    public void Dispose() => m_registry.Dispose();
 
     /// <summary>
     /// Submits the applicable contributor for one viewport into the isolated world.
@@ -111,6 +91,13 @@ public sealed class EditorExecutionViewport : IDisposable
     /// <param name="scene">
     /// Whether to build the independent Scene view rather than Game.
     /// </param>
+    /// <param name="gesture">
+    /// Scene drag relative to image height, wheel steps, normalized zoom anchor and the live target to frame.
+    /// Only the current Scene submission may consume this request.
+    /// </param>
+    /// <param name="document">
+    /// Optional isolated Edit snapshot. Its camera and hit data stay separate from Play.
+    /// </param>
     /// <returns>
     /// Whether a contributor submitted a frame.
     /// </returns>
@@ -121,7 +108,9 @@ public sealed class EditorExecutionViewport : IDisposable
         RenderOutputInput input,
         RenderTarget target,
         (int width, int height) size,
-        bool scene
+        bool scene,
+        (ViewportVector pan, float zoom, ViewportVector anchor, IdentityObject? focus) gesture = default,
+        EditorDocumentView? document = null
     ) {
         EditorViewportKindID kind = scene ? SCENE : GAME;
         if (!m_registry.contributors.byKind.TryGetValue(kind, out EditorViewportContributorRegistry.Registration[]? entries))
@@ -134,13 +123,16 @@ public sealed class EditorExecutionViewport : IDisposable
             viewportID,
             size.width,
             size.height,
-            scene ? m_scene : m_game,
+            document is not null ? document.navigation ?? new EditorViewportNavigationState() : scene ? m_scene : m_game,
             content,
-            new EditorViewportPresentation(Color.DARKGRAY),
+            document?.presentation ?? new EditorViewportPresentation(Color.DARKGRAY),
             renderer.viewContent,
             renderer.currentFrameIndex,
             input
-        );
+        )
+        {
+            selectedTarget = scene ? gesture.focus : null
+        };
         EditorViewportContributorRegistry.Registration? selected = null;
         foreach (EditorViewportContributorRegistry.Registration entry in entries)
         {
@@ -158,11 +150,52 @@ public sealed class EditorExecutionViewport : IDisposable
         {
             return false;
         }
+        EditorViewportNavigationProfile? profile = null;
+        if (scene && document is not null)
+        {
+            profile = selected.contributor.ConfigureNavigation(context);
+        }
+        else if (scene && (gesture.pan != ViewportVector.Zero || gesture.zoom != 0f || gesture.focus is not null))
+        {
+            profile = selected.contributor.ConfigureNavigation(context);
+            if (gesture.focus is not null && profile.focusBounds is { } bounds
+                && profile.capabilities.HasFlag(EditorViewportNavigationCapabilities.FrameSelection)
+            ) {
+                m_sceneNavigation.Frame(m_scene, profile, bounds);
+            }
+            if (gesture.pan != ViewportVector.Zero && profile.capabilities.HasFlag(EditorViewportNavigationCapabilities.Pan))
+            {
+                m_sceneNavigation.Pan(m_scene, gesture.pan, 1f);
+            }
+            if (gesture.zoom != 0f && profile.capabilities.HasFlag(EditorViewportNavigationCapabilities.Zoom))
+            {
+                m_sceneNavigation.Zoom(m_scene, profile, gesture.zoom, gesture.anchor, (float)size.width / size.height);
+            }
+        }
         EditorViewportContribution contribution = selected.contributor.Build(context);
+        if (document is not null)
+        {
+            document.contributor = selected.attribute.id;
+        }
         if (scene)
         {
             const int REGION_LIMIT = 4096;
             sceneRegions = contribution.pickRegions is { Count: <= REGION_LIMIT } regions ? [.. regions] : default;
+            if (document is not null)
+            {
+                var gizmos = new EditorGizmoFrame();
+                var gizmoContext = new EditorGizmoContext(
+                    content,
+                    context.selectedTarget?.identity.runtimeIdentity,
+                    size.width,
+                    size.height
+                );
+                foreach (EditorGizmoProviderRegistry.Registration provider in m_gizmos.providers.registrations)
+                {
+                    provider.provider.Collect(gizmoContext, gizmos);
+                }
+                document.Complete(context.navigation, profile!, contribution.manipulationSpace, sceneRegions, gizmos);
+            }
         }
         renderer.Submit(
             new RenderRequest(

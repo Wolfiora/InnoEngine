@@ -12,5 +12,5 @@ internal sealed class RenderGraphPanel : AvaloniaViewPanel<AvaloniaRenderGraphVi
     internal override AvaloniaDockRegion defaultRegion => AvaloniaDockRegion.Bottom;
 
     /// <inheritdoc/>
-    protected override AvaloniaRenderGraphViewer CreateView(EditorContext context) => new(context.modules);
+    protected override AvaloniaRenderGraphViewer CreateView(EditorContext context) => new(context.actions, context.queries);
 }

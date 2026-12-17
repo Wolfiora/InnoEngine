@@ -33,6 +33,9 @@ public sealed partial class ScriptExecutionFrame
     private const byte ADVANCED_WITH_CHANGES = 24;
     private const byte RENDERED_WITH_CHANGES = 25;
     private const byte RENDER_PREVIEW = 28;
+    private const byte AUDITION_AUDIO = 33;
+    private const byte RENDER_DOCUMENT = 34;
+    private const int AUDIO_REPLY_LIMIT = 32 * 1024;
     private const int NAME_LIMIT = 1024;
     private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
     private const int RENDER_HEIGHT_OFFSET = RENDER_WIDTH_OFFSET + sizeof(int);
@@ -556,6 +559,22 @@ public sealed partial class ScriptExecutionFrame
             }
             return (ScriptExecutionWorldCommand.Control, 0, request, default);
         }
+        if (request is [RENDER_DOCUMENT, ..] && request.Length == 1 + 2 * sizeof(int))
+        {
+            int documentWidth = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(1));
+            int documentHeight = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(1 + sizeof(int)));
+            if (ScriptExecutionRenderedFrame.GetPixelSize(documentWidth, documentHeight) == 0)
+            {
+                throw new InvalidDataException("The document dimensions are invalid.");
+            }
+            byte[] description = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
+                                 ?? throw new EndOfStreamException("Missing document description.");
+            return (ScriptExecutionWorldCommand.RenderDocument, 0, description, (documentWidth, documentHeight));
+        }
+        if (request is [AUDITION_AUDIO, ..] && request.Length == 18)
+        {
+            return (ScriptExecutionWorldCommand.AuditionAudio, 0, request.AsMemory(1), default);
+        }
         if (request is [CAPTURE])
         {
             return (ScriptExecutionWorldCommand.Capture, 0, default, default);
@@ -635,6 +654,38 @@ public sealed partial class ScriptExecutionFrame
         }
         ReadOnlyMemory<byte> input = request.Length == REQUEST_SIZE ? default : request.AsMemory(REQUEST_SIZE);
         return (command, deltaTime, input, (width, height));
+    }
+
+    /// <summary>
+    /// Exchanges an audition operation and asset identity for a bounded detached state snapshot.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated execution connection.
+    /// </param>
+    /// <param name="operation">
+    /// The operation byte and 16-byte persistent identity.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// The worker snapshot.
+    /// </returns>
+    public async ValueTask<byte[]> ExchangeAudioAsync(
+        ScriptExecutionChannel channel,
+        ReadOnlyMemory<byte> operation,
+        CancellationToken cancellationToken
+    ) {
+        if (operation.Length != 17)
+        {
+            throw new ArgumentException("An audition command requires an operation and a persistent identity.", nameof(operation));
+        }
+        var request = new byte[18];
+        request[0] = AUDITION_AUDIO;
+        operation.CopyTo(request.AsMemory(1));
+        await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+        return await channel.ReadAsync(AUDIO_REPLY_LIMIT, cancellationToken).ConfigureAwait(false)
+               ?? throw new EndOfStreamException("The audition worker closed before replying.");
     }
 
     /// <summary>

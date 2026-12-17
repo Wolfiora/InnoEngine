@@ -362,8 +362,10 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         }
     }
 
-    internal void Start(IReadOnlyList<object> services)
-    {
+    internal void Start(
+        IReadOnlyList<object> services,
+        bool discoverModules
+    ) {
         if (services.Any(static item => item is RuntimeModule))
         {
             throw new InvalidOperationException("Sessions accept module factories and services only.");
@@ -371,7 +373,7 @@ public sealed partial class RuntimeModulePipeline : IDisposable, IRuntimeModules
         m_services = new RuntimeServiceSet(services);
         try
         {
-            m_extensions = new ExtensionRegistry(this);
+            m_extensions = new ExtensionRegistry(this, discoverModules);
             m_reporter = m_resources.Own(
                 m_context.diagnostics.CreateReporter(
                     new DiagnosticSource($"inno.runtime.modules.{m_context.identities.domainID}", "Runtime modules")

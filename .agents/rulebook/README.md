@@ -15,6 +15,7 @@ Tags describe the work: for example, `new-boundary`, `public-api`, `ownership`, 
 | Directories, solutions and project files | [Solutions and projects](projects.md) |
 | Naming, XML, formatting, exceptions and concurrency | [Coding](coding.md) |
 | C# names, layout, line breaks and idioms, with examples | [C# code style](csharp-style/README.md) |
+| Static types, methods, storage and singleton ownership | [Static ownership](static-ownership/README.md) |
 | Documentation, API, examples and content ownership | [Documentation](documentation.md), owned by InnoEngine.Docs |
 | Tests, compilation, completion and review | [Validation](validation.md) |
 | Branch names, commits, issues, PRs and notifications | [Delivery](delivery.md) |

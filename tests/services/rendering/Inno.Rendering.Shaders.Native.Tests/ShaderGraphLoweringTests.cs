@@ -18,13 +18,14 @@ using Inno.Integration.MacOSArm64.Bgfx;
 using Inno.Rendering;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
+using Inno.Testing.Runtime;
 
 namespace Inno.Rendering.Shaders.Native.Tests;
 
-[Collection("Shader registry fault injection")]
 public sealed partial class ShaderGraphLoweringTests : IDisposable
 {
     private readonly string m_root = Path.Combine(Path.GetTempPath(), "InnoShaderGraphTests", Guid.NewGuid().ToString("N"));
+    private readonly RegistryObservations m_registry = new();
     private readonly ModuleHost m_modules;
     private readonly TypeCatalog m_types;
     private readonly SerializationRegistry m_serialization;
@@ -34,7 +35,7 @@ public sealed partial class ShaderGraphLoweringTests : IDisposable
         m_modules = new(
             new ModuleHostOptions { catalogSource = new DotNetAssemblyCatalogSource(typeof(ShaderGraphLoweringTests).Assembly)}
         );
-        m_types = new(m_modules, new ReflectionTypeCatalogSource());
+        m_types = new(m_modules, new ProbeTypeCatalogSource(m_registry.Bind));
         m_serialization = new(m_types, new ReflectionSerializationMetadataSource());
     }
 

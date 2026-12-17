@@ -59,7 +59,7 @@ static private int s_count;
 
 ## T-03 Classes are sealed by default
 
-Use `static` only for a pure forwarding facade as defined in [Static ownership](../coding.md#static-ownership). Choose `sealed` or `abstract` for other classes. Leave a class open only when it is a designed extension point, and document the derivation contract in its XML documentation. Nested private classes are sealed too.
+Use `static` for one of the roles in [Static types and entry points](../static-ownership/01-types.md). Apply the [singleton naming contract](../static-ownership/03-managers.md) before classifying a static role. Choose `sealed` or `abstract` for other classes. Leave a class open only for a designed extension point and document the derivation contract in its XML documentation. Seal private nested classes unless their design requires an explicit extension contract.
 
 ```csharp
 public sealed class EventDispatcher;

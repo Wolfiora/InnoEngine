@@ -33,7 +33,8 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     private readonly IEditorInteractionHost m_interactions;
     private readonly string m_providerID;
     private readonly string m_historyKind;
-    private readonly string m_extension;
+    private readonly string[] m_extensions;
+    private readonly Func<string, bool>? m_acceptSource;
     private readonly string m_label;
     private IDisposable? m_provider;
     private long m_sourceRevision = -1;
@@ -78,6 +79,19 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         string label,
         Func<byte[], TAsset> decode,
         Func<TAsset, byte[]> encode
+    ) : this(assets, serialization, interactions, providerID, historyKind, [extension], label, decode, encode) {}
+
+    internal AssetDraftDocuments(
+        AssetPipeline assets,
+        SerializationRegistry serialization,
+        IEditorInteractionHost interactions,
+        string providerID,
+        string historyKind,
+        IReadOnlyList<string> extensions,
+        string label,
+        Func<byte[], TAsset> decode,
+        Func<TAsset, byte[]> encode,
+        Func<string, bool>? acceptSource = null
     ) {
         ArgumentNullException.ThrowIfNull(assets);
         ArgumentNullException.ThrowIfNull(serialization);
@@ -87,9 +101,11 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(providerID);
         ArgumentException.ThrowIfNullOrWhiteSpace(historyKind);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        if (string.IsNullOrWhiteSpace(extension) || !extension.StartsWith('.') || extension.IndexOfAny(['/', '\\']) >= 0)
-        {
-            throw new ArgumentException("A native file extension is required.", nameof(extension));
+        ArgumentNullException.ThrowIfNull(extensions);
+        if (extensions.Count == 0 || extensions.Any(static extension => (
+            string.IsNullOrWhiteSpace(extension) || !extension.StartsWith('.') || extension.IndexOfAny(['/', '\\']) >= 0
+        ))) {
+            throw new ArgumentException("At least one native file extension is required.", nameof(extensions));
         }
         if (providerID is "." or ".." || providerID.IndexOfAny(['/', '\\', ':']) >= 0)
         {
@@ -103,7 +119,8 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         m_encode = encode;
         m_providerID = providerID;
         m_historyKind = historyKind;
-        m_extension = extension;
+        m_extensions = [.. extensions];
+        m_acceptSource = acceptSource;
         m_label = label;
     }
 
@@ -153,7 +170,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
     /// </returns>
     public Guid Open(AssetPath path)
     {
-        if (!path.localPath.EndsWith(m_extension, StringComparison.OrdinalIgnoreCase))
+        if (!OwnsPath(path.localPath))
         {
             throw new ArgumentException("The source extension does not belong to this document provider.", nameof(path));
         }
@@ -665,6 +682,10 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         }
     }
 
+    private bool OwnsPath(string path)
+        => Array.Exists(m_extensions, extension => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+           || m_acceptSource?.Invoke(path) == true;
+
     private static bool Recoverable(Exception error)
         => error is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or FormatException
            && RetirementPendingException.Find(error) is null;
@@ -688,7 +709,7 @@ public sealed class AssetDraftDocuments<TAsset> : IDisposable
         /// <returns>
         /// <see langword="true"/> when the documented condition is satisfied; otherwise, <see langword="false"/>.
         /// </returns>
-        public override bool CanOpen(string assetPath) => assetPath.EndsWith(owner.m_extension, StringComparison.OrdinalIgnoreCase);
+        public override bool CanOpen(string assetPath) => owner.OwnsPath(assetPath);
 
         /// <summary>
         /// Opens the requested resource and establishes its active lifetime.

@@ -42,7 +42,7 @@ internal sealed class ArgumentListStyleRule : StyleRule
             // Nested lists are fixed in a later round, after their container has settled.
             TextSpan span = TextSpan.FromBounds(list.open.SpanStart, list.close.Span.End);
             if (fixedSpans.Any(outer => outer.Contains(span))) continue;
-            List<StyleEdit>? listEdits = StyleLayout.Expand(source, list, protectedSpans);
+            List<StyleEdit>? listEdits = source.Expand(list, protectedSpans);
             if (listEdits is null) continue;
             edits.AddRange(listEdits);
             fixedSpans.Add(span);
@@ -58,7 +58,7 @@ internal sealed class ArgumentListStyleRule : StyleRule
             StyleList? list = StyleList.Arguments(node);
             if (list is null) continue;
             if (source.LineNumber(list.open.SpanStart) == source.LineNumber(list.close.SpanStart)) continue;
-            if (IsHugged(source, list) || StyleLayout.IsExpanded(source, list)) continue;
+            if (IsHugged(source, list) || source.IsExpanded(list)) continue;
             yield return list;
         }
     }

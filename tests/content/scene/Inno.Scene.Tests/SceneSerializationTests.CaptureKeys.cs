@@ -14,7 +14,7 @@ public sealed partial class SceneSerializationTests
     public void CompleteSceneCapturesObserveAllOwnedMetadataTransformAndStructureWrites()
     {
         var scene = new GameScene("Capture coverage");
-        SceneManager.LoadScene(scene);
+        World.LoadScene(scene);
         GameObject first = scene.CreateObject("First");
         GameObject second = scene.CreateObject("Second");
         SerializationSnapshot snapshot = m_serialization.CaptureSnapshot(scene, m_serializationContext);
@@ -62,7 +62,7 @@ public sealed partial class SceneSerializationTests
     public void UntrackedPluginPropertiesAndObjectReferencesRemainAuthoritativelyCaptured()
     {
         var scene = new GameScene("Untracked state");
-        SceneManager.LoadScene(scene);
+        World.LoadScene(scene);
         GameObject first = scene.CreateObject("First");
         GameObject second = scene.CreateObject("Second");
         ReferenceComponent component = first.AddComponent<ReferenceComponent>();

@@ -58,8 +58,8 @@ internal sealed class ArrowMemberStyleRule : StyleRule
         SyntaxToken first = clause.Expression.GetFirstToken();
         if (arrow.IsMissing || first.IsMissing) return null;
         string content = source.content;
-        if (!StyleLayout.IsBlank(content, previous.Span.End, arrow.SpanStart)
-            || !StyleLayout.IsBlank(content, arrow.Span.End, first.SpanStart)
+        if (!StyleSource.IsBlank(content, previous.Span.End, arrow.SpanStart)
+            || !StyleSource.IsBlank(content, arrow.Span.End, first.SpanStart)
         ) {
             return null;
         }
@@ -67,7 +67,7 @@ internal sealed class ArrowMemberStyleRule : StyleRule
         int arrowLine = source.LineNumber(arrow.SpanStart);
         int firstLine = source.LineNumber(first.SpanStart);
         int lastLine = source.LineNumber(clause.Expression.Span.End);
-        bool afterParameters = StyleLayout.ClosesMultiLineHeader(source, previous);
+        bool afterParameters = source.ClosesMultiLineHeader(previous);
         List<StyleEdit> edits = [];
         if (arrowLine != firstLine)
         {
@@ -77,14 +77,14 @@ internal sealed class ArrowMemberStyleRule : StyleRule
             {
                 TextLine signatureLine = source.Line(previous.Span.End);
                 int joined = signatureLine.End - signatureLine.Start + " => ".Length + source.text.Lines[firstLine].End - first.SpanStart;
-                wrapped = firstLine != lastLine || joined > StyleLayout.WIDTH;
+                wrapped = firstLine != lastLine || joined > StyleSource.WIDTH;
             }
 
             edits.Add(
                 new StyleEdit(
                     previous.Span.End,
                     arrow.SpanStart,
-                    wrapped ? "\n" + new string(' ', declaration + StyleLayout.INDENT) : " "
+                    wrapped ? "\n" + new string(' ', declaration + StyleSource.INDENT) : " "
                 )
             );
             edits.Add(new StyleEdit(arrow.Span.End, first.SpanStart, " "));
@@ -103,10 +103,10 @@ internal sealed class ArrowMemberStyleRule : StyleRule
             // A multi-line string has no layout of its own to move.
             if (clause.Expression is LiteralExpressionSyntax or InterpolatedStringExpressionSyntax) return null;
             if (source.LineNumber(clause.Parent!.GetFirstToken().SpanStart) != arrowLine) return null;
-            edits.Add(new StyleEdit(previous.Span.End, arrow.SpanStart, "\n" + new string(' ', declaration + StyleLayout.INDENT)));
+            edits.Add(new StyleEdit(previous.Span.End, arrow.SpanStart, "\n" + new string(' ', declaration + StyleSource.INDENT)));
             bool isDelimited = clause.Expression is SwitchExpressionSyntax or WithExpressionSyntax
                                or BaseObjectCreationExpressionSyntax { Initializer: not null };
-            if (!isDelimited) AddShifts(source, edits, firstLine + 1, lastLine, StyleLayout.INDENT, protectedSpans);
+            if (!isDelimited) AddShifts(source, edits, firstLine + 1, lastLine, StyleSource.INDENT, protectedSpans);
             return ("Move '=>' to the next line: the body does not fit after the signature.", edits);
         }
 
@@ -114,14 +114,14 @@ internal sealed class ArrowMemberStyleRule : StyleRule
         // A wrapped '=>' whose member fits on one line returns to the declaration line.
         TextLine signature = source.text.Lines[source.LineNumber(previous.Span.End)];
         if (firstLine == lastLine
-            && signature.End - signature.Start + 1 + source.text.Lines[arrowLine].End - arrow.SpanStart <= StyleLayout.WIDTH
+            && signature.End - signature.Start + 1 + source.text.Lines[arrowLine].End - arrow.SpanStart <= StyleSource.WIDTH
             && source.LineNumber(clause.Parent!.GetFirstToken().SpanStart) == source.LineNumber(previous.Span.End)
         ) {
             edits.Add(new StyleEdit(previous.Span.End, arrow.SpanStart, " "));
             return ("Keep '=> expression' on the declaration line: the member fits on one line.", edits);
         }
 
-        int delta = declaration + StyleLayout.INDENT - source.Column(arrow.SpanStart);
+        int delta = declaration + StyleSource.INDENT - source.Column(arrow.SpanStart);
         if (delta != 0)
         {
             AddShifts(source, edits, arrowLine, lastLine, delta, protectedSpans);
@@ -161,7 +161,7 @@ internal sealed class ArrowMemberStyleRule : StyleRule
     ) {
         for (int line = firstLine; line <= lastLine && delta != 0; line++)
         {
-            StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+            StyleEdit? shift = source.Shift(line, delta, protectedSpans);
             if (shift is not null) edits.Add(shift);
         }
     }

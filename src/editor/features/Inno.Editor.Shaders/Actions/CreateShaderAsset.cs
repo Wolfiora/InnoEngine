@@ -3,8 +3,6 @@ using System.IO;
 using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
-using Inno.Core.Collections;
-using Inno.Core.Serialization;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
@@ -17,15 +15,10 @@ namespace Inno.Editor.Shaders;
 )]
 internal sealed class CreateShaderAsset(
     AssetPipeline assets,
-    SerializationRegistry serialization,
     ShaderGraphDefinitions definitions,
     AssetEditingModule browser
 ) : EditorArgumentAction<AssetCreationRequest>
 {
-    private readonly AssetSerializationContext m_assetSerializationContext = new();
-
-    private readonly GraphDocumentCodec m_graphCodec = new();
-
     /// <summary>
     /// Evaluates the operation's current availability and presentation state.
     /// </summary>
@@ -43,7 +36,7 @@ internal sealed class CreateShaderAsset(
             && !mount.isReadOnly
             && Directory.Exists(mount.Resolve(path.localPath))
         ))
-               && definitions.templates.templates.Any(template => template.id == context.argument.template)
+               && definitions.availableTemplates.Any(template => template.id == context.argument.template)
                ? EditorActionAvailability.available
                : EditorActionAvailability.Unavailable("The Shader template or writable destination is unavailable.");
     }
@@ -74,13 +67,9 @@ internal sealed class CreateShaderAsset(
             path = new(parent.source, prefix + (index++ == 0 ? "New Shader" : "New Shader " + index) + ".ishader");
         }
         while (File.Exists(mount.Resolve(path.localPath)) || File.Exists(mount.Resolve(path.localPath) + ".imeta"));
-        GraphDocument graph = definitions.templates.Create(
-            context.argument.template,
-            serialization,
-            m_assetSerializationContext.Create(assets)
-        );
+        byte[] source = definitions.CreateTemplate(context.argument.template);
         context.cancellationToken.ThrowIfCancellationRequested();
-        AssetFileEntry created = browser.CreateSource(path, m_graphCodec.Encode(graph, serialization));
+        AssetFileEntry created = browser.CreateSource(path, source);
         return EditorActionResult.Success(EditorObjectReference.Capture(created));
     }
 }

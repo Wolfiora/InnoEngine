@@ -282,8 +282,6 @@ internal sealed class ScriptingFixture : IDisposable
         EditorPreviewOptions? previews = null,
         params object[] additionalServices
     ) {
-        ScriptingCompilationProbe.Reset();
-        SceneReloadProbe.Reset();
         reloads ??= new EditorReloadCoordinator();
         RuntimeSession editorSession = CreateEditorSession();
         List<object> services =

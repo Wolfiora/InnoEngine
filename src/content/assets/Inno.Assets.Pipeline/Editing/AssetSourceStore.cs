@@ -25,6 +25,11 @@ public sealed partial class AssetSourceStore
     }
 
     /// <summary>
+    /// Gets the generation-bound serializer used to create and edit these sources.
+    /// </summary>
+    public AssetSerializationServices serializationServices => m_serialization;
+
+    /// <summary>
     /// Reads a mounted source without modifying its canonical asset or compiled artifacts.
     /// </summary>
     /// <param name="path">

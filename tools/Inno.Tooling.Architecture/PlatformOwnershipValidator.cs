@@ -15,7 +15,7 @@ internal sealed class PlatformOwnershipValidator
         string root,
         ICollection<string> failures
     ) {
-        Dictionary<string, string> projects = RepositorySourceInventory.Projects(root)
+        Dictionary<string, string> projects = new RepositorySourceInventory(root).Projects()
             .ToDictionary(path => Path.GetFullPath(path), StringComparer.OrdinalIgnoreCase);
         foreach (string path in projects.Keys)
         {
@@ -60,7 +60,7 @@ internal sealed class PlatformOwnershipValidator
                 ValidateDependency(relative, dependency, failures);
             }
         }
-        foreach (string source in RepositorySourceInventory.Files(Path.Combine(root, "src"), "*.cs"))
+        foreach (string source in new RepositorySourceInventory(Path.Combine(root, "src")).Files("*.cs"))
         {
             string relative = Path.GetRelativePath(root, source).Replace('\\', '/');
             // Core IO owns portable filesystem operations; these calls choose OS primitives, never product targets.

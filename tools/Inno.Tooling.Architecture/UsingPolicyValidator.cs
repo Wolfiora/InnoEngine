@@ -16,7 +16,7 @@ internal sealed class UsingPolicyValidator
         ICollection<string> failures,
         IReadOnlyDictionary<string, SyntaxTree> sourceTrees
     ) {
-        foreach (string file in RepositorySourceInventory.Files(root, "*"))
+        foreach (string file in new RepositorySourceInventory(root).Files("*"))
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
             if (file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)

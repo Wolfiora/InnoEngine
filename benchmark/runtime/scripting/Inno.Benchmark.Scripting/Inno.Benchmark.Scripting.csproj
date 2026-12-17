@@ -9,8 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="../../../../tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests/fixtures/ScriptExecutionTestHost.cs"
-             Link="ScriptExecutionTestHost.cs" />
+    <Compile
+      Include="../../../../tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests/fixtures/ScriptExecutionTestHost.cs"
+      Link="ScriptExecutionTestHost.cs" />
+    <Compile
+      Include="../../../../tests/runtime/scripting/Inno.Scripting.Reload.Integration.Tests/fixtures/AuditionTestDevice.cs"
+      Link="AuditionTestDevice.cs" />
   </ItemGroup>
 
   <ItemGroup>

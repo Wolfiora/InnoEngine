@@ -17,7 +17,7 @@ namespace Inno.Editor.Assets;
 /// Owns the default editor for native data assets and publishes detached Inspector values.
 /// </summary>
 [EditorModule("assets.data-documents", order = 160)]
-public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
+public sealed partial class DataAssetDocuments : EditorModule, IEditorDataInspector
 {
     internal const string HISTORY = "inno.data-asset/draft";
 
@@ -75,7 +75,11 @@ public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
             else
             {
                 properties = fields.Where(field => field.visibility.HasFlag(PropertyVisibility.RuntimeGet))
-                    .Select(field => Capture(field.name, field.type, field.value, field.writable, references))
+                    .Select(field => (
+                        field.type is { } type
+                        ? Capture(field.name, type, field.value, field.writable, references)
+                        : new DataAssetProperty(field.name, false, [], null, "This value requires the script's asset editor.")
+                    ))
                     .ToArray();
             }
             return new(draft.documentID, draft.revision, draft.path, draft.readOnly, draft.error, Array.AsReadOnly(properties))
@@ -161,10 +165,11 @@ public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
             interactions,
             "inno.data-asset",
             HISTORY,
-            ".iasset",
+            [".iasset"],
             "Data Asset",
             bytes => m_sources.Decode<AssetObject>(bytes),
-            m_sources.Encode
+            m_sources.Encode,
+            OwnsEditorSource
         );
         m_drafts.Start();
     }
@@ -189,7 +194,7 @@ public sealed class DataAssetDocuments : EditorModule, IEditorDataInspector
         if (m_sources.ReadDataFields(candidate) is { } fields)
         {
             NativeDataField? field = fields.SingleOrDefault(item => item.name == edit.property);
-            if (field is null || !field.writable || !field.visibility.HasFlag(PropertyVisibility.RuntimeGet))
+            if (field?.type is null || !field.writable || !field.visibility.HasFlag(PropertyVisibility.RuntimeGet))
             {
                 return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "The property is not editable.");
             }

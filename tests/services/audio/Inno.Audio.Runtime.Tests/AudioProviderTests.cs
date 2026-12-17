@@ -208,17 +208,17 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
     {
         using AudioModule runtime = CreateRuntime();
         runtime.Update(0);
-        RetirementProviderFirst.disposals = 0;
-        RetirementProviderFirst.pendingRetirements = 1;
+        m_retirement.firstDisposals = 0;
+        m_retirement.pendingRetirements = 1;
         try
         {
             m_types.Rebuild();
-            Assert.Equal(2, RetirementProviderFirst.disposals);
+            Assert.Equal(2, m_retirement.firstDisposals);
             Assert.NotEqual("Faulted", m_modules.generations.state.ToString());
         }
         finally
         {
-            RetirementProviderFirst.pendingRetirements = 0;
+            m_retirement.pendingRetirements = 0;
         }
     }
 
@@ -227,19 +227,19 @@ public sealed class AudioProviderTests : AudioRuntimeFixture
     {
         using AudioModule runtime = CreateRuntime();
         runtime.Update(0);
-        RetirementProviderFirst.disposals = 0;
-        RetirementProviderSecond.disposals = 0;
-        RetirementProviderFirst.fail = true;
+        m_retirement.firstDisposals = 0;
+        m_retirement.secondDisposals = 0;
+        m_retirement.fail = true;
         try
         {
             Assert.ThrowsAny<Exception>(m_types.Rebuild);
-            Assert.Equal(1, RetirementProviderFirst.disposals);
-            Assert.Equal(1, RetirementProviderSecond.disposals);
+            Assert.Equal(1, m_retirement.firstDisposals);
+            Assert.Equal(1, m_retirement.secondDisposals);
             Assert.Equal("Faulted", m_modules.generations.state.ToString());
         }
         finally
         {
-            RetirementProviderFirst.fail = false;
+            m_retirement.fail = false;
         }
     }
 }

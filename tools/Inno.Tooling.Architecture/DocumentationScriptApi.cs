@@ -93,7 +93,7 @@ internal sealed class DocumentationScriptApi
             cancellationToken: cancellationToken
         );
         capture = capture with { target = options.GetValueOrDefault("--target") };
-        HashSet<string> inventory = RepositorySourceInventory.Projects(root).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> inventory = new RepositorySourceInventory(root).Projects().ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (Project project in capture.projects)
         {
             if (!inventory.Contains(paths.RequireUnlinkedPath(root, paths.Resolve(root, project.project))))

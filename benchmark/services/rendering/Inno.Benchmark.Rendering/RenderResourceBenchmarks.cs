@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using BenchmarkDotNet.Attributes;
+using Inno.Benchmark.Rendering.Fixtures;
+using Inno.Benchmark.Runner;
 using Inno.Benchmark.Services;
 using Inno.Content;
 using Inno.Core.Diagnostics;
@@ -151,7 +153,40 @@ public class RenderResourceBenchmarks
         m_services.Dispose();
     }
 
-    internal (long opens, long bytes, int creates, int uploads) Counters()
+    internal static void MeasureProbe(ProbeReport report)
+    {
+        var bench = new RenderResourceBenchmarks();
+        bench.Setup();
+        try
+        {
+            Measure("texture.first", bench.FirstTexture);
+            Measure("texture.repeat", bench.RepeatTexture);
+            Measure("material.first", bench.FirstMaterial);
+            Measure("material.repeat", bench.RepeatMaterial);
+            Measure("raw.first", () => bench.SameRevision());
+            Measure("raw.sameRevision", () => bench.SameRevision());
+            Measure("raw.newRevision", () => bench.NextRevision());
+        }
+        finally
+        {
+            bench.Cleanup();
+        }
+
+        void Measure(
+            string name,
+            Action action
+        ) {
+            (long opens, long bytes, int creates, int uploads) before = bench.Counters();
+            action();
+            (long opens, long bytes, int creates, int uploads) after = bench.Counters();
+            report.Row(name + ".opens", after.opens - before.opens);
+            report.Row(name + ".bytes read", after.bytes - before.bytes);
+            report.Row(name + ".texture creates", after.creates - before.creates);
+            report.Row(name + ".device uploads", after.uploads - before.uploads);
+        }
+    }
+
+    private (long opens, long bytes, int creates, int uploads) Counters()
         => (m_content.opens, m_content.bytes, m_device.creates, m_device.uploads);
 
     private PersistentTextureHandle Acquire(long revision)

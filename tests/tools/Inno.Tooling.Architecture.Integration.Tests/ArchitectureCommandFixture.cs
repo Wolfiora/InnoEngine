@@ -5,25 +5,22 @@ using System.Threading;
 
 namespace Inno.Tooling.Architecture.Integration.Tests;
 
-internal sealed class ArchitectureCommandFixture
-{
-    private ArchitectureCommandFixture() {}
-
+internal sealed class ArchitectureCommandFixture(
+    string root,
+    TimeSpan budget
+) {
     internal static (int exitCode, string output) Run(
         string root,
         params string[] arguments
-    ) => RunBounded(root, TimeSpan.FromMinutes(2), arguments);
+    ) => new ArchitectureCommandFixture(root, TimeSpan.FromMinutes(2)).RunBounded(arguments);
 
     internal static (int exitCode, string output) RunComplete(
         string root,
         params string[] arguments
-    ) => RunBounded(root, TimeSpan.FromMinutes(15), arguments);
+    ) => new ArchitectureCommandFixture(root, TimeSpan.FromMinutes(15)).RunBounded(arguments);
 
-    private static (int exitCode, string output) RunBounded(
-        string root,
-        TimeSpan budget,
-        string[] arguments
-    ) {
+    private (int exitCode, string output) RunBounded(string[] arguments)
+    {
         using var cancellation = new CancellationTokenSource(budget);
         using var output = new StringWriter(CultureInfo.InvariantCulture);
         TextWriter previousOutput = Console.Out;

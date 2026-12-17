@@ -8,12 +8,14 @@ using System.Threading;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Storage.FileSystem;
+using Inno.Animation.Runtime;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Core.Input;
 using Inno.Core.Serialization;
+using Inno.Engine.Default;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Input;
@@ -170,6 +172,10 @@ internal sealed class PluginExecutionWorker(
             {
                 CheckScene(host, session, request.deltaTime);
             }
+            else if (scenario == "animation")
+            {
+                RunAnimation(host, trace);
+            }
             else
             {
                 CheckDevices(session, request.deltaTime, trace);
@@ -206,14 +212,14 @@ internal sealed class PluginExecutionWorker(
         using IDisposable scope = session.EnterExecutionScope();
         TypeCacheSnapshot catalog = host.types.current;
         Type[] pluginTypes = [.. catalog.types.Select(reference => reference.Resolve(catalog))];
-        GameScene scene = SceneManager.LoadNewScene("Plugin scene");
+        GameScene scene = World.LoadNewScene("Plugin scene");
         GameObject owner = scene.CreateObject("Plugin owner");
         GameBehavior component = owner.AddComponent(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneComponent"));
         GameSystem system = scene.AddSystem(Assert.Single(pluginTypes, type => type.Name == "FixtureSceneSystem"));
 
         session.Tick(deltaTime);
 
-        Assert.Same(system, SceneManager.FindCommitted<GameSystem>(system.identity.persistentID));
+        Assert.Same(system, World.FindCommitted<GameSystem>(system.identity.persistentID));
         SerializedProperty value = Assert.Single(host.serialization.GetProperties(component), property => property.name == "value");
         Assert.Equal(1, Assert.IsType<int>(value.GetValue()));
     }
@@ -264,7 +270,7 @@ internal sealed class PluginExecutionWorker(
             {
                 using IDisposable scope = sessions[index].EnterExecutionScope();
                 using IDisposable lookup = assetContext.EnterScope(assets);
-                GameScene scene = SceneManager.LoadNewScene(commands[index]);
+                GameScene scene = World.LoadNewScene(commands[index]);
                 scene.AddSystem(system);
                 sessions[index].Tick(0.01f);
                 commands[index] = scene.name;
@@ -323,7 +329,7 @@ internal sealed class PluginExecutionWorker(
         EventInputSource input
     ) {
         using IDisposable scope = session.EnterExecutionScope();
-        GameScene scene = SceneManager.LoadNewScene("input");
+        GameScene scene = World.LoadNewScene("input");
         TypeCacheSnapshot types = host.types.current;
         Type system = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "InputSystem");
         scene.AddSystem(system);
@@ -338,5 +344,28 @@ internal sealed class PluginExecutionWorker(
 
         Assert.Equal(new TextInputArea(6f, 8f, 1f, 18f), input.textInputRequest!.area);
         Assert.Equal("input ready", scene.name);
+    }
+
+    private static void RunAnimation(
+        EngineHost host,
+        string trace
+    ) {
+        using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
+        {
+            kind = RuntimeSessionKind.Play,
+            jobExecutionMode = RuntimeJobExecutionMode.SingleThread,
+            createServices = owner =>
+            [
+                RuntimeModuleFactory.For<AnimationModule>(),
+                DefaultEngine.CreateAnimationOptions(owner, host)
+            ]
+        });
+        using IDisposable scope = session.EnterExecutionScope();
+        TypeCacheSnapshot types = host.types.current;
+        Type driver = types.types.Select(reference => reference.Resolve(types)).Single(static type => type.Name == "AnimationDriver");
+        GameObject owner = World.LoadNewScene("Animation").CreateObject("Before");
+        owner.AddComponent(driver);
+        session.Tick(0.1f);
+        File.WriteAllLines(trace + ".results", [owner.name]);
     }
 }

@@ -152,6 +152,22 @@ public sealed class ScriptExecutionSession : IDisposable
         => m_preparation?.WaitAsync(cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>
+    /// Requests an image of an immutable document without advancing this session or its previews.
+    /// </summary>
+    /// <param name="document">
+    /// The snapshot to render. Its bytes must remain unchanged until completion.
+    /// </param>
+    /// <returns>
+    /// Detached view metadata and an optional rendered image.
+    /// </returns>
+    public ValueTask<(ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image)> RenderDocumentAsync(
+        ScriptExecutionDocument document
+    ) {
+        ArgumentNullException.ThrowIfNull(document);
+        return m_supervisor.RenderDocumentAsync(RequireActive(), document);
+    }
+
+    /// <summary>
     /// Starts a separate simulation of one detached scene inside the published worker.
     /// </summary>
     /// <param name="start">

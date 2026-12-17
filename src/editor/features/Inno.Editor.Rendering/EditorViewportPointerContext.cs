@@ -1,4 +1,5 @@
 using System;
+using Inno.Core.Identity;
 
 namespace Inno.Editor.Rendering;
 
@@ -38,4 +39,19 @@ public sealed class EditorViewportPointerContext
     /// Gets the platform-independent pointer button index.
     /// </summary>
     public int button { get; }
+
+    /// <summary>
+    /// Requests a selection change after this pointer callback completes successfully.
+    /// </summary>
+    /// <param name="target">
+    /// The live object under the pointer, or <see langword="null"/> to clear the selection.
+    /// </param>
+    public void Select(IdentityObject? target)
+    {
+        this.target = target;
+        selectionRequested = true;
+    }
+
+    internal bool selectionRequested { get; private set; }
+    internal IdentityObject? target { get; private set; }
 }

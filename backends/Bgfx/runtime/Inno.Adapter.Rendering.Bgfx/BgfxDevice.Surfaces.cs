@@ -73,7 +73,7 @@ public sealed unsafe partial class BgfxDevice
 
         ulong id = m_nextPersistentID++;
         m_windowSurfaces.Add(id, new BgfxWindowSurfaceResource(frameBuffer, width, height, descriptor, name));
-        return CreateRenderSurfaceHandle(id, generation);
+        return CreateRenderSurfaceHandle(id);
     }
 
     /// <summary>

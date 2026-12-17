@@ -14,8 +14,8 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Validation.Tests;
 
-[Collection(nameof(ValidationPlanFixture))]
-public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
+[Collection(nameof(ValidationRepository))]
+public sealed class ValidationDocumentationPlanningTests
 {
     [Fact]
     public async Task DocumentationDoesNotSelectNativeOrManagedBuilds()
@@ -27,7 +27,7 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
         docs.Write("content/en/guide.md", ValidationDocumentationFixture.Page("Example", "Updated usage guidance."));
         DocumentationResult current = await docs.IndexAsync();
         using JsonDocument plan = await docs.PlanAsync(current, baseline);
-        Assert.Empty(Owners(plan));
+        Assert.Empty(ValidationRepository.Owners(plan));
         JsonElement[] checks = plan.RootElement.GetProperty("checks").EnumerateArray().ToArray();
         Assert.DoesNotContain(checks, check => check.GetProperty("kind").GetString() == "build");
         Assert.DoesNotContain(checks, check => check.GetProperty("kind").GetString() == "documentation-examples");
@@ -299,7 +299,7 @@ public sealed class ValidationDocumentationPlanningTests : ValidationPlanFixture
         );
         DocumentationResult current = await docs.IndexAsync();
         using JsonDocument plan = await docs.PlanAsync(current, baseline);
-        Assert.Empty(Owners(plan));
+        Assert.Empty(ValidationRepository.Owners(plan));
         JsonElement examples = plan.RootElement
             .GetProperty("checks")
             .EnumerateArray()

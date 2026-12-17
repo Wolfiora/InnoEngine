@@ -91,14 +91,13 @@ public sealed partial class Renderer
                 new Diagnostic(
                     "RENDER_EXTENSION_REGISTRY_FAILED",
                     $"Rendering extension discovery kept every last-good generation: {exception.Message}",
-                    DiagnosticSeverity.Error,
-                    asset.pipelineTypeId
+                    DiagnosticSeverity.Error
                 )
             );
             return m_generations.TryGetValue(asset, out GenerationCacheEntry? failedEntry)
                    && (generation = failedEntry.lastGood) is not null;
         }
-        m_diagnostics.Resolve("RENDER_EXTENSION_REGISTRY_FAILED", asset.pipelineTypeId);
+        m_diagnostics.Resolve("RENDER_EXTENSION_REGISTRY_FAILED");
 
         if (!m_generations.TryGetValue(asset, out GenerationCacheEntry? entry))
         {
@@ -127,7 +126,7 @@ public sealed partial class Renderer
         {
             if (!TryCreateGeneration(snapshot, asset, out RenderPipelineGeneration? next))
             {
-                return false;
+                throw new InvalidOperationException("The selected pipeline or one of its enabled feature extensions is unavailable.");
             }
             entry.lastGood = next!;
         }
@@ -141,16 +140,18 @@ public sealed partial class Renderer
             m_diagnostics.Publish(
                 new Diagnostic(
                     "RENDER_EXTENSION_GENERATION_FAILED",
-                    $"Pipeline '{asset.pipelineTypeId}' kept its last-good generation: {exception.Message}",
+                    previous is null
+                    ? $"Pipeline '{asset.pipelineTypeId}' is unavailable: {exception.Message}"
+                    : $"Pipeline '{asset.pipelineTypeId}' kept its last-good generation: {exception.Message}",
                     DiagnosticSeverity.Error,
-                    asset.pipelineTypeId
+                    objectID: entry.assetIdentity.persistentID
                 )
             );
             generation = entry.lastGood;
             return generation is not null;
         }
 
-        m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", asset.pipelineTypeId);
+        m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: entry.assetIdentity.persistentID);
         m_extensions.Retire(previous);
 
         generation = entry.lastGood;
@@ -209,6 +210,7 @@ public sealed partial class Renderer
 
                 if (entry.attemptedTypeCacheVersion != snapshot.typeCacheVersion)
                 {
+                    m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: entry.assetIdentity.persistentID);
                     m_generations.Remove(asset);
                 }
             }
@@ -227,23 +229,27 @@ public sealed partial class Renderer
     }
 
     private void AddFeatures(
-        RenderPipelineAsset asset,
-        IReadOnlyDictionary<string, RenderPipelineFeature> features,
+        IReadOnlyList<RenderPipelineGeneration.ConfiguredFeature> features,
         RenderPipelineContext context
     ) {
-        foreach (RenderFeatureConfiguration configuration in asset.features)
+        foreach ((RenderFeatureConfiguration configuration, RenderPipelineFeature feature) in features)
         {
-            if (!configuration.enabled
-                || !features.TryGetValue(configuration.featureTypeId, out RenderPipelineFeature? feature)
-            ) {
-                continue;
-            }
-
+            RenderTargetArtifactStatus dependencies = m_resourceService.outputDependencies;
             using RenderGraphMutationScope mutation = context.graph.BeginMutationScope();
+            var stagedResources = new RenderResourceMap(context.resources);
+            bool committed = false;
             try
             {
-                feature.AddRenderPasses(new RenderFeatureContext(context, configuration));
+                feature.AddRenderPasses(new RenderFeatureContext(context.WithResources(stagedResources), configuration));
+                RenderGraphValidationResult validation = context.graph.Validate();
+                if (!validation.isValid)
+                {
+                    PublishGraphDiagnostics(validation.diagnostics, configuration.featureTypeId);
+                    continue;
+                }
+                stagedResources.PublishToParent();
                 mutation.Commit();
+                committed = true;
             }
             catch (Exception pendingRetirement) when (RetirementPendingException.Find(pendingRetirement) is not null)
             {
@@ -259,6 +265,13 @@ public sealed partial class Renderer
                         configuration.featureTypeId
                     )
                 );
+            }
+            finally
+            {
+                if (!committed)
+                {
+                    m_resourceService.RestoreOutputDependencies(dependencies);
+                }
             }
         }
     }
@@ -432,6 +445,13 @@ public sealed partial class Renderer
                 throw;
             }
             m_owner.m_diagnostics.Resolve("RENDER_EXTENSION_RELOAD_REJECTED");
+            foreach ((RenderPipelineAsset asset, GenerationState candidate) in m_candidates)
+            {
+                if (candidate.lastGood is not null)
+                {
+                    m_owner.m_diagnostics.Resolve("RENDER_EXTENSION_GENERATION_FAILED", objectID: asset.identity.persistentID);
+                }
+            }
             Finish();
         }
 

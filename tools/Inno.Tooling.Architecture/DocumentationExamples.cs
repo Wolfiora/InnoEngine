@@ -21,7 +21,47 @@ namespace Inno.Tooling.Architecture;
 /// </summary>
 public sealed class DocumentationExamples
 {
-    private DocumentationExamples() {}
+    private readonly Dictionary<string, string> m_options = new(StringComparer.Ordinal);
+    private readonly HashSet<string> m_selectedPages = new(StringComparer.Ordinal);
+
+    private DocumentationExamples(string[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        for (int index = 0; index < arguments.Length; index += 2)
+        {
+            string key = arguments[index];
+            if (index + 1 == arguments.Length)
+            {
+                throw new ArgumentException("Incomplete example validation option: " + key);
+            }
+            if (key == "--page")
+            {
+                if (!m_selectedPages.Add(arguments[index + 1]))
+                {
+                    throw new ArgumentException("Duplicate example page selection.");
+                }
+            }
+            else if (key is not ("--engine-root" or "--cache-root" or "--snapshot" or "--dotnet" or "--output"
+                                 or "--configuration"
+                                 or "--target"
+                                 or "--artifacts-path"
+                                 or "--sdk-snapshot"
+                                 or "--runtime-reference"
+                                 or "--editor-reference"
+                                 or "--operation")
+                     || !m_options.TryAdd(key, arguments[index + 1])
+            ) {
+                throw new ArgumentException("Unknown or duplicate example validation option: " + key);
+            }
+        }
+        foreach (string required in new[] { "--engine-root", "--cache-root", "--snapshot", "--dotnet", "--output" })
+        {
+            if (!m_options.ContainsKey(required))
+            {
+                throw new ArgumentException("Missing example validation option: " + required);
+            }
+        }
+    }
 
     /// <summary>
     /// Validates complete example groups in a prepared snapshot using one evaluated SDK graph.
@@ -56,70 +96,36 @@ public sealed class DocumentationExamples
     public static async Task<int> ExecuteAsync(
         string[] arguments,
         CancellationToken cancellationToken = default
-    ) {
+    ) => await new DocumentationExamples(arguments).ValidateAsync(cancellationToken).ConfigureAwait(false);
+
+    private async Task<int> ValidateAsync(CancellationToken cancellationToken)
+    {
         var atomicFile = new AtomicFile();
-        ArgumentNullException.ThrowIfNull(arguments);
-        var options = new Dictionary<string, string>(StringComparer.Ordinal);
-        var selected = new HashSet<string>(StringComparer.Ordinal);
-        for (int index = 0; index < arguments.Length; index += 2)
-        {
-            string key = arguments[index];
-            if (index + 1 == arguments.Length)
-            {
-                throw new ArgumentException("Incomplete example validation option: " + key);
-            }
-            if (key == "--page")
-            {
-                if (!selected.Add(arguments[index + 1]))
-                {
-                    throw new ArgumentException("Duplicate example page selection.");
-                }
-            }
-            else if (key is not ("--engine-root" or "--cache-root" or "--snapshot" or "--dotnet" or "--output"
-                                 or "--configuration"
-                                 or "--target"
-                                 or "--artifacts-path"
-                                 or "--sdk-snapshot"
-                                 or "--runtime-reference"
-                                 or "--editor-reference"
-                                 or "--operation")
-                     || !options.TryAdd(key, arguments[index + 1])
-            ) {
-                throw new ArgumentException("Unknown or duplicate example validation option: " + key);
-            }
-        }
-        foreach (string required in new[] { "--engine-root", "--cache-root", "--snapshot", "--dotnet", "--output" })
-        {
-            if (!options.ContainsKey(required))
-            {
-                throw new ArgumentException("Missing example validation option: " + required);
-            }
-        }
-        string root = Path.GetFullPath(options["--engine-root"]);
-        string configuration = options.GetValueOrDefault("--configuration", "Debug");
+        string root = Path.GetFullPath(m_options["--engine-root"]);
+        string configuration = m_options.GetValueOrDefault("--configuration", "Debug");
         if (configuration is not ("Debug" or "SourceDebug" or "Release"))
         {
             throw new ArgumentException("Unsupported example configuration.");
         }
-        string operation = options.GetValueOrDefault("--operation", "compile");
+        string operation = m_options.GetValueOrDefault("--operation", "compile");
         if (operation is not ("plan" or "compile")) throw new ArgumentException("Unsupported example operation.");
         using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(
-            options["--cache-root"],
-            options["--snapshot"],
+            m_options["--cache-root"],
+            m_options["--snapshot"],
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
         DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync(cancellationToken).ConfigureAwait(false);
-        foreach (string page in selected)
+        foreach (string page in m_selectedPages)
         {
             if (!catalog.pages.Any(candidate => candidate.id == page))
             {
                 throw new ArgumentException("Selected example page is missing: " + page);
             }
         }
-        Dictionary<string, string> projects = RepositorySourceInventory.Projects(root)
+        Dictionary<string, string> projects = new RepositorySourceInventory(root).Projects()
             .ToDictionary(static project => Path.GetFileNameWithoutExtension(project), StringComparer.Ordinal);
         (DocumentationPageInfo page, DocumentationCodeBlockInfo[] blocks)[] groups = catalog.pages
-            .Where(page => selected.Count == 0 || selected.Contains(page.id))
+            .Where(page => m_selectedPages.Count == 0 || m_selectedPages.Contains(page.id))
             .Select(page => (page, blocks: page.codeBlocks.Where(static block => (
                 block.language is "csharp" or "cs"
                 && block.declarationSymbols.Count == 0
@@ -141,14 +147,14 @@ public sealed class DocumentationExamples
             }
             cancellationToken.ThrowIfCancellationRequested();
             atomicFile.WriteAllBytes(
-                Path.GetFullPath(options["--output"]),
+                Path.GetFullPath(m_options["--output"]),
                 JsonSerializer.SerializeToUtf8Bytes(new
                 {
                     schema = "inno-example-plan/1",
                     snapshot = catalog.snapshot,
                     catalog.contentIdentity,
                     configuration,
-                    target = options.GetValueOrDefault("--target"),
+                    target = m_options.GetValueOrDefault("--target"),
                     pages = groups.Select(group => group.page.id).ToArray(),
                     projects = requested
                         .Order(StringComparer.Ordinal)
@@ -162,11 +168,11 @@ public sealed class DocumentationExamples
         var sdk = new DocumentationProjectReferences(
             root,
             configuration,
-            Path.GetFullPath(options["--dotnet"]),
-            options.GetValueOrDefault("--target"),
-            options.TryGetValue("--artifacts-path", out string? artifacts) ? Path.GetFullPath(artifacts) : null,
+            Path.GetFullPath(m_options["--dotnet"]),
+            m_options.GetValueOrDefault("--target"),
+            m_options.TryGetValue("--artifacts-path", out string? artifacts) ? Path.GetFullPath(artifacts) : null,
             selectedProjects: requested,
-            sdkSnapshot: options.TryGetValue("--sdk-snapshot", out string? graphPath)
+            sdkSnapshot: m_options.TryGetValue("--sdk-snapshot", out string? graphPath)
                          ? await File.ReadAllTextAsync(graphPath, cancellationToken).ConfigureAwait(false)
                          : null
         );
@@ -205,8 +211,8 @@ public sealed class DocumentationExamples
                 else
                 {
                     var scripts = new DocumentationScriptReferences(
-                        options.GetValueOrDefault("--runtime-reference"),
-                        options.GetValueOrDefault("--editor-reference")
+                        m_options.GetValueOrDefault("--runtime-reference"),
+                        m_options.GetValueOrDefault("--editor-reference")
                     );
                     bool editor = context.mode == "editor-script";
                     IReadOnlyList<MetadataReference> references = scripts.GetReferences(editor);
@@ -294,9 +300,9 @@ public sealed class DocumentationExamples
             catalog,
             results.Select(static result => result.mode).OfType<string>().ToHashSet(StringComparer.Ordinal),
             configuration,
-            options.GetValueOrDefault("--target"),
-            options.GetValueOrDefault("--runtime-reference"),
-            options.GetValueOrDefault("--editor-reference"),
+            m_options.GetValueOrDefault("--target"),
+            m_options.GetValueOrDefault("--runtime-reference"),
+            m_options.GetValueOrDefault("--editor-reference"),
             () => sdk.GetFrameworkReferences(cancellationToken),
             cancellationToken
         ).ConfigureAwait(false);
@@ -309,7 +315,7 @@ public sealed class DocumentationExamples
                            : "Passed";
         cancellationToken.ThrowIfCancellationRequested();
         atomicFile.WriteAllBytes(
-            Path.GetFullPath(options["--output"]),
+            Path.GetFullPath(m_options["--output"]),
             JsonSerializer.SerializeToUtf8Bytes(new
             {
                 schema = "inno-documentation-examples/1",
@@ -334,7 +340,7 @@ public sealed class DocumentationExamples
                 catalog.sourceTree,
                 sourceApiStatus = "Unverified",
                 configuration,
-                target = options.GetValueOrDefault("--target"),
+                target = m_options.GetValueOrDefault("--target"),
                 reason = groups.Length == 0 ? "Required executable example discovery was empty." : null,
                 results,
                 scriptReferences

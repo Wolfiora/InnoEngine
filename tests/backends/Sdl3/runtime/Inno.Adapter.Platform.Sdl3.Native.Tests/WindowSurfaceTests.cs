@@ -18,8 +18,8 @@ public sealed class WindowSurfaceTests
             return;
         }
 
-        ISdl3HostIntegration host = NativeHostFixture.Create();
-        using var app = new Sdl3PlatformApplication(host);
+        using var fixture = new NativeHostFixture();
+        Sdl3PlatformApplication app = fixture.application;
         using Sdl3PlatformWindow window = app.CreateWindow(new PlatformWindowOptions
         {
             title = "Surface contract",
@@ -27,7 +27,7 @@ public sealed class WindowSurfaceTests
             height = 40,
             visible = false
         });
-        Assert.Equal(host.ResolveNativeSurface(app.windowOperations, window.sdlWindowHandle), window.nativeHandles);
+        Assert.Equal(fixture.integration.ResolveNativeSurface(app.windowOperations, window.sdlWindowHandle), window.nativeHandles);
         Assert.Equal(
             OperatingSystem.IsWindows() ? PlatformNativeHandleID.win32 : PlatformNativeHandleID.cocoa,
             window.nativeHandles.handleKind

@@ -48,7 +48,7 @@ internal sealed class PrefabOverrideProcessor
                 storageReferences,
                 overrides
             );
-            PreserveOrphanedOverrides(connection.overrides, sourceConnection, overrides);
+            PreserveOrphanedOverrides(connection.overrides, sourceConnection, sourceScene, overrides);
             connection.overrides = overrides;
             return overrides;
         }
@@ -393,12 +393,14 @@ internal sealed class PrefabOverrideProcessor
     private static void PreserveOrphanedOverrides(
         PrefabOverrideSet previous,
         PrefabConnectionRecord sourceConnection,
+        GameScene sourceScene,
         PrefabOverrideSet current
     ) {
         foreach (PrefabPropertyOverride property in previous.properties)
         {
-            if (!sourceConnection.componentIdentities.ContainsKey(property.sourceComponentID))
-            {
+            if (!sourceConnection.componentIdentities.TryGetValue(property.sourceComponentID, out Guid sourceID)
+                || sourceScene.FindComponent(sourceID) is MissingGameBehavior
+            ) {
                 current.SetProperty(
                     property with
                     {

@@ -426,7 +426,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
 
         var sink = new TestDiagnosticSink();
         m_diagnostics.RegisterSink(sink);
-        DeferredAssetImporter.isAvailable = false;
+        m_imports.deferredAvailable = false;
         m_modules.Rebuild();
         try
         {
@@ -453,7 +453,7 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         }
         finally
         {
-            DeferredAssetImporter.isAvailable = true;
+            m_imports.deferredAvailable = true;
             m_modules.Rebuild();
             m_diagnostics.UnregisterSink(sink);
         }

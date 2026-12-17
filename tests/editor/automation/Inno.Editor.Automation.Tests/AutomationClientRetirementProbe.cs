@@ -2,78 +2,73 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Inno.Core.Events;
 using Inno.Core.Execution;
-using Inno.Editor.Core;
-using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Automation.Tests;
 
 internal sealed class AutomationClientRetirementProbe
 {
-    private static readonly Lock GATE = new();
-    private static readonly Dictionary<Guid, int> PENDING_ATTEMPTS = [];
-    private static readonly HashSet<Guid> HELD = [];
-    private static readonly HashSet<Guid> RETIRED = [];
-    private static Guid s_lastHeld;
+    private readonly Lock m_gate = new();
+    private readonly Dictionary<Guid, int> m_pendingAttempts = [];
+    private readonly HashSet<Guid> m_held = [];
+    private readonly HashSet<Guid> m_retired = [];
+    private Guid m_lastHeld;
 
-    private AutomationClientRetirementProbe() {}
-
-    internal static Guid lastHeld
+    internal Guid lastHeld
     {
         get
         {
-            lock (GATE)
+            lock (m_gate)
             {
-                return s_lastHeld;
+                return m_lastHeld;
             }
         }
     }
 
-    internal static void Hold(Guid client)
+    internal void Hold(Guid client)
     {
-        lock (GATE)
+        lock (m_gate)
         {
-            HELD.Add(client);
-            PENDING_ATTEMPTS[client] = 0;
-            s_lastHeld = client;
+            m_held.Add(client);
+            m_pendingAttempts[client] = 0;
+            m_lastHeld = client;
         }
     }
 
-    internal static void Release(Guid client)
+    internal void Release(Guid client)
     {
-        lock (GATE)
+        lock (m_gate)
         {
-            HELD.Remove(client);
+            m_held.Remove(client);
         }
     }
 
-    internal static void Retire(Guid client)
+    internal void Retire(Guid client)
     {
-        lock (GATE)
+        lock (m_gate)
         {
-            if (HELD.Contains(client))
+            if (m_held.Contains(client))
             {
-                PENDING_ATTEMPTS[client]++;
+                m_pendingAttempts[client]++;
                 throw new RetirementPendingException("The probe still owns work for the retiring action client.");
             }
-            if (PENDING_ATTEMPTS.ContainsKey(client))
+            if (m_pendingAttempts.ContainsKey(client))
             {
-                RETIRED.Add(client);
+                m_retired.Add(client);
             }
         }
     }
 
-    internal static async Task WaitForPendingAttemptsAsync(
+    internal async Task WaitForPendingAttemptsAsync(
         Guid client,
         int attempts,
         CancellationToken cancellationToken
     ) {
         while (true)
         {
-            lock (GATE)
+            lock (m_gate)
             {
-                if (PENDING_ATTEMPTS[client] >= attempts)
+                if (m_pendingAttempts[client] >= attempts)
                 {
                     return;
                 }
@@ -82,21 +77,21 @@ internal sealed class AutomationClientRetirementProbe
         }
     }
 
-    internal static bool IsRetired(Guid client)
-    {
-        lock (GATE)
-        {
-            return RETIRED.Contains(client);
-        }
-    }
-
-    internal static async Task WaitForRetiredAsync(
+    internal async Task WaitForRetiredAsync(
         Guid client,
         CancellationToken cancellationToken
     ) {
         while (!IsRetired(client))
         {
             await Task.Delay(5, cancellationToken);
+        }
+    }
+
+    internal bool IsRetired(Guid client)
+    {
+        lock (m_gate)
+        {
+            return m_retired.Contains(client);
         }
     }
 }

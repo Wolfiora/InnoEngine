@@ -12,7 +12,7 @@ public sealed partial class SceneEdits
     /// Checks whether the Editor can submit an animation input change to the exact projected target.
     /// </summary>
     /// <param name="reference">
-    /// The exact component reference returned by SceneQueries.
+    /// The exact object reference returned by SceneQueries.
     /// </param>
     /// <param name="change">
     /// The playback identity and observed and requested parameter values.
@@ -30,7 +30,7 @@ public sealed partial class SceneEdits
     /// Assigns a single input in the worker without replacing its animation playback state.
     /// </summary>
     /// <param name="reference">
-    /// The exact component reference returned by SceneQueries.
+    /// The exact object reference returned by SceneQueries.
     /// </param>
     /// <param name="change">
     /// The playback identity and observed and requested parameter values.
@@ -75,9 +75,9 @@ public sealed partial class SceneEdits
         EditorObjectReference reference,
         ScriptExecutionAnimationParameterChange change
     ) {
-        if (PlayOwnerFor(reference)?.Find(reference) is not { kind: SceneObjectKind.Component, isMissing: false })
+        if (PlayOwnerFor(reference)?.Find(reference) is not { kind: SceneObjectKind.Object, isMissing: false })
         {
-            return new(SceneEditStatus.TargetUnavailable, "The exact Play animator is unavailable.");
+            return new(SceneEditStatus.TargetUnavailable, "The exact Play object is unavailable.");
         }
         return change.IsValid()
                ? CheckOwnerAdmission(reference)

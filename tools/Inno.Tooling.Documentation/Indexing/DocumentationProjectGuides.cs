@@ -247,7 +247,7 @@ internal sealed class DocumentationProjectGuides
         DocumentationProjectGuide[] registered
     ) {
         var owned = new HashSet<string>(registered.Select(entry => entry.project), StringComparer.Ordinal);
-        owned.UnionWith(DocumentationApiPresentation.ProjectDescriptions(root).Keys);
+        owned.UnionWith(new DocumentationApiPresentation().ProjectDescriptions(root).Keys);
         List<DocumentationProjectGuide> guides = [];
         foreach (DocumentationProject project in projects.OrderBy(project => project.name, StringComparer.Ordinal))
         {

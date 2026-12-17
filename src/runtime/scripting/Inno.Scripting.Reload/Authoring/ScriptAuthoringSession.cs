@@ -501,7 +501,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         Interlocked.Exchange(ref m_stopError, error.Message);
     }
 
-    internal sealed class Worker : IAuthoringImportSource
+    internal sealed class Worker : IAuthoringImportSource, IAssetEditorSource
     {
         internal const int RETIREMENT_SECONDS = 10;
         private const int INTERACTIVE_TIMEOUT_SECONDS = 2;
@@ -542,11 +542,24 @@ public sealed class ScriptAuthoringSession : IDisposable
         public IReadOnlyList<AuthoringDataType> dataTypes { get; private set; } = [];
 
         /// <inheritdoc/>
+        public IReadOnlyList<AuthoringAssetTemplate> templates { get; private set; } = [];
+
+        /// <inheritdoc/>
         public IReadOnlyList<AuthoringContributor> contributors { get; private set; } = [];
 
         /// <inheritdoc/>
         public Task<byte[]> CreateDataAsync(Guid typeID)
             => RequestAsync(new AuthoringRequest(createData: typeID), CancellationToken.None);
+
+        /// <inheritdoc/>
+        public async Task<AssetEditorPage> EditAsync(
+            AssetEditorRequest request,
+            CancellationToken cancellationToken
+        ) {
+            byte[] bytes = await RequestAsync(new AuthoringRequest(editor: request), cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<AssetEditorPage>(bytes)
+                   ?? throw new InvalidDataException("Missing asset editor response.");
+        }
 
         /// <inheritdoc/>
         public async Task<AuthoringChildResult[]> ContributeAsync(
@@ -615,6 +628,7 @@ public sealed class ScriptAuthoringSession : IDisposable
             AuthoringManifest manifest = ReadManifest();
             contributors = manifest.contributors;
             dataTypes = manifest.dataTypes;
+            templates = manifest.templates;
             var inspectors = new HashSet<(Guid, string)>();
             foreach (AuthoringInspector inspector in manifest.inspectors)
             {

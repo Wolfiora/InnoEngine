@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
@@ -12,7 +14,9 @@ using Inno.Core.Identity;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
+using Inno.Extensibility.Reload;
 using Inno.References;
+using Inno.Scripting.Api;
 using Inno.Testing.Content;
 using Inno.Testing.Diagnostics;
 
@@ -20,6 +24,53 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
 {
+    [Fact]
+    public void WorkerPublicationRecoversNativeSourceWithoutAFileOrHostTypeChange()
+    {
+        using var workspace = new TestWorkspace();
+        using var pipeline = new AssetPipeline(
+            m_modules,
+            m_types,
+            m_serialization,
+            m_identities,
+            m_diagnostics,
+            m_logs,
+            new AssetPipelineOptions
+            {
+                assetRoot = workspace.assetRoot,
+                libraryRoot = workspace.libraryRoot,
+                deferUnavailableExtensions = true
+            }
+        );
+        Guid typeID = Guid.NewGuid();
+        var worker = new DataWorker(typeID, m_serialization.Encode(writer => writer.WriteProperties(new MutableAsset())));
+        IGenerationChange publication = pipeline.PrepareAuthoringImporters([], worker);
+        publication.PrepareForActivation();
+        publication.Apply();
+        byte[] source = pipeline.CreateDataSource(typeID);
+        publication.RollbackStructure();
+        publication.RestorePreviousState();
+
+        AssetPath path = AssetPath.Project("settings.iasset");
+        File.WriteAllBytes(workspace.SourcePath("settings.iasset"), source);
+        pipeline.Rescan();
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? pending));
+        Assert.Equal(AssetImportStatus.Pending, pending!.status);
+        pipeline.CompleteExtensionDiscovery();
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? failed));
+        Assert.Equal(AssetImportStatus.Failed, failed!.status);
+
+        publication = pipeline.PrepareAuthoringImporters([], worker);
+        publication.PrepareForActivation();
+        publication.Apply();
+        pipeline.Update();
+        publication.Complete();
+        Assert.True(pipeline.TryGetInfo(path, out AssetInfo? restored));
+        Assert.Equal(AssetImportStatus.Imported, restored!.status);
+        Assert.Equal(pending.persistentID, restored.persistentID);
+        Assert.Empty(restored.diagnostics);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -48,17 +99,17 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         Assert.Equal(AssetImportStatus.Pending, pending!.status);
         Assert.Equal(DiagnosticSeverity.Info, Assert.Single(Assert.Single(sink.reports.Values).diagnostics).severity);
         byte[] sidecar = File.ReadAllBytes(workspace.SourcePath("surface.extensionasset.imeta"));
-        int attempts = ExtensionDependentImporter.attempts;
+        int attempts = m_imports.extensionAttempts;
         for (int i = 0; i < 5; i++)
         {
             pipeline.Rescan();
         }
-        Assert.Equal(attempts, ExtensionDependentImporter.attempts);
+        Assert.Equal(attempts, m_imports.extensionAttempts);
         Assert.Throws<InvalidOperationException>(
             () => pipeline.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "PendingExport"))
         );
 
-        ExtensionDependentImporter.available = available;
+        m_imports.extensionAvailable = available;
         pipeline.CompleteExtensionDiscovery();
         Assert.True(pipeline.TryGetInfo(path, out AssetInfo? completed));
         Assert.Equal(available ? AssetImportStatus.Imported : AssetImportStatus.Failed, completed!.status);
@@ -73,18 +124,18 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         Assert.Equal(pending.persistentID, completed.persistentID);
         Assert.Equal(sidecar, File.ReadAllBytes(workspace.SourcePath("surface.extensionasset.imeta")));
         Assert.Equal("authored", File.ReadAllText(workspace.SourcePath("surface.extensionasset")));
-        attempts = ExtensionDependentImporter.attempts;
+        attempts = m_imports.extensionAttempts;
         for (int i = 0; i < 5; i++)
         {
             pipeline.Rescan();
         }
-        Assert.Equal(attempts, ExtensionDependentImporter.attempts);
+        Assert.Equal(attempts, m_imports.extensionAttempts);
         if (!available)
         {
             Assert.Throws<InvalidOperationException>(
                 () => pipeline.ExportRuntimeArtifacts(Path.Combine(workspace.libraryRoot, "MissingExport"))
             );
-            ExtensionDependentImporter.available = true;
+            m_imports.extensionAvailable = true;
             Assert.True(pipeline.Import(path));
             Assert.True(pipeline.TryGetInfo(path, out AssetInfo? restored));
             Assert.Equal(AssetImportStatus.Imported, restored!.status);
@@ -133,7 +184,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         Assert.True(pipeline.TryGetInfo(path, out AssetInfo? failed));
         Assert.Equal(AssetImportStatus.Failed, failed!.status);
         Assert.Equal(metadata, File.ReadAllBytes(package.SourcePath("surface.extensionasset.imeta")));
-        ExtensionDependentImporter.available = true;
+        m_imports.extensionAvailable = true;
         Assert.True(pipeline.Import(path));
         Assert.True(pipeline.TryGetInfo(path, out AssetInfo? recovered));
         Assert.Equal(AssetImportStatus.Imported, recovered!.status);
@@ -166,12 +217,12 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         m_modules.Rebuild();
         Assert.True(pipeline.TryGetInfo(AssetPath.Project("surface.extensionasset"), out AssetInfo? waiting));
         Assert.Equal(AssetImportStatus.Pending, waiting!.status);
-        ExtensionDependentImporter.available = true;
+        m_imports.extensionAvailable = true;
         pipeline.CompleteExtensionDiscovery();
-        ExtensionDependentImporter.available = false;
+        m_imports.extensionAvailable = false;
         workspace.WriteText("surface.extensionasset", "changed before activation");
         Assert.Throws<InvalidDataException>(m_modules.Rebuild);
-        ExtensionDependentImporter.available = true;
+        m_imports.extensionAvailable = true;
         m_modules.Rebuild();
         Assert.True(pipeline.TryGetInfo(AssetPath.Project("surface.extensionasset"), out AssetInfo? recovered));
         Assert.Equal(AssetImportStatus.Imported, recovered!.status);
@@ -208,7 +259,7 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
         InvalidOperationException unavailable = Assert.Throws<InvalidOperationException>(() =>
             pipeline.Load<ExtensionDependentAsset>(AssetPath.Project("surface.extensionasset")));
         Assert.Null(unavailable.InnerException);
-        ExtensionDependentImporter.available = true;
+        m_imports.extensionAvailable = true;
         Assert.True(pipeline.Import(AssetPath.Project("surface.extensionasset")));
         pipeline.Rescan();
         Assert.True(pipeline.TryGetInfo(AssetPath.Project("material.extensiondependent"), out AssetInfo? restored));
@@ -396,15 +447,40 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
     public void DuplicateImporterExtensionIsRejectedDuringAutomaticDiscovery()
     {
         using var workspace = new TestWorkspace();
+        m_imports.duplicateExtension = true;
         workspace.WriteText("Conflict/value.conflict", "value");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        ImporterConflictProbe.duplicateExtension = true;
 
         InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
             () => loader.Import(AssetPath.Project("Conflict/value.conflict"))
         );
 
         Assert.Contains("extension", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class DataWorker(
+        Guid id,
+        byte[] state
+    ) : IAuthoringImportSource
+    {
+        public bool isAvailable => true;
+        public string fingerprint => "test";
+        public IReadOnlyList<AuthoringDataType> dataTypes { get; } = [new AuthoringDataType(id, "Settings", false, [])];
+        public IReadOnlyList<AuthoringContributor> contributors => [];
+
+        public Task<byte[]> CreateDataAsync(Guid typeID) => Task.FromResult(state);
+
+        public Task<AuthoringChildResult[]> ContributeAsync(
+            string id,
+            AuthoringSource source,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
+        public Task<AuthoringImportResult> ImportAsync(
+            string id,
+            AuthoringSource source,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 
     private sealed class CatalogObserver : IAssemblyCatalogParticipant

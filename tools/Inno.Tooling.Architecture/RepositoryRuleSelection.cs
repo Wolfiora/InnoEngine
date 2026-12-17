@@ -12,6 +12,10 @@ namespace Inno.Tooling.Architecture;
 /// </summary>
 public sealed class RepositoryRuleSelection
 {
+    private readonly List<string> m_paths = [];
+    private readonly List<string> m_tags = [];
+    private readonly List<string> m_ids = [];
+
     private RepositoryRuleSelection() {}
 
     /// <summary>
@@ -32,9 +36,7 @@ public sealed class RepositoryRuleSelection
     public static int Execute(string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(arguments);
-        List<string> paths = [];
-        List<string> tags = [];
-        List<string> ids = [];
+        var selection = new RepositoryRuleSelection();
         string? requestedRoot = null;
         string? docs = null;
         for (int index = 0; index < arguments.Length; index += 2)
@@ -56,14 +58,25 @@ public sealed class RepositoryRuleSelection
                 case "--paths":
                 case "--tags":
                 case "--rules":
-                    List<string> values = key == "--paths" ? paths : key == "--tags" ? tags : ids;
+                    List<string> values = key switch
+                    {
+                        "--paths" => selection.m_paths,
+                        "--tags" => selection.m_tags,
+                        _ => selection.m_ids
+                    };
                     values.AddRange(value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
                     break;
                 default:
                     throw new ArgumentException($"Unknown option: {key}");
             }
         }
-        string root = requestedRoot ?? FindEngineRoot();
+        return selection.Print(requestedRoot ?? FindEngineRoot(), docs);
+    }
+
+    private int Print(
+        string root,
+        string? docs
+    ) {
         int bytes = Encoding.UTF8.GetByteCount(File.ReadAllText(Path.Combine(root, "AGENTS.md")));
         if (bytes > 8192)
         {
@@ -89,11 +102,11 @@ public sealed class RepositoryRuleSelection
                 reasons.Add(reason);
             }
         }
-        foreach (string id in ids)
+        foreach (string id in m_ids)
         {
             Include(catalog.SingleOrDefault(rule => rule.id == id) ?? throw new ArgumentException($"Unknown rule: {id}"), "explicit rule");
         }
-        foreach (string tag in tags)
+        foreach (string tag in m_tags)
         {
             Rule[] matches = catalog.Where(rule => rule.tags.Contains(tag)).ToArray();
             if (matches.Length == 0)
@@ -105,7 +118,7 @@ public sealed class RepositoryRuleSelection
                 Include(rule, $"tag: {tag}");
             }
         }
-        foreach (string path in paths)
+        foreach (string path in m_paths)
         {
             string full = Path.GetFullPath(path, root);
             string owner = docs != null && IsContained(Path.GetRelativePath(docs, full)) ? docs : root;

@@ -62,11 +62,10 @@ public sealed partial class AssetLoader
         ) {
             return true;
         }
-        // A failed dependency can recover when another extension becomes available, even when
-        // this importer's implementation and source bytes are unchanged. Retry once per catalog
-        // generation; the transient observation deliberately does not survive a loader restart.
+        // An authoring worker can publish missing types without changing the host type catalog.
+        // Retry failed imports once per combined registry version or after a loader restart.
         if (record.meta.importStatus == (int)AssetImportStatus.Failed
-            && record.failedTypeGeneration != m_types.current.version
+            && record.failedRegistryVersion != m_importers.snapshotVersion
         ) {
             return true;
         }
@@ -431,7 +430,12 @@ public sealed partial class AssetLoader
     private string GetImporterImplementationFingerprint(AssetImporter importer)
         => $"{importer.GetType().Assembly.ManifestModule.ModuleVersionId:D}:"
            + $"{importer.GetType().FullName}:{importer.deploymentScope}"
-           + (importer is AuthoringImportTable.Proxy proxy ? $":{proxy.fingerprint}" : string.Empty)
+           + (importer switch
+           {
+               AuthoringImportTable.Proxy proxy => $":{proxy.fingerprint}",
+               NativeAssetImport native => $":{native.fingerprint}",
+               _ => string.Empty
+           })
            + string.Concat(
                m_childContributors.For(importer.targetAssetType).Select(static entry =>
                    $"\n{entry.id}:{entry.contributor.GetType().Module.ModuleVersionId:D}:{entry.contributor.GetType().FullName}")

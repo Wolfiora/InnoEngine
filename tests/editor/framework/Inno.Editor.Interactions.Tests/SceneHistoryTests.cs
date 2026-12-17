@@ -526,17 +526,9 @@ public sealed partial class SceneHistoryTests : IDisposable
         Guid rootID = root.identity.persistentID;
         Guid childID = child.identity.persistentID;
         Assert.True(scene.DestroyObject(root));
-        SubtreeRestoreFailureComponent.throwOnDestroy = true;
-        try
-        {
-            _ = Assert.ThrowsAny<Exception>(
-                () => m_sceneSubtreeSerialization.Restore(scene, state, m_host.serialization, m_assets, parent: null, siblingIndex: 0)
-            );
-        }
-        finally
-        {
-            SubtreeRestoreFailureComponent.throwOnDestroy = false;
-        }
+        _ = Assert.ThrowsAny<Exception>(
+            () => m_sceneSubtreeSerialization.Restore(scene, state, m_host.serialization, m_assets, parent: null, siblingIndex: 0)
+        );
 
         Assert.Equal([retained], scene.GetObjects());
         Assert.Null(IdentityAllocator.current.Get<GameObject>(rootID));
@@ -559,16 +551,7 @@ public sealed partial class SceneHistoryTests : IDisposable
                 new EditorActionRequest(SceneActionIDs.DELETE_GAME_OBJECT, [EditorObjectReference.Capture(root)])
             ).succeeded
         );
-        SubtreeRestoreFailureComponent.throwOnDestroy = true;
-        EditorHistoryResult result;
-        try
-        {
-            result = m_runtime.interactions.history.Undo();
-        }
-        finally
-        {
-            SubtreeRestoreFailureComponent.throwOnDestroy = false;
-        }
+        EditorHistoryResult result = m_runtime.interactions.history.Undo();
 
         Assert.False(result.succeeded);
         Assert.True(result.statePreserved, result.message);
@@ -698,11 +681,11 @@ public sealed partial class SceneHistoryTests : IDisposable
         Guid sceneID = scene.identity.persistentID;
         SceneQueries queries = GetModule<SceneQueries>(m_runtime);
         SceneObjectSnapshot snapshot = Assert.IsType<SceneObjectSnapshot>(queries.FindHierarchyTarget(reference));
-        Assert.Same(scene, SceneManager.activeScene);
+        Assert.Same(scene, World.activeScene);
         Assert.Equal(SceneEditStatus.NoChange, (await m_edits.SetActiveSceneAsync(snapshot)).status);
         Assert.Equal(SceneEditStatus.Applied, (await m_edits.CloseSceneAsync(snapshot)).status);
         Assert.Equal(SceneEditStatus.TargetUnavailable, (await m_edits.CloseSceneAsync(snapshot)).status);
-        Assert.Empty(SceneManager.loadedScenes);
+        Assert.Empty(World.loadedScenes);
         Assert.Null(IdentityAllocator.current.Get<GameScene>(sceneID));
         Assert.True(m_runtime.interactions.history.canUndo, m_runtime.interactions.history.undoUnavailableReason);
         EditorHistoryResult undo = m_runtime.interactions.history.Undo();
@@ -711,7 +694,7 @@ public sealed partial class SceneHistoryTests : IDisposable
         Assert.True(restored.isLoaded);
         Assert.Equal("Persistent", Assert.Single(restored.GetObjects()).name);
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
-        Assert.Empty(SceneManager.loadedScenes);
+        Assert.Empty(World.loadedScenes);
         Assert.Null(IdentityAllocator.current.Get<GameScene>(sceneID));
     }
 

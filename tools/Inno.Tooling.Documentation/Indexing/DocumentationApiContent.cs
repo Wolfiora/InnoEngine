@@ -19,7 +19,7 @@ internal sealed class DocumentationApiContent
         string root,
         DocumentationBinding binding
     ) {
-        IReadOnlyDictionary<string, DocumentationApiFact[]> facts = DocumentationApiFacts.Read(root, binding);
+        IReadOnlyDictionary<string, DocumentationApiFact[]> facts = new DocumentationApiFacts(root).Read(binding);
         if (facts.Count == 0)
         {
             throw new InvalidDataException("Complete API synchronization discovered no eligible symbols.");
@@ -208,11 +208,7 @@ internal sealed class DocumentationApiContent
                 );
             }
         }
-        IReadOnlyDictionary<string, string> navigation = new DocumentationApiNavigation().Create(
-            entries,
-            facts,
-            DocumentationApiPresentation.ProjectDescriptions(root)
-        );
+        IReadOnlyDictionary<string, string> navigation = new DocumentationApiNavigation().Create(entries, facts, root);
         foreach (KeyValuePair<string, string> page in navigation)
         {
             Edit(page.Key, page.Value);

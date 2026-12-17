@@ -46,8 +46,8 @@ internal sealed class EmptyBodyStyleRule : StyleRule
             int start = previous.Span.End;
             int end = block.CloseBraceToken.Span.End;
             // A comment or a directive between the header and the closing brace keeps its layout.
-            if (!StyleLayout.IsBlank(source.content, start, block.OpenBraceToken.SpanStart)) continue;
-            if (!StyleLayout.IsBlank(source.content, block.OpenBraceToken.Span.End, block.CloseBraceToken.SpanStart))
+            if (!StyleSource.IsBlank(source.content, start, block.OpenBraceToken.SpanStart)) continue;
+            if (!StyleSource.IsBlank(source.content, block.OpenBraceToken.Span.End, block.CloseBraceToken.SpanStart))
             {
                 continue;
             }

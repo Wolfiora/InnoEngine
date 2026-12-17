@@ -348,9 +348,9 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     foreach (FixtureSceneComponent component in GetComponents<FixtureSceneComponent>())
                     {
                         if (component.identity.runtimeIdentity is { } live &&
-                            ReferenceEquals(component, SceneManager.FindCommitted<FixtureSceneComponent>(live)) &&
+                            ReferenceEquals(component, World.FindCommitted<FixtureSceneComponent>(live)) &&
                             ReferenceEquals(component.gameObject,
-                                SceneManager.FindCommitted<GameObject>(component.gameObject.identity.persistentID)))
+                                World.FindCommitted<GameObject>(component.gameObject.identity.persistentID)))
                         {
                             component.value++;
                         }
@@ -1237,6 +1237,38 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void InputActionsAndBindingEditsUseTheirDeclaredScriptScopes()
+    {
+        m_fixture.Write("InputActionProbe.cs", """
+            using InnoEngine.Input;
+
+            public static class InputActionProbe
+            {
+                public static bool Tapped()
+                    => Input.actions.TryGetAction("confirm", out InputActionState action) && action.pressed;
+            }
+            """);
+        const string EDIT = """
+            using InnoEditor.Assets;
+            using InnoEditor.PlayMode;
+
+            public static class InputEditProbe
+            {
+                public static InputBindingEdit Build(EditorInputMonitor monitor)
+                    => new() { actionID = monitor.edges[0].actionID };
+            }
+            """;
+        m_fixture.Write("InputEditProbe.cs", EDIT);
+        ScriptCompilationResult runtimeResult = m_fixture.Compile();
+        Assert.False(runtimeResult.success);
+        m_fixture.Move("InputEditProbe.cs", "InputEditProbe.editor.cs");
+        ScriptCompilationResult editorResult = m_fixture.Compile();
+        Assert.True(editorResult.success, FormatDiagnostics(editorResult));
+        ScriptCompilationResult playerResult = m_fixture.CompileRuntimeDeployment();
+        Assert.True(playerResult.success, FormatDiagnostics(playerResult));
+    }
+
+    [Fact]
     public void IsolatedEditorModulesResolveStartupDependenciesInTheAuthoringWorker()
     {
         m_fixture.Write("Modules.editor.cs", """
@@ -1628,13 +1660,13 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             .Where(File.Exists)
             .SelectMany(path => XDocument.Load(path).Descendants("member"))
             .ToArray();
-        XElement manager = Assert.Single(members.Where(member => member.Attribute("name")?.Value == "T:InnoEngine.Scene.SceneManager"));
+        XElement manager = Assert.Single(members.Where(member => member.Attribute("name")?.Value == "T:InnoEngine.Scene.World"));
         Assert.Contains("scene operations", manager.Element("summary")!.Value, StringComparison.Ordinal);
         Assert.Contains(manager.Descendants("see"), reference => reference.Attribute("cref")?.Value == "T:InnoEngine.Scene.SceneWorld");
         Assert.Contains(
             members,
             member => (
-                member.Attribute("name")?.Value == "P:InnoEngine.Scene.SceneManager.activeScene"
+                member.Attribute("name")?.Value == "P:InnoEngine.Scene.World.activeScene"
                 && member.Element("summary")?.Value.Contains("active scene", StringComparison.Ordinal) == true
             )
         );

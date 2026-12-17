@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -6,19 +7,55 @@ using System.Xml.Linq;
 
 namespace Inno.Tooling.Architecture;
 
-internal sealed class RepositorySourceInventory
+internal sealed class RepositorySourceInventory(string root)
 {
-    private static readonly HashSet<string> EXCLUDED_DIRECTORIES = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "bin", "obj", "Generated", "extern", "artifacts", ".git"
-    };
+    private static readonly FrozenSet<string> EXCLUDED_DIRECTORIES = FrozenSet.ToFrozenSet(
+        ["bin", "obj", "Generated", "extern", "artifacts", ".git"],
+        StringComparer.OrdinalIgnoreCase
+    );
 
-    private RepositorySourceInventory() {}
+    internal IEnumerable<string> Projects() => Files("*.csproj");
+
+    internal IEnumerable<string> Files(string pattern)
+    {
+        if (!Directory.Exists(root))
+        {
+            yield break;
+        }
+        foreach (string file in Directory.EnumerateFiles(root, pattern))
+        {
+            yield return file;
+        }
+        foreach (string directory in Directories())
+        {
+            foreach (string file in Directory.EnumerateFiles(directory, pattern))
+            {
+                yield return file;
+            }
+        }
+    }
+
+    internal IEnumerable<string> Directories()
+    {
+        string? localBenchmarks = File.Exists(Path.Combine(root, "InnoEngine.sln")) ? Path.Combine(root, "benchmark") : null;
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count != 0)
+        {
+            foreach (string child in Directory.EnumerateDirectories(pending.Pop()))
+            {
+                if (EXCLUDED_DIRECTORIES.Contains(Path.GetFileName(child)) || child == localBenchmarks)
+                {
+                    continue;
+                }
+                yield return child;
+                pending.Push(child);
+            }
+        }
+    }
 
     internal static bool IsTestPath(string relative)
         => relative.Replace('\\', '/').StartsWith("tests/", StringComparison.Ordinal);
-
-    internal static IEnumerable<string> Projects(string root) => Files(root, "*.csproj");
 
     internal static bool DeclaresTestSupport(XDocument project)
         => project.Descendants().Any(static item => (
@@ -41,45 +78,5 @@ internal sealed class RepositorySourceInventory
         // Only explicit unconditional test runners exempt their public test methods; support libraries retain API contracts.
         return declaration?.Attribute("Condition") is null && declaration?.Parent?.Attribute("Condition") is null
                && declaration?.Value.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
-    }
-
-    internal static IEnumerable<string> Files(
-        string root,
-        string pattern
-    ) {
-        if (!Directory.Exists(root))
-        {
-            yield break;
-        }
-        foreach (string file in Directory.EnumerateFiles(root, pattern))
-        {
-            yield return file;
-        }
-        foreach (string directory in Directories(root))
-        {
-            foreach (string file in Directory.EnumerateFiles(directory, pattern))
-            {
-                yield return file;
-            }
-        }
-    }
-
-    internal static IEnumerable<string> Directories(string root)
-    {
-        string? localBenchmarks = File.Exists(Path.Combine(root, "InnoEngine.sln")) ? Path.Combine(root, "benchmark") : null;
-        var pending = new Stack<string>();
-        pending.Push(root);
-        while (pending.Count != 0)
-        {
-            foreach (string child in Directory.EnumerateDirectories(pending.Pop()))
-            {
-                if (EXCLUDED_DIRECTORIES.Contains(Path.GetFileName(child)) || child == localBenchmarks)
-                {
-                    continue;
-                }
-                yield return child;
-                pending.Push(child);
-            }
-        }
     }
 }

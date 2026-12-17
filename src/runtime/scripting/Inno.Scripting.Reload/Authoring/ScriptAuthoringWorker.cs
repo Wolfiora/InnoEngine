@@ -31,6 +31,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, IAuthoringHandler> m_handlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringImporter> m_importers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringAssetImporter> m_typedImporters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NativeAssetImporter> m_nativeImporters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringHistory> m_history = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringLanguage> m_languages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AuthoringPanel> m_panels = new(StringComparer.Ordinal);
@@ -40,6 +41,8 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (AuthoringContributor descriptor, IAuthoringChildContributor handler)> m_contributors = [];
     private readonly Dictionary<Guid, Type> m_dataTypes = [];
+    private readonly Dictionary<Guid, IAssetEditor> m_assetEditors = [];
+    private readonly Dictionary<Guid, IElementEditor> m_elementEditors = [];
     private long? m_revision;
 
     /// <summary>
@@ -95,6 +98,7 @@ public sealed class ScriptAuthoringWorker
             m_handlers.Clear();
             m_importers.Clear();
             m_typedImporters.Clear();
+            m_nativeImporters.Clear();
             m_panels.Clear();
             m_history.Clear();
             m_languages.Clear();
@@ -103,6 +107,8 @@ public sealed class ScriptAuthoringWorker
             m_queries.Clear();
             m_contributors.Clear();
             m_dataTypes.Clear();
+            m_assetEditors.Clear();
+            m_elementEditors.Clear();
             List<Exception> failures = [];
             while (m_owners.TryPop(out IDisposable? owner))
             {
@@ -143,7 +149,7 @@ public sealed class ScriptAuthoringWorker
                 m_revision = revision;
                 try
                 {
-                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, directory, deployment);
+                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment);
                     m_owners.Push(editorModules);
                     IReadOnlyList<AuthoringModule> active = editorModules.Start();
                     manifest = manifest with { modules = [..manifest.modules, ..active] };
@@ -208,6 +214,35 @@ public sealed class ScriptAuthoringWorker
             {
                 return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
             }
+            if (request.editor is { } editor)
+            {
+                HashSet<Guid>? unavailable = editor.section is null ? null : [];
+                using var scope = new AuthoringAssetScope(types, serialization, editor.dependencies, unavailable);
+                AssetEditorPage page;
+                if (editor.section is null)
+                {
+                    page = m_assetEditors[editor.typeID].Edit(new AssetEditorFrame(editor, scope));
+                }
+                else
+                {
+                    IElementEditor provider = m_elementEditors[editor.typeID];
+                    if (provider.sections.Count == 0 ? editor.section.Length != 0 : !provider.sections.Contains(editor.section))
+                    {
+                        throw new InvalidDataException("The selected editor does not own this section.");
+                    }
+                    ISerializable target = (ISerializable)types.current.CreateInstance(m_elements[editor.typeID]);
+                    var view = new AssetEditorFrame(
+                        editor,
+                        scope,
+                        target,
+                        type => ReadSetting(type, scope, types, serialization, directory)
+                    );
+                    page = editor.referencesOnly || !editor.resolved && unavailable is { Count: > 0 }
+                           ? new AssetEditorPage([]) { requiredReferences = unavailable!.ToArray() }
+                           : provider.Edit(view, target);
+                }
+                return JsonSerializer.SerializeToUtf8Bytes(page);
+            }
             if (request.createData != Guid.Empty)
             {
                 AssetObject value = (AssetObject)types.current.CreateInstance(m_dataTypes[request.createData]);
@@ -258,7 +293,29 @@ public sealed class ScriptAuthoringWorker
                     return JsonSerializer.SerializeToUtf8Bytes(children);
                 }
                 AuthoringImportResult result;
-                if (m_typedImporters.TryGetValue(request.id, out IAuthoringAssetImporter? typed))
+                if (m_nativeImporters.TryGetValue(request.id, out NativeAssetImporter? native) && native is INativeAssetBaker baker)
+                {
+                    AuthoringDependency[] dependencies = source.dependencies
+                        ?? throw new InvalidDataException("Native asset baking requires the declared dependency snapshots.");
+                    using var scope = new AuthoringAssetScope(types, serialization, dependencies);
+                    var codec = new NativeAssetSourceSerialization();
+                    AssetObject asset = codec.Import<AssetObject>(source.content, scope.services, out _);
+                    if (asset.GetType() != native.assetType)
+                    {
+                        throw new InvalidDataException("The native source does not match its declared asset type.");
+                    }
+                    var outputs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                    Dictionary<Guid, AuthoringDependency> inputs = dependencies.ToDictionary(static value => value.persistentID);
+                    baker.Bake(
+                        asset,
+                        id => inputs[id].content ?? throw new InvalidDataException($"Missing dependency source '{id:D}'."),
+                        outputs
+                    );
+                    outputs.Add("runtime", source.content);
+                    AssetPropertySnapshot snapshot = scope.services.CaptureProperties(asset);
+                    result = new AuthoringImportResult(snapshot.stableTypeID, snapshot.data.ToArray(), outputs);
+                }
+                else if (m_typedImporters.TryGetValue(request.id, out IAuthoringAssetImporter? typed))
                 {
                     AuthoringAssetProduct product = typed.Import(source);
                     Guid typeID = types.current.GetTypeRef(product.asset.GetType()).stableID;
@@ -284,18 +341,41 @@ public sealed class ScriptAuthoringWorker
         }
     }
 
+    private object ReadSetting(
+        Type type,
+        AuthoringAssetScope scope,
+        TypeCatalog types,
+        SerializationRegistry serialization,
+        string directory
+    ) {
+        ProjectSettingDefinitionAttribute definition = type.GetCustomAttribute<ProjectSettingDefinitionAttribute>(false)
+            ?? throw new InvalidDataException($"'{type.FullName}' does not declare a project setting.");
+        using var settings = new ProjectSettingsStore(
+            new FileByteDocumentStore(Path.Combine(directory, SettingsFileNames.PROJECT)),
+            types,
+            serialization,
+            ProjectID.FromName(new DirectoryInfo(directory).Name),
+            new AssetSerializationContext().Create(scope)
+        );
+        if (!settings.TryClone(new ProjectSettingID(definition.id), out ISerializable? value) || value?.GetType() != type)
+        {
+            throw new InvalidDataException($"Could not resolve the setting '{definition.id}'.");
+        }
+        return value;
+    }
+
     private AuthoringManifest Discover(
         long revision,
         TypeCacheSnapshot builtins,
         TypeCatalog catalog,
         SerializationRegistry serialization,
-        string directory,
         AuthoringDeployment deployment
     ) {
         TypeCacheSnapshot types = catalog.current;
-        ProjectSettingsStore? settings = null;
         List<AuthoringType> declarations = [];
         List<AuthoringDataType> dataTypes = [];
+        List<AuthoringAssetTemplate> templates = [];
+        using var templateScope = new AuthoringAssetScope(catalog, serialization, []);
         List<AuthoringSetting> editorSettings = [];
         List<AuthoringLanguage> languages = [];
         List<AuthoringInspector> inspectors = [];
@@ -352,22 +432,11 @@ public sealed class ScriptAuthoringWorker
             string? settingID = type.GetCustomAttribute<ProjectSettingDefinitionAttribute>(inherit: false)?.id;
             if (settingID is not null)
             {
-                if (settings is null)
-                {
-                    settings = new ProjectSettingsStore(
-                        new FileByteDocumentStore(Path.Combine(directory, SettingsFileNames.PROJECT)),
-                        catalog,
-                        serialization,
-                        ProjectID.FromName(new DirectoryInfo(directory).Name),
-                        SerializationContext.empty
-                    );
-                    m_owners.Push(settings);
-                }
-                if (!settings.TryClone(new ProjectSettingID(settingID), out ISerializable? setting) || setting is null)
-                {
-                    throw new InvalidDataException($"Could not resolve the setting '{settingID}'.");
-                }
-                defaults = serialization.CapturePropertiesData(setting);
+                // The host composes contributions and applied overrides over this generation's defaults.
+                defaults = serialization.CapturePropertiesData(
+                    (ISerializable)types.CreateInstance(type),
+                    new AssetSerializationContext().Create(templateScope)
+                );
                 m_elements.Add(reference.stableID, type);
             }
             var fact = new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults, settingID);
@@ -392,9 +461,13 @@ public sealed class ScriptAuthoringWorker
                 }
             }
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
+                && !typeof(IAssetEditor).IsAssignableFrom(type)
+                && !typeof(IElementEditor).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringChildContributor).IsAssignableFrom(type)
                 && !typeof(IAuthoringAssetImporter).IsAssignableFrom(type)
+                && !typeof(NativeAssetImporter).IsAssignableFrom(type)
+                && !typeof(IAuthoringAssetTemplate).IsAssignableFrom(type)
                 && !typeof(IAuthoringAction).IsAssignableFrom(type)
                 && !typeof(IAuthoringTextQuery).IsAssignableFrom(type)
                 && !typeof(IAuthoringSetting).IsAssignableFrom(type)
@@ -408,7 +481,11 @@ public sealed class ScriptAuthoringWorker
             }
             try
             {
-                Register(types.CreateInstance(type));
+                string? importerID = typeof(NativeAssetImporter).IsAssignableFrom(type)
+                                     ? type.GetCustomAttribute<AssetImporterAttribute>(false)?.id
+                                       ?? throw new InvalidDataException($"Native importer '{type.FullName}' has no protocol identity.")
+                                     : null;
+                Register(types.CreateInstance(type), importerID);
             }
             catch (Exception exception)
             {
@@ -438,8 +515,10 @@ public sealed class ScriptAuthoringWorker
             return value.FullName ?? value.Name;
         }
 
-        void Register(object instance)
-        {
+        void Register(
+            object instance,
+            string? importerID
+        ) {
             if (instance is IDisposable owner)
             {
                 m_owners.Push(owner);
@@ -482,6 +561,30 @@ public sealed class ScriptAuthoringWorker
                     )
                 );
             }
+            if (instance is IAssetEditor editor)
+            {
+                foreach (Type target in editor.assetTypes)
+                {
+                    if (!typeof(AssetObject).IsAssignableFrom(target) || target.IsAbstract)
+                    {
+                        throw new InvalidDataException("An asset editor requires concrete asset targets.");
+                    }
+                    m_assetEditors.Add(types.GetTypeRef(target).stableID, editor);
+                }
+            }
+            if (instance is IElementEditor elementEditor)
+            {
+                foreach (Type target in elementEditor.elementTypes)
+                {
+                    bool scene = typeof(GameBehavior).IsAssignableFrom(target) || typeof(GameSystem).IsAssignableFrom(target);
+                    bool project = target.IsDefined(typeof(ProjectSettingDefinitionAttribute), inherit: false);
+                    if (target.IsAbstract || (elementEditor.sections.Count == 0 ? !scene : !project))
+                    {
+                        throw new InvalidDataException("An element editor must declare a concrete scene or settings target.");
+                    }
+                    m_elementEditors.Add(types.GetTypeRef(target).stableID, elementEditor);
+                }
+            }
             if (instance is IAuthoringInspector inspector)
             {
                 inspectors.Add(inspector.inspector);
@@ -517,6 +620,14 @@ public sealed class ScriptAuthoringWorker
                 }
                 m_contributors.Add(descriptor.id, (descriptor, producer));
             }
+            if (instance is IAuthoringAssetTemplate template)
+            {
+                templates.Add(template.Capture(templateScope.services, types.GetTypeRef(template.assetType).stableID));
+            }
+            if (instance is NativeAssetImporter native)
+            {
+                m_nativeImporters.Add(importerID!, native);
+            }
             if (instance is IAuthoringAssetImporter typed)
             {
                 AuthoringImporter descriptor = typed.importer;
@@ -541,8 +652,21 @@ public sealed class ScriptAuthoringWorker
             m_handlers.Values.Select(static handler => handler.command).ToArray(),
             m_importers.Values.Select(static importer => importer.importer)
                 .Concat(m_typedImporters.Values.Select(static importer => importer.importer))
+                .Concat(
+                    m_nativeImporters.Select(pair => new AuthoringImporter(
+                        pair.Key,
+                        [pair.Value.extension],
+                        types.GetTypeRef(pair.Value.assetType).stableID,
+                        native: true,
+                        includeSources: pair.Value is INativeAssetBaker
+                    ))
+                )
                 .ToArray(),
-            declarations,
+            declarations.Select(item => (
+                m_elementEditors.TryGetValue(item.id, out IElementEditor? editor)
+                ? item with { editorSections = editor.sections.ToArray() }
+                : item
+            )).ToArray(),
             m_panels.Values.ToArray(),
             languages,
             m_history.Keys.ToArray(),
@@ -551,8 +675,9 @@ public sealed class ScriptAuthoringWorker
             actions,
             queries,
             m_contributors.Values.Select(static item => item.descriptor).ToArray(),
-            dataTypes,
-            editorSettings
+            dataTypes.Select(item => item with { hasEditor = m_assetEditors.ContainsKey(item.id) }).ToArray(),
+            editorSettings,
+            templates
         );
     }
 

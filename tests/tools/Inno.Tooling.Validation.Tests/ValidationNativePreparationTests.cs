@@ -14,8 +14,8 @@ using Inno.Tooling.Documentation;
 
 namespace Inno.Tooling.Validation.Tests;
 
-[Collection(nameof(ValidationPlanFixture))]
-public sealed class ValidationNativePreparationTests : ValidationPlanFixture
+[Collection(nameof(ValidationRepository))]
+public sealed class ValidationNativePreparationTests
 {
     [Fact]
     public async Task NativeTestOwnersCannotOmitTheirProductDeployment()

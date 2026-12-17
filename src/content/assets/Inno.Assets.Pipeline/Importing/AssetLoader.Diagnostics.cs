@@ -154,7 +154,7 @@ public sealed partial class AssetLoader
         bool extensionUnavailable = unavailable is not null;
         bool pending = extensionUnavailable && m_deferUnavailableExtensions;
         record.meta.importStatus = (int)(pending ? AssetImportStatus.Pending : AssetImportStatus.Failed);
-        record.failedTypeGeneration = m_types.current.version;
+        record.failedRegistryVersion = m_importers.snapshotVersion;
         record.meta.diagnostics = [pending
             ? $"Waiting for authoring extension publication (or recovery after compilation failure). {exception.Message}"
               + (settingsFailure is null ? string.Empty : $" Import settings could not be inspected: {settingsFailure}")
@@ -171,7 +171,7 @@ public sealed partial class AssetLoader
         {
             AssetSourceFileStamp.TryCapture(GetSourcePath(relativePath), out AssetSourceFileStamp pendingSourceStamp);
             AssetSourceFileStamp.TryCapture(GetMetaPath(relativePath), out AssetSourceFileStamp metadataStamp);
-            m_unavailableImports[relativePath] = (m_types.current.version, pendingSourceStamp, metadataStamp,
+            m_unavailableImports[relativePath] = (record.failedRegistryVersion, pendingSourceStamp, metadataStamp,
                 unavailable!.extensionKind, unavailable.extensionID);
         }
         else

@@ -14,8 +14,8 @@ using Inno.Tooling.Validation;
 
 namespace Inno.Tooling.Validation.Tests;
 
-[Collection(nameof(ValidationPlanFixture))]
-public sealed class ValidationSelectionTests : ValidationPlanFixture
+[Collection(nameof(ValidationRepository))]
+public sealed class ValidationSelectionTests
 {
     [Fact]
     public async Task ManagerChangesSelectLifecycleEvidenceAndBindComparisonToTheMergeBase()
@@ -97,7 +97,7 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
     [Fact]
     public async Task ConsolePresentationKeepsItsContractsWithoutSelectingBuildIntegration()
     {
-        using var repository = new ValidationRepository(TestRepository.GetRoot(typeof(ValidationPlanFixture).Assembly));
+        using var repository = new ValidationRepository(TestRepository.GetRoot(typeof(ValidationSelectionTests).Assembly));
         const string STYLE = "src/editor/presentation/Inno.Editor.Avalonia/Panels/Console/AvaloniaConsole.cs";
         string original = File.ReadAllText(repository.PathOf(STYLE));
         string changed = original.Replace("new Thickness(8, 4)", "new Thickness(9, 4)", StringComparison.Ordinal);
@@ -164,9 +164,9 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         repository.Write(EXECUTOR, "// Changed executor.");
         using JsonDocument changed = await repository.PlanAsync();
         Assert.False(changed.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(changed));
-        Assert.DoesNotContain(UNRELATED, Owners(changed));
-        Assert.DoesNotContain("src/Other/Other.csproj", Owners(changed));
+        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", ValidationRepository.Owners(changed));
+        Assert.DoesNotContain(UNRELATED, ValidationRepository.Owners(changed));
+        Assert.DoesNotContain("src/Other/Other.csproj", ValidationRepository.Owners(changed));
         Assert.NotEqual(original, changed.RootElement.GetProperty("inputs").GetProperty(EXECUTOR).GetString());
         JsonElement[] checks = changed.RootElement.GetProperty("checks").EnumerateArray().ToArray();
         Assert.All(
@@ -239,8 +239,8 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         File.SetLastWriteTimeUtc(path, timestamp);
         Assert.Equal(length, new FileInfo(path).Length);
         using JsonDocument plan = await repository.PlanAsync();
-        Assert.Contains(PATH, Changes(plan));
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
+        Assert.Contains(PATH, ValidationRepository.Changes(plan));
+        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", ValidationRepository.Owners(plan));
     }
 
     [Fact]
@@ -256,8 +256,8 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         repository.Git("add", PATH);
         repository.Write(PATH, ORIGINAL);
         using JsonDocument plan = await repository.PlanAsync();
-        Assert.Contains(PATH, Changes(plan));
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
+        Assert.Contains(PATH, ValidationRepository.Changes(plan));
+        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", ValidationRepository.Owners(plan));
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         using var repository = new ValidationRepository();
         repository.Write(".github/scripts/routing.py", "# Select the hosted matrix\n");
         using JsonDocument plan = await repository.PlanAsync();
-        Assert.Empty(Owners(plan));
+        Assert.Empty(ValidationRepository.Owners(plan));
         Assert.Contains(
             plan.RootElement.GetProperty("checks").EnumerateArray(),
             item => item.GetProperty("kind").GetString() == "architecture"
@@ -293,7 +293,7 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         repository.Write(SCRIPT, "# Changed\n");
         using JsonDocument plan = await repository.PlanAsync();
         Assert.False(plan.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains(OWNER, Owners(plan));
+        Assert.Contains(OWNER, ValidationRepository.Owners(plan));
         Assert.Contains(
             plan.RootElement.GetProperty("checks").EnumerateArray(),
             check => (
@@ -309,17 +309,17 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         using var repository = new ValidationRepository();
         repository.Write("src/Example/New.cs", "namespace Example; public sealed class New { }");
         using JsonDocument added = await repository.PlanAsync();
-        Assert.Contains("src/Example/New.cs", Changes(added));
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(added));
+        Assert.Contains("src/Example/New.cs", ValidationRepository.Changes(added));
+        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", ValidationRepository.Owners(added));
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Add source");
         File.Move(repository.PathOf("src/Example/New.cs"), repository.PathOf("src/Other/Moved.cs"));
         using JsonDocument moved = await repository.PlanAsync();
         Assert.False(moved.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains("src/Example/New.cs", Changes(moved));
-        Assert.Contains("src/Other/Moved.cs", Changes(moved));
-        Assert.Contains("src/Example/Example.csproj", Owners(moved));
-        Assert.Contains("src/Other/Other.csproj", Owners(moved));
+        Assert.Contains("src/Example/New.cs", ValidationRepository.Changes(moved));
+        Assert.Contains("src/Other/Moved.cs", ValidationRepository.Changes(moved));
+        Assert.Contains("src/Example/Example.csproj", ValidationRepository.Owners(moved));
+        Assert.Contains("src/Other/Other.csproj", ValidationRepository.Owners(moved));
     }
 
     [Fact]
@@ -341,8 +341,8 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         File.Delete(repository.PathOf(REMOVED));
         using JsonDocument plan = await repository.PlanAsync();
         Assert.False(plan.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains(CONSUMER, Owners(plan));
-        Assert.DoesNotContain("src/Other/Other.csproj", Owners(plan));
+        Assert.Contains(CONSUMER, ValidationRepository.Owners(plan));
+        Assert.DoesNotContain("src/Other/Other.csproj", ValidationRepository.Owners(plan));
         Assert.Contains(plan.RootElement.GetProperty("checks").EnumerateArray(), check => (
             check.GetProperty("kind").GetString() == "test" && check.GetProperty("owner").GetString() == CONSUMER
             && check.GetProperty("exclusion").ValueKind == JsonValueKind.Null
@@ -355,12 +355,12 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         using var repository = new ValidationRepository();
         repository.Write("Shared.props", "<Project><PropertyGroup><DefineConstants>CHANGED</DefineConstants></PropertyGroup></Project>");
         using JsonDocument imports = await repository.PlanAsync();
-        Assert.Contains("src/Example/Example.csproj", Owners(imports));
+        Assert.Contains("src/Example/Example.csproj", ValidationRepository.Owners(imports));
         repository.Git("add", ".");
         repository.Git("commit", "-m", "Change import");
         repository.Write("fixtures/plugin.txt", "changed dynamic discovery input");
         using JsonDocument dynamicInput = await repository.PlanAsync();
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(dynamicInput));
+        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", ValidationRepository.Owners(dynamicInput));
     }
 
     [Fact]
@@ -416,8 +416,8 @@ public sealed class ValidationSelectionTests : ValidationPlanFixture
         repository.Write("fixtures/Selected.cs", "namespace Example; public sealed class Selected { public int value; }");
         using JsonDocument plan = await repository.PlanAsync();
         Assert.False(plan.RootElement.GetProperty("full").GetBoolean());
-        Assert.Contains("src/Example/Example.csproj", Owners(plan));
-        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", Owners(plan));
+        Assert.Contains("src/Example/Example.csproj", ValidationRepository.Owners(plan));
+        Assert.Contains("tests/Example.Tests/Example.Tests.csproj", ValidationRepository.Owners(plan));
         string tests = repository.PathOf("tests/Example.Tests/Example.Tests.csproj");
         File.WriteAllText(tests, File.ReadAllText(tests).Replace("Flavor=selected", "Flavor=native", StringComparison.Ordinal));
         await Assert.ThrowsAsync<InvalidDataException>(() => repository.PlanAsync());

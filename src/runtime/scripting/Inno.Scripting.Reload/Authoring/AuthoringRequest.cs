@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets.Pipeline;
 using Inno.Scripting.Api;
 using Inno.Scripting.Execution;
 
@@ -19,6 +20,7 @@ internal sealed record AuthoringRequest(
     bool captureText = false,
     bool contribute = false,
     Guid createData = default,
+    AssetEditorRequest? editor = null,
     AuthoringFrame? frame = null
 );
 

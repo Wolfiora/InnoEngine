@@ -10,6 +10,7 @@ using Inno.Adapter.Text;
 using Inno.Adapter.Text.FreeTypeHarfBuzz;
 using Inno.Adapter.UI;
 using Inno.Adapter.UI.RmlUi;
+using Inno.UI;
 
 namespace Inno.Adapter.Default;
 
@@ -62,7 +63,7 @@ public sealed class DefaultAdapterCatalog : IAdapterCatalog
         m_rendering = options.rendering ?? throw new ArgumentException("Host rendering must be configured.", nameof(options));
         m_audio = audioProviders is null ? CreateStandardAudioCatalog() : new AudioBackendCatalog(audioProviders);
         m_text = new TextBackendCatalog(textProviders ?? [new FreeTypeHarfBuzzTextBackendProvider()]);
-        m_ui = new UIBackendCatalog(uiProviders ?? [new RmlUiBackendProvider()]);
+        m_ui = uiProviders is null ? CreateBundledUICatalog() : new UIBackendCatalog(uiProviders);
     }
 
     /// <summary>
@@ -107,4 +108,14 @@ public sealed class DefaultAdapterCatalog : IAdapterCatalog
     /// A factory for independently owned audio devices.
     /// </returns>
     public static AudioBackendCatalog CreateStandardAudioCatalog() => new([new MiniAudioBackendProvider()]);
+
+    /// <summary>
+    /// Creates the standard UI backend for a host that only composes UI.
+    /// </summary>
+    /// <returns>
+    /// A fresh backend owned by the caller.
+    /// </returns>
+    public static IUIBackend CreateStandardUIBackend() => CreateBundledUICatalog().CreateBackend(StandardAdapterSelection.defaultUI);
+
+    private static UIBackendCatalog CreateBundledUICatalog() => new([new RmlUiBackendProvider()]);
 }

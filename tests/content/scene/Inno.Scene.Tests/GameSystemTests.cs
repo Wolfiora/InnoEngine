@@ -5,7 +5,7 @@ using Inno.Core.Serialization;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed class GameSystemTests : IDisposable
 {
     private readonly SerializationRegistry m_serialization;
@@ -23,7 +23,7 @@ public sealed class GameSystemTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         m_sceneScope.Dispose();
     }
 
@@ -55,10 +55,10 @@ public sealed class GameSystemTests : IDisposable
 
         var runtimeScene = new GameScene("Runtime");
         LifecycleSystem runtimeSystem = runtimeScene.AddSystem<LifecycleSystem>();
-        SceneManager.LoadScene(runtimeScene);
-        SceneManager.FixedUpdate(0.02f);
-        SceneManager.Update(0.016f);
-        SceneManager.LateUpdate(0.016f);
+        World.LoadScene(runtimeScene);
+        World.FixedUpdate(0.02f);
+        World.Update(0.016f);
+        World.LateUpdate(0.016f);
 
         Assert.Equal(1, runtimeSystem.awakeCount);
         Assert.Equal(1, runtimeSystem.startCount);
@@ -69,7 +69,7 @@ public sealed class GameSystemTests : IDisposable
 
         runtimeSystem.enabled = false;
         Assert.Equal(1, runtimeSystem.disableCount);
-        SceneManager.Update(0.016f);
+        World.Update(0.016f);
         Assert.Equal(1, runtimeSystem.disableCount);
         Assert.True(runtimeScene.RemoveSystem(runtimeSystem));
         Assert.Equal(1, runtimeSystem.destroyCount);
@@ -83,18 +83,18 @@ public sealed class GameSystemTests : IDisposable
 
         using (m_world.SuspendLifecycle())
         {
-            SceneManager.LoadScene(scene);
+            World.LoadScene(scene);
             Assert.True(system.isActiveAndEnabled);
             system.enabled = false;
             Assert.False(system.isActiveAndEnabled);
             system.enabled = true;
-            SceneManager.Update(0.016f);
+            World.Update(0.016f);
             Assert.Equal(0, system.awakeCount);
             Assert.Equal(0, system.enableCount);
             Assert.Equal(0, system.updateCount);
         }
 
-        SceneManager.Update(0.016f);
+        World.Update(0.016f);
         Assert.Equal(1, system.enableCount);
 
         using (m_world.SuspendLifecycle())
@@ -103,7 +103,7 @@ public sealed class GameSystemTests : IDisposable
             Assert.Equal(0, system.disableCount);
         }
 
-        SceneManager.Update(0.016f);
+        World.Update(0.016f);
         Assert.Equal(1, system.disableCount);
     }
 
@@ -120,8 +120,8 @@ public sealed class GameSystemTests : IDisposable
         Guid systemID = system.identity.persistentID;
 
         byte[] bytes = m_serialization.Serialize(source, m_serializationContext);
-        SceneManager.LoadScene(source);
-        SceneManager.UnloadScene(source);
+        World.LoadScene(source);
+        World.UnloadScene(source);
         GameScene restored = m_serialization.Deserialize<GameScene>(bytes, m_serializationContext);
 
         StateSystem restoredSystem = Assert.IsType<StateSystem>(Assert.Single(restored.GetSystems()));
@@ -150,8 +150,8 @@ public sealed class GameSystemTests : IDisposable
 
         Assert.Equal([highB, highA, low], scene.GetSystems());
         Assert.Equal(0, scene.GetSystemIndex(highB));
-        SceneManager.LoadScene(scene);
-        SceneManager.Update(0.016f);
+        World.LoadScene(scene);
+        World.Update(0.016f);
         Assert.Equal(["Low", "High B", "High A"], execution);
     }
 

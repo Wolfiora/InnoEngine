@@ -103,6 +103,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal bool isEditing => m_inspectorGesture?.isActive == true;
 
+    internal event Action<bool>? keyboardCaptureChanged;
+
     internal void RefreshIcons(EditorTypeIcons icons)
     {
         foreach ((Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label) in m_typeIcons)
@@ -181,11 +183,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
         }
         m_updateNativeDocumentActions?.Invoke();
+        AdvanceAudioClipPreview();
+        m_audioMixer?.Refresh();
     }
 
     internal void ClearPropertyDrawers()
     {
         m_updateNativeDocumentActions = null;
+        m_audioClipPreview?.Release();
+        m_audioClipPreview = null;
+        m_unavailableAudioClip = null;
+        m_audioMixer?.Release();
+        m_audioMixer = null;
         foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
         {
             m_interactions.ClosePropertyDrawer(content);
@@ -506,7 +515,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     AddPropertyRows(rows, item, isTransform, allowDrawers: expanded);
                 }
             }
-            AddAuthoringCommands(rows, item);
+            if (!rows.Children.Any(static child => child is AvaloniaAssetEditor))
+            {
+                AddAuthoringCommands(rows, item);
+            }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
         }
     }

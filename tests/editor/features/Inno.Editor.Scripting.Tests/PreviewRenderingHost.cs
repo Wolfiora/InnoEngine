@@ -86,4 +86,7 @@ public sealed class PreviewRenderingHost : IEditorRenderingHost, IViewContentCol
     public void Release(string viewportID) => released.Add(viewportID);
 
     public void ReleaseAll() {}
+
+    internal int editBuilds { get; set; }
+    internal Dictionary<string, string> sceneNames { get; } = [];
 }

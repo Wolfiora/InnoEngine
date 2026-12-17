@@ -43,11 +43,15 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
         m_stopping.Dispose();
     }
 
+    internal AutomationClientRetirementProbe retirement { get; } = new();
+    internal AutomationDeferredCompletion completion { get; } = new();
     internal Task<EditorAutomationSession> ready => m_ready.Task;
 
     internal static EditorInteractionRuntime CreateRuntime(
         LifetimeScope resources,
-        string projectDirectory
+        string projectDirectory,
+        AutomationClientRetirementProbe retirement,
+        AutomationDeferredCompletion completion
     ) {
         LogRouter logs = resources.Own(new LogRouter());
         ModuleHost modules = resources.Own(
@@ -68,7 +72,7 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
                 new EditorContext(projectDirectory, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
                 types,
                 logs,
-                [identities, probe],
+                [identities, probe, retirement, completion],
                 moduleIDs: ["tests.automation.client-retirement"]
             )
         );
@@ -118,7 +122,7 @@ internal sealed class AutomationServerFixture : IAsyncDisposable
         var resources = new LifetimeScope();
         try
         {
-            EditorInteractionRuntime runtime = CreateRuntime(resources, projectDirectory);
+            EditorInteractionRuntime runtime = CreateRuntime(resources, projectDirectory, retirement, completion);
             EditorAutomationServer server = resources.Own(
                 new EditorAutomationServer(
                     new EditorAutomationServerOptions

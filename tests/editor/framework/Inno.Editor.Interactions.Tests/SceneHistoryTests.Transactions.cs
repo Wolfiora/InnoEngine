@@ -62,8 +62,7 @@ public sealed partial class SceneHistoryTests
             batch.Commit();
         }
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
-        RejectedHistoryComponent.reject = true;
-        try
+        using (new RejectedHistoryComponent.Rejection())
         {
             EditorHistoryResult result = m_runtime.interactions.history.Redo();
             Assert.False(result.succeeded);
@@ -72,10 +71,6 @@ public sealed partial class SceneHistoryTests
             Assert.Null(m_session.identities.Get<GameObject>(objectID));
             Assert.Null(m_session.identities.Get<GameBehavior>(componentID));
             Assert.Equal("Create configured object", m_runtime.interactions.history.redoName);
-        }
-        finally
-        {
-            RejectedHistoryComponent.reject = false;
         }
         EditorHistoryResult retry = m_runtime.interactions.history.Redo();
         Assert.True(retry.succeeded, retry.message);

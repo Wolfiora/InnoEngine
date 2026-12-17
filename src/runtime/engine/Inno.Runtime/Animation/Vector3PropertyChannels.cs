@@ -47,7 +47,7 @@ internal sealed class Vector3PropertyChannels : AnimationPropertyChannels
             value,
             z
         ) => new Vector3(value.x, value.y, z))
-    };
+    }.AsReadOnly();
 
     private static AnimationPropertyChannel Axis(
         string label,

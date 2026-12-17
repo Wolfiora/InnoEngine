@@ -46,8 +46,6 @@ public sealed class EditorSettingsTests : IDisposable
         _ = Assembly.Load("Inno.Editor.SettingsEditing");
         m_types = new TypeCatalog(m_modules, new ReflectionTypeCatalogSource());
         m_serialization = new SerializationRegistry(m_types, new ReflectionSerializationMetadataSource());
-        SettingsCaptureModule.current = null;
-        SettingsCaptureModule.console = null;
         m_console = new EditorConsole(m_logs, m_diagnostics);
         m_runtime = new EditorInteractionRuntime(
             new EditorContext(m_projectRoot, new EditorKeyboardPolicy(KeyModifier.Control, "Super")),
@@ -62,8 +60,9 @@ public sealed class EditorSettingsTests : IDisposable
             ]
         );
         m_runtime.Start();
-        m_settings = SettingsCaptureModule.current ?? throw new InvalidOperationException("The Settings module was not discovered.");
-        Assert.Same(m_console, SettingsCaptureModule.console);
+        SettingsCaptureModule capture = m_runtime.context.modules.Get<SettingsCaptureModule>();
+        m_settings = capture.current ?? throw new InvalidOperationException("The Settings module was not discovered.");
+        Assert.Same(m_console, capture.console);
     }
 
     public void Dispose()
@@ -71,8 +70,6 @@ public sealed class EditorSettingsTests : IDisposable
         m_runtime.Dispose();
         m_playMode.Dispose();
         m_console.Dispose();
-        SettingsCaptureModule.current = null;
-        SettingsCaptureModule.console = null;
         m_serialization.Dispose();
         m_types.Dispose();
         m_modules.Dispose();
@@ -373,18 +370,13 @@ public sealed class EditorSettingsTests : IDisposable
     [EditorModule("tests.settings-capture", order = int.MaxValue)]
     private sealed class SettingsCaptureModule : EditorModule
     {
-        internal static EditorSettings? current;
-        internal static IEditorConsole? console;
-
-        private EditorSettings m_settings = null!;
-        private IEditorConsole m_editorConsole = null!;
+        internal EditorSettings? current { get; private set; }
+        internal IEditorConsole? console { get; private set; }
 
         protected override void OnStart(EditorContext context)
         {
-            m_settings = context.modules.Get<EditorSettings>();
-            m_editorConsole = context.services.Get<IEditorConsole>();
-            current = m_settings;
-            console = m_editorConsole;
+            current = context.modules.Get<EditorSettings>();
+            console = context.services.Get<IEditorConsole>();
         }
     }
 

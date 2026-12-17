@@ -97,6 +97,12 @@ public sealed class IndexedObjectStoreTests
         Assert.Contains(a, results);
         Assert.Contains(b, results);
 
+        var missing = new IndexedObjectKeyCondition<Item, int>(key, 3);
+        HashSet<Item> candidates = Assert.IsType<HashSet<Item>>(missing.GetSet(store));
+        candidates.Add(a);
+        Assert.Empty(store.Find(key, 3));
+        Assert.Empty(missing.GetSet(store)!);
+
         IndexedObjectQuery<Item> query = store.Query().Find(key, 2);
         Item? single = query.First();
         Assert.Same(c, single);

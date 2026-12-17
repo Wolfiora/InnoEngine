@@ -32,17 +32,17 @@ internal sealed class ControlledSampleSourceRewriter : IAssetSampleSourceRewrite
         context.cancellationToken.ThrowIfCancellationRequested();
     }
 
-    internal static Control? current
-    {
-        get => CURRENT.Value;
-        set => CURRENT.Value = value;
-    }
-
     internal sealed class Control : IDisposable
     {
+        internal Control()
+        {
+            CURRENT.Value = this;
+        }
+
         /// <inheritdoc/>
         public void Dispose()
         {
+            CURRENT.Value = null;
             started.Dispose();
             release.Dispose();
             canceled.Dispose();

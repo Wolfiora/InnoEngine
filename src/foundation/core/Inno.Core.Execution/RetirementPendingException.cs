@@ -43,9 +43,7 @@ public class RetirementPendingException : InvalidOperationException
         ArgumentNullException.ThrowIfNull(exception);
         if (exception is RetirementPendingException pending)
         {
-            return pending.InnerException is Exception detail && Find(detail) is RetirementTimeoutException terminal
-                   ? terminal
-                   : pending;
+            return pending.ResolveBarrier();
         }
         if (exception is not AggregateException aggregate)
         {
@@ -112,4 +110,7 @@ public class RetirementPendingException : InvalidOperationException
         }
         failures.Add(exception);
     }
+
+    private RetirementPendingException ResolveBarrier()
+        => InnerException is Exception detail && Find(detail) is RetirementTimeoutException terminal ? terminal : this;
 }

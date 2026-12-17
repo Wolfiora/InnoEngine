@@ -5,10 +5,8 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Reload;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
     private static int Main(string[] args)
     {
         string modules = Path.Combine(AppContext.BaseDirectory, "Modules");
@@ -17,9 +15,11 @@ internal sealed class Program
             Environment.SetEnvironmentVariable(ReloadFixture.MODULE_DIRECTORY_VARIABLE, modules);
         }
 
-        return BenchmarkRunner.Run(typeof(Program).Assembly, args, new Dictionary<string, Action<ProbeReport>>
+        var probes = new Dictionary<string, Action<ProbeReport>>(StringComparer.Ordinal)
         {
-            ["reload"] = Probes.Reload
-        });
+            ["reload"] = ReloadBenchmarks.MeasureProbe
+        };
+
+        return new BenchmarkRunner(typeof(Program).Assembly).Run(args, probes);
     }
 }

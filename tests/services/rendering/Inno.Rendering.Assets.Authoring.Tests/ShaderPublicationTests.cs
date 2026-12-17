@@ -17,7 +17,7 @@ using Inno.Rendering.Shaders;
 namespace Inno.Rendering.Assets.Authoring.Tests;
 
 [Collection("Rendering assets serialization")]
-public sealed class ShaderPublicationTests : IDisposable
+public sealed class ShaderPublicationTests : RenderResourceProvider, IDisposable
 {
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
@@ -103,7 +103,7 @@ public sealed class ShaderPublicationTests : IDisposable
     {
         ShaderDefinition definition = CreateDefinition();
         var resolution = new MaterialPassResolution(definition.techniques[0], definition.passes[0]);
-        RenderMaterialPass materialPass = MaterialProvider.Capture(definition.passes[0]);
+        RenderMaterialPass materialPass = CreateMaterialPass(definition.passes[0], default, default, []);
 
         Mutate(definition);
         resolution.technique.passes[0] = new ShaderTechniquePass(new ShaderPassRoleID("other"), "other");
@@ -156,11 +156,5 @@ public sealed class ShaderPublicationTests : IDisposable
         Assert.Equal("opaque", definition.passes[0].metadata[0].value);
         Assert.Equal("draw", definition.techniques[0].passes[0].role.value);
         Assert.Equal("main", definition.techniques[0].passes[0].passName);
-    }
-
-    private sealed class MaterialProvider : RenderResourceProvider
-    {
-        internal static RenderMaterialPass Capture(ShaderPassDefinition definition)
-            => CreateMaterialPass(definition, default, default, []);
     }
 }

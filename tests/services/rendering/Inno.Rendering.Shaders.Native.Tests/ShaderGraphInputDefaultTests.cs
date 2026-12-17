@@ -13,7 +13,6 @@ using Inno.Rendering.Assets;
 
 namespace Inno.Rendering.Shaders.Native.Tests;
 
-[Collection("Shader registry fault injection")]
 public sealed class ShaderGraphInputDefaultTests : IDisposable
 {
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();

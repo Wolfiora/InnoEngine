@@ -19,7 +19,22 @@ namespace Inno.Tooling.Architecture;
 /// </summary>
 public sealed class DocumentationReferences
 {
-    private DocumentationReferences() {}
+    private readonly string m_root;
+    private readonly string m_dotnet;
+    private readonly string m_configuration;
+    private readonly string? m_target;
+
+    private DocumentationReferences(
+        string root,
+        string dotnet,
+        string configuration,
+        string? target
+    ) {
+        m_root = root;
+        m_dotnet = dotnet;
+        m_configuration = configuration;
+        m_target = target;
+    }
 
     /// <summary>
     /// Runs a documentation command against the caller's explicit source and artifact inputs.
@@ -223,11 +238,8 @@ public sealed class DocumentationReferences
             throw new ArgumentException("Unsupported API extraction configuration.");
         }
         string root = Path.GetFullPath(engineRoot);
-        IReadOnlyList<ApiProject> inventory = CaptureApi(
-            root,
-            dotnet,
-            configuration,
-            options.GetValueOrDefault("--target"),
+        var referencesSource = new DocumentationReferences(root, dotnet, configuration, options.GetValueOrDefault("--target"));
+        IReadOnlyList<ApiProject> inventory = referencesSource.CaptureApi(
             requested,
             options.GetValueOrDefault("--artifacts-path"),
             options.TryGetValue("--sdk-snapshot", out string? graphPath) ? File.ReadAllText(graphPath) : null,
@@ -440,11 +452,8 @@ public sealed class DocumentationReferences
                 expected.Remove(project);
             }
         }
-        IReadOnlyList<ApiProject> actual = CaptureApi(
-            Path.GetFullPath(root),
-            dotnet,
-            configuration!,
-            target,
+        var referencesSource = new DocumentationReferences(Path.GetFullPath(root), dotnet, configuration!, target);
+        IReadOnlyList<ApiProject> actual = referencesSource.CaptureApi(
             expected.Keys,
             options.GetValueOrDefault("--artifacts-path"),
             options.TryGetValue("--sdk-snapshot", out string? graphPath)
@@ -577,7 +586,7 @@ public sealed class DocumentationReferences
         string root = Path.GetFullPath(engineRoot);
         var names = new HashSet<string>(StringComparer.Ordinal);
         List<object> projects = [];
-        foreach (string project in RepositorySourceInventory.Projects(root)
+        foreach (string project in new RepositorySourceInventory(root).Projects()
             .OrderBy(project => Path.GetRelativePath(root, project).Replace('\\', '/'), StringComparer.Ordinal)
         ) {
             cancellationToken.ThrowIfCancellationRequested();
@@ -633,23 +642,19 @@ public sealed class DocumentationReferences
         return JsonSerializer.Serialize(ordered);
     }
 
-    private static IReadOnlyList<ApiProject> CaptureApi(
-        string root,
-        string dotnet,
-        string configuration,
-        string? target,
+    private IReadOnlyList<ApiProject> CaptureApi(
         IEnumerable<string> requested,
         string? artifactsPath = null,
         string? sdkSnapshot = null,
         CancellationToken cancellationToken = default
     ) {
         var paths = new PathBoundary();
-        string[] projects = RepositorySourceInventory.Projects(root).ToArray();
+        string[] projects = new RepositorySourceInventory(m_root).Projects().ToArray();
         var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string project in requested)
         {
-            string absolute = paths.Resolve(root, project);
-            paths.RequireUnlinkedPath(root, absolute);
+            string absolute = paths.Resolve(m_root, project);
+            paths.RequireUnlinkedPath(m_root, absolute);
             if (!projects.Contains(absolute, StringComparer.Ordinal))
             {
                 throw new ArgumentException("Selected API owner is absent from the actual source inventory: " + project);
@@ -658,17 +663,17 @@ public sealed class DocumentationReferences
         }
         List<string> failures = [];
         var references = new DocumentationProjectReferences(
-            root,
-            configuration,
-            Path.GetFullPath(dotnet),
-            target,
+            m_root,
+            m_configuration,
+            Path.GetFullPath(m_dotnet),
+            m_target,
             artifactsPath is null ? null : Path.GetFullPath(artifactsPath),
             selectedProjects: selected,
             sdkSnapshot: sdkSnapshot
         );
-        var models = new DocumentationSourceModels(root, configuration, references, failures, cancellationToken);
+        var models = new DocumentationSourceModels(m_root, m_configuration, references, failures, cancellationToken);
         List<ApiProject> inventory = [];
-        using var cache = new DocumentationExportCache(root, cancellationToken);
+        using var cache = new DocumentationExportCache(m_root, cancellationToken);
         foreach (string project in selected.Order(StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -682,14 +687,14 @@ public sealed class DocumentationReferences
                                                 "Selected API compilation is unavailable: " + project
                                                 + (failures.Count == 0 ? string.Empty : "\n" + string.Join('\n', failures))
                                             );
-            string owner = Path.GetRelativePath(root, project).Replace('\\', '/');
+            string owner = Path.GetRelativePath(m_root, project).Replace('\\', '/');
             ApiProject Capture()
             {
-                IReadOnlyList<DocumentationApiExtractor.DocumentationApiEntry> symbols = DocumentationApiExtractor.Capture(
-                    root,
+                var extractor = new DocumentationApiExtractor(compilation);
+                IReadOnlyList<DocumentationApiExtractor.DocumentationApiEntry> symbols = extractor.Capture(
+                    m_root,
                     project,
                     null,
-                    compilation,
                     failures,
                     cancellationToken
                 );
@@ -703,7 +708,7 @@ public sealed class DocumentationReferences
                     owner,
                     Path.GetFileNameWithoutExtension(project),
                     symbols,
-                    DocumentationApiExtractor.ReadExports(compilation),
+                    extractor.exports,
                     compilation.AssemblyName!
                 );
             }
@@ -718,7 +723,7 @@ public sealed class DocumentationReferences
                 )));
             inventory.Add(
                 externalXml ? Capture() : cache.Capture(
-                    owner + "|" + configuration + "|" + target,
+                    owner + "|" + m_configuration + "|" + m_target,
                     references.GetSourceInputIdentity(project, compilation, cancellationToken),
                     Capture,
                     cancellationToken

@@ -79,4 +79,9 @@ public sealed class RenderRequest
     /// Gets the ascending frame scheduling priority.
     /// </summary>
     public int priority { get; }
+
+    internal string? outputID { get; private init; }
+
+    internal RenderRequest ForOutput(string? output)
+        => output is null ? this : new RenderRequest(name, target, viewport, pipeline, data, priority) { outputID = output };
 }

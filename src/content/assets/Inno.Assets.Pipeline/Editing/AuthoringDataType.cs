@@ -19,11 +19,15 @@ namespace Inno.Assets.Pipeline;
 /// <param name="fields">
 /// Ordered serialization schema.
 /// </param>
+/// <param name="hasEditor">
+/// Whether the current worker provides a specialized editor for this type.
+/// </param>
 public sealed record AuthoringDataType(
     Guid id,
     string name,
     bool editor,
-    IReadOnlyList<AuthoringDataField> fields
+    IReadOnlyList<AuthoringDataField> fields,
+    bool hasEditor = false
 );
 
 /// <summary>

@@ -40,12 +40,13 @@ public sealed partial class SerializationBehaviorTests
     public void AParentKeyCannotImplicitlyCertifyANestedConverterState()
     {
         var identities = new IdentityAllocator();
-        var value = new CaptureKeyRoot { converted = new CaptureConvertedValue { number = 4 } };
+        int calls = 0;
+        var value = new CaptureKeyRoot { converted = new CaptureConvertedValue(4, () => calls++) };
         Assert.True(identities.Register(value));
         SerializationSnapshot before = m_serialization.CaptureSnapshot(value);
-        int calls = CaptureConvertedValueConverter.calls;
+        Assert.Equal(1, calls);
         SerializationSnapshot changed = m_serialization.CaptureSnapshot(value, previous: before);
-        Assert.Equal(calls + 1, CaptureConvertedValueConverter.calls);
+        Assert.Equal(2, calls);
         Assert.NotEqual(before.ToArray(), changed.ToArray());
         Assert.Equal(2, value.writeCalls);
     }

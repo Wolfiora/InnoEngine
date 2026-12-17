@@ -111,8 +111,8 @@ public sealed partial class EditorHostTests
             host.interactions.Execute(new EditorActionRequest(descriptor.action, descriptor.argumentContract, deep)).status
         );
         var stale = new EditorActionRequest(descriptor.action, descriptor.argumentContract, "{}", expectedGeneration: Guid.NewGuid());
-        int before = ActionSchemaArgument.constructionCount;
+        using var calls = new InvocationProbe();
         Assert.Equal(EditorActionStatus.Conflict, host.interactions.Execute(stale).status);
-        Assert.Equal(before, ActionSchemaArgument.constructionCount);
+        Assert.Empty(calls.invocations);
     }
 }

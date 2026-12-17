@@ -34,7 +34,7 @@ internal sealed class HeaderCloseStyleRule : StyleRule
         List<StyleEdit> edits = [];
         foreach (SyntaxNode node in source.root.DescendantNodes())
         {
-            if (StyleLayout.Header(node) is not { } header || header.open.IsMissing || header.close.IsMissing) continue;
+            if (StyleSource.Header(node) is not { } header || header.open.IsMissing || header.close.IsMissing) continue;
             if (source.LineNumber(header.open.SpanStart) == source.LineNumber(header.close.SpanStart)) continue;
             SyntaxToken brace = header.close.GetNextToken();
             // A body without braces is given its braces first (B-05).
@@ -52,7 +52,7 @@ internal sealed class HeaderCloseStyleRule : StyleRule
             }
 
             string gap = source.content[header.close.Span.End..brace.SpanStart];
-            if (gap != " " && StyleLayout.IsBlank(gap, 0, gap.Length))
+            if (gap != " " && StyleSource.IsBlank(gap, 0, gap.Length))
             {
                 edits.Add(new StyleEdit(header.close.Span.End, brace.SpanStart, " "));
             }

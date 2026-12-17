@@ -4,13 +4,15 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Rendering;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
     private static int Main(string[] args)
-        => BenchmarkRunner.Run(typeof(Program).Assembly, args, new Dictionary<string, Action<ProbeReport>>
+    {
+        var probes = new Dictionary<string, Action<ProbeReport>>(StringComparer.Ordinal)
         {
-            ["render"] = Probes.Render
-        });
+            ["render"] = RenderResourceBenchmarks.MeasureProbe
+        };
+
+        return new BenchmarkRunner(typeof(Program).Assembly).Run(args, probes);
+    }
 }

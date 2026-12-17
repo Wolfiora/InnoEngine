@@ -61,12 +61,12 @@ internal sealed class ChainStyleRule : StyleRule
         {
             ExpressionSyntax top = chain.Key;
             if (best is { } current && top.Span.Length <= current.span.Length) continue;
-            if (StyleLayout.IsInInterpolation(top)) continue;
+            if (StyleSource.IsInInterpolation(top)) continue;
             ExpressionSyntax[] links = chain.OrderBy(static link => Dot(link).SpanStart).ToArray();
             int calls = links.Count(IsCall);
             if (IsCall(links[^1]) && Name(links[^1]) == "ConfigureAwait") calls--;
             if (calls < 2) continue;
-            int indent = source.Indentation(top.SpanStart) + StyleLayout.INDENT;
+            int indent = source.Indentation(top.SpanStart) + StyleSource.INDENT;
             string lineBreak = "\n" + new string(' ', indent);
             int delta = indent - source.Indentation(line.Start);
             bool isFirstCall = true;
@@ -82,14 +82,14 @@ internal sealed class ChainStyleRule : StyleRule
                 {
                     continue;
                 }
-                if (!StyleLayout.IsBlank(source.content, previous.Span.End, lead.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, previous.Span.End, lead.SpanStart)) continue;
                 edits.Add(new StyleEdit(previous.Span.End, lead.SpanStart, lineBreak));
 
                 // The lines of arguments that continue below keep their offset from the line the call now starts.
                 int closeLine = source.LineNumber(link.Parent!.Span.End);
                 for (int below = line.LineNumber + 1; below <= closeLine && delta != 0; below++)
                 {
-                    StyleEdit? shift = StyleLayout.Shift(source, below, delta, protectedSpans);
+                    StyleEdit? shift = source.Shift(below, delta, protectedSpans);
                     if (shift is not null) edits.Add(shift);
                 }
             }
@@ -115,7 +115,7 @@ internal sealed class ChainStyleRule : StyleRule
             int lastLine = source.LineNumber(top.Span.End);
             if (firstLine == lastLine) continue;
             ExpressionSyntax[] links = chain.OrderBy(static link => Dot(link).SpanStart).ToArray();
-            int indent = source.Indentation(top.SpanStart) + StyleLayout.INDENT;
+            int indent = source.Indentation(top.SpanStart) + StyleSource.INDENT;
             string lineBreak = "\n" + new string(' ', indent);
             List<StyleEdit> edits = [];
             string? message = null;
@@ -131,7 +131,7 @@ internal sealed class ChainStyleRule : StyleRule
                 {
                     // A '.' that ends its line moves in front of the member it selects.
                     string gap = source.content[dot.Span.End..next.SpanStart];
-                    if (!StyleLayout.IsBlank(gap, 0, gap.Length) || source.IsFirstOnLine(lead)) continue;
+                    if (!StyleSource.IsBlank(gap, 0, gap.Length) || source.IsFirstOnLine(lead)) continue;
                     edits.Add(new StyleEdit(previous.Span.End, next.SpanStart, lineBreak + source.content[lead.SpanStart..dot.Span.End]));
                     message ??= "Start the continuation line with '.' instead of ending the line with it.";
                     isBroken = true;
@@ -150,7 +150,7 @@ internal sealed class ChainStyleRule : StyleRule
                     if (!isSplit || index + 1 >= links.Length || !IsCall(links[index + 1])) continue;
                 }
 
-                if (!StyleLayout.IsBlank(source.content, previous.Span.End, lead.SpanStart)) continue;
+                if (!StyleSource.IsBlank(source.content, previous.Span.End, lead.SpanStart)) continue;
                 edits.Add(new StyleEdit(previous.Span.End, lead.SpanStart, lineBreak));
                 message ??= "Put each call of a broken chain on its own line.";
 
@@ -160,7 +160,7 @@ internal sealed class ChainStyleRule : StyleRule
                 int closeLine = source.LineNumber(links[index].Parent!.Span.End);
                 for (int line = dotLine + 1; line <= closeLine && delta != 0; line++)
                 {
-                    StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                    StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                     if (shift is not null) edits.Add(shift);
                 }
             }
@@ -181,7 +181,7 @@ internal sealed class ChainStyleRule : StyleRule
                     int end = index + 1 < lines.Length ? lines[index + 1] - 1 : lastLine;
                     for (int line = lines[index]; line <= end && delta != 0; line++)
                     {
-                        StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                        StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                         if (shift is not null) edits.Add(shift);
                     }
                 }

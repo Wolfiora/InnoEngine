@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../../src/content/animation/Inno.Animation.Runtime/Inno.Animation.Runtime.csproj" />
+    <ProjectReference Include="../../../../src/content/animation/Inno.Animation.Assets/Inno.Animation.Assets.csproj" />
     <ProjectReference Include="../../../../src/content/assets/Inno.Assets.Pipeline/Inno.Assets.Pipeline.csproj" />
     <ProjectReference Include="../../../../src/content/scene/Inno.Scene.Assets/Inno.Scene.Assets.csproj" />
     <ProjectReference Include="../../../../src/services/audio/Inno.Audio.Runtime/Inno.Audio.Runtime.csproj" />

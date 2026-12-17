@@ -78,7 +78,7 @@ public sealed class GameScene : EngineObject, ISerializable
     }
 
     /// <summary>
-    /// Gets whether this scene is currently owned by <see cref="SceneManager"/>.
+    /// Gets whether this scene is currently owned by <see cref="World"/>.
     /// </summary>
     public bool isLoaded => m_isLoaded;
 

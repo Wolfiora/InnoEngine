@@ -38,8 +38,8 @@ internal sealed class EmptyTypeStyleRule : StyleRule
                 continue;
             }
             SyntaxToken previous = type.OpenBraceToken.GetPreviousToken();
-            if (!StyleLayout.IsBlank(source.content, previous.Span.End, type.OpenBraceToken.SpanStart)) continue;
-            if (!StyleLayout.IsBlank(source.content, type.OpenBraceToken.Span.End, type.CloseBraceToken.SpanStart))
+            if (!StyleSource.IsBlank(source.content, previous.Span.End, type.OpenBraceToken.SpanStart)) continue;
+            if (!StyleSource.IsBlank(source.content, type.OpenBraceToken.Span.End, type.CloseBraceToken.SpanStart))
             {
                 continue;
             }

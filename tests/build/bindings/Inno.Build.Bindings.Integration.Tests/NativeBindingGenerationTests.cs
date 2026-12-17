@@ -17,6 +17,7 @@ namespace Inno.Build.Bindings.Integration.Tests;
 
 public sealed class NativeBindingGenerationTests : IDisposable
 {
+    private readonly BindingTestProfile m_profile = new("fixture-target");
     private readonly NativeArtifactPublisher m_nativeArtifactPublisher = new();
     private readonly NativeDependencyManifest m_nativeDependencyManifest = new();
 
@@ -55,7 +56,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
             false
         );
         NativeBuildContext context = new NativeBuildContext(m_root, "release").WithToolchain(tools)
-            .WithBindingGenerator(BindingTestProfiles.Generator("fixture-target"));
+            .WithBindingGenerator(m_profile.CreateGenerator());
         int productions = 0;
         NativeBuildRecipe Recipe(NativeBuildContext current)
             => new(
@@ -475,7 +476,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
                                                    ? null
                                                    : new Dictionary<string, string> { [owner.nativeProject] = expected };
         var request = new NativeBindingGenerationRequest([owner], "fixture-target", mode, checkOnly, fingerprints);
-        using NativeBindingGenerationResult result = await BindingTestProfiles.Generator("fixture-target").GenerateAsync(
+        using NativeBindingGenerationResult result = await m_profile.CreateGenerator().GenerateAsync(
             new NativeBuildContext(m_root, "release"),
             request,
             cancellationToken

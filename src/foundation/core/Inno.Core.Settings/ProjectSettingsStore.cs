@@ -20,6 +20,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     private readonly SerializationContext m_serializationContext;
     private IReadOnlyList<ProjectSettingsContributor> m_contributors = [];
     private ProjectSettings? m_current;
+    private bool m_allowUnresolvedContributions;
     private long m_revision;
 
     /// <summary>
@@ -357,6 +358,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
         {
             RequireCurrent().Rebuild(contributors);
             m_contributors = contributors.ToArray();
+            m_allowUnresolvedContributions = false;
             m_revision++;
         }
     }
@@ -378,6 +380,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
         {
             _ = RequireCurrent();
             m_contributors = snapshot;
+            m_allowUnresolvedContributions = false;
         }
     }
 
@@ -393,6 +396,8 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
         lock (m_sync)
         {
             RequireCurrent().Rebuild(m_contributors, allowUnresolvedContributions);
+            // Document edits and History must preserve the policy of this accepted generation.
+            m_allowUnresolvedContributions = allowUnresolvedContributions;
             m_revision++;
         }
     }
@@ -433,18 +438,28 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     /// <param name="resets">
     /// Setting identities whose project overrides are removed.
     /// </param>
+    /// <param name="isolated">
+    /// Complete replacement records validated by the authoring generation for types absent from this process.
+    /// </param>
     /// <returns>
     /// <see langword="true"/> when the native document changed.
     /// </returns>
     [ScriptingApiIgnore]
     public bool ApplyProjectOverrides(
         IReadOnlyDictionary<ProjectSettingID, ISerializable> values,
-        IReadOnlySet<ProjectSettingID>? resets = null
+        IReadOnlySet<ProjectSettingID>? resets = null,
+        IReadOnlyList<ProjectSettingRecord>? isolated = null
     ) {
         ArgumentNullException.ThrowIfNull(values);
         lock (m_sync)
         {
-            bool changed = RequireCurrent().ApplyProjectOverrides(values, resets, m_contributors);
+            bool changed = RequireCurrent().ApplyProjectOverrides(
+                values,
+                resets,
+                m_contributors,
+                isolated,
+                m_allowUnresolvedContributions
+            );
             if (changed)
             {
                 m_revision++;
@@ -464,7 +479,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     {
         lock (m_sync)
         {
-            RequireCurrent().RestoreDocument(document, m_contributors);
+            RequireCurrent().RestoreDocument(document, m_contributors, m_allowUnresolvedContributions);
             m_revision++;
         }
     }
@@ -501,6 +516,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
     {
         private ProjectSettingRecord[]? m_previous;
         private IReadOnlyList<ProjectSettingsContributor> m_contributors = [];
+        private bool m_allowUnresolvedContributions;
         private long m_revision;
 
         /// <summary>
@@ -516,6 +532,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
                 }
                 m_previous = owner.RequireCurrent().CaptureEffective();
                 m_contributors = owner.m_contributors.ToArray();
+                m_allowUnresolvedContributions = owner.m_allowUnresolvedContributions;
                 m_revision = owner.m_revision;
             }
         }
@@ -559,6 +576,7 @@ public sealed partial class ProjectSettingsStore : IDisposable, IProjectSettings
             {
                 owner.RequireCurrent().RestoreEffective(m_previous);
                 owner.m_contributors = m_contributors;
+                owner.m_allowUnresolvedContributions = m_allowUnresolvedContributions;
                 owner.m_revision = m_revision;
                 Complete();
             }

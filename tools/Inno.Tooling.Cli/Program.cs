@@ -7,21 +7,14 @@ using Inno.Tooling.Validation;
 
 namespace Inno.Tooling.Cli;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
     private static async Task<int> Main(string[] arguments)
     {
+        var gate = new Lock();
         using var cancellation = new CancellationTokenSource();
-        Console.CancelKeyPress += (
-            _,
-            options
-        ) =>
-        {
-            options.Cancel = true;
-            cancellation.Cancel();
-        };
+        Task? cancellationTask = null;
+        Console.CancelKeyPress += Cancel;
         try
         {
             using IDisposable jobs = JobResourceManager.instance.EnterEntry(cancellation.Token);
@@ -41,6 +34,28 @@ internal sealed class Program
         {
             Console.Error.WriteLine(failure.Message);
             return 1;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= Cancel;
+            Task callbacks;
+            lock (gate)
+            {
+                // A console callback already queued at unsubscription must not touch a disposed token source.
+                callbacks = cancellationTask ??= Task.CompletedTask;
+            }
+            await callbacks.ConfigureAwait(false);
+        }
+
+        void Cancel(
+            object? sender,
+            ConsoleCancelEventArgs options
+        ) {
+            options.Cancel = true;
+            lock (gate)
+            {
+                cancellationTask ??= cancellation.CancelAsync();
+            }
         }
     }
 }

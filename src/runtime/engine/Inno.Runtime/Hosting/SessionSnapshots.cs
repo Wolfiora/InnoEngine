@@ -46,7 +46,8 @@ public static class SessionSnapshots
         T value,
         CancellationToken cancellationToken = default
     ) where T : class, ISerializable
-        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().SerializeSnapshot(value, cancellationToken);
+        => ExecutionBindingManager.instance.Resolve<RuntimeSession.SnapshotBindingKey, RuntimeSession>()
+            .SerializeSnapshot(value, cancellationToken);
 
     /// <summary>
     /// Decodes an independently owned candidate without applying it to the current game.
@@ -79,7 +80,6 @@ public static class SessionSnapshots
         ReadOnlySpan<byte> bytes,
         CancellationToken cancellationToken = default
     ) where T : class, ISerializable
-        => ExecutionBindingManager.instance.Resolve<BindingKey, RuntimeSession>().DeserializeSnapshot<T>(bytes, cancellationToken);
-
-    internal sealed class BindingKey;
+        => ExecutionBindingManager.instance.Resolve<RuntimeSession.SnapshotBindingKey, RuntimeSession>()
+            .DeserializeSnapshot<T>(bytes, cancellationToken);
 }

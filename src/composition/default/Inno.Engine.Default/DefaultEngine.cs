@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Animation.Runtime;
+using Inno.Assets;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Core.Diagnostics;
@@ -52,12 +54,37 @@ public sealed class DefaultEngine
             rendering,
             context.inputBackend,
             context.audioBackend,
-            new AnimationRuntimeOptions(),
+            context.animation,
             context.createStorage(),
             context.adapters.text.CreateBackend(context.selection.text),
             context.adapters.ui.CreateBackend(context.selection.ui),
             new RuntimeContent(context.artifacts, () => new SceneContentSource().CreateScope(context.session.scenes))
         ];
+
+    /// <summary>
+    /// Connects controller playback to the property bindings and asset resolver of one scene world.
+    /// </summary>
+    /// <param name="session">
+    /// The session that owns the animated objects.
+    /// </param>
+    /// <param name="host">
+    /// The engine providing the session's current type and serialization registries.
+    /// </param>
+    /// <returns>
+    /// Animation options for this session's module.
+    /// </returns>
+    public static AnimationRuntimeOptions CreateAnimationOptions(
+        RuntimeSession session,
+        EngineHost host
+    ) {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(host);
+        IAssetReferenceResolver? assets = session.options.contentStore is null
+                                          ? session.options.referenceResolvers.OfType<IAssetReferenceResolver>().SingleOrDefault()
+                                          : session.assets;
+        var bindings = new SceneAnimationBindings(session.identities.domainID, host.types, host.serialization, assets);
+        return new AnimationRuntimeOptions(applyUnclaimed: bindings.TryApply);
+    }
 
     /// <summary>
     /// Configures audio with explicit muted fallback when device opening fails.

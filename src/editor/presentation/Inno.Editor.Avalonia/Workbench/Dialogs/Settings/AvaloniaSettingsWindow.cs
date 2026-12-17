@@ -12,6 +12,7 @@ using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Editor.Settings;
 using Inno.Editor.SettingsEditing;
 
 namespace Inno.Editor.Avalonia;
@@ -225,6 +226,48 @@ internal sealed partial class AvaloniaSettingsWindow : Window
 
     private Control? CreateExtensionField(SettingsField field)
     {
+        if (field.project is { } definition && m_session.GetValue(definition) is ProjectSettingDraft draft)
+        {
+            if (!m_interactions.TryGetModule(out Inno.Editor.Assets.AssetEditingModule? assets) || assets is null)
+            {
+                return null;
+            }
+            AssetSourceStore sources = assets.pipeline.CreateSourceStore();
+            return new AvaloniaAssetEditor(
+                async (
+                    input,
+                    cancellationToken
+                ) =>
+                {
+                    Guid revision = draft.revision;
+                    AssetEditorPage page = await sources.EditElementAsync(
+                        draft.id,
+                        draft.typeID,
+                        revision,
+                        draft.data,
+                        false,
+                        input,
+                        definition.path,
+                        cancellationToken: cancellationToken
+                    );
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!m_closed && page.replacement is { } replacement
+                        && ReferenceEquals(m_session.GetValue(definition), draft)
+                        && draft.Replace(revision, replacement)
+                    ) {
+                        m_session.UpdateDirty(field);
+                        UpdateButtons();
+                    }
+                    return page;
+                },
+                static (
+                    _,
+                    _
+                ) => null,
+                m_resolveAssetDrag,
+                () => draft.revision
+            );
+        }
         var content = new EditorPanelContent();
         AssetDeploymentScope scope;
         if (field.project is { } project)

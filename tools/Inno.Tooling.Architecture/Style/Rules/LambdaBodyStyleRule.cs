@@ -47,12 +47,12 @@ internal sealed class LambdaBodyStyleRule : StyleRule
             SyntaxToken arrow = lambda.ArrowToken;
             SyntaxToken first = body.GetFirstToken();
             SyntaxToken last = body.GetLastToken();
-            if (!StyleLayout.IsBlank(source.content, arrow.Span.End, first.SpanStart)) continue;
+            if (!StyleSource.IsBlank(source.content, arrow.Span.End, first.SpanStart)) continue;
             int firstLine = source.LineNumber(first.SpanStart);
             int lastLine = source.LineNumber(last.Span.End);
             if (protectedSpans.Any(span => span.Start < last.Span.End && span.End > first.SpanStart)) continue;
             int indentation = source.Indentation(arrow.SpanStart);
-            int inner = indentation + StyleLayout.INDENT;
+            int inner = indentation + StyleSource.INDENT;
             int column = source.Column(first.SpanStart);
             bool isSameLine = source.LineNumber(arrow.SpanStart) == firstLine;
             edits.Add(new StyleEdit(arrow.Span.End, first.SpanStart, " (\n" + new string(' ', inner)));
@@ -60,8 +60,8 @@ internal sealed class LambdaBodyStyleRule : StyleRule
             {
                 // A line aligned with the body follows it; a line indented from its statement moves one level.
                 int current = source.Indentation(source.text.Lines[line].Start);
-                int delta = isSameLine && current < column ? StyleLayout.INDENT : inner - column;
-                StyleEdit? shift = StyleLayout.Shift(source, line, delta, protectedSpans);
+                int delta = isSameLine && current < column ? StyleSource.INDENT : inner - column;
+                StyleEdit? shift = source.Shift(line, delta, protectedSpans);
                 if (shift is not null) edits.Add(shift);
             }
 
@@ -80,7 +80,7 @@ internal sealed class LambdaBodyStyleRule : StyleRule
             {
                 continue;
             }
-            if (StyleLayout.IsInInterpolation(lambda)) continue;
+            if (StyleSource.IsInInterpolation(lambda)) continue;
             int arrowLine = source.LineNumber(lambda.ArrowToken.SpanStart);
             if (arrowLine == source.LineNumber(body.SpanStart) && arrowLine == source.LineNumber(body.Span.End))
             {

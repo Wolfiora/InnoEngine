@@ -93,25 +93,25 @@ public sealed partial class EditorRuntimeTests
     {
         EditorPanelExtension panel = Assert.Single(m_runtime.panels, value => value.id == "tests.panel");
         Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
-        Assert.Equal(0, TestPanel.openCount);
+        Assert.Equal(0, m_probe.openCount);
         Assert.True(panel.Draw(m_runtime.context));
-        Assert.Equal(0, TestPanel.openCount);
+        Assert.Equal(0, m_probe.openCount);
         m_runtime.Flush();
-        Assert.Equal(1, TestPanel.openCount);
+        Assert.Equal(1, m_probe.openCount);
         Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/close-panel", panel.id).succeeded);
         Assert.False(panel.isOpen);
         Assert.True(panel.isClosing);
-        Assert.Equal(0, TestPanel.closeCount);
+        Assert.Equal(0, m_probe.closeCount);
         Assert.True(panel.Draw(m_runtime.context));
-        Assert.Equal(0, TestPanel.closeCount);
+        Assert.Equal(0, m_probe.closeCount);
         m_runtime.Flush();
         Assert.False(panel.isClosing);
-        Assert.Equal(1, TestPanel.closeCount);
+        Assert.Equal(1, m_probe.closeCount);
         Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
         m_runtime.Update(new EditorFrame());
-        Assert.Equal(2, TestPanel.openCount);
+        Assert.Equal(2, m_probe.openCount);
         m_runtime.Dispose();
-        Assert.Equal(2, TestPanel.closeCount);
+        Assert.Equal(2, m_probe.closeCount);
     }
 
     [Fact]
@@ -120,21 +120,21 @@ public sealed partial class EditorRuntimeTests
         EditorPanelExtension panel = Assert.Single(m_runtime.panels, value => value.id == "tests.panel");
         m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
         m_runtime.Update(new EditorFrame());
-        TestPanel.pendingCloses = 1;
+        m_probe.pendingCloses = 1;
         m_runtime.interactions.For("editor/global").Execute("editor/close-panel", panel.id);
         m_runtime.Update(new EditorFrame());
         Assert.True(panel.isClosing);
-        Assert.Equal(0, TestPanel.closeCount);
+        Assert.Equal(0, m_probe.closeCount);
         Assert.Equal(
             EditorActionStatus.Unavailable,
             m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).status
         );
         m_runtime.Update(new EditorFrame());
         Assert.False(panel.isClosing);
-        Assert.Equal(1, TestPanel.closeCount);
+        Assert.Equal(1, m_probe.closeCount);
         Assert.True(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
         m_runtime.Update(new EditorFrame());
-        Assert.Equal(2, TestPanel.openCount);
+        Assert.Equal(2, m_probe.openCount);
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed partial class EditorRuntimeTests
     {
         m_runtime.interactions.For("editor/global").Execute("editor/open-panel", "tests.panel");
         m_runtime.Flush();
-        TestPanel.throwOnClose = true;
+        m_probe.throwOnClose = true;
         try
         {
             m_runtime.interactions.For("editor/global").Execute("editor/close-panel", "tests.panel");
@@ -152,7 +152,7 @@ public sealed partial class EditorRuntimeTests
         }
         finally
         {
-            TestPanel.throwOnClose = false;
+            m_probe.throwOnClose = false;
         }
     }
 
@@ -161,27 +161,27 @@ public sealed partial class EditorRuntimeTests
     {
         m_runtime.interactions.For("editor/global").Execute("editor/open-panel", "tests.panel");
         m_runtime.Update(new EditorFrame());
-        TestPanel.pendingCloses = 2;
+        m_probe.pendingCloses = 2;
         m_runtime.Dispose();
-        Assert.Equal(1, TestPanel.closeCount);
-        Assert.Equal(1, TestPanel.detachCount);
-        Assert.True(ShutdownOrder.events.IndexOf("panel.close") < ShutdownOrder.events.IndexOf("panel.detach"));
-        Assert.True(ShutdownOrder.events.IndexOf("panel.detach") < ShutdownOrder.events.IndexOf("module.stop"));
-        Assert.True(AStopObserverModule.historyAvailableDuringStop);
+        Assert.Equal(1, m_probe.closeCount);
+        Assert.Equal(1, m_probe.detachCount);
+        Assert.True(m_probe.events.IndexOf("panel.close") < m_probe.events.IndexOf("panel.detach"));
+        Assert.True(m_probe.events.IndexOf("panel.detach") < m_probe.events.IndexOf("module.stop"));
+        Assert.True(m_probe.historyAvailableDuringStop);
     }
 
     [Fact]
     public void FailedPanelOpeningCompensatesAcquiredResourcesWithoutDrawing()
     {
         EditorPanelExtension panel = Assert.Single(m_runtime.panels, value => value.id == "tests.panel");
-        TestPanel.throwOnOpen = true;
+        m_probe.throwOnOpen = true;
         m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id);
         m_runtime.Update(new EditorFrame());
         Assert.False(panel.isOpen);
         Assert.True(panel.isClosing);
         m_runtime.Update(new EditorFrame());
         Assert.False(panel.isClosing);
-        Assert.Equal(1, TestPanel.closeCount);
+        Assert.Equal(1, m_probe.closeCount);
         Assert.False(m_runtime.interactions.For("editor/global").Execute("editor/open-panel", panel.id).succeeded);
     }
 

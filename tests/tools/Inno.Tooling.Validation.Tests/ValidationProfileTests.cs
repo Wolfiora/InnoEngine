@@ -14,8 +14,8 @@ using Inno.Tooling.Validation;
 
 namespace Inno.Tooling.Validation.Tests;
 
-[Collection(nameof(ValidationPlanFixture))]
-public sealed class ValidationProfileTests : ValidationPlanFixture
+[Collection(nameof(ValidationRepository))]
+public sealed class ValidationProfileTests
 {
     [Fact]
     public async Task HostedManagedAllocationDoesNotChangeIndependentLocalPlans()
@@ -227,8 +227,8 @@ public sealed class ValidationProfileTests : ValidationPlanFixture
         repository.Git("checkout", "feature");
         repository.Git("merge", "master", "--no-edit");
         using JsonDocument plan = await repository.PlanAsync("master");
-        Assert.Contains("src/Example/Feature.cs", Changes(plan));
-        Assert.DoesNotContain("docs/Base.md", Changes(plan));
+        Assert.Contains("src/Example/Feature.cs", ValidationRepository.Changes(plan));
+        Assert.DoesNotContain("docs/Base.md", ValidationRepository.Changes(plan));
         Assert.Contains("docs/Base.md", plan.RootElement.GetProperty("inputs").EnumerateObject().Select(static property => property.Name));
     }
 

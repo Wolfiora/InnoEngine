@@ -219,7 +219,15 @@ public sealed partial class IndexedObjectStore<T>
     internal HashSet<T>? GetSetUnsafe<TKey>(
         IndexedObjectKey<TKey> key,
         TKey value
-    ) where TKey : notnull => GetIndex(key).FindUnsafe(value);
+    ) where TKey : notnull
+    {
+        IndexedObjectIndex<T, TKey> index = GetIndex(key);
+        if ((index.flags & IndexedObjectKeyFlags.Unique) != 0)
+        {
+            return null;
+        }
+        return index.FindUnsafe(value) ?? new HashSet<T>(ReferenceEqualityComparer.Instance);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool ContainsInSet<TKey>(

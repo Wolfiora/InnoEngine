@@ -121,6 +121,7 @@ public sealed partial class Renderer
     private bool BuildComposition(
         RenderGraphBuilder graph,
         CompositionRequest composition,
+        IReadOnlyList<RenderLayerCompositor.OverlayLayer> overlays,
         ref int requestIndex
     ) {
         if (composition.target.kind == RenderTargetKind.Backbuffer && !m_primaryPresentationSize.HasValue)
@@ -170,7 +171,15 @@ public sealed partial class Renderer
                 }
                 layers.Add(color);
             }
-            m_compositor.AddPasses(graph, composition.name, layers, output, composition.viewport, composition.format);
+            m_compositor.AddPasses(
+                graph,
+                composition.name,
+                layers,
+                CreateOverlayStage(overlays),
+                output,
+                composition.viewport,
+                composition.format
+            );
             if (output.isValid)
             {
                 graph.MarkOutput(output);

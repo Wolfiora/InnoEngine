@@ -19,13 +19,7 @@ public sealed class ParallelCommandRecordingTests
             RenderTextureUsage.Sampled | RenderTextureUsage.ColorAttachment
         );
         var buffer = new RenderBufferDescriptor(32, 16, RenderBufferUsage.Vertex | RenderBufferUsage.Storage);
-        var data = new CommandInputs
-        {
-            source = builder.ImportTexture("source", DeviceHandles.texture, texture),
-            destination = builder.ImportTexture("destination", DeviceHandles.otherTexture, texture),
-            buffer = builder.ImportBuffer("buffer", DeviceHandles.buffer, buffer),
-            otherBuffer = builder.ImportBuffer("other-buffer", DeviceHandles.otherBuffer, buffer)
-        };
+        var data = new CommandInputs(builder, texture, buffer);
         builder
             .AddRasterPass(
                 "Commands",
@@ -149,14 +143,14 @@ public sealed class ParallelCommandRecordingTests
             RenderSamplerState sampler = RenderSamplerState.linearClamp;
             var sourceRegion = new RenderTextureRegion(0, 1, 2, 0, 3, 4);
             var destinationRegion = new RenderTextureRegion(0, 5, 6, 0, 3, 4);
-            commands.BindGraphicsPipeline(DeviceHandles.graphics);
-            commands.BindComputePipeline(DeviceHandles.compute);
+            commands.BindGraphicsPipeline(data.graphicsHandle);
+            commands.BindComputePipeline(data.computeHandle);
             commands.BindTexture(binding, data.source, sampler);
-            commands.BindTexture(binding, DeviceHandles.texture, sampler);
+            commands.BindTexture(binding, data.textureHandle, sampler);
             commands.BindStorageTexture(binding, data.destination, 1);
-            commands.BindStorageTexture(binding, DeviceHandles.texture, 2);
+            commands.BindStorageTexture(binding, data.textureHandle, 2);
             commands.BindBuffer(binding, data.buffer);
-            commands.BindBuffer(binding, DeviceHandles.buffer);
+            commands.BindBuffer(binding, data.bufferHandle);
             commands.SetUniform(binding, uniform);
             Array.Fill(uniform, (byte)0);
             commands.SetTransform(transform);
@@ -166,19 +160,19 @@ public sealed class ParallelCommandRecordingTests
             commands.SetViewport(1, 2, 31, 29);
             commands.SetScissor(3, 4, 23, 19);
             commands.BindVertexBuffer(data.buffer, 5);
-            commands.BindVertexBuffer(DeviceHandles.buffer, 7);
+            commands.BindVertexBuffer(data.bufferHandle, 7);
             commands.BindIndexBuffer(data.otherBuffer, 11);
-            commands.BindIndexBuffer(DeviceHandles.otherBuffer, 13);
+            commands.BindIndexBuffer(data.otherBufferHandle, 13);
             commands.BindInstanceBuffer(data.buffer, 17, 3);
-            commands.BindInstanceBuffer(DeviceHandles.buffer, 19, 5);
+            commands.BindInstanceBuffer(data.bufferHandle, 19, 5);
             commands.Draw(23 + index, 7);
             commands.DrawProcedural(29, 11);
             commands.DrawIndexed(31, 13);
             commands.DrawIndirect(data.buffer, 2, 3);
-            commands.DrawIndirect(DeviceHandles.buffer, 5, 7);
+            commands.DrawIndirect(data.bufferHandle, 5, 7);
             commands.Dispatch(2, 3, 5);
             commands.DispatchIndirect(data.otherBuffer, 11, 13);
-            commands.DispatchIndirect(DeviceHandles.otherBuffer, 17, 19);
+            commands.DispatchIndirect(data.otherBufferHandle, 17, 19);
             commands.CopyTexture(data.source, data.destination);
             commands.BlitTexture(data.source, sourceRegion, data.destination, destinationRegion);
             commands.CopyBuffer(data.buffer, data.otherBuffer);
@@ -205,14 +199,38 @@ public sealed class ParallelCommandRecordingTests
         }
     }
 
-    private sealed class CommandInputs
+    private sealed class CommandInputs : RenderDevice
     {
         internal readonly RenderRasterState raster = new();
         internal readonly RenderStencilState stencil = new();
-        internal RenderTextureHandle source;
-        internal RenderTextureHandle destination;
-        internal RenderBufferHandle buffer;
-        internal RenderBufferHandle otherBuffer;
+        internal readonly RenderTextureHandle source;
+        internal readonly RenderTextureHandle destination;
+        internal readonly RenderBufferHandle buffer;
+        internal readonly RenderBufferHandle otherBuffer;
+
+        internal CommandInputs(
+            RenderGraphBuilder builder,
+            RenderTextureDescriptor texture,
+            RenderBufferDescriptor descriptor
+        ) {
+            this.graphicsHandle = CreateGraphicsPipelineHandle(0x1_2345_6789);
+            this.computeHandle = CreateComputePipelineHandle(0x9_8765_4321);
+            this.textureHandle = CreatePersistentTextureHandle(0x1_2345_6781);
+            this.bufferHandle = CreatePersistentBufferHandle(0x1_2345_6783);
+            this.otherBufferHandle = CreatePersistentBufferHandle(0x1_2345_6784);
+            this.source = builder.ImportTexture("source", textureHandle, texture);
+            this.destination = builder.ImportTexture("destination", CreatePersistentTextureHandle(0x1_2345_6782), texture);
+            this.buffer = builder.ImportBuffer("buffer", bufferHandle, descriptor);
+            this.otherBuffer = builder.ImportBuffer("other-buffer", otherBufferHandle, descriptor);
+        }
+
+        public override uint generation => 7;
+
+        internal GraphicsPipelineHandle graphicsHandle { get; }
+        internal ComputePipelineHandle computeHandle { get; }
+        internal PersistentTextureHandle textureHandle { get; }
+        internal PersistentBufferHandle bufferHandle { get; }
+        internal PersistentBufferHandle otherBufferHandle { get; }
     }
 
     private sealed class ReferenceInputs(string phase)
@@ -220,16 +238,6 @@ public sealed class ParallelCommandRecordingTests
         internal readonly string phase = phase;
         internal WeakReference? reference;
         internal RenderCommandEncoder? borrowedCommands;
-    }
-
-    private sealed class DeviceHandles : RenderDevice
-    {
-        internal static GraphicsPipelineHandle graphics => CreateGraphicsPipelineHandle(0x1_2345_6789, 7);
-        internal static ComputePipelineHandle compute => CreateComputePipelineHandle(0x9_8765_4321, 7);
-        internal static PersistentTextureHandle texture => CreatePersistentTextureHandle(0x1_2345_6781, 7);
-        internal static PersistentTextureHandle otherTexture => CreatePersistentTextureHandle(0x1_2345_6782, 7);
-        internal static PersistentBufferHandle buffer => CreatePersistentBufferHandle(0x1_2345_6783, 7);
-        internal static PersistentBufferHandle otherBuffer => CreatePersistentBufferHandle(0x1_2345_6784, 7);
     }
 
     private sealed class ProbeBackend : IRenderGraphBackend

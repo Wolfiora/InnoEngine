@@ -13,53 +13,18 @@ namespace Inno.Tooling.Documentation.Indexing;
 
 internal sealed class DocumentationApiPresentation
 {
-    private static readonly MarkdownPipeline MARKDOWN = new MarkdownPipelineBuilder().UseYamlFrontMatter().Build();
+    private readonly MarkdownPipeline m_markdown = new MarkdownPipelineBuilder().UseYamlFrontMatter().Build();
 
-    private DocumentationApiPresentation() {}
-
-    internal static string? Parent(DocumentationApiFact fact)
-        => fact.containingType is null ? null : fact.family + ":" + fact.project + ":" + fact.containingType;
-
-    internal static string Name(
-        DocumentationApiFact fact,
-        IReadOnlyDictionary<string, DocumentationApiFact[]> facts
-    ) {
-        List<string> names = [];
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (true)
-        {
-            if (!visited.Add(fact.key)) throw new InvalidDataException("Cyclic API containment: " + fact.key);
-            names.Add(DocumentationApiContent.Title(fact));
-            string? parent = Parent(fact);
-            if (parent is null) break;
-            if (!facts.TryGetValue(parent, out DocumentationApiFact[]? owner))
-            {
-                throw new InvalidDataException("Missing API containing type: " + parent);
-            }
-            fact = owner[0];
-        }
-        names.Reverse();
-        return string.Join('.', names);
-    }
-
-    internal static string Cell(string text)
-        => WebUtility.HtmlEncode(text)
-            .Replace("|", "\\|", StringComparison.Ordinal)
-            .Replace("[", "\\[", StringComparison.Ordinal)
-            .Replace("]", "\\]", StringComparison.Ordinal)
-            .Replace("\r", " ", StringComparison.Ordinal)
-            .Replace("\n", " ", StringComparison.Ordinal);
-
-    internal static string Summary(string markdown)
+    internal string Summary(string markdown)
     {
-        MarkdownDocument document = Markdown.Parse(markdown, MARKDOWN);
+        MarkdownDocument document = Markdown.Parse(markdown, m_markdown);
         ParagraphBlock? paragraph = document.OfType<ParagraphBlock>().FirstOrDefault();
         if (paragraph is null) return "No summary is available; open the declaration and full contract.";
         string text = Regex.Replace(Markdown.ToPlainText(markdown[paragraph.Span.Start..(paragraph.Span.End + 1)]), @"\s+", " ").Trim();
         return text.Length <= 240 ? text : text[..240].TrimEnd() + "…";
     }
 
-    internal static IReadOnlyDictionary<string, string> ProjectDescriptions(string root)
+    internal IReadOnlyDictionary<string, string> ProjectDescriptions(string root)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         string content = Path.Combine(root, "content/en");
@@ -69,7 +34,7 @@ internal sealed class DocumentationApiPresentation
             string relative = Path.GetRelativePath(root, path).Replace('\\', '/');
             if (relative.StartsWith("content/en/api/", StringComparison.Ordinal)) continue;
             string text = File.ReadAllText(DocumentationApiFacts.Resolve(root, relative));
-            if (Markdown.Parse(text, MARKDOWN).OfType<YamlFrontMatterBlock>().FirstOrDefault() is null) continue;
+            if (Markdown.Parse(text, m_markdown).OfType<YamlFrontMatterBlock>().FirstOrDefault() is null) continue;
             YamlMappingNode metadata = DocumentationApiFragment.ReadMetadata(relative, text);
             if (!metadata.Children.TryGetValue(new YamlScalarNode("kind"), out YamlNode? kind)
                 || kind is not YamlScalarNode { Value: "project" }
@@ -104,4 +69,37 @@ internal sealed class DocumentationApiPresentation
         }
         return result;
     }
+
+    internal static string? Parent(DocumentationApiFact fact)
+        => fact.containingType is null ? null : fact.family + ":" + fact.project + ":" + fact.containingType;
+
+    internal static string Name(
+        DocumentationApiFact fact,
+        IReadOnlyDictionary<string, DocumentationApiFact[]> facts
+    ) {
+        List<string> names = [];
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
+            if (!visited.Add(fact.key)) throw new InvalidDataException("Cyclic API containment: " + fact.key);
+            names.Add(DocumentationApiContent.Title(fact));
+            string? parent = Parent(fact);
+            if (parent is null) break;
+            if (!facts.TryGetValue(parent, out DocumentationApiFact[]? owner))
+            {
+                throw new InvalidDataException("Missing API containing type: " + parent);
+            }
+            fact = owner[0];
+        }
+        names.Reverse();
+        return string.Join('.', names);
+    }
+
+    internal static string Cell(string text)
+        => WebUtility.HtmlEncode(text)
+            .Replace("|", "\\|", StringComparison.Ordinal)
+            .Replace("[", "\\[", StringComparison.Ordinal)
+            .Replace("]", "\\]", StringComparison.Ordinal)
+            .Replace("\r", " ", StringComparison.Ordinal)
+            .Replace("\n", " ", StringComparison.Ordinal);
 }

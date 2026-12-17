@@ -673,7 +673,7 @@ public sealed partial class AssetLoader
         internal AssetObject? asset;
         internal bool? lastSweepReachability;
         internal long importerGeneration;
-        internal long failedTypeGeneration;
+        internal long failedRegistryVersion = -1;
         internal AssetSourceFileStamp settingsStamp;
         internal string? scannedMetadataHash;
         internal Guid scannedMetadataID;

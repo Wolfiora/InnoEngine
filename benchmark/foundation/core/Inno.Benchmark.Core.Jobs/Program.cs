@@ -2,9 +2,7 @@ using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Core.Jobs;
 
-internal sealed class Program
+internal static class Program
 {
-    private Program() {}
-
-    private static int Main(string[] args) => BenchmarkRunner.Run(typeof(Program).Assembly, args);
+    private static int Main(string[] args) => new BenchmarkRunner(typeof(Program).Assembly).Run(args);
 }

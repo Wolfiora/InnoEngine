@@ -258,6 +258,7 @@ public sealed class SceneElementSerialization
         SceneElementState state = ReadState(stateData, serialization, assets);
         RequireType(state, type.stableID);
         Type? componentType = ResolveType<GameBehavior>(owner.scene.typeCatalog, type, "component");
+        IdentityAllocator identities = IdentityAllocator.current;
         GameBehavior component = componentType is null
                                  ? owner.scene.AddMissingComponent(
                                      owner,
@@ -276,7 +277,7 @@ public sealed class SceneElementSerialization
         }
         catch (Exception exception)
         {
-            RethrowAfterCleanup(exception, component, () => owner.RemoveComponent(component), "component");
+            RethrowAfterCleanup(identities, exception, component, () => owner.RemoveComponent(component), "component");
             throw;
         }
     }
@@ -333,6 +334,7 @@ public sealed class SceneElementSerialization
         SceneElementState state = ReadState(stateData, serialization, assets);
         RequireType(state, type.stableID);
         Type? systemType = ResolveType<GameSystem>(scene.typeCatalog, type, "system");
+        IdentityAllocator identities = IdentityAllocator.current;
         GameSystem system = systemType is null
             ? scene.AddMissingSystem(new TypeRef(state.typeId), state.typeName, state.properties, persistentID, state.GetDependencies())
             : scene.AddSystem(systemType, persistentID, invokeReset: false);
@@ -344,12 +346,26 @@ public sealed class SceneElementSerialization
         }
         catch (Exception exception)
         {
-            RethrowAfterCleanup(exception, system, () => scene.RemoveSystem(system), "system");
+            RethrowAfterCleanup(identities, exception, system, () => scene.RemoveSystem(system), "system");
             throw;
         }
     }
 
-    internal static void RethrowAfterCleanup(
+    private SceneElementState ReadState(
+        ReadOnlySpan<byte> bytes,
+        SerializationRegistry serialization,
+        IAssetReferenceResolver assets
+    ) {
+        ArgumentNullException.ThrowIfNull(serialization);
+        ArgumentNullException.ThrowIfNull(assets);
+        SceneElementState state = serialization.Deserialize<SceneElementState>(bytes, m_assetSerializationContext.Create(assets))
+                                  ?? throw new InvalidDataException("Scene element state is null.");
+        state.Validate();
+        return state;
+    }
+
+    private static void RethrowAfterCleanup(
+        IdentityAllocator identities,
         Exception restoreFailure,
         EngineObject element,
         Func<bool> remove,
@@ -369,7 +385,7 @@ public sealed class SceneElementSerialization
                 cleanupFailure = exception;
             }
         }
-        bool remainsRegistered = ReferenceEquals(IdentityAllocator.current.Get<EngineObject>(persistentID), element);
+        bool remainsRegistered = ReferenceEquals(identities.Get<EngineObject>(persistentID), element);
         if ((!element.isDestroyed || remainsRegistered) && cleanupFailure is null)
         {
             cleanupFailure = new InvalidOperationException(
@@ -387,19 +403,6 @@ public sealed class SceneElementSerialization
             $"Scene {kind} restoration failed and its cleanup did not complete successfully.",
             new AggregateException(restoreFailure, cleanupFailure)
         );
-    }
-
-    private SceneElementState ReadState(
-        ReadOnlySpan<byte> bytes,
-        SerializationRegistry serialization,
-        IAssetReferenceResolver assets
-    ) {
-        ArgumentNullException.ThrowIfNull(serialization);
-        ArgumentNullException.ThrowIfNull(assets);
-        SceneElementState state = serialization.Deserialize<SceneElementState>(bytes, m_assetSerializationContext.Create(assets))
-                                  ?? throw new InvalidDataException("Scene element state is null.");
-        state.Validate();
-        return state;
     }
 
     private static void RequireComplete(

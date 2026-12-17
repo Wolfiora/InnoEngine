@@ -2,6 +2,91 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Isolated plugin authoring and viewport output
+
+Windows x64, .NET SDK 10.0.402, Direct3D 11. On `feat/integrate-gameplay-systems` (#154), the base for this follow-up is `d5b24a73d0dbaaec5870fe682fbe67c89f02dc45`. SHA-256 of `git diff --binary --no-ext-diff d5b24a73d HEAD -- '*.cs' '*.csproj'` is `d795240db9664eceaaa28d37a647cc6b2f01416f05385044f1b0c16b7bca91d6`. The Rendering2D source package SHA-256 is `b957ed3d0d4f50bc606ca69e615ca1a638ce2ba41f11184503aef3b5535840c5`.
+
+- Source architecture evaluated ownership for 267 projects. Style and XML checks passed for 92 changed C# files. The Windows Editor and Build entry compiled. Cache maintenance exceeded its time budget after build and export, leaving artifacts in place.
+- Focused tests passed for asset discovery and serialization (15), worker frames (27), viewport navigation and picking (4), isolated authoring and preview retirement (4), and settings (4). The formal script build, 42 plugin tests, export, and FlappyBird script build passed. The package matches all 43 Editor scripts, 23 Runtime scripts and their metadata by hash.
+- A cold project copy reproduced missing native script types before publication. The pipeline now defers pending sources and retries after publication. The final cold open completed with no outstanding import diagnostics.
+- An earlier Play run recovered paused at frame zero because the execution session lacked storage. A subsequent picture lacked Canvas because rendering occurred after UI bindings had ended. The fixes provide session-local transient storage and bind UI when gathering view content.
+- The CLI entered ordinary Play, acknowledged advancing frames with no failure, switched Scene and Game and returned to Edit. Both views were ready before and during Play. An independent GPU preview captured the sprites and Canvas menu at 1280 x 720. Both Play preview tests passed in 602 and 32 frames.
+- The File Browser created and opened six native asset types. Reload Scripts replaced the script generation and restored the six providers and both viewports. A generic draft query initially rejected five assets containing script-defined fields. The host now describes the available fields while preventing generic writes that could drop opaque data. The specialized editor keeps the full source. On the final cold copy, all six draft queries returned property lists without a document error.
+
+This was focused local verification. The impact plan selected 47 owners and 83 checks before the last draft projection change. The full platform schedule, compiled API export, exhaustive manual widget interactions, remote CI, packaged Player execution and stress testing were not run. The standalone plugin's four modified Runtime files still have pre-existing style findings outside edited lines. No finding was reported on the added lines or the edited plugin Editor sources.
+
+## Static ownership audit
+
+Windows x64 with .NET SDK 10.0.402. The branch `refactor/enforce-static-ownership` starts at `98a97867ebd794bcdc82144dc315a08b785abf1a` (PR #154). The PR target is `master` at `2493d407ddc547aecf0ac0a023880a0c95daca7c`. The SHA-256 of `git diff --binary --no-ext-diff 98a97867e HEAD -- '*.cs' '*.csproj'` at delivery is `49c6b9b6e366ab143541d0a8cbbd66cd67ffb1217d95cb973d501dc284a77068`. The inventories below compare the static ownership work with #154. The impact plan and compiled API project selection compare the combined changes with master.
+
+### Source inventory
+
+The local Roslyn inventory merges partial declarations and counts nested types separately. The before and after inventories cover 4,122 and 4,124 handwritten C# files. Five generated native binding files under the Bgfx, MiniAudio, RmlUi, Sdl3 and Text backends follow the generator contract. The handwritten adapters remain in scope. Generated source embedded in strings is data for the source scan.
+
+| Declaration | Before | After |
+| --- | ---: | ---: |
+| Ordinary types containing only static members | 109 | 0 |
+| Static classes | 17 | 61 |
+| Static methods | 3,368 | 3,292 |
+| Constant fields | 1,073 | 1,071 |
+| Static readonly fields | 354 | 341 |
+| Writable static fields | 82 | 2 |
+| Static properties with setters | 44 | 3 |
+| Static events | 1 | 1 |
+
+The 61 static declarations comprise 17 live facades, 21 constant catalogs, 22 executable entry points and one JavaScript interop bridge. The 196 original catalog values, their visibility and all 12 script export declarations match the base. The scene facade is now `World`. It resolves `SceneWorld.current` per call. The script namespace remains `InnoEngine.Scene`. Consumers must rename the old symbol. Concrete audio and render devices override `generation` and create opaque handles from the value alone. Provider implementations must respect the new protected factory signatures.
+
+The two writable fields are the atomic render graph prefix counter and a deliberate unload test root. The test also owns the event retention probe. The writable properties forward to the active clock and graphics settings. Test callbacks that have no fixture parameter use disposable, flow-local observations. The eleven managers retain distinct admissions for scope, binding, identity, dispatch, job policy, job capacity, workers, classification, type IDs, shell and rendering. Isolated tools borrow the same capacity through ordinary `JobResourceClient` instances. The process table holds framework data and the default load context owns policy.
+
+| Handwritten area | Files | Static types | Static methods | Constants | Static readonly fields | Writable static fields |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Core | 273 | 4 | 368 | 42 | 70 | 0 |
+| Foundation outside Core | 94 | 0 | 25 | 5 | 1 | 0 |
+| Content | 300 | 4 | 270 | 72 | 10 | 0 |
+| Runtime | 208 | 4 | 266 | 177 | 24 | 0 |
+| Services | 554 | 6 | 250 | 44 | 15 | 1 |
+| Editor | 1,016 | 19 | 560 | 410 | 94 | 0 |
+| Composition | 52 | 0 | 68 | 13 | 6 | 0 |
+| Adapters | 61 | 0 | 1 | 0 | 0 | 0 |
+| Backends | 137 | 0 | 187 | 40 | 20 | 0 |
+| Platforms | 84 | 4 | 125 | 76 | 11 | 0 |
+| Entry | 5 | 0 | 9 | 0 | 0 | 0 |
+| Build | 208 | 1 | 206 | 19 | 18 | 0 |
+| Tools | 181 | 1 | 440 | 96 | 29 | 0 |
+| Benchmarks | 66 | 18 | 58 | 8 | 1 | 0 |
+| Tests | 885 | 0 | 459 | 69 | 42 | 1 |
+
+### Local verification
+
+Logs and TRX results are local under `artifacts/static-review-98a97867e`. The Release entry evidence is under `benchmark/artifacts/static-review-98a97867e/entry-ownership/final`.
+
+- `rules select` validated 40 rule files. The final SourceDebug solution build completed with zero errors and zero warnings on the incremental run. Earlier builds reported existing test warnings. Initial failures exposed omitted handle generation arguments, incomplete XML, obsolete readback references and overlapping output locks. The changes restored those inputs and serialized rebuilds with the running validator.
+- `verify --source-only --strict-ownership` passed. The dedicated full style check found eight benchmark layout findings missed by the initial architecture pass. The final validator includes benchmark style and both commands passed. All 4,124 handwritten files have zero open naming or formatting diagnostics. The two retained NM-08 suppressions are required by Avalonia XAML on `EditorTreeGuide`. No ownership suppression was added. Debug compiled API validation passed for all 50 selected projects.
+- The four local syntax inventories used Windows Debug, macOS Debug, native import symbols and Windows Release. Each found zero static-only ordinary types. These are source checks. The R02 pre-build analysis uses the repository source graph and framework symbols. Indirect effects, runtime registration, external contracts and target-specific generator output still require separate evidence.
+- Twelve final TRX files contain 1,715 passing results for 1,551 distinct test IDs. The architecture integration suite passed 361 cases before benchmark style was included in verify. The affected ownership, style and routing suites passed 149 cases after that final change. Coverage included job admission across load contexts, deliberate retention and release, process timeout, scene access, scripts and IDE projection, editor previews, snapshots, input, rendering, audio, serialization, build policy and plugin reload. The process support suite was rerun directly after a fixture filter selected no tests.
+- All 23 benchmark projects built in Release. The 16 BenchmarkDotNet programs retained 163 measurements and 10 probes. The scripting entry returned the expected invalid-arguments status. Product listing and seven process-exit metrics were verified.
+- The impact plan against master identified 267 affected owners and 354 required checks. This is focused local acceptance. The complete platform and product plan, hardware validation, native publication, browser and macOS execution, AOT, GUI inspection, long-running memory measurements and actual benchmarks were not run. Package restore used local dependencies with NuGet audit disabled. No external documentation build or publication was performed.
+
+## Gameplay feature integration
+
+Windows x64 Debug. Base `master` at `a0d08b001`, scene PR #148 at `3b3b1dfe6`. Source commit `be46e91e2`, tree `eb3377438d2b91e96f24304485f2cb4a66a6f3e2`. Build logs and test results are local under `artifacts/gameplay-integration-3b3b1dfe6`. The integration started at #148. The source branches and master were unchanged.
+
+| Port | Original tip | Integration PR | Accepted ownership |
+| --- | --- | --- | --- |
+| Rendering | `467584cc6` | #149 | Scoped provider batches, Session requests and named output overlays |
+| Input | `e86bb704c` | #150 | Per-frame actions, project profiles, binding history and stored overrides |
+| UI | `6ab5d4720` | #151 | Shared document and font retirement, isolated backends and per-view submissions |
+| Animation | `b1a1a888f` | #152 | Session playback, scene binding, asynchronous inspection and explicit recovery |
+| Audio | `77b472065` | #153 | Edit audition, worker decoding, mixer state and deployment checks |
+
+- The initial planner selected 267 affected owners and 350 checks. Local acceptance was limited to affected contracts, representative consumers and targeted Windows builds. Full cross-platform acceptance remains unverified.
+- The early input merge exposed stale input test setup, missing event imports, a viewport reference and a counter field in the wrong generated script. Those were fixed before the isolated Play repair scenario passed. UI resource extraction required redirecting language checks. The initial native launch lacked a deployment index. Retrying with the official Editor's SDK target and product properties passed all 15 RmlUi service checks (`nativeUI2`).
+- The first merged worker run (`liveCombo`) passed. A later run (`liveFinal`) observed the grouped edit before the worker was ready. The scenario now waits for the existing admission signal after the preceding rejected operation. The same submission, fault, atomic rollback and history assertions remain. All four cases passed together in `liveRepeat`.
+- The combined targeted runs passed 268 distinct tests with zero skips. Input 31, UI 7, animation 30, audio runtime 55, rendering runtime 86, asset history and editor audio 17, runtime property binding and recovery 2, scripting 2, editor input and viewports 10, isolated workers 4 and scene serialization and Transform 24. Use the corresponding `*Final` results with `liveRepeat` and `sceneRepeat`. The seven audio ownership cases in `featuresRepeat` were rechecked and counted only once.
+- Initial source and metadata findings covered formatting, member order, explicit XML, argument layout and reference groups. After correction, `releaseCheckedArch.log` passed the source architecture check for 267 projects and style and XML checks for 318 changed sources. The initial absolute project selection failed. Relative paths selected all 36 production owners, and `finalMeta3.log` passed compiled API validation.
+- Build CLI, Avalonia, Player runtime and Windows Editor built successfully. The Editor build reported deferred automatic cache maintenance. No artifacts were retired. The focused Rendering2D package and FlappyBird with installed plugins compiled in separate sample copies. Complete Rendering2D Editor authoring still depends on retired contracts.
+- These ports do not demonstrate default GPU composition of UI mesh deltas, isolated action telemetry in the Editor, asset reference resolution in custom authoring settings (#146), interactive or hardware acceptance, Player distribution, remote CI, performance or Docs publication. No GUI was used.
+
 ## Scene behavior ownership
 
 Windows x64 Debug against `a0d08b001` (merge of #147). The staged source and test tree before this record was `b96ed08dacabe73976d59ca63e617a2a25c14023`. Local logs and TRX files are under `artifacts/scene-behaviors-a0d08b001`.

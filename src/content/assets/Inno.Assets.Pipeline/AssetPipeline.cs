@@ -232,6 +232,11 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     /// </summary>
     public IReadOnlyList<AuthoringDataType> dataTypes => authoringSource?.dataTypes ?? [];
 
+    /// <summary>
+    /// Gets creation declarations and default source bytes for the active worker.
+    /// </summary>
+    public IReadOnlyList<AuthoringAssetTemplate> templates => authoringSource?.templates ?? [];
+
     AssetPipeline IAuthoringAssetLookup.authoringPipeline => this;
 
     /// <summary>

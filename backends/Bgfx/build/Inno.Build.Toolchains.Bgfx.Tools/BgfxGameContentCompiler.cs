@@ -241,7 +241,15 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
             if (typeof(IRenderTextureArtifactSource).IsAssignableFrom(assetType))
             {
                 AssetObject asset = m_assets.Load(entry.assetPath, assetType);
-                AddTextures(textures, asset);
+                AddTextures(textures, asset, ((IRenderTextureArtifactSource)asset).textureArtifacts);
+            }
+            else if (m_assets.TryGetInfo(entry.assetPath, out AssetInfo? info) && info is not null
+                     && info.stableAssetTypeID != Guid.Empty && !m_types.TryResolve(new TypeRef(info.stableAssetTypeID), out _)
+                     && m_assets.TryGetArtifact(info.persistentID, RenderTextureArtifactManifest.OUTPUT_NAME, out _)
+            ) {
+                // Only the authoring worker owns this type. Use its committed image slots with the same target compiler.
+                AssetObject asset = m_assets.Load(entry.assetPath, assetType);
+                AddTextures(textures, asset, RenderTextureArtifactManifest.Read(m_assets, info.persistentID));
             }
         }
         foreach ((ShaderAsset shader, RenderShaderVariant variant) in materialVariants)
@@ -259,18 +267,16 @@ public sealed class BgfxGameContentCompiler : IGameContentCompiler
 
     private static void AddTextures(
         IDictionary<TextureArtifactKey, TextureInput> textures,
-        AssetObject asset
+        AssetObject asset,
+        IReadOnlyList<RenderTextureArtifactSlot> declarations
     ) {
-        if (asset is not IRenderTextureArtifactSource source)
-        {
-            return;
-        }
         Guid id = RequireIdentity(asset);
         var slots = new HashSet<string>(StringComparer.Ordinal);
-        foreach (RenderTextureArtifactSlot slot in source.textureArtifacts)
+        foreach (RenderTextureArtifactSlot slot in declarations)
         {
-            if (string.IsNullOrWhiteSpace(slot.id) || string.IsNullOrWhiteSpace(slot.sourceOutputName))
-            {
+            if (string.IsNullOrWhiteSpace(slot.id) || string.IsNullOrWhiteSpace(slot.sourceOutputName)
+                || !Enum.IsDefined(slot.colorSpace)
+            ) {
                 throw new InvalidOperationException(
                     $"Texture source asset '{asset.assetPath}' declares an invalid artifact slot."
                 );

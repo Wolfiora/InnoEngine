@@ -68,7 +68,12 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.Equal(child.persistentID, Assert.Single(authoring.GetChildren(parentID)).persistentID);
 
         string contentRoot = Path.Combine(workspace.libraryRoot, "ChildRuntime");
-        _ = pipeline.ExportRuntimeArtifacts(contentRoot);
+        AssetRuntimeContentInfo exported = pipeline.ExportRuntimeArtifacts(contentRoot);
+        AssetRuntimeEntry entry = Assert.Single(exported.entries);
+        Assert.Equal(path, entry.path);
+        Assert.Equal(parentID, entry.persistentID);
+        using ArtifactLease sourceArtifact = pipeline.AcquireArtifact(parentID, "runtime");
+        Assert.Equal(sourceArtifact.info.key, entry.sourceArtifact);
         using ContentTestStore content = ContentTestStore.FromDirectory(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
@@ -162,10 +167,10 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.False(original.isReadOnly);
         workspace.WriteText("source.mutableasset", "external");
         byte[] candidate = Encoding.UTF8.GetBytes("edited");
-        int importsBeforeSave = MutableAssetImporter.attempts;
+        int importsBeforeSave = m_imports.mutableAttempts;
 
         Assert.Throws<IOException>(() => EditorAssets.SaveNativeSource(path, candidate, original.contentHash));
-        Assert.Equal(importsBeforeSave, MutableAssetImporter.attempts);
+        Assert.Equal(importsBeforeSave, m_imports.mutableAttempts);
         Assert.Equal("external", workspace.ReadText("source.mutableasset"));
 
         AssetSourceSnapshot external = EditorAssets.ReadNativeSource(path);
@@ -252,7 +257,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("parent.depgraph", "child.deferredasset");
         workspace.WriteText("child.deferredasset", "unchanged");
-        DeferredAssetImporter.isAvailable = false;
+        m_imports.deferredAvailable = false;
         m_types.Rebuild();
         AssetLoader? loader = null;
         try
@@ -280,7 +285,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
                 loader.Dispose();
                 loader = null;
             }
-            DeferredAssetImporter.isAvailable = true;
+            m_imports.deferredAvailable = true;
             m_types.Rebuild();
             loader ??= new AssetLoader(
                 m_types,
@@ -301,7 +306,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         finally
         {
             loader?.Dispose();
-            DeferredAssetImporter.isAvailable = true;
+            m_imports.deferredAvailable = true;
         }
     }
 

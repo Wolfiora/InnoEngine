@@ -11,7 +11,7 @@ using Inno.Scene.Layers;
 
 namespace Inno.Scene.Tests;
 
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed partial class SceneSerializationTests : IDisposable
 {
     private readonly TypeCatalog m_types;
@@ -29,7 +29,7 @@ public sealed partial class SceneSerializationTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         m_sceneScope.Dispose();
     }
 
@@ -75,11 +75,11 @@ public sealed partial class SceneSerializationTests : IDisposable
             m_types.GetSubTypesOf<SerializationConverter>(),
             type => type.Resolve(m_types).Name == "GameSceneConverter"
         );
-        SceneManager.LoadScene(source);
-        Assert.True(SceneManager.UnloadScene(source));
+        World.LoadScene(source);
+        Assert.True(World.UnloadScene(source));
 
         GameScene restored = m_serialization.Deserialize<GameScene>(bytes, m_serializationContext);
-        SceneManager.LoadScene(restored);
+        World.LoadScene(restored);
 
         Assert.Equal(sceneID, restored.identity.persistentID);
         Assert.Equal("Roundtrip", restored.name);
@@ -134,8 +134,8 @@ public sealed partial class SceneSerializationTests : IDisposable
         SerializationContext context = SerializationContext.empty.With(targetScene);
         GameObject first = m_serialization.Deserialize<GameObject>(bytes, context);
         GameObject second = m_serialization.Deserialize<GameObject>(bytes, context);
-        SceneManager.LoadScene(sourceScene);
-        SceneManager.LoadSceneAdditive(targetScene);
+        World.LoadScene(sourceScene);
+        World.LoadSceneAdditive(targetScene);
 
         Assert.NotSame(first, second);
         Assert.NotEqual(first.identity.persistentID, second.identity.persistentID);
@@ -171,8 +171,8 @@ public sealed partial class SceneSerializationTests : IDisposable
         component.mask = GameLayerMask.FromLayers([new GameLayer(2), new GameLayer(9)]);
 
         byte[] bytes = m_serialization.Serialize(scene, m_serializationContext);
-        SceneManager.LoadScene(scene);
-        Assert.True(SceneManager.UnloadScene(scene));
+        World.LoadScene(scene);
+        Assert.True(World.UnloadScene(scene));
         GameScene restored = m_serialization.Deserialize<GameScene>(bytes, m_serializationContext);
         LayerValueComponent restoredComponent = Assert.Single(restored.GetObjects())
             .GetComponent<LayerValueComponent>();
@@ -190,13 +190,13 @@ public sealed partial class SceneSerializationTests : IDisposable
         Guid sceneID = scene.identity.persistentID;
         Guid objectID = original.identity.persistentID;
         byte[] before = m_serialization.Serialize(scene, m_serializationContext);
-        SceneManager.LoadScene(scene);
+        World.LoadScene(scene);
 
         scene.name = "After";
         _ = scene.CreateObject("Added");
         m_serialization.Restore(scene, before, m_serializationContext);
 
-        Assert.Same(scene, SceneManager.activeScene);
+        Assert.Same(scene, World.activeScene);
         Assert.Equal(sceneID, scene.identity.persistentID);
         Assert.Equal("Before", scene.name);
         GameObject restored = Assert.Single(scene.GetObjects());
@@ -222,8 +222,8 @@ public sealed partial class SceneSerializationTests : IDisposable
         Assert.Contains(external.identity.persistentID.ToString(), exception.Message);
         Assert.Contains(root.identity.persistentID.ToString(), exception.Message);
 
-        SceneManager.LoadScene(scene);
-        Assert.True(SceneManager.UnloadScene(scene));
+        World.LoadScene(scene);
+        Assert.True(World.UnloadScene(scene));
     }
 
     [Fact]
@@ -266,8 +266,8 @@ public sealed partial class SceneSerializationTests : IDisposable
         var sceneReference = new WeakReference<GameScene>(scene);
         var objectReference = new WeakReference<GameObject>(first);
         var componentReference = new WeakReference<GameBehavior>(firstReference);
-        SceneManager.LoadScene(scene);
-        Assert.True(SceneManager.UnloadScene(scene));
+        World.LoadScene(scene);
+        Assert.True(World.UnloadScene(scene));
         return (sceneReference, objectReference, componentReference);
     }
 }

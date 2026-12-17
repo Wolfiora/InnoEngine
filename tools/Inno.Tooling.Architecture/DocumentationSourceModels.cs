@@ -36,7 +36,7 @@ internal sealed class DocumentationSourceModels
         m_cancellation = cancellationToken;
         m_failures = failures;
         string[] projects = new[] { "entry", "src", "backends", "platforms", "build", "tools", "tests" }
-            .SelectMany(folder => RepositorySourceInventory.Files(Path.Combine(repositoryRoot, folder), "*.csproj"))
+            .SelectMany(folder => new RepositorySourceInventory(Path.Combine(repositoryRoot, folder)).Projects())
             .Where(path => IsSourcePath(path) && !RepositorySourceInventory.IsDeclaredTestProject(path))
             .ToArray();
         m_projectNames = projects.Select(Path.GetFileNameWithoutExtension)
@@ -192,7 +192,7 @@ internal sealed class DocumentationSourceModels
                 );
                 return m_compilation;
             }
-            m_trees = RepositorySourceInventory.Files(projectDirectory, "*.cs")
+            m_trees = new RepositorySourceInventory(projectDirectory).Files("*.cs")
                 .Where(IsSourcePath)
                 .ToDictionary(
                     static value => Path.GetFullPath(value),

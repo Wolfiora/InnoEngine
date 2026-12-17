@@ -83,7 +83,8 @@ internal sealed class ValidationEnvironment
                 files.Add(Path.Combine(hostRoot, directory));
             }
         }
-        return new(sdk, inputs, CaptureContents(root, sdk.hostPath, files, cancellationToken));
+        var transport = new ValidationPlanTransport(root, sdk.hostPath);
+        return new(sdk, inputs, CaptureContents(transport, files, cancellationToken));
     }
 
     internal async Task<string> CaptureAsync(
@@ -132,14 +133,15 @@ internal sealed class ValidationEnvironment
         }
         }
         }
-        foreach (KeyValuePair<string, string> content in CaptureContents(root, dotnet, files, cancellationToken))
+        var transport = new ValidationPlanTransport(root, dotnet);
+        foreach (KeyValuePair<string, string> content in CaptureContents(transport, files, cancellationToken))
         {
             inputs.Add("external-content:" + content.Key, content.Value);
         }
         return ValidationInputs.Identity(
             inputs.Select(pair => new KeyValuePair<string, string>(
-                ValidationPlanTransport.Logical(root, dotnet, pair.Key),
-                ValidationPlanTransport.Logical(root, dotnet, pair.Value)
+                transport.Logical(pair.Key),
+                transport.Logical(pair.Value)
             ))
         );
 
@@ -182,8 +184,7 @@ internal sealed class ValidationEnvironment
     }
 
     private static Dictionary<string, string> CaptureContents(
-        string root,
-        string dotnet,
+        ValidationPlanTransport transport,
         IEnumerable<string> files,
         CancellationToken cancellationToken
     ) {
@@ -207,7 +208,7 @@ internal sealed class ValidationEnvironment
             index => identities[index] = nativeBuildFingerprint.Create(
                 [],
                 [new NativeBuildInput(
-                    "validation/" + ValidationPlanTransport.Logical(root, dotnet, roots[index]).Replace('\\', '/').TrimStart('/'),
+                    "validation/" + transport.Logical(roots[index]).Replace('\\', '/').TrimStart('/'),
                     roots[index]
                 )],
                 cancellationToken

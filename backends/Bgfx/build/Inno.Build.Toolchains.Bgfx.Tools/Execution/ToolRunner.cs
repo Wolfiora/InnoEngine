@@ -16,6 +16,7 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 /// </summary>
 public sealed class ToolRunner
 {
+    private readonly JobResourceClient m_jobs = new();
     private readonly NativeDllLoader m_loader = new();
     private readonly IReadOnlyDictionary<BgfxTool, string>? m_executables;
     private readonly string? m_includesDirectory;
@@ -168,7 +169,7 @@ public sealed class ToolRunner
             startInfo.ArgumentList.Add(argument);
         }
 
-        ProcessOutput result = await JobResourceManager.instance.RunProcessAsync(
+        ProcessOutput result = await m_jobs.RunProcessAsync(
             startInfo,
             m_launcher,
             cancellationToken: cancellationToken

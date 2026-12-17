@@ -10,7 +10,7 @@ namespace Inno.Scene.Tests;
 /// <summary>
 /// Verifies runtime layer identifiers, masks, stack configuration, and Scene lookup behavior.
 /// </summary>
-[Collection(SceneTestsCollection.NAME)]
+[Collection(nameof(SceneTestsCollection))]
 public sealed class GameLayerTests : IDisposable
 {
     private readonly IDisposable m_sceneScope;
@@ -22,7 +22,7 @@ public sealed class GameLayerTests : IDisposable
 
     public void Dispose()
     {
-        SceneManager.UnloadAllScenes();
+        World.UnloadAllScenes();
         m_sceneScope.Dispose();
     }
 

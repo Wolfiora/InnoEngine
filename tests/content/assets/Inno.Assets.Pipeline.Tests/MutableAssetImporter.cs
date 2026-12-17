@@ -10,15 +10,16 @@ namespace Inno.Assets.Pipeline.Tests;
 [AssetImporter("inno.tests.mutable")]
 internal sealed class MutableAssetImporter : AssetImporter<MutableAsset>
 {
-    internal static int attempts;
     public override IReadOnlyList<string> supportedExtensions { get; } = [".mutableasset"];
+
+    internal Action? onImport { get; set; }
 
     protected override ValueTask ImportAsync(
         AssetImportContext context,
         AssetImportWriter<MutableAsset> output,
         CancellationToken cancellationToken
     ) {
-        attempts++;
+        onImport?.Invoke();
         string value = context.ReadUtf8Text();
         if (value == "!invalid!")
         {

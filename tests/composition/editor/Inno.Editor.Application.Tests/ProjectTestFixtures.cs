@@ -9,17 +9,7 @@ namespace Inno.Editor.Application.Tests;
 
 public sealed class ProjectTestFixtures
 {
-    private readonly GameScene? m_constructedScene = SceneManager.activeScene;
-
-    public static int staticEditorInvocationCount { get; set; }
-
-    public static int staticPlayInvocationCount { get; set; }
-
-    public static int staticInvalidInvocationCount { get; set; }
-
-    public static int staticAsyncVoidInvocationCount { get; set; }
-
-    public static string overloadedInvocation { get; set; } = string.Empty;
+    private readonly GameScene? m_constructedScene = World.activeScene;
 
     [EditorTest]
     public void EditorSeesOpenScenes(EditorTestContext context) => context.assert.True(context.scenes.Count > 0, "No open scene.");
@@ -43,47 +33,47 @@ public sealed class ProjectTestFixtures
     {
         context.assert.Equal(context.scene, m_constructedScene);
         context.Step();
-        context.assert.Equal(context.scene, SceneManager.activeScene);
+        context.assert.Equal(context.scene, World.activeScene);
         context.assert.Equal(7, Inno.Runtime.Random.seed);
-        GameScene replacement = SceneManager.LoadNewScene("Play Test Replacement");
-        context.assert.Equal(replacement, SceneManager.activeScene);
+        GameScene replacement = World.LoadNewScene("Play Test Replacement");
+        context.assert.Equal(replacement, World.activeScene);
         context.assert.True(context.scene.isDestroyed, "The original preview scene was not replaced.");
     }
 
     [EditorTest]
-    public void OverloadedCheck() => overloadedInvocation = "instance";
+    public void OverloadedCheck() => InvocationProbe.Record("instance");
 
     [EditorTest]
-    public static void StaticPasses() => staticEditorInvocationCount++;
+    public static void StaticPasses() => InvocationProbe.Record(nameof(StaticPasses));
 
     [EditorTest]
     public static void OverloadedCheck(EditorTestContext context)
     {
         context.assert.True(context is not null, "Missing context.");
-        overloadedInvocation = "static";
+        InvocationProbe.Record("static");
     }
 
     [EditorTest]
-    public static void OverloadedCheck(int unsupported) => overloadedInvocation = "invalid";
+    public static void OverloadedCheck(int unsupported) => InvocationProbe.Record("invalid");
 
     [EditorTest]
     public static int StaticInvalidReturn()
     {
-        staticInvalidInvocationCount++;
+        InvocationProbe.Record(nameof(StaticInvalidReturn));
         return 1;
     }
 
     [EditorTest]
     public static async void StaticAsyncVoid()
     {
-        staticAsyncVoidInvocationCount++;
+        InvocationProbe.Record(nameof(StaticAsyncVoid));
         await Task.CompletedTask;
     }
 
     [PlayTest(randomSeed = 7)]
     public static void StaticPlayRuns(PlayTestContext context)
     {
-        staticPlayInvocationCount++;
+        InvocationProbe.Record(nameof(StaticPlayRuns));
         context.Step();
         context.assert.Equal(1L, context.frames);
     }

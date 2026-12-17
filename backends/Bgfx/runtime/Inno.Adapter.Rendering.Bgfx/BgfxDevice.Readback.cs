@@ -74,7 +74,7 @@ public sealed unsafe partial class BgfxDevice
                 checked(m_submissionSequence + unchecked(readyFrame - m_backendFrame))
             )
         );
-        return CreateRenderTextureReadbackHandle(id, generation);
+        return CreateRenderTextureReadbackHandle(id);
     }
 
     /// <summary>

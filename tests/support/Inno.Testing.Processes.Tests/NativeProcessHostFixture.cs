@@ -4,27 +4,21 @@ using System.Threading;
 
 namespace Inno.Testing.Processes.Tests;
 
-internal sealed class NativeProcessHostFixture
+internal sealed class NativeProcessHostFixture(string contract)
 {
-    private NativeProcessHostFixture() {}
-
-    private static int Main(string[] arguments)
+    private int Run()
     {
-        if (arguments.Length != 1)
-        {
-            return 2;
-        }
-        Console.WriteLine("Fixture stdout: " + arguments[0]);
-        Console.Error.WriteLine("Fixture stderr: " + arguments[0]);
-        if (arguments[0] == "success")
+        Console.WriteLine("Fixture stdout: " + contract);
+        Console.Error.WriteLine("Fixture stderr: " + contract);
+        if (contract == "success")
         {
             return 0;
         }
-        if (arguments[0] == "failure")
+        if (contract == "failure")
         {
             return 3;
         }
-        if (arguments[0] == "timeout")
+        if (contract == "timeout")
         {
             var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
             {
@@ -39,4 +33,7 @@ internal sealed class NativeProcessHostFixture
         Thread.Sleep(60_000);
         return 4;
     }
+
+    private static int Main(string[] arguments)
+        => arguments.Length == 1 ? new NativeProcessHostFixture(arguments[0]).Run() : 2;
 }

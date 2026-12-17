@@ -115,7 +115,7 @@ public sealed partial class EditorHostTests
             {
                 borrowed = world;
                 Assert.NotSame(source, world.scene);
-                Assert.Same(world.scene, SceneManager.activeScene);
+                Assert.Same(world.scene, World.activeScene);
                 world.scene.name = "Isolated Scene";
                 if (cancel)
                 {
@@ -140,7 +140,7 @@ public sealed partial class EditorHostTests
         Assert.NotNull(borrowed);
         Assert.Throws<InvalidOperationException>(() => borrowed.scene);
         Assert.Empty(previews!.Capture());
-        Assert.Same(source, SceneManager.activeScene);
+        Assert.Same(source, World.activeScene);
         Assert.Equal("Edit Scene", source.name);
     }
 
@@ -167,7 +167,7 @@ public sealed partial class EditorHostTests
         host.scenes.LoadNewSceneAdditive();
         const string FIXTURE = "Inno.Editor.Application.Tests.ProjectTestFixtures.";
 
-        ProjectTestFixtures.staticEditorInvocationCount = 0;
+        using var calls = new InvocationProbe();
         EditorActionResult editor = host.interactions.Execute(
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticPasses" })
         );
@@ -175,25 +175,25 @@ public sealed partial class EditorHostTests
         Assert.Equal("1", editor.values["total"]);
         Assert.Equal("1", editor.values["passed"]);
         Assert.Equal("0", editor.values["failed"]);
-        Assert.Equal(1, ProjectTestFixtures.staticEditorInvocationCount);
+        Assert.Equal(nameof(ProjectTestFixtures.StaticPasses), Assert.Single(calls.invocations));
         Assert.True(Assert.Single(Results(host)).passed);
 
-        ProjectTestFixtures.staticPlayInvocationCount = 0;
+        calls.invocations.Clear();
         EditorActionResult play = host.interactions.Execute(
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticPlayRuns" })
         );
         Assert.True(play.succeeded, play.message);
-        Assert.Equal(1, ProjectTestFixtures.staticPlayInvocationCount);
+        Assert.Equal(nameof(ProjectTestFixtures.StaticPlayRuns), Assert.Single(calls.invocations));
         Assert.Equal(1L, Assert.Single(Results(host)).frames);
 
-        ProjectTestFixtures.staticInvalidInvocationCount = 0;
+        calls.invocations.Clear();
         EditorActionResult invalid = host.interactions.Execute(
             host.interactions.CreateRequest("test/run", new EditorTestRun { filter = FIXTURE + "StaticInvalidReturn" })
         );
         Assert.Equal(EditorActionStatus.Failed, invalid.status);
         Assert.Contains("1 of 1 tests failed", invalid.message);
         Assert.Contains("must return void", invalid.message);
-        Assert.Equal(0, ProjectTestFixtures.staticInvalidInvocationCount);
+        Assert.Empty(calls.invocations);
         EditorTestResult failed = Assert.Single(Results(host));
         Assert.False(failed.passed);
         Assert.Contains("must return void", failed.message);

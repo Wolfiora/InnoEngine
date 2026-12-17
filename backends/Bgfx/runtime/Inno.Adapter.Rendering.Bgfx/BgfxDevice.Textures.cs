@@ -111,7 +111,7 @@ public sealed unsafe partial class BgfxDevice
                 )
             );
         }
-        return CreatePersistentTextureHandle(id, generation);
+        return CreatePersistentTextureHandle(id);
     }
 
     /// <summary>
@@ -456,7 +456,7 @@ public sealed unsafe partial class BgfxDevice
         ulong id = m_nextPersistentID++;
         m_persistentTextures.Add(id, nativeTexture);
         m_persistentTextureDescriptors.Add(id, descriptor);
-        return CreatePersistentTextureHandle(id, generation);
+        return CreatePersistentTextureHandle(id);
     }
 
     private void RetireTexture(

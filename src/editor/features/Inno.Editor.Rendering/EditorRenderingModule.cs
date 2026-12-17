@@ -37,7 +37,10 @@ public sealed class EditorRenderingModule : EditorModule
 
     private readonly Dictionary<string, RenderOutputInput> m_outputInputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RenderOutputRoute> m_outputRoutes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, EditorDocumentView> m_documents = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ViewportStatus> m_viewports = new(StringComparer.Ordinal);
     private IEditorRenderingHost m_host = default!;
+    private IEditorInteractionHost? m_interactions;
     private IEditorSelectionCoordinator m_selection = default!;
     private EditorViewportContributorRegistry m_contributors = default!;
     private EditorGizmoProviderRegistry m_gizmos = default!;
@@ -100,6 +103,11 @@ public sealed class EditorRenderingModule : EditorModule
         foreach (EditorGizmoProviderRegistry.Registration provider in m_gizmos.providers.registrations)
         {
             provider.provider.Collect(context, frame);
+        }
+        if (m_documents.TryGetValue(viewportID, out EditorDocumentView? document)
+            && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true && documents is not null
+        ) {
+            document.CollectGizmos(documents, frame);
         }
         return frame;
     }
@@ -309,6 +317,11 @@ public sealed class EditorRenderingModule : EditorModule
                 );
             }
         }
+        if (contributors.Length == 0 && m_documents.TryGetValue(viewportID, out EditorDocumentView? document))
+        {
+            profile = document.profile;
+            return profile.capabilities != EditorViewportNavigationCapabilities.None;
+        }
         m_controllerIDs.Remove(viewportID);
         SetCompositionFailures(viewportID, failures);
         return false;
@@ -494,6 +507,11 @@ public sealed class EditorRenderingModule : EditorModule
         EditorViewportContributorRegistry.Registration[] contributors = GetApplicableContributors(context!, failures);
         if (contributors.Length == 0)
         {
+            if (kind.value is "inno.editor.viewport.scene" or "inno.editor.viewport.game"
+                && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true && documents is not null
+            ) {
+                return TrySubmitDocument(documents, context!, out output);
+            }
             PublishViewportStatistics(kind, viewportID, pixelWidth, pixelHeight, "Unavailable", contributorIDs: "None");
             m_host.Release(viewportID);
             m_controllerIDs.Remove(viewportID);
@@ -654,12 +672,30 @@ public sealed class EditorRenderingModule : EditorModule
         EditorViewportContributorRegistry.Registration? registration = SelectController(viewportID, contributors);
         if (registration is null)
         {
+            if (button == 0 && m_documents.TryGetValue(viewportID, out EditorDocumentView? document)
+                && document.TryPick(x, y, out Guid? target)
+                && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true && documents is not null
+            ) {
+                if (target is null)
+                {
+                    m_selection.SetSelection(null);
+                }
+                else if (documents.Resolve(target.Value) is { } selected)
+                {
+                    m_selection.SetSelection(selected);
+                }
+            }
             SetCompositionFailures(viewportID, failures);
             return;
         }
         try
         {
-            registration.contributor.HandlePointer(new EditorViewportPointerContext(context!, x, y, button));
+            var pointer = new EditorViewportPointerContext(context!, x, y, button);
+            registration.contributor.HandlePointer(pointer);
+            if (pointer.selectionRequested)
+            {
+                m_selection.SetSelection(pointer.target);
+            }
         }
         catch (Exception exception)
         {
@@ -693,6 +729,12 @@ public sealed class EditorRenderingModule : EditorModule
     public void Release(string viewportID)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        m_documents.Remove(viewportID);
+        m_viewports.Remove(viewportID);
+        if (m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true)
+        {
+            documents?.Release(viewportID);
+        }
         m_outputInputs.Remove(viewportID);
         m_outputRoutes.Remove(viewportID);
         m_manipulationSpaces.Remove(viewportID);
@@ -703,6 +745,38 @@ public sealed class EditorRenderingModule : EditorModule
         m_controllerIDs.Remove(viewportID);
         m_host.Release(viewportID);
     }
+
+    /// <summary>
+    /// Records the resident Play image independently of local Edit submissions.
+    /// </summary>
+    /// <param name="viewportID">
+    /// The panel whose presentation just changed.
+    /// </param>
+    /// <param name="generation">
+    /// Worker generation that owns the resident output, or zero after the image is detached.
+    /// </param>
+    /// <param name="width">
+    /// Presented pixel width.
+    /// </param>
+    /// <param name="height">
+    /// Presented pixel height.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void ReportPresentation(
+        string viewportID,
+        ulong generation,
+        int width,
+        int height
+    ) {
+        if (generation == 0)
+        {
+            m_viewports.Remove(viewportID);
+            return;
+        }
+        m_viewports[viewportID] = new ViewportStatus(viewportID, "Ready", "Play", width, height, null, generation);
+    }
+
+    internal IEnumerable<ViewportStatus> viewports => m_viewports.Values;
 
     /// <summary>
     /// Initializes this feature when its owning runtime becomes active.
@@ -716,6 +790,7 @@ public sealed class EditorRenderingModule : EditorModule
         IEditorSelectionCoordinator selection = context.services.Get<IEditorSelectionCoordinator>();
         TypeCatalog types = context.services.Get<TypeCatalog>();
         m_host = host;
+        _ = context.services.TryGet(out m_interactions);
         m_selection = selection;
         m_contributors = new EditorViewportContributorRegistry(types);
         m_gizmos = new EditorGizmoProviderRegistry(types);
@@ -799,6 +874,9 @@ public sealed class EditorRenderingModule : EditorModule
         m_contributors?.Dispose();
         m_gizmos?.Dispose();
         m_navigationStates.Clear();
+        m_documents.Clear();
+        m_viewports.Clear();
+        m_interactions = null;
         ClearContentScopes();
         m_compositionErrors.Clear();
         m_controllerIDs.Clear();
@@ -844,8 +922,54 @@ public sealed class EditorRenderingModule : EditorModule
             m_host.viewContent,
             m_host.currentFrameIndex,
             m_outputInputs.GetValueOrDefault(viewportID, RenderOutputInput.empty)
-        );
+        )
+        {
+            selectedTarget = m_selection.selectedTarget as IdentityObject
+        };
         return true;
+    }
+
+    private bool TrySubmitDocument(
+        IEditorDocumentRenderer documents,
+        EditorViewportContext context,
+        out EditorViewportOutput output
+    ) {
+        string id = context.viewportID;
+        output = default;
+        var (view, image, error) = documents.Render(context);
+        if (view is not null && image is not null)
+        {
+            m_documents[id] = view;
+            if (!context.navigation.isInitialized && view.navigation is { } navigation)
+            {
+                m_navigationStates[id] = navigation;
+            }
+            if (view.manipulation is { } space)
+            {
+                m_manipulationSpaces[id] = space;
+            }
+            else
+            {
+                m_manipulationSpaces.Remove(id);
+            }
+            output = m_host.Submit(image);
+            SetCompositionFailures(id, []);
+        }
+        else
+        {
+            m_documents.Remove(id);
+            m_manipulationSpaces.Remove(id);
+            SetCompositionFailures(id, [error ?? "Waiting for the document renderer…"]);
+        }
+        PublishViewportStatistics(
+            context.kind,
+            id,
+            context.pixelWidth,
+            context.pixelHeight,
+            error is not null ? "Unavailable" : output.isReady ? "Ready" : "Preparing",
+            view?.contributor ?? "Isolated document"
+        );
+        return image is not null;
     }
 
     private void PublishViewportStatistics(
@@ -861,6 +985,14 @@ public sealed class EditorRenderingModule : EditorModule
         {
             return;
         }
+        m_viewports[viewportID] = new ViewportStatus(
+            viewportID,
+            state,
+            contributorIDs,
+            pixelWidth,
+            pixelHeight,
+            GetCompositionError(viewportID)
+        );
         string groupKey = $"inno.rendering.viewport.{viewportID}";
         var groupID = new EditorStatisticGroupID(groupKey);
         string groupName = GetDisplayName(viewportID);

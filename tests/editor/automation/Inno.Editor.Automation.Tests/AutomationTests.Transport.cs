@@ -111,7 +111,7 @@ public sealed partial class AutomationTests
         using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using EditorAutomationClient owner = await EditorAutomationClient.ConnectAsync(session, budget.Token);
         using EditorAutomationClient observer = await EditorAutomationClient.ConnectAsync(session, budget.Token);
-        AutomationDeferredCompletionAction.Begin();
+        fixture.completion.Begin();
         var deferred = new EditorAutomationRequest
         {
             sessionID = session.sessionID,
@@ -133,7 +133,7 @@ public sealed partial class AutomationTests
         Assert.Equal("Deferred", pending.data?.GetProperty("requestState").GetString());
         Assert.False(outcome.IsCompleted);
         EditorActionArtifact payload = EditorActionArtifact.FromOwnedBytes("image/png", [1, 2, 3]);
-        AutomationDeferredCompletionAction.Complete(
+        fixture.completion.Complete(
             EditorActionResult.SuccessWithArtifact(
                 new Dictionary<string, string> { ["value"] = new string('x', EditorAutomationProtocol.MAX_MESSAGE_BYTES) },
                 payload
@@ -640,9 +640,9 @@ public sealed partial class AutomationTests
             action = AutomationHoldClientRetirementAction.ID
         }, budget.Token);
         Assert.Equal("Succeeded", held.status);
-        Guid client = AutomationClientRetirementProbe.lastHeld;
+        Guid client = fixture.retirement.lastHeld;
         first.Dispose();
-        await AutomationClientRetirementProbe.WaitForPendingAttemptsAsync(client, 2, budget.Token);
+        await fixture.retirement.WaitForPendingAttemptsAsync(client, 2, budget.Token);
         EditorAutomationResponse servedWhilePending = await other.SendAsync(new EditorAutomationRequest
         {
             sessionID = session.sessionID,
@@ -650,9 +650,9 @@ public sealed partial class AutomationTests
             operation = "actions"
         }, budget.Token);
         Assert.Equal("Succeeded", servedWhilePending.status);
-        Assert.False(AutomationClientRetirementProbe.IsRetired(client));
-        AutomationClientRetirementProbe.Release(client);
-        await AutomationClientRetirementProbe.WaitForRetiredAsync(client, budget.Token);
+        Assert.False(fixture.retirement.IsRetired(client));
+        fixture.retirement.Release(client);
+        await fixture.retirement.WaitForRetiredAsync(client, budget.Token);
         EditorAutomationResponse servedAfterRetirement = await other.SendAsync(new EditorAutomationRequest
         {
             sessionID = session.sessionID,
@@ -682,25 +682,25 @@ public sealed partial class AutomationTests
                 action = AutomationHoldClientRetirementAction.ID
             }, budget.Token);
             Assert.Equal("Succeeded", held.status);
-            client = AutomationClientRetirementProbe.lastHeld;
+            client = fixture.retirement.lastHeld;
             first.Dispose();
-            await AutomationClientRetirementProbe.WaitForPendingAttemptsAsync(client, 2, budget.Token);
+            await fixture.retirement.WaitForPendingAttemptsAsync(client, 2, budget.Token);
             shutdown = fixture.DisposeAsync().AsTask();
-            await AutomationClientRetirementProbe.WaitForPendingAttemptsAsync(client, 4, budget.Token);
+            await fixture.retirement.WaitForPendingAttemptsAsync(client, 4, budget.Token);
             Assert.False(shutdown.IsCompleted);
             Assert.Single(m_editorAutomationSessions.Discover(discovery));
-            AutomationClientRetirementProbe.Release(client);
+            fixture.retirement.Release(client);
             await shutdown.WaitAsync(budget.Token);
         }
         finally
         {
             if (shutdown is null)
             {
-                AutomationClientRetirementProbe.Release(AutomationClientRetirementProbe.lastHeld);
+                fixture.retirement.Release(fixture.retirement.lastHeld);
                 await fixture.DisposeAsync();
             }
         }
-        Assert.True(AutomationClientRetirementProbe.IsRetired(client));
+        Assert.True(fixture.retirement.IsRetired(client));
         Assert.Empty(m_editorAutomationSessions.Discover(discovery));
     }
 
@@ -779,7 +779,12 @@ public sealed partial class AutomationTests
     {
         string discovery = Path.Combine(m_project, "SaturatedEndpoints");
         using var resources = new LifetimeScope();
-        EditorInteractionRuntime runtime = AutomationServerFixture.CreateRuntime(resources, m_project);
+        EditorInteractionRuntime runtime = AutomationServerFixture.CreateRuntime(
+            resources,
+            m_project,
+            new AutomationClientRetirementProbe(),
+            new AutomationDeferredCompletion()
+        );
         var server = new EditorAutomationServer(new EditorAutomationServerOptions
         {
             projectDirectory = m_project,

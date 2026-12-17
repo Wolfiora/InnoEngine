@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
 using Inno.Core.IO;
 
 namespace Inno.Tooling.Validation;
@@ -16,19 +15,16 @@ internal sealed class ValidationBuildInputs
     private readonly ValidationCheck[] m_checks;
     private readonly string m_path;
     private readonly Dictionary<string, Compilation> m_completed;
-    private readonly Dictionary<string, string> m_outputDigests;
-    private readonly CancellationToken m_cancellation;
+    private readonly ValidationOutputs m_outputs;
     private readonly HashSet<string> m_selectedSources = new(StringComparer.Ordinal);
 
     internal ValidationBuildInputs(
         ValidationPlan plan,
         string context,
-        Dictionary<string, string> outputDigests,
-        CancellationToken cancellationToken
+        ValidationOutputs outputs
     ) {
         m_plan = plan;
-        m_outputDigests = outputDigests;
-        m_cancellation = cancellationToken;
+        m_outputs = outputs;
         m_checks = plan.checks.Where(check => check.kind == "build" && check.context == context && check.exclusion is null).ToArray();
         var variantInputs = new HashSet<string>(StringComparer.Ordinal);
         foreach (ValidationCheck check in m_checks)
@@ -65,12 +61,9 @@ internal sealed class ValidationBuildInputs
         => m_checks.Any(check => (
             !m_completed.TryGetValue(check.owner, out Compilation? previous)
             || previous.inputs != Identity(check, dependencies, allowMissing: true)
-            || !ValidationOutputs.Matches(
-                m_plan,
+            || !m_outputs.Matches(
                 check,
-                new ValidationResult(check.id, "Passed", previous.inputs, 0, string.Empty, previous.outputs),
-                m_outputDigests,
-                m_cancellation
+                new ValidationResult(check.id, "Passed", previous.inputs, 0, string.Empty, previous.outputs)
             )
         ));
 
@@ -82,12 +75,9 @@ internal sealed class ValidationBuildInputs
                              ? "no completed compilation"
                              : previous.dependencySources != Identity(check, dependencies, allowMissing: true, excludeSelectedSources: true)
                                ? "retained dependency inputs changed"
-                               : !ValidationOutputs.Matches(
-                                   m_plan,
+                               : !m_outputs.Matches(
                                    check,
-                                   new ValidationResult(check.id, "Passed", previous.inputs, 0, string.Empty, previous.outputs),
-                                   m_outputDigests,
-                                   m_cancellation
+                                   new ValidationResult(check.id, "Passed", previous.inputs, 0, string.Empty, previous.outputs)
                                ) ? "compiled output content changed" : null;
             if (reason is not null)
             {
@@ -105,7 +95,7 @@ internal sealed class ValidationBuildInputs
         {
             m_completed[check.owner] = new(
                 Identity(check, dependencies),
-                ValidationOutputs.Capture(m_plan, check, m_outputDigests, m_cancellation),
+                m_outputs.Capture(check),
                 Identity(check, dependencies, excludeSelectedSources: true)
             );
         }

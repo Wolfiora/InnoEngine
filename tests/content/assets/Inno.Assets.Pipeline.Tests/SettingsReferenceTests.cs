@@ -20,6 +20,9 @@ namespace Inno.Assets.Pipeline.Tests;
 
 public sealed class SettingsReferenceTests
 {
+    private static readonly Guid CLIP_TYPE_ID = new("2c7288db-eb9e-43a5-9894-bf9d10b22a2d");
+    private static readonly ProjectSettingID CLIP_ID = new("tests.settings.clip");
+    private static readonly ProjectSettingID COMPOSED_CLIP_ID = new("tests.settings.composed-clip");
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     [Theory]
@@ -32,7 +35,7 @@ public sealed class SettingsReferenceTests
         File.WriteAllText(source, "original");
         TextAsset clip = fixture.assets.Load<TextAsset>(AssetPath.Project("value.txt"));
         byte[] metadata = File.ReadAllBytes(source + ".imeta");
-        ProjectSettingID id = composed ? ComposedClipSettings.id : ClipSettings.id;
+        ProjectSettingID id = composed ? COMPOSED_CLIP_ID : CLIP_ID;
         ClipSettingsBase value = composed ? new ComposedClipSettings() : new ClipSettings();
         value.clip = clip;
         fixture.settings.SetProjectOverride(id, value, []);
@@ -67,7 +70,7 @@ public sealed class SettingsReferenceTests
         using var fixture = new Fixture();
         File.WriteAllText(Path.Combine(fixture.assetRoot, "value.txt"), "deployed");
         TextAsset clip = fixture.assets.Load<TextAsset>(AssetPath.Project("value.txt"));
-        ProjectSettingID id = composed ? ComposedClipSettings.id : ClipSettings.id;
+        ProjectSettingID id = composed ? COMPOSED_CLIP_ID : CLIP_ID;
         ClipSettingsBase value = composed ? new ComposedClipSettings() : new ClipSettings();
         value.clip = clip;
         fixture.settings.SetProjectOverride(id, value, []);
@@ -111,24 +114,24 @@ public sealed class SettingsReferenceTests
         byte[] first = fixture.serialization.CapturePropertiesData(new ClipSettings { labels = ["previous"] }, fixture.context);
         byte[] next = fixture.serialization.CapturePropertiesData(new ClipSettings { labels = ["candidate"] }, fixture.context);
         fixture.settings.Rebuild(
-            [new ProjectSettingsContributor("source", [], [], [new ProjectSettingRecord(ClipSettings.id, ClipSettings.TYPE_ID, first)])]
+            [new ProjectSettingsContributor("source", [], [], [new ProjectSettingRecord(CLIP_ID, CLIP_TYPE_ID, first)])]
         );
         byte[] document = fixture.settings.CaptureDocument();
         long revision = fixture.settings.revision;
         IGenerationChange change = fixture.settings.CreateReloadChange();
         change.PrepareForActivation();
         fixture.settings.SetContributors(
-            [new ProjectSettingsContributor("source", [], [], [new ProjectSettingRecord(ClipSettings.id, ClipSettings.TYPE_ID, next)])]
+            [new ProjectSettingsContributor("source", [], [], [new ProjectSettingRecord(CLIP_ID, CLIP_TYPE_ID, next)])]
         );
         change.Apply();
-        Assert.Equal("candidate", Assert.Single(fixture.settings.Get<ClipSettings>(ClipSettings.id).labels));
+        Assert.Equal("candidate", Assert.Single(fixture.settings.Get<ClipSettings>(CLIP_ID).labels));
         change.RollbackStructure();
         change.RestorePreviousState();
         Assert.Equal(revision, fixture.settings.revision);
         Assert.Equal(document, fixture.settings.CaptureDocument());
-        Assert.Equal("previous", Assert.Single(fixture.settings.Get<ClipSettings>(ClipSettings.id).labels));
+        Assert.Equal("previous", Assert.Single(fixture.settings.Get<ClipSettings>(CLIP_ID).labels));
         fixture.settings.RebuildCurrent();
-        Assert.Equal("previous", Assert.Single(fixture.settings.Get<ClipSettings>(ClipSettings.id).labels));
+        Assert.Equal("previous", Assert.Single(fixture.settings.Get<ClipSettings>(CLIP_ID).labels));
     }
 
     [Fact]
@@ -137,7 +140,7 @@ public sealed class SettingsReferenceTests
         using var fixture = new Fixture();
         var value = new ClipSettings { labels = ["stable"] };
         byte[] payload = fixture.serialization.CapturePropertiesData(value, fixture.context);
-        var record = new ProjectSettingRecord(ClipSettings.id, ClipSettings.TYPE_ID, payload);
+        var record = new ProjectSettingRecord(CLIP_ID, CLIP_TYPE_ID, payload);
         string[] dependencies = ["base"];
         var contributor = new ProjectSettingsContributor("extension", dependencies, [], [record]);
         dependencies[0] = "changed";
@@ -147,7 +150,7 @@ public sealed class SettingsReferenceTests
         Assert.Equal(payload, Assert.Single(contributor.settings).propertyData);
         Assert.Throws<NotSupportedException>(() => ((IList<string>)contributor.dependencies).Clear());
         fixture.settings.Rebuild([new ProjectSettingsContributor("base", [], [], []), contributor]);
-        Assert.Equal("stable", Assert.Single(fixture.settings.Get<ClipSettings>(ClipSettings.id).labels));
+        Assert.Equal("stable", Assert.Single(fixture.settings.Get<ClipSettings>(CLIP_ID).labels));
 
         long revision = fixture.settings.revision;
         Assert.ThrowsAny<Exception>(() => fixture.settings.Rebuild([
@@ -155,20 +158,20 @@ public sealed class SettingsReferenceTests
                 "broken",
                 [],
                 [],
-                [new ProjectSettingRecord(ClipSettings.id, ClipSettings.TYPE_ID, [1, 2, 3])]
+                [new ProjectSettingRecord(CLIP_ID, CLIP_TYPE_ID, [1, 2, 3])]
             )]));
         Assert.Equal(revision, fixture.settings.revision);
-        Assert.Equal("stable", Assert.Single(fixture.settings.Get<ClipSettings>(ClipSettings.id).labels));
+        Assert.Equal("stable", Assert.Single(fixture.settings.Get<ClipSettings>(CLIP_ID).labels));
     }
 
     [Fact]
     public void EffectiveSnapshotsAreDetachedAndUnassignedRemainsDistinctFromMissing()
     {
         using var fixture = new Fixture();
-        fixture.settings.SetProjectOverride(ClipSettings.id, new ClipSettings { labels = ["saved"] }, []);
-        ClipSettings first = fixture.settings.Get<ClipSettings>(ClipSettings.id);
+        fixture.settings.SetProjectOverride(CLIP_ID, new ClipSettings { labels = ["saved"] }, []);
+        ClipSettings first = fixture.settings.Get<ClipSettings>(CLIP_ID);
         first.labels[0] = "edited";
-        ClipSettings second = fixture.settings.Get<ClipSettings>(ClipSettings.id);
+        ClipSettings second = fixture.settings.Get<ClipSettings>(CLIP_ID);
         Assert.NotSame(first, second);
         Assert.Null(second.clip);
         Assert.Equal("saved", Assert.Single(second.labels));

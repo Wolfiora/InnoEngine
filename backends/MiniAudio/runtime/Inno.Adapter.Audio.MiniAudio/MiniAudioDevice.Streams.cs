@@ -28,7 +28,7 @@ public sealed unsafe partial class MiniAudioDevice
         ulong identity = m_nextIdentity++;
         m_streamClips.Add(identity, clip);
         m_clips.Add(identity, descriptor);
-        return CreateClipHandle(identity, generation);
+        return CreateClipHandle(identity);
     }
 
     private void PumpStreams()

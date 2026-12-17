@@ -24,7 +24,7 @@ public class ContentPackBenchmarks
     private readonly byte[] m_buffer = new byte[81_920];
     private EngineHost m_host = null!;
     private SerializationGeneration m_generation = null!;
-    private string m_root = string.Empty;
+    private BenchmarkDirectory m_directory = null!;
     private string m_packPath = string.Empty;
     private ContentPackDescriptor m_descriptor = null!;
     private ContentKey[] m_keys = [];
@@ -41,8 +41,8 @@ public class ContentPackBenchmarks
     {
         m_host = CreateHost();
         m_generation = m_host.serialization.CaptureGeneration();
-        m_root = BenchmarkPaths.CreateRoot("ContentPack");
-        (m_packPath, m_descriptor, m_keys) = WritePack(m_root, m_generation, entryCount, payloadBytes);
+        m_directory = new BenchmarkDirectory("ContentPack");
+        (m_packPath, m_descriptor, m_keys) = WritePack(m_directory.root, m_generation, entryCount, payloadBytes);
         m_store = Open();
     }
 
@@ -52,7 +52,7 @@ public class ContentPackBenchmarks
         m_store.Dispose();
         m_generation.Dispose();
         m_host.Dispose();
-        BenchmarkPaths.Delete(m_root);
+        m_directory.Dispose();
     }
 
     [Benchmark(Description = "Open pack (validate index, cold store)")]
@@ -123,6 +123,28 @@ public class ContentPackBenchmarks
         string path = Path.Combine(root, descriptor.fileName);
         File.WriteAllBytes(path, bytes);
         return (path, descriptor, keys);
+    }
+
+    internal static void MeasureProbe(ProbeReport report)
+    {
+        long baseline = ProbeReport.Settle();
+        var bench = new ContentPackBenchmarks { entryCount = 1024, payloadBytes = 4096 };
+        double first = ProbeReport.Time(bench.Setup);
+        double cold;
+        double warm;
+        try
+        {
+            cold = ProbeReport.Time(() => bench.OpenAndReadAll());
+            warm = ProbeReport.Median(() => bench.ReadAll());
+        }
+        finally
+        {
+            bench.Cleanup();
+        }
+        report.Row("content.1024x4KiB.setup+first open ms", first);
+        report.Row("content.1024x4KiB.first open+read ms", cold);
+        report.Row("content.1024x4KiB.warm read-all median ms", warm);
+        report.Row("content.retained after dispose KiB", (ProbeReport.Settle() - baseline) / 1024.0);
     }
 
     private PackContentStore Open() => m_contentPackReader.Open(File.OpenRead(m_packPath), m_descriptor, m_generation);

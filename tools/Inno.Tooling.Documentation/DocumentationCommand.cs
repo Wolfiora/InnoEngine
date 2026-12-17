@@ -14,7 +14,16 @@ namespace Inno.Tooling.Documentation;
 /// </summary>
 public sealed class DocumentationCommand
 {
-    private DocumentationCommand() {}
+    private readonly string m_operation;
+    private readonly IReadOnlyDictionary<string, string> m_options;
+
+    private DocumentationCommand(
+        string operation,
+        IReadOnlyDictionary<string, string> options
+    ) {
+        m_operation = operation;
+        m_options = options;
+    }
 
     /// <summary>
     /// Explicitly indexes a selected checkout or queries an already prepared immutable snapshot.
@@ -96,24 +105,31 @@ public sealed class DocumentationCommand
                 throw new ArgumentException("Unknown, duplicate or incomplete documentation option: " + key);
             }
         }
-        string format = options.GetValueOrDefault("--format", "text");
+        var command = new DocumentationCommand(operation, options);
+        return await command.RunAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> RunAsync(CancellationToken cancellationToken)
+    {
+        string format = m_options.GetValueOrDefault("--format", "text");
         if (format is not ("text" or "json"))
         {
             throw new ArgumentException("Documentation format must be text or json.");
         }
-        string root = Path.GetFullPath(options.GetValueOrDefault("--engine-root", Directory.GetCurrentDirectory()));
-        string cache = Path.GetFullPath(options.GetValueOrDefault("--cache-root", Path.Combine(root, "artifacts", "documentation-query")));
-        bool evidence = options.ContainsKey("--evidence-file");
-        if (evidence != options.ContainsKey("--evidence-sha256") || operation == "index" && evidence)
+        string root = Path.GetFullPath(m_options.GetValueOrDefault("--engine-root", Directory.GetCurrentDirectory()));
+        string defaultCache = Path.Combine(root, "artifacts", "documentation-query");
+        string cache = Path.GetFullPath(m_options.GetValueOrDefault("--cache-root", defaultCache));
+        bool evidence = m_options.ContainsKey("--evidence-file");
+        if (evidence != m_options.ContainsKey("--evidence-sha256") || m_operation == "index" && evidence)
         {
             throw new ArgumentException(
                 "Source evidence requires both a certificate file and independently trusted SHA-256 on a prepared-snapshot read."
             );
         }
         DocumentationResult result;
-        if (operation == "index")
+        if (m_operation == "index")
         {
-            if (options.ContainsKey("--snapshot") || options.ContainsKey("--source-tree"))
+            if (m_options.ContainsKey("--snapshot") || m_options.ContainsKey("--source-tree"))
             {
                 throw new ArgumentException("Index establishes its binding from engine.lock.json; snapshot selectors apply only to reads.");
             }
@@ -130,17 +146,17 @@ public sealed class DocumentationCommand
                                                     : null;
             using DocumentationSnapshot snapshot = await DocumentationStore.OpenAsync(
                 cache,
-                options.GetValueOrDefault("--snapshot"),
-                options.GetValueOrDefault("--source-tree"),
+                m_options.GetValueOrDefault("--snapshot"),
+                m_options.GetValueOrDefault("--source-tree"),
                 sourceEvidence,
                 cancellationToken
             ).ConfigureAwait(false);
-            if (operation == "catalog")
+            if (m_operation == "catalog")
             {
                 DocumentationCatalogReport catalog = await snapshot.ExportCatalogAsync(cancellationToken).ConfigureAwait(false);
                 if (format == "json")
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(catalog, DocumentationStore.json));
+                    Console.WriteLine(JsonSerializer.Serialize(catalog));
                 }
                 else
                 {
@@ -161,30 +177,30 @@ public sealed class DocumentationCommand
                 }
                 return 0;
             }
-            string? value = operation switch
+            string? value = m_operation switch
             {
                 "search" => Required("--query"),
                 "symbol" => Required("--id"),
                 "resource" => Required("--uri"),
-                _ => options.GetValueOrDefault("--page")
+                _ => m_options.GetValueOrDefault("--page")
             };
             result = await snapshot.QueryAsync(
                 new DocumentationRequest(
-                    operation,
+                    m_operation,
                     value,
-                    options.GetValueOrDefault("--project"),
-                    options.GetValueOrDefault("--surface"),
-                    options.GetValueOrDefault("--section"),
-                    int.Parse(options.GetValueOrDefault("--offset", "0"), CultureInfo.InvariantCulture),
-                    int.Parse(options.GetValueOrDefault("--limit", "5"), CultureInfo.InvariantCulture),
-                    options.GetValueOrDefault("--scope")
+                    m_options.GetValueOrDefault("--project"),
+                    m_options.GetValueOrDefault("--surface"),
+                    m_options.GetValueOrDefault("--section"),
+                    int.Parse(m_options.GetValueOrDefault("--offset", "0"), CultureInfo.InvariantCulture),
+                    int.Parse(m_options.GetValueOrDefault("--limit", "5"), CultureInfo.InvariantCulture),
+                    m_options.GetValueOrDefault("--scope")
                 ),
                 cancellationToken
             ).ConfigureAwait(false);
         }
         if (format == "json")
         {
-            Console.WriteLine(JsonSerializer.Serialize(result, DocumentationStore.json));
+            Console.WriteLine(JsonSerializer.Serialize(result));
         }
         else
         {
@@ -204,13 +220,13 @@ public sealed class DocumentationCommand
             }
             if (result.nextRequest is not null)
             {
-                Console.WriteLine("Next request: " + JsonSerializer.Serialize(result.nextRequest, DocumentationStore.json));
+                Console.WriteLine("Next request: " + JsonSerializer.Serialize(result.nextRequest));
             }
         }
         return result.status is "Missing" or "Ambiguous" or "Mismatched" ? 2 : 0;
 
         string Required(string option)
-            => options.TryGetValue(option, out string? value) && !string.IsNullOrWhiteSpace(value)
+            => m_options.TryGetValue(option, out string? value) && !string.IsNullOrWhiteSpace(value)
                ? value
                : throw new ArgumentException("Missing documentation option: " + option);
     }

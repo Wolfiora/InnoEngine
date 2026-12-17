@@ -64,5 +64,13 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Queries a retained Scene image without advancing the world.
     /// </summary>
-    PickScene
+    PickScene,
+    /// <summary>
+    /// Exchanges a bounded command with an audio-only worker.
+    /// </summary>
+    AuditionAudio,
+    /// <summary>
+    /// Renders a detached authoring snapshot without ticking a simulation.
+    /// </summary>
+    RenderDocument
 }

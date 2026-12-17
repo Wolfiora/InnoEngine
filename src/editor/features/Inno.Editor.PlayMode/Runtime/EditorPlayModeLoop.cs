@@ -106,11 +106,23 @@ public sealed class EditorPlayModeLoop
     /// <param name="zoom">
     /// Logical wheel steps.
     /// </param>
+    /// <param name="anchorX">
+    /// Normalized horizontal position of the zoom anchor.
+    /// </param>
+    /// <param name="anchorY">
+    /// Normalized vertical position of the zoom anchor.
+    /// </param>
+    /// <param name="focus">
+    /// Optional current Play selection to frame.
+    /// </param>
     public void NavigateScene(
         float panX,
         float panY,
-        float zoom
-    ) => m_owner?.NavigateScene(panX, panY, zoom);
+        float zoom,
+        float anchorX = 0.5f,
+        float anchorY = 0.5f,
+        EditorObjectReference? focus = null
+    ) => m_owner?.NavigateScene(panX, panY, zoom, anchorX, anchorY, focus);
 
     /// <summary>
     /// Pumps detached input and presentation receipts from the Play worker.

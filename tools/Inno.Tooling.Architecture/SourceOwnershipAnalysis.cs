@@ -36,7 +36,11 @@ internal sealed class SourceOwnershipAnalysis(
         CancellationToken cancellationToken
     ) {
         // Test and benchmark code follows R02, but only production sources have an engine worker allocation contract.
-        Dictionary<string, SyntaxTree> support = ArchitectureValidator.OwnershipSources(root, ["tests", "benchmark"], cancellationToken);
+        Dictionary<string, SyntaxTree> support = ArchitectureValidator.OwnershipSources(
+            root,
+            ArchitectureValidator.SUPPORT_ROOTS,
+            cancellationToken
+        );
         foreach ((string path, SyntaxTree tree) in sources.Concat(support))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -126,7 +130,7 @@ internal sealed class SourceOwnershipAnalysis(
 
     // Benchmarks have their own solution. Keep their partial types in separate compilations.
     private static IEnumerable<OwnerProject> BenchmarkProjects(string root)
-        => RepositorySourceInventory.Projects(Path.Combine(root, "benchmark"))
+        => new RepositorySourceInventory(Path.Combine(root, "benchmark")).Projects()
             .Select(
                 path => new OwnerProject(path, Path.GetRelativePath(root, path).Replace('\\', '/'), Path.GetFileNameWithoutExtension(path))
             );

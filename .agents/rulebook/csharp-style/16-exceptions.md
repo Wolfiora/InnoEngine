@@ -4,6 +4,8 @@ tags: [csharp-style]
 ---
 # 16. Exceptions
 
+Third-party native bindings and generated sources keep their external declarations. Apply the rules to handwritten adapters, resource owners and generator inputs. An `InnoStyle` suppression cannot waive [R02 ownership checks](../static-ownership/04-verification.md).
+
 The following cases follow an external contract. Do not rename or reformat them to satisfy this rulebook.
 
 | Case | What it keeps | Example |

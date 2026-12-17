@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -12,7 +13,7 @@ internal sealed class ModifierOrderStyleRule : StyleRule
 {
     private const string ID = "T-02";
 
-    private static readonly SyntaxKind[] ORDER =
+    private static readonly ImmutableArray<SyntaxKind> ORDER =
     [
         SyntaxKind.FileKeyword,
         SyntaxKind.PublicKeyword,
@@ -88,7 +89,7 @@ internal sealed class ModifierOrderStyleRule : StyleRule
                 AccessorDeclarationSyntax accessor => accessor.Modifiers,
                 _ => default
             };
-            if (modifiers.Count < 2 || modifiers.Any(static token => Array.IndexOf(ORDER, token.Kind()) < 0)) continue;
+            if (modifiers.Count < 2 || modifiers.Any(static token => ORDER.IndexOf(token.Kind()) < 0)) continue;
             bool isOrdered = true;
             for (int index = 1; index < modifiers.Count; index++)
             {
@@ -102,7 +103,7 @@ internal sealed class ModifierOrderStyleRule : StyleRule
     // `protected internal` and `private protected` keep the order they are written in.
     private static int Rank(SyntaxToken token)
     {
-        int rank = Array.IndexOf(ORDER, token.Kind());
+        int rank = ORDER.IndexOf(token.Kind());
         return rank is >= 1 and <= 4 ? 1 : rank;
     }
 }

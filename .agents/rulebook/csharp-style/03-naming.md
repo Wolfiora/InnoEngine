@@ -29,12 +29,14 @@ tags: [csharp-style, naming]
 
 A type name is a PascalCase noun or noun phrase. The suffix follows the role: `Attribute`, `Exception`, `EventArgs`, `Tests`, and `Extensions` for a class that holds extension methods. An abstract class has no `Base` or `Abstract` affix.
 
+Reserve the final word `Manager` for a sealed singleton with a declared lifetime. Every singleton uses this suffix. Interfaces, facades, client objects and ordinary services must use their own role name. See [Singletons and Manager names](../static-ownership/03-managers.md).
+
 ```csharp
 public sealed class InspectorMessageAttribute : Attribute;
 
-public static class SceneExtensions
+public static class TextExtensions
 {
-    public static int GetSceneIndex(this GameScene scene) => SceneWorld.current.GetSceneIndex(scene);
+    public static bool HasContent(this string text) => !string.IsNullOrWhiteSpace(text);
 }
 
 public abstract class EditorDrop;
@@ -45,9 +47,9 @@ Avoid:
 ```csharp
 public sealed class InspectorMessage : Attribute;
 
-public static class SceneHelpers
+public static class TextHelpers
 {
-    public static int GetSceneIndex(this GameScene scene) => SceneWorld.current.GetSceneIndex(scene);
+    public static bool HasContent(this string text) => !string.IsNullOrWhiteSpace(text);
 }
 
 public abstract class EditorDropBase;
@@ -216,7 +218,7 @@ Every `static readonly` field is UPPER_SNAKE without a prefix, whatever its acce
 public readonly struct Color
 {
     public static readonly Color RED = FromBytes(255, 0, 0);
-    private static readonly JsonSerializerOptions SERIALIZER_OPTIONS = new(JsonSerializerDefaults.Web);
+    private static readonly Color TRANSPARENT = FromBytes(0, 0, 0, 0);
 }
 ```
 
@@ -234,13 +236,10 @@ public readonly struct Color
 
 ## NM-09 Static mutable fields
 
-A private static mutable field is `s_` + camelCase. Product code does not declare non-private static mutable fields; shared process state belongs to an explicit host.
+A private static mutable field is `s_` + camelCase. Product code does not declare non-private static mutable fields; shared process state requires an explicit owner. Check [counters and synchronization](../static-ownership/02-members.md#ss-03-counters-and-synchronization) before introducing a mutable field.
 
 ```csharp
-public sealed class HandleAllocator
-{
-    private static int s_nextID;
-}
+private static int s_nextID;
 ```
 
 Avoid:
@@ -353,7 +352,7 @@ public async Task SaveAsync(
 ## NM-13 Acronyms
 
 - A two-letter acronym is upper case wherever a PascalCase word would start: `ID`, `IO`, `UI`. This includes `ID`: write `AssetID`, `persistentID`, `GetID`, never `AssetId`.
-- A plural keeps the acronym upper case and adds a lower-case `s`: `sourceIDs`, `GetAssetIDs`.
+- A plural keeps the acronym upper case and adds a lower-case `s`: `CommandIDs`, `commandIDs`, `sourceIDs`, `GetAssetIDs`.
 - An acronym of three or more letters is written as an ordinary word: `Json`, `Http`, `Ktx`, `Sdl`.
 - When an acronym starts a camelCase identifier, the whole acronym is lower case: `id`, `ioStatus`, `uiScale`.
 - In UPPER_SNAKE names every word is upper case: `MAX_ID`.

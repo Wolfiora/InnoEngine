@@ -51,7 +51,9 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(
             m_fixture,
             runtime,
@@ -137,7 +139,9 @@ public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
         m_fixture.Rescan();
         using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
         runtime.Start();
-        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(ScriptingCompilationProbe.compilation);
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
         PumpEditorUntil(
             m_fixture,
             runtime,

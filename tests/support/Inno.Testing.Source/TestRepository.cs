@@ -13,7 +13,12 @@ public sealed class TestRepository
     private const string ROOT_METADATA = "Inno.Testing.RepositoryRoot";
     private const string ARTIFACTS_METADATA = "Inno.Testing.ArtifactsPath";
 
-    private TestRepository() {}
+    private readonly Assembly m_assembly;
+
+    private TestRepository(Assembly assembly)
+    {
+        m_assembly = assembly;
+    }
 
     /// <summary>
     /// Reads the SDK output owner. Assemblies inside the executor's declared output owner use its process binding
@@ -34,23 +39,7 @@ public sealed class TestRepository
     public static string? GetArtifactsPath(Assembly testAssembly)
     {
         ArgumentNullException.ThrowIfNull(testAssembly);
-        AssemblyMetadataAttribute? declaration = testAssembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .SingleOrDefault(static attribute => attribute.Key == ARTIFACTS_METADATA);
-        if (declaration is null)
-        {
-            return null;
-        }
-        string? directory = declaration.Value;
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
-        {
-            throw new InvalidOperationException("Tests require the absolute SDK artifacts owner recorded by their project.");
-        }
-        directory = GetProcessBinding(testAssembly, "INNO_TESTING_ARTIFACTS_PATH") ?? directory;
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
-        {
-            throw new InvalidOperationException("Tests require the absolute SDK artifacts owner recorded by their project.");
-        }
-        return Path.GetFullPath(directory);
+        return new TestRepository(testAssembly).ReadArtifactsPath();
     }
 
     /// <summary>
@@ -73,28 +62,51 @@ public sealed class TestRepository
     public static string GetRoot(Assembly testAssembly)
     {
         ArgumentNullException.ThrowIfNull(testAssembly);
-        string? directory = testAssembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .SingleOrDefault(static attribute => attribute.Key == ROOT_METADATA)?.Value;
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
+        return new TestRepository(testAssembly).ReadRoot();
+    }
+
+    private string? ReadArtifactsPath()
+    {
+        AssemblyMetadataAttribute? declaration = FindDeclaration(ARTIFACTS_METADATA);
+        if (declaration is null) return null;
+
+        const string ERROR = "Tests require the absolute SDK artifacts owner recorded by their project.";
+        return ResolveDirectory(declaration.Value, "INNO_TESTING_ARTIFACTS_PATH", ERROR);
+    }
+
+    private string ReadRoot()
+    {
+        const string ERROR = "Tests require the source checkout declared by their SDK project.";
+        string directory = ResolveDirectory(FindDeclaration(ROOT_METADATA)?.Value, "INNO_TESTING_REPOSITORY_ROOT", ERROR);
+        if (!File.Exists(Path.Combine(directory, "InnoEngine.sln"))) throw new InvalidOperationException(ERROR);
+        return directory;
+    }
+
+    private AssemblyMetadataAttribute? FindDeclaration(string key)
+        => m_assembly.GetCustomAttributes<AssemblyMetadataAttribute>().SingleOrDefault(attribute => attribute.Key == key);
+
+    private string ResolveDirectory(
+        string? declared,
+        string variable,
+        string error
+    ) {
+        if (string.IsNullOrWhiteSpace(declared) || !Path.IsPathFullyQualified(declared))
         {
-            throw new InvalidOperationException("Tests require the source checkout declared by their SDK project.");
-        }
-        directory = GetProcessBinding(testAssembly, "INNO_TESTING_REPOSITORY_ROOT") ?? directory;
-        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory)
-            || !File.Exists(Path.Combine(directory, "InnoEngine.sln"))
-        ) {
-            throw new InvalidOperationException("Tests require the source checkout declared by their SDK project.");
+            throw new InvalidOperationException(error);
         }
 
+        string directory = GetProcessBinding(variable) ?? declared;
+        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
+        {
+            throw new InvalidOperationException(error);
+        }
         return Path.GetFullPath(directory);
     }
 
-    private static string? GetProcessBinding(
-        Assembly testAssembly,
-        string variable
-    ) {
+    private string? GetProcessBinding(string variable)
+    {
         string? owner = Environment.GetEnvironmentVariable("INNO_TESTING_ARTIFACTS_PATH");
-        if (owner is null || testAssembly.IsDynamic || string.IsNullOrWhiteSpace(testAssembly.Location))
+        if (owner is null || m_assembly.IsDynamic || string.IsNullOrWhiteSpace(m_assembly.Location))
         {
             return null;
         }
@@ -103,7 +115,7 @@ public sealed class TestRepository
             throw new InvalidOperationException("The test process must declare an absolute output owner before rebinding inputs.");
         }
         string prefix = Path.TrimEndingDirectorySeparator(Path.GetFullPath(owner)) + Path.DirectorySeparatorChar;
-        if (!Path.GetFullPath(testAssembly.Location).StartsWith(prefix, StringComparison.Ordinal))
+        if (!Path.GetFullPath(m_assembly.Location).StartsWith(prefix, StringComparison.Ordinal))
         {
             return null;
         }

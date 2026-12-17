@@ -5,10 +5,8 @@ namespace Reloadable.PrivateDependency;
 /// </summary>
 public sealed class VersionSource
 {
-    private VersionSource() {}
-
     /// <summary>
     /// Gets the fixed base value used to distinguish the two reloadable module implementations.
     /// </summary>
-    public static int baseVersion => 1;
+    public int baseVersion { get; } = 1;
 }

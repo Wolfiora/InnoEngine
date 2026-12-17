@@ -6,17 +6,16 @@ namespace Inno.Editor.Core.Tests;
 [EditorModule("tests.chain-a")]
 public sealed class ChainDependentModule : EditorModule
 {
-    public static bool startCycle;
-
     protected override void OnStart(EditorContext context)
     {
-        if (startCycle)
+        EditorRuntimeProbe probe = context.services.Get<EditorRuntimeProbe>();
+        if (probe.startCycle)
         {
             context.modules.Get<CycleSecondModule>();
         }
         context.modules.Get<ChainDependencyModule>();
-        ShutdownOrder.events.Add("chain-a.start");
+        probe.events.Add("chain-a.start");
     }
 
-    protected override void OnStop(EditorContext context) => ShutdownOrder.events.Add("chain-a.stop");
+    protected override void OnStop(EditorContext context) => context.services.Get<EditorRuntimeProbe>().events.Add("chain-a.stop");
 }

@@ -123,13 +123,11 @@ internal sealed class DocumentationProjectReferences
         {
             return m_frameworkReferences;
         }
-        foreach (string project in (m_selectedProjects is { Count: > 0 }
-                                    ? m_selectedProjects
-                                    : RepositorySourceInventory.Files(
-                                        Path.Combine(m_root, "src", "foundation"),
-                                        "*.csproj"
-                                    )).Order(StringComparer.Ordinal)
-        ) {
+        IEnumerable<string> projects = m_selectedProjects is { Count: > 0 }
+                                       ? m_selectedProjects
+                                       : new RepositorySourceInventory(Path.Combine(m_root, "src", "foundation")).Projects();
+        foreach (string project in projects.Order(StringComparer.Ordinal))
+        {
             _ = Evaluate(project, frameworkOnly: true, cancellationToken: cancellationToken);
             if (m_frameworkReferences is not null)
             {
@@ -302,7 +300,7 @@ internal sealed class DocumentationProjectReferences
             string[] projects = (m_selectedProjects is not null
                                  ? m_selectedProjects
                                  : new[] { "src", "entry", "build", "backends", "platforms", "tools", "tests" }
-                                     .SelectMany(folder => RepositorySourceInventory.Files(Path.Combine(m_root, folder), "*.csproj"))
+                                     .SelectMany(folder => new RepositorySourceInventory(Path.Combine(m_root, folder)).Projects())
                                      .Where(path => !IsExcludedProduct(path) && !RepositorySourceInventory.IsDeclaredTestProject(path)))
                 .Append(project)
                 .Where(path => !IsExcludedProduct(path))

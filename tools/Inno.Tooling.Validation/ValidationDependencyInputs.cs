@@ -14,6 +14,8 @@ internal sealed class ValidationDependencyInputs(
     ValidationPlan plan,
     CancellationToken cancellationToken
 ) {
+    private readonly ValidationCompiledGraph m_graph = new(plan);
+    private readonly ValidationPlanTransport m_transport = new(plan.root, plan.dotnet);
     private readonly PathBoundary m_paths = new();
     private readonly Dictionary<string, string> m_hashes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, KeyValuePair<string, string>[]> m_packages = new(StringComparer.Ordinal);
@@ -47,7 +49,7 @@ internal sealed class ValidationDependencyInputs(
             return string.Empty;
         }
         var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string declared in ValidationCompiledGraph.Select(plan, check)
+        foreach (string declared in m_graph.Select(check)
             .Select(static instance => instance.GetProperty("ProjectAssetsFile").GetString()!)
             .Distinct(StringComparer.Ordinal)
         ) {
@@ -57,7 +59,7 @@ internal sealed class ValidationDependencyInputs(
                 throw new InvalidDataException("The SDK did not declare restored inputs for " + check.id);
             }
             assets = Path.GetFullPath(assets);
-            inputs[ValidationPlanTransport.Logical(plan.root, plan.dotnet, assets)] = HashAssets(assets);
+            inputs[m_transport.Logical(assets)] = HashAssets(assets);
             if (!File.Exists(assets))
             {
                 if (!allowMissing)
@@ -72,7 +74,7 @@ internal sealed class ValidationDependencyInputs(
                 {
                     throw new InvalidDataException("A restored package is unavailable: " + package);
                 }
-                inputs[ValidationPlanTransport.Logical(plan.root, plan.dotnet, package)] = Hash(package);
+                inputs[m_transport.Logical(package)] = Hash(package);
             }
         }
         if (inputs.Count == 0)
@@ -85,7 +87,7 @@ internal sealed class ValidationDependencyInputs(
     internal Dictionary<string, string> CapturePackages(ValidationCheck check)
     {
         var packages = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string assets in ValidationCompiledGraph.Select(plan, check)
+        foreach (string assets in m_graph.Select(check)
             .Select(static instance => instance.GetProperty("ProjectAssetsFile").GetString()!)
             .Distinct(StringComparer.Ordinal)
         ) {
@@ -167,7 +169,7 @@ internal sealed class ValidationDependencyInputs(
             var result = new JsonObject();
             foreach (KeyValuePair<string, JsonNode?> property in properties)
             {
-                result.Add(ValidationPlanTransport.Logical(plan.root, plan.dotnet, property.Key), LogicalAssets(property.Value));
+                result.Add(m_transport.Logical(property.Key), LogicalAssets(property.Value));
             }
             return result;
         }
@@ -177,7 +179,7 @@ internal sealed class ValidationDependencyInputs(
         }
         if (node is JsonValue value && value.TryGetValue(out string? text))
         {
-            return JsonValue.Create(ValidationPlanTransport.Logical(plan.root, plan.dotnet, text));
+            return JsonValue.Create(m_transport.Logical(text));
         }
         return node?.DeepClone();
     }

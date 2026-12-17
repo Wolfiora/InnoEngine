@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace Inno.Editor.Interactions.Tests;
 
@@ -7,9 +6,6 @@ namespace Inno.Editor.Interactions.Tests;
 public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
 {
     public const string KIND = "tests/neutral-values";
-    private static readonly HashSet<(int slot, EditorHistoryDirection direction)> BLOCKED = [];
-    private static readonly Dictionary<int, int> VALUES = [];
-    public static int applicationCount { get; private set; }
 
     public static EditorHistoryChange CreateChange(
         int slot,
@@ -22,30 +18,6 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         BitConverter.GetBytes(before).CopyTo(bytes, sizeof(int));
         BitConverter.GetBytes(after).CopyTo(bytes, sizeof(int) * 2);
         return new EditorHistoryChange(KIND, EditorHistoryPayload.FromBytes(bytes), mergeKey);
-    }
-
-    public static int GetValue(int slot) => VALUES.TryGetValue(slot, out int value) ? value : 0;
-
-    public static void SetValue(
-        int slot,
-        int value
-    ) => VALUES[slot] = value;
-
-    public static void Block(
-        int slot,
-        EditorHistoryDirection direction
-    ) => BLOCKED.Add((slot, direction));
-
-    public static void Unblock(
-        int slot,
-        EditorHistoryDirection direction
-    ) => BLOCKED.Remove((slot, direction));
-
-    public static void Reset()
-    {
-        BLOCKED.Clear();
-        VALUES.Clear();
-        applicationCount = 0;
     }
 
     protected override void Validate(EditorHistoryChange change)
@@ -70,14 +42,15 @@ public sealed class NeutralValueHistoryHandler : EditorHistoryHandler
         EditorHistoryDirection direction
     ) {
         byte[] bytes = change.payload.ReadBytes();
-        applicationCount++;
+        HistoryValues values = context.editor.services.Get<HistoryValues>();
+        values.applicationCount++;
         int slot = BitConverter.ToInt32(bytes, 0);
-        if (BLOCKED.Contains((slot, direction)))
+        if (values.IsBlocked(slot, direction))
         {
             return EditorHistoryResult.Failure($"Slot {slot} is blocked for {direction}.");
         }
         int offset = direction == EditorHistoryDirection.Undo ? sizeof(int) : sizeof(int) * 2;
-        VALUES[slot] = BitConverter.ToInt32(bytes, offset);
+        values.SetValue(slot, BitConverter.ToInt32(bytes, offset));
         return EditorHistoryResult.Success();
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -15,7 +16,7 @@ namespace Inno.Tooling.Architecture;
 /// Checks the complete type symbol once, including members and constructor sites from other partial declarations.
 /// Runtime registration, revocation and isolation belong to the declared lifecycle tests.
 /// </summary>
-internal sealed class StaticOwnershipRule(
+internal sealed partial class StaticOwnershipRule(
     CSharpCompilation compilation,
     ICollection<OwnershipFinding> findings,
     ManagerLifecycleTests evidence,
@@ -24,60 +25,45 @@ internal sealed class StaticOwnershipRule(
 ) {
     private readonly HashSet<INamedTypeSymbol> m_seen = new(SymbolEqualityComparer.Default);
     private readonly FacadeForwarding m_facades = new(compilation);
+    private readonly StaticOperation m_operations = new(compilation);
 
     internal void Validate(
         SemanticModel model,
         CancellationToken cancellationToken
     ) {
         SyntaxNode syntax = model.SyntaxTree.GetRoot(cancellationToken);
-        foreach (TypeDeclarationSyntax declaration in syntax.DescendantNodes().OfType<TypeDeclarationSyntax>())
-        {
+        foreach (MemberDeclarationSyntax declaration in syntax.DescendantNodes()
+            .OfType<MemberDeclarationSyntax>()
+            .Where(static item => item is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax)
+        ) {
             cancellationToken.ThrowIfCancellationRequested();
-            INamedTypeSymbol? type = model.GetDeclaredSymbol(declaration, cancellationToken);
-            if (type is null || !m_seen.Add(type)) continue;
-
-            if (!type.IsStatic)
+            if (model.GetDeclaredSymbol(declaration, cancellationToken) is not INamedTypeSymbol type || !m_seen.Add(type))
             {
-                ISymbol? singleton = type.Name.EndsWith("Manager", StringComparison.Ordinal) ? ValidateManager(type) : null;
-                ValidateSingletonStorage(type, singleton);
                 continue;
             }
 
-            if (!type.GetMembers().Any(static member => (
-                !member.IsImplicitlyDeclared
-                && member is IMethodSymbol or IPropertySymbol or IEventSymbol or IFieldSymbol { IsConst: false }
-            ))) {
-                Report(type, "A static type must provide a forwarding facade such as Time or Log.");
-            }
-            foreach (ISymbol member in type.GetMembers())
+            // Check names before admitting any role, including facades, catalogs, delegates and enums.
+            bool manager = type.Name.EndsWith("Manager", StringComparison.Ordinal);
+            if (manager && (type.IsStatic || type.TypeKind != TypeKind.Class || type.Name == "Manager"))
             {
-                if (!member.IsStatic || member.IsImplicitlyDeclared) continue;
-
-                switch (member)
-                {
-                    case IFieldSymbol { IsConst: false } field:
-                        ValidateField(field);
-                        break;
-                    case IEventSymbol:
-                        Report(member, "Static events retain subscriptions. Register through the live owner.");
-                        break;
-                    case IPropertySymbol property:
-                        if (!m_facades.Forwards(property))
-                        {
-                            Report(
-                                member,
-                                "Static property stores state or fails to forward each accessor through the live execution scope."
-                            );
-                        }
-                        break;
-                    case IMethodSymbol { AssociatedSymbol: null } method:
-                        if (!m_facades.Forwards(method))
-                        {
-                            Report(member, "Static operation must forward through the live execution scope or move to its instance owner.");
-                        }
-                        break;
-                }
+                Report(type, "MG-01 Reserve the Manager suffix for a concrete, named singleton owner.");
+                continue;
             }
+            if (!manager && type.DeclaringSyntaxReferences.Any(part => (
+                part.GetSyntax(cancellationToken) is TypeDeclarationSyntax source && evidence.Declarations(source).Any()
+            ))) {
+                Report(type, "MG-01 A declared singleton lifetime requires an XxxManager owner.");
+            }
+            if (type.IsStatic)
+            {
+                ValidateStaticType(type, cancellationToken);
+                continue;
+            }
+            if (type.TypeKind is TypeKind.Enum or TypeKind.Delegate) continue;
+
+            ISymbol? admitted = manager ? ValidateManager(type) : null;
+            ValidateInstanceRole(type);
+            ValidateStorage(type, admitted);
         }
         foreach (InvocationExpressionSyntax invocation in syntax.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
@@ -98,15 +84,51 @@ internal sealed class StaticOwnershipRule(
             }
             if (IsType(target, "System.Threading.Thread") || IsType(target, "System.AppDomain") || IsType(target, "System.AppContext"))
             {
-                Report(owner, $"Ambient storage write through {target}.SetData requires a lifetime owner.", invocation.GetLocation());
+                Report(owner, $"SS-07 Ambient storage write through {target}.SetData requires a lifetime owner.", invocation.GetLocation());
             }
         }
     }
 
-    private void ValidateSingletonStorage(
+    private void ValidateInstanceRole(INamedTypeSymbol type)
+    {
+        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct)) return;
+
+        // Constructors, nested types and synthesized accessors do not establish instance ownership.
+        ImmutableArray<ISymbol> declared = type.GetMembers();
+        if (!declared.Any(static member => member.IsStatic && !member.IsImplicitlyDeclared && member is not INamedTypeSymbol))
+        {
+            return;
+        }
+        foreach (ISymbol member in declared)
+        {
+            if (member.IsStatic || member.IsImplicitlyDeclared || member is INamedTypeSymbol
+                || member is IMethodSymbol { AssociatedSymbol: not null }
+                || member is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.Destructor }
+            ) {
+                continue;
+            }
+            if (member is IMethodSymbol { IsOverride: false, DeclaringSyntaxReferences: [var declaration] } method
+                && declaration.GetSyntax() is MethodDeclarationSyntax { Body.Statements.Count: 0 }
+                && !type.AllInterfaces.Any(contract => contract.GetMembers(method.Name)
+                    .Any(candidate => SymbolEqualityComparer.Default.Equals(method, type.FindImplementationForInterfaceMember(candidate))))
+            ) {
+                continue;
+            }
+            if (member is IFieldSymbol { DeclaredAccessibility: Accessibility.Private } field
+                && field.GetAttributes().Length == 0 && !References(type, field).Any()
+            ) {
+                continue;
+            }
+            return;
+        }
+        Report(type, "ST-08 This type declares only static members. Use its actual static role or move the code to its owner.");
+    }
+
+    private void ValidateStorage(
         INamedTypeSymbol type,
         ISymbol? admitted
     ) {
+        ValidateAccessors(type);
         // Inspect storage once, including auto-property backing fields. A forwarding getter owns no slot.
         foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
         {
@@ -121,8 +143,6 @@ internal sealed class StaticOwnershipRule(
             {
                 stored = value;
             }
-            if (stored.TypeKind is not (TypeKind.Class or TypeKind.Interface)) continue;
-
             bool self = SymbolEqualityComparer.Default.Equals(stored, type);
             bool named = member.Name.Equals("instance", StringComparison.OrdinalIgnoreCase)
                          || member.Name.Equals("shared", StringComparison.OrdinalIgnoreCase)
@@ -132,11 +152,15 @@ internal sealed class StaticOwnershipRule(
             ));
             bool manager = stored.TypeKind == TypeKind.Class && stored.Name.EndsWith("Manager", StringComparison.Ordinal);
             if (manager
-                || named && (self || stored.SpecialType == SpecialType.None && stored.Locations.Any(static site => site.IsInSource))
-                || restricted && (self || StoresOwner(type, member, stored)) && !CreatesIndependentValues(type)
+                || named && stored.TypeKind is TypeKind.Class or TypeKind.Interface
+                   && (self || stored.SpecialType == SpecialType.None && stored.Locations.Any(static site => site.IsInSource))
+                || restricted && stored.TypeKind is TypeKind.Class or TypeKind.Interface
+                   && (self || StoresOwner(type, member, stored)) && !CreatesIndependentValues(type)
             ) {
-                Report(member, "Static singleton storage requires a process XxxManager with a declared lifetime.");
+                Report(member, "MG-01 Static singleton storage requires a process XxxManager with a declared lifetime.");
+                continue;
             }
+            ValidateRetainedValue(type, field, member, stored);
         }
     }
 
@@ -207,7 +231,7 @@ internal sealed class StaticOwnershipRule(
                                                || type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer)
                           ? "Static readonly storage with a potentially mutable referent"
                           : "Static storage";
-        Report(field, $"{reason} ({type}) requires an instance owner.");
+        Report(field, $"{(ambient ? "SS-07" : "SS-02")} {reason} ({type}) requires an instance owner.");
     }
 
     private bool IsType(
@@ -225,11 +249,11 @@ internal sealed class StaticOwnershipRule(
         if (!type.IsSealed || type.IsGenericType || type.TypeKind != TypeKind.Class || type.IsRecord
             || type.InstanceConstructors.Any(static constructor => constructor.DeclaredAccessibility != Accessibility.Private)
         ) {
-            Report(type, "A manager must be a sealed, non-generic class with private construction.");
+            Report(type, "MG-03 A manager must be a sealed, non-generic class with private construction.");
         }
         if (declarations.Length != 1 || declarations[0].scope is not ("process" or "shell" or "project" or "session" or "world"))
         {
-            Report(type, "Declare one XML lifetime scope (process, shell, project, session or world) and lifecycle tests.");
+            Report(type, "MG-05 Declare one XML lifetime scope (process, shell, project, session or world) and lifecycle tests.");
             return null;
         }
         (string scope, string tests) = declarations[0];
@@ -239,7 +263,7 @@ internal sealed class StaticOwnershipRule(
         ) {
             Report(
                 type,
-                $"Lifetime '{scope}' requires one declared xUnit lifecycle test class for registration, isolation and retirement: '{tests}'."
+                $"MG-05 Lifetime '{scope}' requires one declared xUnit lifecycle test class for registration and retirement: '{tests}'."
             );
         }
         if (scope != "process") return null;
@@ -277,13 +301,13 @@ internal sealed class StaticOwnershipRule(
                 }
                 if (admitted?.SyntaxTree != site.SyntaxTree || admitted.Span != site.Span)
                 {
-                    Report(type, "Duplicate or unguarded process singleton construction.", site.GetLocation());
+                    Report(type, "MG-03 Duplicate or unguarded process singleton construction.", site.GetLocation());
                 }
             }
         }
         if (admitted is not null) return owner;
 
-        Report(type, "Process lifetime requires one readonly instance or a guarded process registration.");
+        Report(type, "MG-03 Process lifetime requires one readonly instance or a guarded process registration.");
         return null;
     }
 

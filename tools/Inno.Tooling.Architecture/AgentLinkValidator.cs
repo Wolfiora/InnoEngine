@@ -29,7 +29,7 @@ internal sealed class AgentLinkValidator
         var anchors = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         string location = Path.Combine(root, contentRoot);
         string records = Path.GetFullPath(Path.Combine(root, HISTORICAL_RECORDS)) + Path.DirectorySeparatorChar;
-        foreach (string page in File.Exists(location) ? [location] : RepositorySourceInventory.Files(location, "*.md"))
+        foreach (string page in File.Exists(location) ? [location] : new RepositorySourceInventory(location).Files("*.md"))
         {
             if (Path.GetFullPath(page).StartsWith(records, StringComparison.Ordinal))
             {

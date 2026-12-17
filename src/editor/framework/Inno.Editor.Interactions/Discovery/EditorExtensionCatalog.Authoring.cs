@@ -50,6 +50,15 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             throw new InvalidOperationException("Settings require the host settings service.");
         }
         IGenerationChange? settings = projection?.Prepare(manifest.settings.Select(item => (item, Resolve(item.field))).ToArray());
+        IProjectSettingProjection? settingsProjection = snapshot.localModules
+            .Select(item => item.module)
+            .OfType<IProjectSettingProjection>()
+            .SingleOrDefault();
+        IGenerationChange? projectSettings = settingsProjection?.Prepare(
+            manifest.types.Where(item => item.settingID is not null && item.editorSections is { Length: > 0 })
+                .Select(item => (item.settingID!, item.id, item.defaults, item.editorSections!))
+                .ToArray()
+        );
         ActionRegistration[] actions = ProjectActions(snapshot, session, manifest);
         QueryRegistration[] textQueries = ProjectQueries(snapshot, session, manifest);
         var languages = new Dictionary<string, TextLanguageRegistration>(StringComparer.Ordinal);
@@ -146,6 +155,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             textQueries,
             handlers,
             settings,
+            projectSettings,
             inspectors
         );
     }
@@ -173,6 +183,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         QueryRegistration[] queries,
         EditorHistory.HandlerUpdate handlers,
         IGenerationChange? settings,
+        IGenerationChange? projectSettings,
         Dictionary<Guid, AuthoringInspector[]> inspectors
     ) : IGenerationChange
     {
@@ -191,6 +202,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         public void PrepareForActivation()
         {
             settings?.PrepareForActivation();
+            projectSettings?.PrepareForActivation();
             if (catalog.m_active != snapshot || snapshot.panels != m_previous)
             {
                 throw new InvalidOperationException("The workbench changed during authoring preparation.");
@@ -205,6 +217,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             m_transition = true;
             handlers.Activate();
             settings?.Apply();
+            projectSettings?.Apply();
             catalog.m_dataInspectors = inspectors;
             if (m_previousModules.Length > snapshot.localModules.Length)
             {
@@ -245,6 +258,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         public void Complete()
         {
             settings?.Complete();
+            projectSettings?.Complete();
             handlers.Complete();
             catalog.m_interactions.CompleteGenerationTransition();
             foreach (ModuleRegistration registration in snapshot.localModules)
@@ -273,6 +287,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
             Detach(panels);
             Stop(modules);
             catalog.m_dataInspectors = m_inspectors;
+            projectSettings?.RollbackStructure();
             settings?.RollbackStructure();
             handlers.Rollback();
             if (m_transition)
@@ -284,6 +299,7 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
         /// <inheritdoc/>
         public void RestorePreviousState()
         {
+            projectSettings?.RestorePreviousState();
             settings?.RestorePreviousState();
             catalog.NotifyExtensionsChanged();
         }
@@ -322,8 +338,12 @@ internal sealed partial class EditorExtensionCatalog : IEditorAuthoringProjectio
     ) : EditorContentPanel
     {
         /// <inheritdoc/>
+        protected override bool refreshOnSelectionChange => declaration.assetEditorTypeID != Guid.Empty;
+
+        /// <inheritdoc/>
         protected override void BuildContent(EditorContext context)
         {
+            ui.assetEditorTypeID = declaration.assetEditorTypeID;
             if (declaration.preview is { } preview)
             {
                 EditorActionRequest request = factory!.CreatePreview(context, preview.initializer, preview.initialState, preview.paused);

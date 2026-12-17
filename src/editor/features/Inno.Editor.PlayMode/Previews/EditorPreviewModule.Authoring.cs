@@ -24,6 +24,7 @@ internal sealed partial class EditorPreviewModule : IEditorPreviewPanelFactory
 
     private void RetireForReload(bool synchronous)
     {
+        RetireDocuments();
         // Requests waiting for their first compilation have no generation to retire.
         // ResumeStarts revalidates the source, cancellation and Play state after publication.
         foreach (Preview preview in m_previews.Values.ToArray())

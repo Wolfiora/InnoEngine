@@ -5,22 +5,23 @@ namespace Inno.Rendering.Shaders.Native.Tests;
 
 internal sealed class NodeRegistryProbe : IShaderNodeCompiler, IDisposable
 {
-    internal static int created;
-    internal static int disposed;
-    internal static bool conflict;
-    private readonly string m_id;
+    private RegistryObservations? m_observations;
 
-    public NodeRegistryProbe()
-    {
-        created++;
-        m_id = conflict ? "inno.shader.constant" : "tests.registry.node";
-    }
-
-    public string definitionID => m_id;
+    public string definitionID { get; private set; } = "tests.registry.node";
 
     public IReadOnlyList<ShaderNodePort> GetPorts(ShaderNodeDescriptionContext context) => [];
 
     public IReadOnlyDictionary<string, ShaderIrValue> Lower(ShaderNodeLoweringContext context) => new Dictionary<string, ShaderIrValue>();
 
-    public void Dispose() => disposed++;
+    public void Dispose()
+    {
+        if (m_observations is { } observations) observations.disposed++;
+    }
+
+    internal void Bind(RegistryObservations observations)
+    {
+        m_observations = observations;
+        observations.created++;
+        if (observations.conflict) definitionID = "inno.shader.constant";
+    }
 }

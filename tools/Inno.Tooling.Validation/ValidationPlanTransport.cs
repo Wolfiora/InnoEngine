@@ -9,15 +9,39 @@ using Inno.Build.Toolchains;
 
 namespace Inno.Tooling.Validation;
 
-internal sealed class ValidationPlanTransport
-{
-    private ValidationPlanTransport() {}
+internal sealed class ValidationPlanTransport(
+    string root,
+    string dotnet
+) {
+    private readonly KeyValuePair<string, string>[] m_locations = Locations(root, dotnet);
+
+    internal string Logical(string value)
+    {
+        foreach (KeyValuePair<string, string> location in m_locations)
+        {
+            foreach (string path in new[]
+            {
+                location.Value,
+                location.Value.Replace('\\', '/')
+            }.Distinct(StringComparer.Ordinal)
+            ) {
+                value = Regex.Replace(
+                    value,
+                    Regex.Escape(path) + "(?=$|[/\\\\;])",
+                    _ => location.Key,
+                    OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None
+                );
+            }
+        }
+        return value;
+    }
 
     internal static byte[] Write(ValidationPlan plan)
     {
+        var transport = new ValidationPlanTransport(plan.root, plan.dotnet);
         JsonNode document = JsonSerializer.SerializeToNode(plan)!;
         return JsonSerializer.SerializeToUtf8Bytes(
-            Rewrite(document, Locations(plan.root, plan.dotnet), bind: false),
+            Rewrite(document, transport.Logical),
             new JsonSerializerOptions { WriteIndented = true }
         );
     }
@@ -33,15 +57,45 @@ internal sealed class ValidationPlanTransport
         {
             throw new InvalidDataException("A validation plan must declare a logical workspace binding.");
         }
-        return Rewrite(document, Locations(root, dotnet), bind: true).Deserialize<ValidationPlan>()
+        var transport = new ValidationPlanTransport(root, dotnet);
+        return Rewrite(document, transport.Physical).Deserialize<ValidationPlan>()
                ?? throw new InvalidDataException("The portable validation plan could not be bound.");
     }
 
-    internal static string Logical(
-        string root,
-        string dotnet,
-        string value
-    ) => Replace(value, Locations(root, dotnet), bind: false);
+    private string Physical(string value)
+    {
+        foreach (KeyValuePair<string, string> location in m_locations)
+        {
+            value = value.Replace(location.Key, location.Value, StringComparison.Ordinal);
+        }
+        return value;
+    }
+
+    private static JsonNode Rewrite(
+        JsonNode node,
+        Func<string, string> replace
+    ) {
+        if (node is JsonObject record)
+        {
+            return new JsonObject(
+                record.Select(
+                    pair => new KeyValuePair<string, JsonNode?>(
+                        replace(pair.Key),
+                        pair.Value is null ? null : Rewrite(pair.Value, replace)
+                    )
+                )
+            );
+        }
+        if (node is JsonArray array)
+        {
+            return new JsonArray(array.Select(value => value is null ? null : Rewrite(value, replace)).ToArray());
+        }
+        if (node is JsonValue value && value.TryGetValue(out string? text))
+        {
+            return JsonValue.Create(replace(text))!;
+        }
+        return node.DeepClone();
+    }
 
     private static KeyValuePair<string, string>[] Locations(
         string root,
@@ -56,64 +110,5 @@ internal sealed class ValidationPlanTransport
             ["${dotnet}"] = Path.GetDirectoryName(Path.GetFullPath(host))!,
             ["${nuget}"] = Path.GetFullPath(nuget)
         }.OrderByDescending(static pair => pair.Value.Length).ToArray();
-    }
-
-    private static JsonNode Rewrite(
-        JsonNode node,
-        KeyValuePair<string, string>[] locations,
-        bool bind
-    ) {
-        if (node is JsonObject record)
-        {
-            return new JsonObject(
-                record.Select(
-                    pair => new KeyValuePair<string, JsonNode?>(
-                        Replace(pair.Key, locations, bind),
-                        pair.Value is null ? null : Rewrite(pair.Value, locations, bind)
-                    )
-                )
-            );
-        }
-        if (node is JsonArray array)
-        {
-            return new JsonArray(array.Select(value => value is null ? null : Rewrite(value, locations, bind)).ToArray());
-        }
-        if (node is JsonValue value && value.TryGetValue(out string? text))
-        {
-            return JsonValue.Create(Replace(text, locations, bind))!;
-        }
-        return node.DeepClone();
-    }
-
-    private static string Replace(
-        string value,
-        KeyValuePair<string, string>[] locations,
-        bool bind
-    ) {
-        foreach (KeyValuePair<string, string> location in locations)
-        {
-            if (bind)
-            {
-                value = value.Replace(location.Key, location.Value, StringComparison.Ordinal);
-            }
-            else
-            {
-                foreach (string path in new[]
-                {
-                    location.Value,
-                    location.Value.Replace('\\', '/')
-                }.Distinct(StringComparer.Ordinal)
-                ) {
-                    value = Regex.Replace(
-                        value,
-                        Regex.Escape(path) + "(?=$|[/\\\\;])",
-                        _ => location.Key,
-                        OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None
-                    );
-                }
-            }
-        }
-
-        return value;
     }
 }

@@ -56,6 +56,7 @@ internal sealed class EditorExecutionEntry
                 () => audio.CreateDevice(AudioBackendID.miniAudio, default),
                 settings
             ),
+            createUI: DefaultAdapterCatalog.CreateStandardUIBackend,
             cancellationToken: cancellationToken
         );
         return 0;

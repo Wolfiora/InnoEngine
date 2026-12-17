@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using Inno.Core.Events;
 
@@ -8,8 +9,6 @@ namespace Inno.Editor.Interactions;
 internal sealed class EditorEventJournal : IEditorEvents
 {
     internal const int CAPACITY = 4096;
-
-    private static readonly IReadOnlyDictionary<string, string> EMPTY = new Dictionary<string, string>();
 
     private readonly Queue<EditorEventRecord> m_records = new();
     private readonly object m_sync = new();
@@ -69,9 +68,9 @@ internal sealed class EditorEventJournal : IEditorEvents
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(status);
-        IReadOnlyDictionary<string, string> copy = values is null || values.Count == 0
-            ? EMPTY
-            : values.ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.Ordinal);
+        ReadOnlyDictionary<string, string> copy = values is null || values.Count == 0
+                                                  ? ReadOnlyDictionary<string, string>.Empty
+                                                  : new Dictionary<string, string>(values, StringComparer.Ordinal).AsReadOnly();
         lock (m_sync)
         {
             var record = new EditorEventRecord(++m_latest, kind, DateTime.UtcNow, name, status, copy);

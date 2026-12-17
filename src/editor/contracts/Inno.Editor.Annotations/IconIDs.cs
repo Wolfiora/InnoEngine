@@ -3,7 +3,7 @@ namespace Inno.Editor.Annotations;
 /// <summary>
 /// Stable identifiers for built-in editor icons.
 /// </summary>
-public sealed class IconIDs
+public static class IconIDs
 {
     /// <summary>
     /// The generic file icon ID.
@@ -389,6 +389,4 @@ public sealed class IconIDs
     /// The redo icon ID.
     /// </summary>
     public const string REDO = "inno:redo";
-
-    private IconIDs() {}
 }

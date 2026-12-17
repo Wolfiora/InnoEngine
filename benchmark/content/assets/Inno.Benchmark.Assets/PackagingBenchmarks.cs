@@ -1,9 +1,6 @@
-using System.IO;
-using System.Linq;
 using BenchmarkDotNet.Attributes;
 using Inno.Assets.Pipeline;
 using Inno.Benchmark.AssetFixtures;
-using Inno.Benchmark.Runner;
 
 namespace Inno.Benchmark.Assets;
 
@@ -31,7 +28,7 @@ public class PackagingBenchmarks
         m_workspace = new AssetWorkspace(assetCount);
         m_pipeline = m_workspace.CreatePipeline();
         m_workspace.LoadAll(m_pipeline);
-        m_output = Path.Combine(m_workspace.root, "Deploy");
+        m_output = m_workspace.deploymentRoot;
     }
 
     [GlobalCleanup]
@@ -42,7 +39,7 @@ public class PackagingBenchmarks
     }
 
     [IterationSetup]
-    public void ClearOutput() => BenchmarkPaths.Delete(m_output);
+    public void ClearOutput() => m_workspace.ClearDeployment();
 
     [Benchmark(Description = "Deploy: ExportRuntimeArtifacts to empty content root")]
     public int Export() => m_pipeline.ExportRuntimeArtifacts(m_output).GetHashCode();
