@@ -10,6 +10,7 @@ using Microsoft.Build.Utilities;
 using Xunit;
 using Inno.Build.TaskHosting;
 using Inno.Build.Toolchains;
+using Inno.Core.IO;
 
 using AsyncTask = System.Threading.Tasks.Task;
 
@@ -104,6 +105,15 @@ public sealed class TaskHostPublicationTests : IDisposable
             File.WriteAllBytes(Path.Combine(m_root, "input", "Inno.Build.Tasks.dll"), [5, 6, 7, 8]);
             Assert.True(CreateTask().Execute());
             Assert.True(Directory.Exists(Path.GetDirectoryName(old.loadDirectory)!));
+            var loads = new BuildCachePublisher(Path.Combine(m_root, "loads"), BuildCacheArtifactRole.ProcessWorkingDirectory);
+            string previous = Path.GetDirectoryName(old.loadDirectory)!;
+            using (await FileLease.AcquireSharedAsync(previous + ".lock", TimeSpan.Zero))
+            {
+                loads.RetireExitedLoaders();
+                Assert.True(Directory.Exists(previous));
+            }
+            Assert.True(Directory.Exists(live.loadDirectory));
+            Assert.True(File.Exists(oldRuntime));
             await MaintainAsync();
             Assert.False(Directory.Exists(Path.GetDirectoryName(old.loadDirectory)!));
             Assert.True(File.Exists(oldRuntime));

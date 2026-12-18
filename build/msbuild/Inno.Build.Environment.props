@@ -18,8 +18,6 @@
     <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
       TaskName="Inno.Build.Tasks.PrepareProductNativeTask" Environment="DOTNET_HOST_PATH" />
     <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
-      TaskName="Inno.Build.TaskHosting.MaintainBuildCachesTask" />
-    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
       TaskName="Inno.Build.TaskHosting.PublishTaskHostTask" />
     <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
       TaskName="Inno.Build.TaskHosting.BuildTaskRuntimeTask" />

@@ -225,20 +225,11 @@ public sealed class ProcessOwnedDirectory : IDisposable
         string ownerPath = paths.RequireUnlinkedPath(root, Path.Combine(root, "owner.lock"));
         using FileLease owner = await FileLease.AcquireAsync(ownerPath, TimeSpan.FromSeconds(5), cancellationToken)
             .ConfigureAwait(false);
-        foreach (ProcessOwnedDirectoryDescriptor claim in ReadClaims(root, cancellationToken))
+        foreach (string record in Directory.EnumerateFiles(root, "*.work.json"))
         {
-            if (claim.ownerState != ProcessOwnerState.Exited)
-            {
-                continue;
-            }
-            using FileLease lease = await FileLease.AcquireAsync(
-                paths.RequireUnlinkedPath(root, claim.leasePath),
-                TimeSpan.Zero,
-                cancellationToken
-            ).ConfigureAwait(false);
-            Directory.Delete(paths.RequireUnlinkedPath(root, claim.directory), recursive: true);
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = TryRetireExitedUnderOwnership(root, record, cancellationToken);
         }
-        _ = RetireMetadataUnderOwnership(root, cancellationToken);
     }
 
     /// <summary>
@@ -391,6 +382,59 @@ public sealed class ProcessOwnedDirectory : IDisposable
     }
 
     /// <summary>
+    /// Tries to retire one explicitly claimed directory while the caller holds the exclusive root gate.
+    /// </summary>
+    /// <param name="root">
+    /// The absolute producer root whose owner.lock the caller owns.
+    /// </param>
+    /// <param name="record">
+    /// A claim in this root. Its identity must match its recorded child.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels before removal starts.
+    /// </param>
+    /// <returns>
+    /// True after removing the claim. A live or unverifiable owner retains the directory.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The claim does not match its location.
+    /// </exception>
+    /// <exception cref="TimeoutException">
+    /// A reader still holds the child lease.
+    /// </exception>
+    public static bool TryRetireExitedUnderOwnership(
+        string root,
+        string record,
+        CancellationToken cancellationToken = default
+    ) {
+        var paths = new PathBoundary();
+        Claim claim = ReadClaim(paths.RequireUnlinkedPath(root, record));
+        if (record != RecordPath(root, claim.directory))
+        {
+            throw new InvalidDataException("Temporary ownership has an inconsistent identity.");
+        }
+        if (QueryOwners(record, null) != ProcessOwnerState.Exited)
+        {
+            return false;
+        }
+        string path = paths.RequireUnlinkedPath(root, paths.Resolve(root, claim.directory));
+        string leaf = paths.RequireUnlinkedPath(root, path + ".work.lock");
+        using (FileLease.AcquireAsync(leaf, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult())
+        {
+            if (Directory.Exists(path))
+            {
+                foreach (string file in paths.EnumerateFiles(path))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        RemoveClaim(root, record, leaf);
+        return true;
+    }
+
+    /// <summary>
     /// Retires claims for absent payloads while the caller exclusively owns the persistent root gate.
     /// </summary>
     /// <param name="root">
@@ -434,15 +478,24 @@ public sealed class ProcessOwnedDirectory : IDisposable
             }
             string leaf = paths.RequireUnlinkedPath(root, path + ".work.lock");
             using (FileLease.AcquireAsync(leaf, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult()) { }
-            foreach (string marker in Directory.EnumerateFiles(root, Path.GetFileName(record) + ".*.process"))
-            {
-                File.Delete(paths.RequireUnlinkedPath(root, marker));
-            }
-            File.Delete(leaf);
-            File.Delete(record);
+            RemoveClaim(root, record, leaf);
             retired++;
         }
         return retired;
+    }
+
+    private static void RemoveClaim(
+        string root,
+        string record,
+        string leaf
+    ) {
+        var paths = new PathBoundary();
+        foreach (string marker in Directory.EnumerateFiles(root, Path.GetFileName(record) + ".*.process"))
+        {
+            File.Delete(paths.RequireUnlinkedPath(root, marker));
+        }
+        File.Delete(leaf);
+        File.Delete(record);
     }
 
     private static void RegisterProcess(

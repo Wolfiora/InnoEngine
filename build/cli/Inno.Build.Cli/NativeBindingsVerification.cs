@@ -23,7 +23,6 @@ namespace Inno.Build.Cli;
 internal sealed partial class NativeBindingsVerification
 {
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
-    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly DotNetSdkEnvironment m_dotNetSdkEnvironment = new();
     private readonly ProductNativeDeployment m_productNativeDeployment = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
@@ -39,7 +38,6 @@ internal sealed partial class NativeBindingsVerification
             return 0;
         }
 
-        string? successfulRoot = null;
         try
         {
             NativeVerificationOptions options = NativeVerificationOptions.Parse(args);
@@ -186,34 +184,12 @@ internal sealed partial class NativeBindingsVerification
                 + $"and {testProjects.Count} test projects passed."
             );
             Console.WriteLine($"[inno-bindings] Acceptance report: {reportPath}");
-            successfulRoot = repositoryRoot;
             return 0;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             Console.Error.WriteLine($"[inno-bindings] {exception.Message}");
             return 1;
-        }
-        finally
-        {
-            if (successfulRoot is not null)
-            {
-                try
-                {
-                    await m_buildMaintenanceApplication.CleanAsync(
-                        successfulRoot,
-                        new BuildCachePolicy(),
-                        false,
-                        false,
-                        null,
-                        CancellationToken.None
-                    ).ConfigureAwait(false);
-                }
-                catch (Exception failure)
-                {
-                    Console.Error.WriteLine($"Native verification passed; automatic cache maintenance was deferred: {failure.Message}");
-                }
-            }
         }
     }
 

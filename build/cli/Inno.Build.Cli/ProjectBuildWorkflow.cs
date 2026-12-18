@@ -15,7 +15,6 @@ namespace Inno.Build.Cli;
 internal sealed class ProjectBuildWorkflow
 {
     private readonly BuildComposition m_buildComposition = new();
-    private readonly BuildMaintenanceApplication m_buildMaintenanceApplication = new();
     private readonly StandardBuildEnvironment m_standardBuildEnvironment = new();
 
     internal async Task<int> RunAsync(
@@ -24,33 +23,6 @@ internal sealed class ProjectBuildWorkflow
     ) {
         BuildCommand command = BuildCommand.Parse(arguments);
         string engineRoot = BuildCommandContext.ResolveEngineRoot(command.engineRoot);
-        int exitCode = await ExecuteAsync(command, engineRoot, cancellationToken).ConfigureAwait(false);
-        if (exitCode == 0 && command.kind is BuildCommandKind.Game or BuildCommandKind.Plugin)
-        {
-            try
-            {
-                await m_buildMaintenanceApplication.CleanAsync(
-                    engineRoot,
-                    new BuildCachePolicy(),
-                    false,
-                    false,
-                    null,
-                    cancellationToken
-                ).ConfigureAwait(false);
-            }
-            catch (Exception failure)
-            {
-                Console.Error.WriteLine($"Project operation succeeded; automatic cache maintenance was deferred: {failure.Message}");
-            }
-        }
-        return exitCode;
-    }
-
-    private async Task<int> ExecuteAsync(
-        BuildCommand command,
-        string engineRoot,
-        CancellationToken cancellationToken
-    ) {
         if (command.kind is BuildCommandKind.Scripts or BuildCommandKind.ImportSample)
         {
             string dotnet = StandardBuildEnvironment.ResolveManagedHost(command.dotnetHost);

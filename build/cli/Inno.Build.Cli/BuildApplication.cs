@@ -90,6 +90,7 @@ public sealed partial class BuildApplication
                         "native-dependencies" => ["product", "release", "input", "output", "operation", "configurations"],
                         "support" => ["product"],
                         "editor" => ["clean"],
+                        "clean" when parsed.Require("scope") == "cache" => ["scope", "dry-run", "cache-time-seconds"],
                         "clean" => ["scope", "dry-run"],
                         "bindings" => ["product"],
                         "support-pack" => ["output", "archive"],
@@ -102,14 +103,10 @@ public sealed partial class BuildApplication
                         "target",
                         "tools-target",
                         "configuration",
-                        "cache-budget-gib",
-                        "cache-min-free-gib",
-                        "cache-time-seconds",
                         "native-dependencies",
                         ..specific
                     ]);
                     var context = new BuildCommandContext(parsed);
-                    var cleanCommand = new CleanCommand();
                     switch (command)
                     {
                         case "native-dependencies":
@@ -125,6 +122,7 @@ public sealed partial class BuildApplication
                             await editorBuildCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "clean":
+                            var cleanCommand = new CleanCommand();
                             await cleanCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "bindings":
@@ -139,22 +137,6 @@ public sealed partial class BuildApplication
                             var shaderCommand = new ShaderCommand();
                             await shaderCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
-                    }
-                    if (command is "support" or "editor" or "support-pack" or "bindings" or "shader")
-                    {
-                        try
-                        {
-                            await cleanCommand.CleanCachesAsync(
-                                context,
-                                parsed,
-                                automatic: true,
-                                cancellationToken
-                            ).ConfigureAwait(false);
-                        }
-                        catch (Exception cleanupFailure)
-                        {
-                            Console.Error.WriteLine($"Build succeeded; automatic cache cleanup was deferred: {cleanupFailure.Message}");
-                        }
                     }
                     return 0;
                 default:

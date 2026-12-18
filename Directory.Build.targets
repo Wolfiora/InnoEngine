@@ -18,13 +18,6 @@
     <SourceRoot Include="$(MSBuildThisFileDirectory)" />
   </ItemGroup>
 
-  <Target
-    Name="MaintainInnoRootBuildCaches"
-    AfterTargets="Build;Publish"
-    DependsOnTargets="PrepareInnoTaskPublisher"
-    Condition="'$(MSBuildProjectName)' == 'InnoEngine.Editor' and '$(DesignTimeBuild)' != 'true' and '$(InnoSuppressBuildMaintenance)' != 'true'">
-    <Inno.Build.TaskHosting.MaintainBuildCachesTask EngineRoot="$(MSBuildThisFileDirectory)" />
-  </Target>
   <!-- Only the binding owner consumes its selection as a compilation input. -->
   <Import Project="$(InnoNativeBindingSelection)" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(InnoNativeBindingSelection)' != '' and Exists('$(InnoNativeBindingSelection)')" />
   <Import Project="$(MSBuildThisFileDirectory)build/msbuild/Inno.Build.Tasks.targets" />

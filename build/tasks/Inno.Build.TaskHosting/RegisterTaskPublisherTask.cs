@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Build.Framework;
+using Inno.Build.Toolchains;
 using Inno.Core.IO;
 
 using BuildTask = Microsoft.Build.Utilities.Task;
@@ -51,12 +53,28 @@ public sealed class RegisterTaskPublisherTask : BuildTask
                 throw new InvalidOperationException("Publisher ownership must identify this task's actual private assembly.");
             }
             TaskRuntimePreparation.RegisterProcessOwner(directory);
+            RetireExitedLoaders(root);
+            RetireExitedLoaders(Path.Combine(Path.GetDirectoryName(root)!, "loads"));
             return true;
         }
         catch (Exception failure)
         {
             Log.LogErrorFromException(failure, showStackTrace: true);
             return false;
+        }
+    }
+
+    private void RetireExitedLoaders(string root)
+    {
+        try
+        {
+            new BuildCachePublisher(root, BuildCacheArtifactRole.ProcessWorkingDirectory).RetireExitedLoaders();
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidDataException
+                                        or JsonException or ArgumentException or InvalidOperationException or FormatException
+                                        or OverflowException)
+        {
+            Log.LogWarning("Private task directory retirement deferred for '{0}': {1}", root, failure.Message);
         }
     }
 }

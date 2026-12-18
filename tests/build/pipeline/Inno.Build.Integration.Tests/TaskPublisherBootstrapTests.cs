@@ -69,9 +69,13 @@ public sealed class TaskPublisherBootstrapTests
             }
             (string output, string binlog) first = await BuildAsync(root, restore: true);
             string firstOwner = Validate(first.output, first.binlog, 1);
+            string[] previous = Directory.GetDirectories(Path.Combine(root, "tasks", "publishers"))
+                .Concat(Directory.GetDirectories(Path.Combine(root, "tasks", "loads")))
+                .ToArray();
             (string output, string binlog) second = await BuildAsync(root, restore: false);
             string secondOwner = Validate(second.output, second.binlog, 0);
             Assert.NotEqual(firstOwner, secondOwner);
+            Assert.DoesNotContain(previous, Directory.Exists);
         }
         finally
         {

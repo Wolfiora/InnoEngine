@@ -2,6 +2,20 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Private build directory retirement and explicit cache cleanup
+
+Base `30191007de5ce6a0a2708e6bb392f3f7da4615e3`. Implementation and test tree before this record `ba630879696ab135fe28db86a5641c78acbeb379`.
+
+Ordinary builds no longer schedule global cache inventory, check the free-space threshold, or wait for the five-second maintenance budget. This covers the Editor MSBuild entry, CLI builds and Native verification. The old task, schedule, suppression switch and automatic budget flags were removed. Explicit `clean --scope cache` retains target selection, a time limit, dependency and reader protection and dry-run support. Shared artifacts remain until explicit cleanup.
+
+Each publisher registration attempts up to three retirements per private task root, inspecting at most 24 metadata files per root. Exclusive ownership and leaf leases are nonblocking. The operation checks process identities, including bootstrap claims, and retains busy or unverifiable directories. It does not traverse dependencies for deletion. This is opportunistic recovery on later builds. Backlogs can remain, especially while workers are alive.
+
+- Windows x64 Debug, SDK 10.0.402, six logical processors for .NET and NuGet audit disabled. A concurrent formatting correction changed a Native input during the first preparation. Publication was rejected and the failure log was retained. With final inputs the Editor rebuilt in 984.86 s during concurrent validation, including 615.33 s of Native preparation, with zero errors and warnings. This preparation is not a startup benchmark.
+- Independent PowerShell, unused environment change, CMD and fresh PowerShell builds took 17.27, 11.60, 12.00 and 11.39 s. The first incremental check took 9.17 s and the others took 4.23 to 4.55 s. Registration including retirement took 0.41 to 0.64 s per build. Private publishers went from 753 to 737 and loads from 326 to 310. Two simultaneous builds sharing the same Editor output finished in 13.96 and 18.11 s. All six reported current, reused the same runtime and retained output and receipt digests 87686CEBFC10 and 8E3F503549A7. None ran the product restore, compiler, shader or Native preparation tasks.
+- Strict source ownership covered 267 projects. All 11 changed C# sources passed style and XML checks after two formatting corrections. Focused test results were 34 cache and ownership, 40 build integration, 13 CLI, 28 Core IO and 4 publisher tests passed. Two Unix-only link tests were skipped on Windows. A solution clean exceeded its 60 s timeout under concurrent compilation. All three clean cases passed in isolation using the original timeout, with 18 s for the solution. The first failure is retained in `artifacts/perf-eval/finish10-tasks.log`.
+- The rebuilt Build CLI completed `clean --scope cache --dry-run` in 36.16 s with 1,135 candidates and zero bytes reclaimed. No full destructive cleanup was run.
+- The validation plan identified 353 checks across 266 owners. The complete matrix, compiled API validation, remote CI, non-Windows builds and Rider startup timing were not run in this pass.
+
 ## Editor output ownership and task environment contracts
 
 Base `b27d720a410a2cff9b4c4a72eb489ef107ef48d8`. Implementation and test tree before this record `4c5fda0458b7effd351d37d227649b92bc26cdbe`.
