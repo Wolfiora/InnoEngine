@@ -23,7 +23,7 @@
     <PropertyGroup>
       <_InnoCheckingDevelopment>true</_InnoCheckingDevelopment>
       <_InnoDevelopmentReceipt>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)development.receipt', '$(MSBuildProjectDirectory)'))</_InnoDevelopmentReceipt>
-      <_InnoDevelopmentRequest>$(MSBuildVersion);$(NETCoreSdkVersion);$(TargetFramework);$(Configuration);$(Platform);$(InnoProductBuildProperties);$(DefineConstants);$(LangVersion);$(Optimize);$(DebugType);$(Nullable);$(PathMap);$(CoreBuildDependsOn)</_InnoDevelopmentRequest>
+      <_InnoDevelopmentRequest>MSBuildVersion=$(MSBuildVersion);NETCoreSdkVersion=$(NETCoreSdkVersion);TargetFramework=$(TargetFramework);Configuration=$(Configuration);Platform=$(Platform);InnoProductBuildProperties=$(InnoProductBuildProperties);DefineConstants=$(DefineConstants);LangVersion=$(LangVersion);Optimize=$(Optimize);DebugType=$(DebugType);Nullable=$(Nullable);PathMap=$(PathMap);CoreBuildDependsOn=$(CoreBuildDependsOn)</_InnoDevelopmentRequest>
     </PropertyGroup>
     <ItemGroup>
       <FileWrites Include="$(_InnoDevelopmentReceipt);$(TargetDir)$(AssemblyName).product" />
@@ -31,15 +31,14 @@
     <Inno.Build.Tasks.CheckDevelopmentBuildTask EngineRoot="$(MSBuildThisFileDirectory)../../"
       TargetId="$(InnoDevelopmentTarget)" ProductId="editor" SdkDirectory="$(MSBuildToolsPath)" Assets="$(ProjectAssetsFile)"
       Receipt="$(_InnoDevelopmentReceipt)" AssemblyPath="$(TargetPath)" ProductLock="$(_EditorProductLock)" Request="$(_InnoDevelopmentRequest)">
-      <Output TaskParameter="Structure" PropertyName="_InnoDevelopmentStructure" />
-      <Output TaskParameter="Source" PropertyName="_InnoDevelopmentSource" />
+      <Output TaskParameter="Fingerprint" PropertyName="_InnoDevelopmentFingerprint" />
+      <Output TaskParameter="RestoreCurrent" PropertyName="_InnoDevelopmentRestoreCurrent" />
       <Output TaskParameter="Current" PropertyName="_InnoDevelopmentCurrent" />
       <Output TaskParameter="Selection" PropertyName="InnoNativeBindingSelection" />
       <Output TaskParameter="Deployment" PropertyName="_InnoDevelopmentDeployment" />
       <Output TaskParameter="Tools" PropertyName="InnoSelectedShaderTools" />
     </Inno.Build.Tasks.CheckDevelopmentBuildTask>
     <PropertyGroup>
-      <_InnoReusedProduct Condition="'$(InnoNativeBindingSelection)' != '' and '$(InnoSelectedShaderTools)' != ''">true</_InnoReusedProduct>
       <CoreBuildDependsOn Condition="'$(_InnoDevelopmentCurrent)' == 'true'">GetTargetPath</CoreBuildDependsOn>
     </PropertyGroup>
   </Target>
@@ -49,7 +48,7 @@
     <Inno.Build.Tasks.CheckDevelopmentBuildTask EngineRoot="$(MSBuildThisFileDirectory)../../"
       TargetId="$(InnoDevelopmentTarget)" ProductId="editor" SdkDirectory="$(MSBuildToolsPath)" Assets="$(ProjectAssetsFile)"
       Receipt="$(_InnoDevelopmentReceipt)" AssemblyPath="$(TargetPath)" ProductLock="$(_EditorProductLock)" Request="$(_InnoDevelopmentRequest)"
-      Complete="true" Structure="$(_InnoDevelopmentStructure)" Source="$(_InnoDevelopmentSource)"
+      Complete="true" Fingerprint="$(_InnoDevelopmentFingerprint)"
       Deployment="$(_InnoDevelopmentDeployment)" Selection="$(InnoNativeBindingSelection)" Tools="$(InnoSelectedShaderTools)" />
   </Target>
 </Project>

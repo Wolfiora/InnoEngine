@@ -272,7 +272,7 @@
     Name="RestoreProductTargetGraph"
     BeforeTargets="PrepareForBuild"
     DependsOnTargets="PrepareInnoTaskPublisher"
-    Condition="'$(InnoProductRestoreProject)' != '' and '$(DesignTimeBuild)' != 'true' and '$(InnoProductRestore)' != 'false' and '$(_InnoReusedProduct)' != 'true'">
+    Condition="'$(InnoProductRestoreProject)' != '' and '$(DesignTimeBuild)' != 'true' and '$(InnoProductRestore)' != 'false' and '$(_InnoDevelopmentRestoreCurrent)' != 'true'">
     <Inno.Build.TaskHosting.RestoreOwnedProjectTask
       Projects="$(InnoProductRestoreProject)"
       Properties="InnoNativeTarget=$(InnoNativeTarget);InnoToolTarget=$(InnoToolTarget);InnoProductBuildProperties=$(InnoProductBuildProperties);InnoProductRestore=false"

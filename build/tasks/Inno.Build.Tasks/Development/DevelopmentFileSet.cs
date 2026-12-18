@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Build.Toolchains;
 using Inno.Core.IO;
 using Inno.Core.Jobs;
 
@@ -61,6 +62,21 @@ internal sealed class DevelopmentFileSet
                 Add(item.FullName);
             }
         }
+    }
+
+    internal ManagedBuildProperties ReadProperties(CancellationToken cancellationToken)
+    {
+        var properties = new ManagedBuildProperties();
+        foreach (string path in m_files)
+        {
+            if (Path.GetExtension(path).ToLowerInvariant() is ".props" or ".targets" or ".csproj" or ".proj"
+                or ".user" or ".rsp" or ".config"
+            ) {
+                cancellationToken.ThrowIfCancellationRequested();
+                properties.Include(path);
+            }
+        }
+        return properties;
     }
 
     internal string Capture(CancellationToken cancellationToken)

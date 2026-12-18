@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using Inno.Build.Toolchains;
@@ -15,6 +16,7 @@ internal sealed class DevelopmentBuildInputs
 {
     private readonly PathBoundary m_paths = new();
     private readonly DevelopmentFileSet m_structure;
+    private readonly DevelopmentFileSet m_native;
     private readonly DevelopmentFileSet m_source;
     private readonly string m_root;
 
@@ -24,6 +26,7 @@ internal sealed class DevelopmentBuildInputs
     ) {
         m_root = root;
         m_structure = new DevelopmentFileSet(revisions, root);
+        m_native = new DevelopmentFileSet(revisions, root);
         m_source = new DevelopmentFileSet(revisions, root);
     }
 
@@ -31,12 +34,12 @@ internal sealed class DevelopmentBuildInputs
         string sdk,
         string assets,
         string target,
-        IEnumerable<string> properties
+        string assembly,
+        string product
     ) {
-        foreach (string value in properties)
-        {
-            m_structure.Declare(value);
-        }
+        m_structure.Declare(assembly);
+        m_structure.Declare(target);
+        m_structure.Declare(product);
         foreach (string directory in new[] { "src", "entry", "backends", "platforms", "assets", "build" })
         {
             m_structure.Include(Path.Combine(m_root, directory), directory is "src" or "backends" ? m_source : m_structure);
@@ -75,17 +78,29 @@ internal sealed class DevelopmentBuildInputs
         IReadOnlyList<NativeBuildRecipe> recipes = plan.CreateRecipes(context);
         foreach (string declaration in tools.declarations.Concat(recipes.SelectMany(static recipe => recipe.declarations)))
         {
-            m_structure.Declare("native/" + declaration);
+            m_native.Declare(declaration);
         }
         foreach (string path in ProductNativePreparation.EnumerateInputs(context, recipes, cancellationToken))
         {
-            m_structure.Add(path);
+            m_native.Add(path);
         }
     }
 
-    internal string Structure(CancellationToken cancellationToken) => m_structure.Capture(cancellationToken);
-
-    internal string Source(CancellationToken cancellationToken) => m_source.Capture(cancellationToken);
+    internal DevelopmentBuildIdentity Capture(
+        string[] request,
+        IEnumerable<KeyValuePair<string, string>> globals,
+        CancellationToken cancellationToken
+    ) {
+        ManagedBuildProperties dependencies = m_structure.ReadProperties(cancellationToken);
+        return new DevelopmentBuildIdentity(
+            m_structure.Capture(cancellationToken),
+            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request))),
+            dependencies.Capture(globals),
+            dependencies.CaptureEnvironment(),
+            m_native.Capture(cancellationToken),
+            m_source.Capture(cancellationToken)
+        );
+    }
 
     private void AddRestore(
         string assets,

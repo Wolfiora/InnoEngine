@@ -9,8 +9,7 @@ using Inno.Core.IO;
 namespace Inno.Build.Tasks;
 
 internal sealed record DevelopmentBuildReceipt(
-    string structure,
-    string source,
+    DevelopmentBuildIdentity inputs,
     string outputs,
     string selection,
     string tools,
@@ -59,6 +58,9 @@ internal sealed record DevelopmentBuildReceipt(
         {
             return null;
         }
-        return JsonSerializer.Deserialize<DevelopmentBuildReceipt>(bytes.AsSpan(offset));
+        DevelopmentBuildReceipt? receipt = JsonSerializer.Deserialize<DevelopmentBuildReceipt>(bytes.AsSpan(offset));
+        return receipt is { inputs: not null, outputs.Length: > 0, selection.Length: > 0, tools.Length: > 0, deployment.Length: > 0 }
+               ? receipt
+               : null;
     }
 }

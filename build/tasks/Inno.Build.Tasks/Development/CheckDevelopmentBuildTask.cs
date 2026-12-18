@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -83,16 +82,16 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
     public bool Complete { get; set; }
 
     /// <summary>
-    /// Gets or sets the initial structural input identity.
+    /// Gets or sets the complete input identity captured before the build.
     /// </summary>
     [Output]
-    public string Structure { get; set; } = string.Empty;
+    public string Fingerprint { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the initial managed and shader input identity.
+    /// Gets whether the owned restore graph remains valid independently of Native preparation.
     /// </summary>
     [Output]
-    public string Source { get; set; } = string.Empty;
+    public bool RestoreCurrent { get; private set; }
 
     /// <summary>
     /// Gets or sets the product-owned binding selection.
@@ -176,7 +175,7 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
                 )
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT unavailable: {0}", error.GetBaseException().Message);
+                    Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT unavailable: {0}", error.GetBaseException().GetType().Name);
                 }
             }
             if (!Complete && !Current)
@@ -228,21 +227,20 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
             provider.ResolveAsync(context, execution.host, TargetId, cancellationToken).AsTask().GetAwaiter().GetResult()
         );
         var inputs = new DevelopmentBuildInputs(revisions, root);
-        inputs.AddProject(SdkDirectory, Assets, TargetId, Properties());
+        inputs.AddProject(SdkDirectory, Assets, TargetId, AssemblyPath, ProductId);
         inputs.AddNative(context, distribution.ResolveNativeProduct(TargetId, ProductId).plan, cancellationToken);
-        string structure = inputs.Structure(cancellationToken);
-        string source = inputs.Source(cancellationToken);
+        DevelopmentBuildIdentity identity = inputs.Capture(Request, ((IBuildEngine6)BuildEngine).GetGlobalProperties(), cancellationToken);
+        string fingerprint = identity.Fingerprint();
         string output = Path.GetDirectoryName(AssemblyPath)!;
-        Log.LogMessage(MessageImportance.Normal, "INNO-DEVELOPMENT inputs {0} {1}", structure, source);
         if (Complete)
         {
-            if (structure == Structure && source == Source && File.Exists(AssemblyPath)
+            if (fingerprint == Fingerprint && File.Exists(AssemblyPath)
                 && Selection.Length != 0 && Tools.Length != 0 && Deployment.Length != 0
             ) {
-                var receipt = new DevelopmentBuildReceipt(structure, source, string.Empty, Selection, Tools, Deployment);
+                var receipt = new DevelopmentBuildReceipt(identity, string.Empty, Selection, Tools, Deployment);
                 string outputs = receipt.CaptureOutputs(revisions, root, output, cancellationToken);
                 (receipt with { outputs = outputs }).Write(Receipt, cancellationToken);
-                Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT recorded {0}", structure);
+                Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT recorded {0}", fingerprint);
             }
             else
             {
@@ -250,49 +248,37 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
             }
             return;
         }
-        Structure = structure;
-        Source = source;
+        Fingerprint = fingerprint;
         DevelopmentBuildReceipt? previous = DevelopmentBuildReceipt.Read(Receipt);
-        if (previous is null || previous.structure != structure || !File.Exists(AssemblyPath))
+        if (previous is null)
         {
-            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT full {0}", structure);
+            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT full: missing or invalid receipt");
             return;
         }
-        if (previous.outputs != previous.CaptureOutputs(revisions, root, output, cancellationToken))
+        DevelopmentBuildIdentity recorded = previous.inputs;
+        if (identity != recorded)
+        {
+            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT changed: {0}", string.Join(", ", identity.Changes(recorded)));
+        }
+        if (identity.project != recorded.project || identity.request != recorded.request
+            || identity.globals != recorded.globals || identity.environment != recorded.environment
+        ) {
+            return;
+        }
+        if (!File.Exists(AssemblyPath) || previous.outputs != previous.CaptureOutputs(revisions, root, output, cancellationToken))
         {
             Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT changed outputs");
+            return;
+        }
+        RestoreCurrent = true;
+        if (identity.native != recorded.native)
+        {
             return;
         }
         Selection = previous.selection;
         Tools = previous.tools;
         Deployment = previous.deployment;
-        Current = source == previous.source;
+        Current = identity.source == recorded.source;
         Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT {0}", Current ? "current" : "source changes");
-    }
-
-    private IEnumerable<string> Properties()
-    {
-        yield return AssemblyPath;
-        yield return TargetId;
-        yield return ProductId;
-        foreach (string property in Request)
-        {
-            yield return "request/" + property;
-        }
-        foreach (KeyValuePair<string, string> property in ((IBuildEngine6)BuildEngine).GetGlobalProperties())
-        {
-            if (property.Key != "InnoTaskBootstrapOwner")
-            {
-                yield return "global/" + property.Key + "=" + property.Value;
-            }
-        }
-        foreach (DictionaryEntry variable in Environment.GetEnvironmentVariables())
-        {
-            // The CLI creates a different telemetry correlation ID on every invocation.
-            if (!string.Equals((string)variable.Key, "DOTNET_CLI_TELEMETRY_SESSIONID", StringComparison.OrdinalIgnoreCase))
-            {
-                yield return "environment/" + variable.Key + "=" + variable.Value;
-            }
-        }
     }
 }

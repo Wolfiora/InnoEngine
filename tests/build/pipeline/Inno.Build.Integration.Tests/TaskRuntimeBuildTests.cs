@@ -32,6 +32,25 @@ public sealed class TaskRuntimeBuildTests : IDisposable
         File.WriteAllText(Path.Combine(m_root, "Inno.Build.Tasks.dll"), "prepared-runtime");
     }
 
+    [Fact]
+    public void OnlyConsumedGlobalPropertiesChangeTheRuntime()
+    {
+        File.WriteAllText(Path.Combine(m_root, "inputs.props"), """
+            <Project><Target Name="Configure" Condition="'$(FeatureSwitch)' == 'true'" /></Project>
+            """);
+        File.WriteAllText(m_project, """
+            <Project><Import Project="inputs.props" /><ItemGroup><Compile Include="source.cs" /></ItemGroup></Project>
+            """);
+        var engine = new RecordingEngine(static () => true);
+        foreach (string property in new[] { "TerminalLabel=one", "TerminalLabel=two", "FeatureSwitch=true" })
+        {
+            BuildTaskRuntimeTask task = CreateTask(engine);
+            task.Properties = [..task.Properties, property];
+            Assert.True(task.Execute(), string.Join("\n", engine.errors));
+            Assert.Equal(property == "FeatureSwitch=true" ? 2 : 1, engine.builds);
+        }
+    }
+
     public void Dispose() => Directory.Delete(m_root, recursive: true);
 
     /// <summary>

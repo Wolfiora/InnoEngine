@@ -10,6 +10,7 @@ using System.Threading;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Graph;
+using Inno.Build.Toolchains;
 using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
@@ -37,17 +38,25 @@ internal sealed class TaskRuntimeRequestKey
         var inputs = new HashSet<string>(paths);
         List<TaskRuntimeRestoreRequest> restoreRequests = [];
         List<string> declarations = [project, artifacts, string.Join(";", targets)];
-        // Execution ownership reaches nested tool builds, but is not a compiler input itself.
-        // Evaluated source, imports and compiler properties below still capture any derived behavior.
-        declarations.AddRange(
-            globals.Where(static entry => IsInputProperty(entry.Key))
-                .OrderBy(static entry => entry.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(static entry => entry.Key + "=" + entry.Value)
-        );
-        foreach (ProjectGraphNode node in graph.ProjectNodes.OrderBy(static node => node.ProjectInstance.FullPath, paths))
+        var dependencies = new ManagedBuildProperties();
+        ProjectInstance[] instances = graph.ProjectNodes.Select(static node => node.ProjectInstance)
+            .OrderBy(static instance => instance.FullPath, paths)
+            .ToArray();
+        foreach (ProjectInstance instance in instances)
+        {
+            foreach (string path in instance.ImportPaths.Prepend(instance.FullPath))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (inputs.Add(path))
+                {
+                    dependencies.Include(path);
+                }
+            }
+        }
+        declarations.Add(dependencies.CaptureEnvironment());
+        foreach (ProjectInstance instance in instances)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ProjectInstance instance = node.ProjectInstance;
             foreach (ProjectItemInstance item in instance.GetItems("InnoBuildInputRestoreProject"))
             {
                 string restoreProject = Path.GetFullPath(item.EvaluatedInclude, Path.GetDirectoryName(instance.FullPath)!);
@@ -79,17 +88,11 @@ internal sealed class TaskRuntimeRequestKey
                     )
                 );
             }
-            inputs.Add(instance.FullPath);
-            foreach (string import in instance.ImportPaths)
-            {
-                inputs.Add(import);
-            }
             needsRestore |= !m_taskRuntimePackageInputs.Collect(instance, inputs, cancellationToken);
-            declarations.AddRange(
-                instance.GlobalProperties.Where(static entry => IsInputProperty(entry.Key))
-                    .OrderBy(static entry => entry.Key, StringComparer.OrdinalIgnoreCase)
-                    .Select(entry => instance.FullPath + "|" + entry.Key + "=" + entry.Value)
-            );
+            // Ownership is forwarded unchanged. Any derived compiler settings are captured below.
+            IEnumerable<KeyValuePair<string, string>> propertiesForBuild = instance.GlobalProperties
+                .Where(static entry => !entry.Key.Equals("InnoTaskBootstrapOwner", StringComparison.OrdinalIgnoreCase));
+            declarations.Add(instance.FullPath + "|globals=" + dependencies.Capture(propertiesForBuild));
             foreach (string property in new[]
             {
                 "TargetFramework",
@@ -187,7 +190,4 @@ internal sealed class TaskRuntimeRequestKey
             restoreRequests.AsReadOnly()
         );
     }
-
-    private static bool IsInputProperty(string name)
-        => !string.Equals(name, "InnoTaskBootstrapOwner", StringComparison.OrdinalIgnoreCase);
 }
