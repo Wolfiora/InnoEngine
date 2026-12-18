@@ -9,6 +9,7 @@
     <InnoToolTarget Condition="'$(InnoToolTarget)' == ''">$(InnoDevelopmentTarget)</InnoToolTarget>
     <InnoProductBuildProperties Condition="'$(InnoProductBuildProperties)' == ''">$(InnoDevelopmentEditorBuildProperties)</InnoProductBuildProperties>
     <InnoProductRestoreProject Condition="'$(InnoDevelopmentEditorProject)' != ''">$(MSBuildProjectFullPath)</InnoProductRestoreProject>
+    <InnoBindingSelectionDependsOn>SelectDevelopmentEditorBindings</InnoBindingSelectionDependsOn>
     <OutputType>Exe</OutputType>
     <AssemblyName>InnoEngine.Editor</AssemblyName>
     <RootNamespace>InnoEngine.Editor</RootNamespace>
@@ -48,6 +49,27 @@
       <AdditionalProperties>BuildProjectReferences=true;BuildingInsideVisualStudio=false</AdditionalProperties>
     </ProjectReference>
   </ItemDefinitionGroup>
+
+  <!-- Restore the complete entry graph once. The platform still owns its native files and the
+       selection used by both the direct adapter references and the platform's dependencies. -->
+  <Target
+    Name="SelectDevelopmentEditorBindings"
+    DependsOnTargets="ValidateDevelopmentHost;RestoreProductTargetGraph"
+    Condition="'$(DesignTimeBuild)' != 'true' and '$(InnoDevelopmentEditorProject)' != ''">
+    <MSBuild
+      Condition="'$(InnoNativeBindingSelection)' == '' and '$(InnoPrepareProductNative)' != 'false'"
+      Projects="$(InnoDevelopmentEditorProject)"
+      Targets="PrepareProductNativeDeployment"
+      Properties="$(InnoProductReferenceProperties);Configuration=$(Configuration);InnoTaskBootstrapOwner=$(InnoTaskBootstrapOwner);BuildProjectReferences=true;BuildingInsideVisualStudio=false">
+      <Output TaskParameter="TargetOutputs" ItemName="_EditorBindingSelection" />
+    </MSBuild>
+    <PropertyGroup Condition="'$(InnoNativeBindingSelection)' == ''">
+      <InnoNativeBindingSelection>@(_EditorBindingSelection)</InnoNativeBindingSelection>
+    </PropertyGroup>
+    <Error
+      Condition="'$(InnoPrepareProductNative)' != 'false' and !Exists('$(InnoNativeBindingSelection)')"
+      Text="The Editor platform did not provide a native binding selection." />
+  </Target>
 
   <!-- Only the development output participates in the checkout's product clean protocol. -->
   <Target Name="DeclareEditorDevelopmentLease" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true'">

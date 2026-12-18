@@ -34,7 +34,7 @@ public sealed partial class NativeBindingGenerator : INativeBindingGenerator
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        using var operation = new BindingGenerationOperation(context, request, m_profile);
+        using var operation = new BindingGenerationOperation(context, request, m_profile, m_bindingInputPlanning);
         return await operation.ExecuteAsync(cancellationToken).ConfigureAwait(false);
     }
 }

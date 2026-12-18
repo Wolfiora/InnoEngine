@@ -21,9 +21,9 @@
   <Target
     Name="MaintainInnoRootBuildCaches"
     AfterTargets="Build;Publish"
-    DependsOnTargets="PrepareInnoBuildTaskHost"
+    DependsOnTargets="PrepareInnoTaskPublisher"
     Condition="'$(MSBuildProjectName)' == 'InnoEngine.Editor' and '$(DesignTimeBuild)' != 'true' and '$(InnoSuppressBuildMaintenance)' != 'true'">
-    <Inno.Build.Tasks.MaintainBuildCachesTask EngineRoot="$(MSBuildThisFileDirectory)" />
+    <Inno.Build.TaskHosting.MaintainBuildCachesTask EngineRoot="$(MSBuildThisFileDirectory)" />
   </Target>
   <!-- Only the binding owner consumes its selection as a compilation input. -->
   <Import Project="$(InnoNativeBindingSelection)" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(InnoNativeBindingSelection)' != '' and Exists('$(InnoNativeBindingSelection)')" />
@@ -39,6 +39,9 @@
   <PropertyGroup>
     <InnoProductReferenceProperties Condition="'$(InnoNativeTarget)' != ''">InnoNativeTarget=$(InnoNativeTarget);InnoToolTarget=$(InnoToolTarget)</InnoProductReferenceProperties>
     <InnoProductReferenceProperties Condition="'$(InnoProductBuildProperties)' != ''">$(InnoProductReferenceProperties);InnoProductBuildProperties=$(InnoProductBuildProperties)</InnoProductReferenceProperties>
+    <!-- Direct and SDK-added edges must use the same globals or they can compile the same obj path concurrently. -->
+    <InnoProductReferenceProperties
+      Condition="'$(InnoBindingSelectionDependsOn)' != '' and '$(InnoProductRestoreProject)' == '$(MSBuildProjectFullPath)' and '$(DesignTimeBuild)' != 'true'">$(InnoProductReferenceProperties);InnoProductRestore=false</InnoProductReferenceProperties>
   </PropertyGroup>
 
   <!-- The SDK adds runtime references after evaluation without the direct reference's metadata. -->
@@ -236,7 +239,11 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="ValidateBindGenBindings" BeforeTargets="CoreCompile" DependsOnTargets="EnsureBindGenBindings;MaterializeBindGenBindings" Condition="'$(BindGenGeneratedBindings)' == 'true'">
+  <Target
+    Name="ValidateBindGenBindings"
+    BeforeTargets="_GenerateCompileDependencyCache;CoreCompile"
+    DependsOnTargets="EnsureBindGenBindings;MaterializeBindGenBindings"
+    Condition="'$(BindGenGeneratedBindings)' == 'true'">
     <Error
       Condition="'$(InnoNativeBindingSelection)' != '' and '$(InnoNativeRuntimeImports)' != 'true' and '$(InnoNativeRuntimeImports)' != 'false'"
       Text="The selected native component must declare its generated import initialization." />
@@ -283,8 +290,8 @@
        build lifecycle, before references consume the selected product bindings. -->
   <Target
     Name="PrepareProductNativeDeployment"
-    BeforeTargets="PrepareForBuild"
-    DependsOnTargets="PrepareInnoBuildTaskHost"
+    Returns="$(InnoNativeBindingSelection)"
+    DependsOnTargets="ValidateProductTarget;PrepareInnoBuildTaskHost"
     Condition="'$(InnoProductId)' != '' and '$(InnoPrepareProductNative)' != 'false' and '$(DesignTimeBuild)' != 'true' and '$(InnoNativeBindingSelection)' == ''">
     <PropertyGroup>
       <_InnoOwnedProductBindingSelection>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)NativeBindingSelection.props', '$(MSBuildProjectDirectory)'))</_InnoOwnedProductBindingSelection>
@@ -299,7 +306,14 @@
     <PropertyGroup>
       <InnoNativeBindingSelection>$(_InnoOwnedProductBindingSelection)</InnoNativeBindingSelection>
     </PropertyGroup>
-    <ItemGroup>
+  </Target>
+
+  <Target
+    Name="ApplyProductBindingSelection"
+    BeforeTargets="PrepareForBuild"
+    DependsOnTargets="$(InnoBindingSelectionDependsOn);PrepareProductNativeDeployment"
+    Condition="'$(DesignTimeBuild)' != 'true' and ('$(InnoProductId)' != '' or '$(InnoBindingSelectionDependsOn)' != '')">
+    <ItemGroup Condition="'$(InnoNativeBindingSelection)' != ''">
       <ProjectReference Condition="'%(ProjectReference.OutputItemType)' != 'Analyzer'">
         <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
       </ProjectReference>

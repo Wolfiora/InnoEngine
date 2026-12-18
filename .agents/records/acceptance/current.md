@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Incremental Editor builds on Windows
+
+Base `2e797e45b69e7213389575c3b471c03cfdd5cfef`. Source tree before this evidence edit `cdebf0554a5a5a4959d65c1b8b2fc4b12057aa8e`. Windows x64, .NET SDK 10.0.402, Debug, DOTNET_PROCESSOR_COUNT=6, NuGetAudit=false. Local binary logs and performance summaries remain in artifacts/perf-2e797e45b and artifacts/perf-eval.
+
+- The unchanged Editor entry build used `dotnet build entry/InnoEngine.Editor/InnoEngine.Editor.csproj --no-restore -m:4 -nr:false -p:UseSharedCompilation=false` with binary logging and the performance summary. The earlier diagnostic run took 219.43 s with short sampling windows. Two consecutive builds after the change took 68.72 s and 61.33 s, both with zero warnings and errors. These are CLI measurements. Rider launch, project loading and cold build speed were not measured against a control.
+- Binary logs show 14 to 0 Csc tasks, three to zero independent binding generation tasks and two to one owned product restores. Product native preparation took 111.33 s before and 25.81 / 22.89 s after. The final builds each checked 54,696 native inputs and 31,910 shader tool inputs, produced no new binding generations, launched no native compilers and materialized zero native bytes. The eight shader tasks took 19.95 s before and 5.49 / 5.16 s after in aggregate. Task durations can overlap.
+- Early attempts rejected changing task inputs and then mixed different publisher target definitions during edits. A separate CS2012 exposed inconsistent restore properties on direct and SDK-added references. The unified graph produced one Editor.Rendering build request. The successful preparation build took 440.72 s, compiled changed managed projects and deferred automatic cache inventory after five seconds. The warm measurements exclude preparation and fall inside the maintenance interval.
+- Focused checks passed for toolchain inputs (16), binding generation and materialization (7), publisher, selection and solution ownership (8), and product routing and restore (8). Publisher checks ran after the SDK file selection change. Product routing, full Editor builds and the final source check covered the last reference property fix. Source ownership evaluated 267 projects and checked style and XML for ten changed C# files. No new test suite was added.
+- The shared target change selected 266 owners and 354 checks in planning. The complete validation plan, compiled API validation, other operating systems, remote CI and interactive Editor behavior were not run for this change.
+
 ## Editor project handoff on Windows
 
 Engine base `02bd6832fba3ce8f30a6b7948f5f5fdef3fe689a`, EditorProjectLauncher.cs blob `d3c85341027e33a7351537eb7cc57558e5c1a28b`. Windows x64, .NET SDK 10.0.402. Debug Editor assembly SHA-256 `2711BABB6B93A65E8DAD2969AA3B78F50E62A143F98C2239E6880B77CDD6C058`.

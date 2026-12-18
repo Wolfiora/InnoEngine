@@ -94,8 +94,7 @@ internal sealed class NativeInputReadCache
         {
             cancellationToken.ThrowIfCancellationRequested();
             string readingPath = Path.GetFullPath(paths[index]);
-            string physical = m_physicalPaths.Resolve(readingPath);
-            m_readingPaths[readingPath] = physical;
+            string physical = ResolveReadingPath(readingPath);
             physicalPaths[index] = physical;
             if (m_hashes.ContainsKey(physical) || !unique.Add(physical))
             {
@@ -122,7 +121,7 @@ internal sealed class NativeInputReadCache
                     Enumerable.Range(0, pending.Count),
                     new ParallelOptions
                     {
-                        MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 4),
+                        MaxDegreeOfParallelism = Environment.ProcessorCount,
                         CancellationToken = cancellationToken
                     },
                     (
@@ -166,12 +165,20 @@ internal sealed class NativeInputReadCache
         void Read(int index)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using FileStream input = File.OpenRead(pending[index]);
+            using var input = new FileStream(pending[index], FileMode.Open, FileAccess.Read, FileShare.Read, 1);
             opened[index] = true;
-            using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             byte[] buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
             try
             {
+                int first = input.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+                bytes[index] = first;
+                if (first < buffer.Length)
+                {
+                    hashes[index] = SHA256.HashData(buffer.AsSpan(0, first));
+                    return;
+                }
+                using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                digest.AppendData(buffer);
                 int length;
                 while ((length = input.Read(buffer)) != 0)
                 {
@@ -186,6 +193,16 @@ internal sealed class NativeInputReadCache
                 ArrayPool<byte>.Shared.Return(buffer);
             }
         }
+    }
+
+    private string ResolveReadingPath(string path)
+    {
+        if (!m_readingPaths.TryGetValue(path, out string? physical))
+        {
+            physical = m_physicalPaths.Resolve(path);
+            m_readingPaths.Add(path, physical);
+        }
+        return physical;
     }
 
     private void EnumerateDirectory(
@@ -203,22 +220,30 @@ internal sealed class NativeInputReadCache
         }
         try
         {
-            foreach (string file in Directory.EnumerateFiles(physicalRoot))
+            foreach (FileSystemInfo entry in new DirectoryInfo(physicalRoot).EnumerateFileSystemInfos())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (Path.GetFileName(file) != ".git")
-                {
-                    files.Add((relativeRoot + Path.GetFileName(file), Path.Combine(directory, Path.GetFileName(file))));
-                }
-            }
-            foreach (string child in Directory.EnumerateDirectories(physicalRoot))
-            {
-                string name = Path.GetFileName(child);
-                if (name is ".git" or ".build" or "bin" or "obj" or "__pycache__")
+                string name = entry.Name;
+                if (name == ".git")
                 {
                     continue;
                 }
-                EnumerateDirectory(Path.Combine(directory, name), relativeRoot + name + "/", files, ancestors, cancellationToken);
+                string path = Path.Combine(directory, name);
+                if (entry is DirectoryInfo)
+                {
+                    if (name is not (".build" or "bin" or "obj" or "__pycache__"))
+                    {
+                        EnumerateDirectory(path, relativeRoot + name + "/", files, ancestors, cancellationToken);
+                    }
+                    continue;
+                }
+                // The enumeration already resolved the parent and captured each ordinary file's attributes.
+                // Reparse points still go through the phase's physical path resolver.
+                if ((entry.Attributes & FileAttributes.ReparsePoint) == 0)
+                {
+                    m_readingPaths.TryAdd(path, entry.FullName);
+                }
+                files.Add((relativeRoot + name, path));
             }
         }
         finally

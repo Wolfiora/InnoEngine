@@ -27,13 +27,6 @@ public sealed class RegisterTaskPublisherTask : BuildTask
     public string PublisherDirectory { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the operation-owned compilation directory shared by publishers in this project invocation.
-    /// This directory is never used as a task assembly load location.
-    /// </summary>
-    [Required]
-    public string BootstrapDirectory { get; set; } = string.Empty;
-
-    /// <summary>
     /// Records ownership using the same protocol as full task-runtime publication.
     /// </summary>
     /// <returns>
@@ -45,9 +38,7 @@ public sealed class RegisterTaskPublisherTask : BuildTask
         {
             string root = TaskRuntimePreparation.RequireAbsolute(PublisherRoot);
             string directory = TaskRuntimePreparation.RequireAbsolute(PublisherDirectory);
-            string bootstrap = TaskRuntimePreparation.RequireAbsolute(BootstrapDirectory);
             m_paths.RequireUnlinkedPath(root, directory);
-            m_paths.RequireUnlinkedPath(root, bootstrap);
             string assembly = Path.GetFullPath(typeof(RegisterTaskPublisherTask).Assembly.Location);
             string expected = Path.Combine(directory, "Inno.Build.TaskHosting.dll");
             if (!string.Equals(
@@ -60,7 +51,6 @@ public sealed class RegisterTaskPublisherTask : BuildTask
                 throw new InvalidOperationException("Publisher ownership must identify this task's actual private assembly.");
             }
             TaskRuntimePreparation.RegisterProcessOwner(directory);
-            TaskRuntimePreparation.RegisterProcessOwner(bootstrap);
             return true;
         }
         catch (Exception failure)

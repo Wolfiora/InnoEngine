@@ -10,7 +10,7 @@ using BuildTask = Microsoft.Build.Utilities.Task;
 namespace Inno.Build.TaskHosting;
 
 /// <summary>
-/// Claims bootstrap storage before SDK compilation without depending on the full task runtime.
+/// Claims private publisher storage before copying any task assembly into the load directory.
 /// </summary>
 public sealed class TaskRuntimeBootstrapOwner : BuildTask
 {
@@ -21,7 +21,7 @@ public sealed class TaskRuntimeBootstrapOwner : BuildTask
     public string Root { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the current operation identity already propagated through the project graph.
+    /// Gets or sets the current publisher load identity.
     /// </summary>
     [Required]
     public string Identity { get; set; } = string.Empty;
@@ -42,7 +42,7 @@ public sealed class TaskRuntimeBootstrapOwner : BuildTask
     /// Establishes ownership through Core.IO; no SDK object or lease enters the Build registry.
     /// </summary>
     /// <returns>
-    /// True after a new claim, or false with an error before payload compilation.
+    /// True after a successful claim, or false with an error before the publisher is copied.
     /// </returns>
     public override bool Execute()
     {
