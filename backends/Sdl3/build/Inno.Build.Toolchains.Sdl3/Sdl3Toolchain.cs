@@ -27,7 +27,8 @@ public sealed class Sdl3Toolchain
         new NativeStaticBuildDefinition(
             "backends/Sdl3/build/Inno.Build.Toolchains.Sdl3/Native/StaticLibraries.cmake",
             ["extern/SDL"],
-            ["libSDL3"]
+            ["libSDL3"],
+            excludedDirectories: ["extern/SDL/build", "extern/SDL/test", "extern/SDL/examples"]
         ),
         bindingDefinition: "backends/Sdl3/native/Inno.Native.Sdl3/Bindings/bindings.props"
     );

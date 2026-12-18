@@ -17,7 +17,7 @@ internal sealed class NativeInputReadCache
     private readonly JobResourceClient m_jobs = new();
     private readonly NativeBuildInputState m_state;
     private readonly string m_phase;
-    private readonly Dictionary<string, IReadOnlyList<(string relative, string physical)>> m_roots;
+    private readonly Dictionary<(string path, string exclusions), IReadOnlyList<(string relative, string physical)>> m_roots;
     private readonly Dictionary<string, byte[]> m_hashes;
     private readonly PhysicalPathResolver m_physicalPaths;
     private readonly Dictionary<string, string> m_readingPaths;
@@ -28,7 +28,7 @@ internal sealed class NativeInputReadCache
     ) {
         m_state = state;
         m_phase = phase;
-        m_roots = new(pathComparer);
+        m_roots = [];
         m_hashes = new(pathComparer);
         m_physicalPaths = new(pathComparer);
         m_readingPaths = new(pathComparer);
@@ -43,7 +43,7 @@ internal sealed class NativeInputReadCache
 
     internal NativeInputSnapshot CaptureRecordedInputs(string engineRoot)
         => new(
-            m_readingPaths.Select(entry => new NativeInputSnapshot.Entry(
+            m_readingPaths.Where(entry => m_hashes.ContainsKey(entry.Value)).Select(entry => new NativeInputSnapshot.Entry(
                 NativeBuildInput.FromPath(engineRoot, entry.Key).logicalPath,
                 entry.Key,
                 m_hashes[entry.Value]
@@ -51,17 +51,22 @@ internal sealed class NativeInputReadCache
         );
 
     internal string[][] CaptureRootMembership()
-        => m_roots.OrderBy(static pair => pair.Key, pathComparer)
+        => m_roots.OrderBy(static pair => pair.Key.path, pathComparer)
+            .ThenBy(static pair => pair.Key.exclusions, StringComparer.Ordinal)
             .Select(
-                pair => new[] { pair.Key }.Concat(pair.Value.Select(static entry => entry.relative).Order(StringComparer.Ordinal)).ToArray()
+                pair => new[] { pair.Key.path, pair.Key.exclusions }
+                    .Concat(pair.Value.Select(static entry => entry.relative).Order(StringComparer.Ordinal))
+                    .ToArray()
             )
             .ToArray();
 
     internal IReadOnlyList<(string relative, string physical)> Enumerate(
-        string path,
+        NativeBuildInput input,
         CancellationToken cancellationToken
     ) {
-        if (m_roots.TryGetValue(path, out IReadOnlyList<(string relative, string physical)>? cached))
+        string path = input.physicalPath;
+        (string path, string exclusions) key = (path, string.Join('\0', input.excludedDirectories));
+        if (m_roots.TryGetValue(key, out IReadOnlyList<(string relative, string physical)>? cached))
         {
             return cached;
         }
@@ -72,14 +77,21 @@ internal sealed class NativeInputReadCache
         }
         else if (Directory.Exists(path))
         {
-            EnumerateDirectory(path, string.Empty, files, new HashSet<string>(pathComparer), cancellationToken);
+            EnumerateDirectory(
+                path,
+                string.Empty,
+                files,
+                new HashSet<string>(pathComparer),
+                new HashSet<string>(input.excludedDirectories, StringComparer.Ordinal),
+                cancellationToken
+            );
         }
         else
         {
             throw new FileNotFoundException("A declared native build input is unavailable.", path);
         }
         cached = files.AsReadOnly();
-        m_roots.Add(path, cached);
+        m_roots.Add(key, cached);
         return cached;
     }
 
@@ -210,6 +222,7 @@ internal sealed class NativeInputReadCache
         string relativeRoot,
         List<(string relative, string physical)> files,
         HashSet<string> ancestors,
+        HashSet<string> exclusions,
         CancellationToken cancellationToken
     ) {
         cancellationToken.ThrowIfCancellationRequested();
@@ -231,9 +244,9 @@ internal sealed class NativeInputReadCache
                 string path = Path.Combine(directory, name);
                 if (entry is DirectoryInfo)
                 {
-                    if (name is not (".build" or "bin" or "obj" or "__pycache__"))
+                    if (name is not (".build" or "bin" or "obj" or "__pycache__") && !exclusions.Contains(relativeRoot + name))
                     {
-                        EnumerateDirectory(path, relativeRoot + name + "/", files, ancestors, cancellationToken);
+                        EnumerateDirectory(path, relativeRoot + name + "/", files, ancestors, exclusions, cancellationToken);
                     }
                     continue;
                 }

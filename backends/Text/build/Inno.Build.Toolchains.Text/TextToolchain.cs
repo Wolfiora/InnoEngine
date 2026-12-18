@@ -32,7 +32,8 @@ public sealed class TextToolchain
                 "backends/Text/native/Inno.Native.Text/Native/CMakeLists.txt"
             ],
             ["libinno-text", "libfreetype", "libharfbuzz"],
-            nativeSourceDirectory: "backends/Text/native/Inno.Native.Text"
+            nativeSourceDirectory: "backends/Text/native/Inno.Native.Text",
+            excludedDirectories: ["extern/harfbuzz/test"]
         ),
         bindingDefinition: "backends/Text/native/Inno.Native.Text/Bindings/bindings.props"
     );

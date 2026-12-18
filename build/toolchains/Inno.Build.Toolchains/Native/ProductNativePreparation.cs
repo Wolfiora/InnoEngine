@@ -219,11 +219,14 @@ public sealed class ProductNativePreparation
             }
             foreach (string[] row in rows.Where(static row => row[0] == "root"))
             {
-                if (row.Length < 2)
+                if (row.Length < 3)
                 {
                     return null;
                 }
-                NativeBuildInput root = NativeBuildInput.FromPath(context.engineRoot, row[1]);
+                NativeBuildInput root = NativeBuildInput.FromPath(context.engineRoot, row[1]) with
+                {
+                    excludedDirectories = row[2].Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                };
                 NativeInputSnapshot membership = verification.CaptureInputs([root], cancellationToken);
                 if (!membership.entries
                     .Select(entry => (
@@ -232,7 +235,7 @@ public sealed class ProductNativePreparation
                         : entry.logicalPath[(root.logicalPath.Length + 1)..]
                     ))
                     .Order(StringComparer.Ordinal)
-                    .SequenceEqual(row.Skip(2), StringComparer.Ordinal)
+                    .SequenceEqual(row.Skip(3), StringComparer.Ordinal)
                 ) {
                     return null;
                 }

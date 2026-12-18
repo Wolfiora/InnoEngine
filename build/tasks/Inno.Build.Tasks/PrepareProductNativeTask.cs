@@ -77,6 +77,12 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
     public string NativeDependencyManifestPath { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets the immutable offline tools selected by this source product, when requested for the same target.
+    /// </summary>
+    [Output]
+    public string SelectedShaderTools { get; private set; } = string.Empty;
+
+    /// <summary>
     /// Prepares all host-native products and installs their exact closure after successful validation.
     /// </summary>
     /// <returns>
@@ -163,6 +169,14 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
                                                       ?? contribution.BuildAsync(context, cancellation.Token).GetAwaiter().GetResult();
             cancellation.Token.ThrowIfCancellationRequested();
             Deploy(products, plan, cancellation.Token);
+            if (ProductId == "editor" && BindingSelectionOutputPath.Length != 0)
+            {
+                ProductNativeBuildStep tools = distribution.ResolveNativeProduct(TargetId, "shader-tools").plan.steps.Single();
+                if (plan.steps.Any(step => step.id == tools.id && step.configuration == "release" && step.component == tools.component))
+                {
+                    SelectedShaderTools = products.Single(product => product.component == tools.id).directory;
+                }
+            }
             string[][]? completed = reused ? null : ProductNativePreparation.Capture(context, plan, products, requestIdentity);
             // Release the actual consumer before registering success; failed disposal must not cache a successful preparation.
             products.Dispose();

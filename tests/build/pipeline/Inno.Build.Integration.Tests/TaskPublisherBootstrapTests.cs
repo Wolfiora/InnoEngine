@@ -133,12 +133,12 @@ public sealed class TaskPublisherBootstrapTests
                 item
             ) =>
             {
-                if (Path.GetFileNameWithoutExtension(item.ProjectFile) != "Inno.Core.IO"
-                    || item.TargetNames != "Restore;Build"
-                ) {
+                if (Path.GetFileNameWithoutExtension(item.ProjectFile) != "Inno.Core.IO")
+                {
                     return;
                 }
                 requests++;
+                Assert.NotEqual("Restore;Build", item.TargetNames);
                 Assert.NotNull(item.GlobalProperties);
                 foreach (string property in new[] {
                     "RuntimeIdentifier",
@@ -235,9 +235,7 @@ public sealed class TaskPublisherBootstrapTests
             .Select(static line => line.Trim())
             .Where(static line => line.StartsWith("INNO-TASK-RUNTIME ", StringComparison.Ordinal))
             .ToArray();
-        Assert.Equal(4, runtimeReports.Length);
-        Assert.Single(runtimeReports.Select(static line => line[(line.LastIndexOf(' ') + 1)..]).Distinct());
-        Assert.InRange(runtimeReports.Count(static line => line.StartsWith("INNO-TASK-RUNTIME prepared ", StringComparison.Ordinal)), 0, 1);
+        Assert.Matches("^INNO-TASK-RUNTIME (prepared|reused) [A-F0-9]{64}$", Assert.Single(runtimeReports));
         foreach (string[] report in reports)
         {
             Assert.True(File.Exists(report[3]), "The private publisher was not retained for its loading process: " + report[3]);

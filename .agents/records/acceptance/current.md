@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Incremental Editor build input reuse on Windows
+
+Base `427b467ceebaaab137ef1fa3dd904adb42ad0d31`. Source tree before this evidence edit `fcd4b8710169e8f1da99020a720e2ab37e05c49d`. Windows x64, .NET SDK 10.0.402, Debug, DOTNET_PROCESSOR_COUNT=6, NuGetAudit=false. Local logs in artifacts/perf-eval use warm and warm2 for the previous revision and revprep, revwarm and revwarm2 for this revision.
+
+- The unchanged entry command was `dotnet build entry/InnoEngine.Editor/InnoEngine.Editor.csproj --no-restore -m:4 -nr:false -p:UseSharedCompilation=false -v:minimal` with binary logging (ProjectImports=None) and PerformanceSummary. The earlier consecutive runs took 68.72 and 61.33 s. Two consecutive runs after preparation took 58.55 and 47.27 s, a mean reduction of 18.6%. Both new runs finished without warnings, errors, Csc calls, native compiler launches, binding generations or native materialization. This measures the CLI build alone. Machine load varied.
+- Native preparation took 25.806 / 22.890 s before and 15.217 / 8.934 s after. Aggregate time for eight shader tasks went from 5.492 / 5.156 s to 1.314 / 1.148 s. The task runtime was selected once instead of twice. Both consumers retained independent publication checks. The two remaining RestoreTaskEx calls covered the publisher and the product. Task durations overlap.
+- Native preparation counted 44,172 file hashes (3,300,106,863 bytes) per warm build, down from 54,696. The separate 31,910 shader tool input hashes disappeared from the product path. Combined input hash bytes fell 54.6%. Counts include repeated reads at validation boundaries. Both warm builds used the same five persisted binding analyses. The first build of the changed recipes took 1,147.02 s, generated five bindings, launched 14 native processes and reported one deferred automatic cache inventory warning. It ran alongside some isolated checks and is excluded from warm results.
+- Focused checks passed for bindings (6), native toolchain and freshness (17), publisher and selection (9), product routing and restore (8). The Unix executable alias check was skipped on Windows. The initial publisher test only observed a retired standalone Core.IO invocation. Its corrected check covers all actual Core.IO requests and passed on rerun. Strict source verification evaluated 267 projects and checked style and XML for 20 changed sources. Git whitespace checks passed.
+- Planning selected 266 owners and 354 checks for the shared targets. The full plan, compiled API validation, other operating systems, interactive Rider startup and remote CI were outside this focused run.
+
 ## Incremental Editor builds on Windows
 
 Base `2e797e45b69e7213389575c3b471c03cfdd5cfef`. Source tree before this evidence edit `cdebf0554a5a5a4959d65c1b8b2fc4b12057aa8e`. Windows x64, .NET SDK 10.0.402, Debug, DOTNET_PROCESSOR_COUNT=6, NuGetAudit=false. Local binary logs and performance summaries remain in artifacts/perf-2e797e45b and artifacts/perf-eval.

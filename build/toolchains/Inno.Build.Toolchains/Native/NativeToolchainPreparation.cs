@@ -72,8 +72,7 @@ public sealed class NativeToolchainPreparation
         var complete = new List<string>(inputs);
         if (tools.TryGetValue("cmake", out string? cmake))
         {
-            string physicalCMake = new PhysicalPathResolver().Resolve(cmake);
-            string modules = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(physicalCMake)!, "..", "share"));
+            string modules = GetCMakeDataDirectory(cmake);
             if (Directory.Exists(modules))
             {
                 complete.Add(modules);
@@ -98,6 +97,21 @@ public sealed class NativeToolchainPreparation
             multiConfiguration,
             compilerInputs
         );
+    }
+
+    /// <summary>
+    /// Resolves the data directory belonging to the selected CMake installation.
+    /// </summary>
+    /// <param name="executable">
+    /// The absolute path to the selected CMake executable or its alias.
+    /// </param>
+    /// <returns>
+    /// The physical installation's share directory, whether or not it exists.
+    /// </returns>
+    public static string GetCMakeDataDirectory(string executable)
+    {
+        string physical = new PhysicalPathResolver().Resolve(executable);
+        return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(physical)!, "..", "share"));
     }
 
     /// <summary>

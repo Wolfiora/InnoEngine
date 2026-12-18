@@ -58,7 +58,7 @@
       <ProjectReference
         Update="@(_TransitiveProjectReferences)"
         Condition="'$(InnoNativeBindingSelection)' != '' and '%(ProjectReference.OutputItemType)' != 'Analyzer'">
-        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
+        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection);InnoSelectedShaderTools=$(InnoSelectedShaderTools)</AdditionalProperties>
       </ProjectReference>
     </ItemGroup>
   </Target>
@@ -290,7 +290,7 @@
        build lifecycle, before references consume the selected product bindings. -->
   <Target
     Name="PrepareProductNativeDeployment"
-    Returns="$(InnoNativeBindingSelection)"
+    Returns="@(_InnoProductSelection)"
     DependsOnTargets="ValidateProductTarget;PrepareInnoBuildTaskHost"
     Condition="'$(InnoProductId)' != '' and '$(InnoPrepareProductNative)' != 'false' and '$(DesignTimeBuild)' != 'true' and '$(InnoNativeBindingSelection)' == ''">
     <PropertyGroup>
@@ -302,7 +302,12 @@
       TargetId="$(InnoProductTarget)"
       Configuration="$(Configuration)"
       BindingSelectionOutputPath="$(_InnoOwnedProductBindingSelection)"
-      OutputDirectory="$(TargetDir)" />
+      OutputDirectory="$(TargetDir)">
+      <Output TaskParameter="SelectedShaderTools" PropertyName="InnoSelectedShaderTools" Condition="'$(InnoToolTarget)' == '$(InnoProductTarget)'" />
+    </Inno.Build.Tasks.PrepareProductNativeTask>
+    <ItemGroup>
+      <_InnoProductSelection Include="$(_InnoOwnedProductBindingSelection)" ShaderTools="$(InnoSelectedShaderTools)" />
+    </ItemGroup>
     <PropertyGroup>
       <InnoNativeBindingSelection>$(_InnoOwnedProductBindingSelection)</InnoNativeBindingSelection>
     </PropertyGroup>
@@ -315,10 +320,10 @@
     Condition="'$(DesignTimeBuild)' != 'true' and ('$(InnoProductId)' != '' or '$(InnoBindingSelectionDependsOn)' != '')">
     <ItemGroup Condition="'$(InnoNativeBindingSelection)' != ''">
       <ProjectReference Condition="'%(ProjectReference.OutputItemType)' != 'Analyzer'">
-        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
+        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection);InnoSelectedShaderTools=$(InnoSelectedShaderTools)</AdditionalProperties>
       </ProjectReference>
       <_MSBuildProjectReferenceExistent Condition="'%(_MSBuildProjectReferenceExistent.OutputItemType)' != 'Analyzer'">
-        <AdditionalProperties>%(_MSBuildProjectReferenceExistent.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
+        <AdditionalProperties>%(_MSBuildProjectReferenceExistent.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection);InnoSelectedShaderTools=$(InnoSelectedShaderTools)</AdditionalProperties>
       </_MSBuildProjectReferenceExistent>
     </ItemGroup>
   </Target>

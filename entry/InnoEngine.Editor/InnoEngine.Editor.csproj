@@ -65,6 +65,7 @@
     </MSBuild>
     <PropertyGroup Condition="'$(InnoNativeBindingSelection)' == ''">
       <InnoNativeBindingSelection>@(_EditorBindingSelection)</InnoNativeBindingSelection>
+      <InnoSelectedShaderTools>@(_EditorBindingSelection->'%(ShaderTools)')</InnoSelectedShaderTools>
     </PropertyGroup>
     <Error
       Condition="'$(InnoPrepareProductNative)' != 'false' and !Exists('$(InnoNativeBindingSelection)')"

@@ -79,7 +79,8 @@ internal sealed class BgfxBuildRequest
             declarations,
             implementationFiles
                 .Concat(includeTools ? [] : ["BgfxBindingProject.cs"])
-                .Select(file => Path.Combine(implementation, file))
+                .Select(file => Path.Combine(implementation, file)),
+            BgfxNativeBuild.componentDescriptor.staticBuild!.excludedDirectories
         );
     }
 

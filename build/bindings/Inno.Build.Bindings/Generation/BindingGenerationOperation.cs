@@ -91,32 +91,17 @@ internal sealed class BindingGenerationOperation : IDisposable
     {
         BindingGenerationConfiguration[] definitions = m_request.components.Select(component =>
             m_bindingDefinitionReader.Read(m_context, component, m_request, m_profile)).ToArray();
-        var analyses = new BindingAnalysis[definitions.Length];
-        var fingerprints = new string[definitions.Length];
         IReadOnlyDictionary<string, BindingInputPlanning.PlannedInput>? plan = m_planning.TakePlan(m_context);
-        for (int index = 0; index < definitions.Length; index++)
-        {
-            BindingGenerationConfiguration definition = definitions[index];
-            GenerationRequest loaded = definition.Load(m_context, cancellationToken);
-            if (plan is not null
-                && plan.TryGetValue(definition.component.nativeProject, out BindingInputPlanning.PlannedInput? input)
-                && input.baseDirectory == loaded.baseDirectory
-                && m_nativeBindingGenerationIdentity.Compute(loaded, definition, m_context, input.analysis, cancellationToken)
-                   == input.fingerprint
-            ) {
-                analyses[index] = input.analysis;
-                fingerprints[index] = input.fingerprint;
-                continue;
-            }
-            analyses[index] = m_nativeBindingGenerationIdentity.Analyze(loaded, definition, m_context, cancellationToken);
-            fingerprints[index] = m_nativeBindingGenerationIdentity.Compute(
-                loaded,
-                definition,
-                m_context,
-                analyses[index],
-                cancellationToken
-            );
-        }
+        string sdk = m_planning.GetToolIdentity(m_context, m_request, cancellationToken);
+        BindingInputPlanning.PlannedInput[] inputs = definitions.Select(definition => m_planning.Resolve(
+            m_context,
+            definition,
+            sdk,
+            plan?.GetValueOrDefault(definition.component.nativeProject),
+            cancellationToken
+        )).ToArray();
+        BindingAnalysis[] analyses = inputs.Select(static input => input.analysis).ToArray();
+        string[] fingerprints = inputs.Select(static input => input.fingerprint).ToArray();
         for (int index = 0; index < definitions.Length; index++)
         {
             if (m_request.expectedFingerprints.TryGetValue(definitions[index].component.nativeProject, out string? expected)
@@ -299,6 +284,12 @@ internal sealed class BindingGenerationOperation : IDisposable
                     m_request.targetID,
                     cancellationToken
                 );
+            }
+            // Only a verified, published batch can seed a later operation. Generation locks are still held.
+            for (int index = 0; index < definitions.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                m_planning.Publish(m_context, definitions[index], inputs[index]);
             }
         }
         var result = new NativeBindingGenerationResult(results, m_reading);
