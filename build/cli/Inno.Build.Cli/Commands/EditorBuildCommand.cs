@@ -25,7 +25,7 @@ internal sealed class EditorBuildCommand
         }
         await m_toolchainEnvironment.RunAsync(
             context.composition.dotnetHost,
-            ["build", ..context.ProductArguments(project), "-p:InnoSuppressBuildMaintenance=true"],
+            ["build", ..context.ProductArguments(project)],
             context.root,
             m_dotNetSdkEnvironment.Create(context.composition.dotnetHost),
             cancellationToken

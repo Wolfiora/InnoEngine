@@ -1,0 +1,96 @@
+<Project>
+  <!-- Bind to the worker's task registration, even if the caller sent a pre-evaluated project.
+       The worker must claim the publisher before loading its DLL. Keep the SDK copy operation
+       private to the task so that IDEs cannot replay it as a project output. -->
+  <UsingTask
+    TaskName="InnoPreparePrivateFiles"
+    TaskFactory="RoslynCodeTaskFactory"
+    AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Reference Include="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll" />
+      <Code Type="Class" Language="cs"><![CDATA[
+        using System;
+        using System.IO;
+        using System.Reflection;
+        using System.Threading;
+        using Microsoft.Build.Framework;
+        using Microsoft.Build.Utilities;
+
+        public sealed class InnoPreparePrivateFiles : Task, ICancelableTask
+        {
+          private readonly Microsoft.Build.Tasks.Copy m_copy = new Microsoft.Build.Tasks.Copy();
+          private readonly CancellationTokenSource m_cancellation = new CancellationTokenSource();
+
+          [Output]
+          public string Identity => "$(InnoTaskLoadId)";
+
+          [Required]
+          public string Root { get; set; }
+
+          [Required]
+          public string Configuration { get; set; }
+
+          public string FoundationAssembly { get; set; }
+
+          [Required]
+          public ITaskItem[] SourceFiles { get; set; }
+
+          public override bool Execute()
+          {
+            try
+            {
+              bool publisher = !string.IsNullOrEmpty(FoundationAssembly);
+              string owner = publisher ? ClaimPublisher() : Path.Combine(Root, Identity);
+              string destination = Path.Combine(owner, Configuration);
+              var outputs = new ITaskItem[SourceFiles.Length];
+              for (int index = 0; index < SourceFiles.Length; index++)
+              {
+                ITaskItem input = SourceFiles[index];
+                string relative = input.GetMetadata(publisher ? "DestinationSubDirectory" : "RecursiveDir");
+                string name = Path.GetFileName(input.ItemSpec);
+                string path = Path.GetFullPath(Path.Combine(destination, relative, name));
+                if (!path.StartsWith(Path.GetFullPath(destination) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                {
+                  throw new InvalidDataException("A private task file escaped its load directory.");
+                }
+                outputs[index] = new TaskItem(path);
+              }
+              m_cancellation.Token.ThrowIfCancellationRequested();
+              m_copy.BuildEngine = BuildEngine;
+              m_copy.SourceFiles = SourceFiles;
+              m_copy.DestinationFiles = outputs;
+              m_copy.UseHardlinksIfPossible = !publisher;
+              m_copy.SkipUnchangedFiles = !publisher;
+              return m_copy.Execute();
+            }
+            catch (Exception failure)
+            {
+              Log.LogErrorFromException(failure, true);
+              return false;
+            }
+          }
+
+          // The inline compiler targets netstandard. Use the public Foundation contract from
+          // the current SDK output without locking the normal Core.IO assembly in an IDE worker.
+          private string ClaimPublisher()
+          {
+            Assembly foundation = Assembly.Load(File.ReadAllBytes(FoundationAssembly));
+            Type owner = foundation.GetType("Inno.Core.IO.ProcessOwnedDirectory", true);
+            MethodInfo create = owner.GetMethod("CreateForProcessAsync", BindingFlags.Public | BindingFlags.Static,
+                null, new[] { typeof(string), typeof(string), typeof(CancellationToken) }, null);
+            object pending = create.Invoke(null, new object[] { Root, Identity, m_cancellation.Token });
+            var claim = (System.Threading.Tasks.Task<string>)pending.GetType().GetMethod("AsTask", Type.EmptyTypes)
+                .Invoke(pending, null);
+            return claim.GetAwaiter().GetResult();
+          }
+
+          public void Cancel()
+          {
+            m_cancellation.Cancel();
+            m_copy.Cancel();
+          }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+</Project>

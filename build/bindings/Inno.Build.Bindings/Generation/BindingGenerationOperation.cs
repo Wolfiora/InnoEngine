@@ -7,6 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using BGCS;
 using BGCS.Core;
+using BGCS.Core.Hosting;
+using BGCS.Core.Inputs;
+using BGCS.Infrastructure.IO;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
 
@@ -20,6 +23,7 @@ internal sealed class BindingGenerationOperation : IDisposable
     private readonly NativeBindingGenerationIdentity m_nativeBindingGenerationIdentity = new();
     private readonly TargetBindingGeneration m_targetBindingGeneration = new();
     private readonly NativeBindingProfile m_profile;
+    private readonly BindingInputPlanning m_planning;
     private readonly NativeBuildContext m_context;
     private readonly NativeBindingGenerationRequest m_request;
     private readonly List<FileLease> m_leases = [];
@@ -29,9 +33,11 @@ internal sealed class BindingGenerationOperation : IDisposable
     internal BindingGenerationOperation(
         NativeBuildContext context,
         NativeBindingGenerationRequest request,
-        NativeBindingProfile profile
+        NativeBindingProfile profile,
+        BindingInputPlanning planning
     ) {
         m_profile = profile;
+        m_planning = planning;
         m_context = context;
         m_request = request;
     }
@@ -85,7 +91,17 @@ internal sealed class BindingGenerationOperation : IDisposable
     {
         BindingGenerationConfiguration[] definitions = m_request.components.Select(component =>
             m_bindingDefinitionReader.Read(m_context, component, m_request, m_profile)).ToArray();
-        string[] fingerprints = definitions.Select(definition => Compute(definition, m_context, cancellationToken)).ToArray();
+        IReadOnlyDictionary<string, BindingInputPlanning.PlannedInput>? plan = m_planning.TakePlan(m_context);
+        string sdk = m_planning.GetToolIdentity(m_context, m_request, cancellationToken);
+        BindingInputPlanning.PlannedInput[] inputs = definitions.Select(definition => m_planning.Resolve(
+            m_context,
+            definition,
+            sdk,
+            plan?.GetValueOrDefault(definition.component.nativeProject),
+            cancellationToken
+        )).ToArray();
+        BindingAnalysis[] analyses = inputs.Select(static input => input.analysis).ToArray();
+        string[] fingerprints = inputs.Select(static input => input.fingerprint).ToArray();
         for (int index = 0; index < definitions.Length; index++)
         {
             if (m_request.expectedFingerprints.TryGetValue(definitions[index].component.nativeProject, out string? expected)
@@ -121,7 +137,7 @@ internal sealed class BindingGenerationOperation : IDisposable
             m_leases.Add(await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false));
         }
         m_context.RecordBindingBatch();
-        Verify(definitions, fingerprints, m_context.BeginInputVerification("binding-locks"), cancellationToken);
+        Verify(definitions, analyses, fingerprints, m_context.BeginInputVerification("binding-locks"), cancellationToken);
         var results = new Dictionary<string, NativeBindingGenerationDescriptor>(StringComparer.Ordinal);
         var protectedTargets = new HashSet<string>(StringComparer.Ordinal);
         for (int index = 0; index < definitions.Length; index++)
@@ -204,7 +220,7 @@ internal sealed class BindingGenerationOperation : IDisposable
                 });
             }
         }
-        Verify(definitions, fingerprints, m_context.BeginInputVerification("binding-generation"), cancellationToken);
+        Verify(definitions, analyses, fingerprints, m_context.BeginInputVerification("binding-generation"), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         foreach (BindingGenerationPublication publication in m_publications)
         {
@@ -269,6 +285,12 @@ internal sealed class BindingGenerationOperation : IDisposable
                     cancellationToken
                 );
             }
+            // Only a verified, published batch can seed a later operation. Generation locks are still held.
+            for (int index = 0; index < definitions.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                m_planning.Publish(m_context, definitions[index], inputs[index]);
+            }
         }
         var result = new NativeBindingGenerationResult(results, m_reading);
         m_reading.Clear();
@@ -277,10 +299,27 @@ internal sealed class BindingGenerationOperation : IDisposable
 
     private void Verify(
         IReadOnlyList<BindingGenerationConfiguration> definitions,
+        IReadOnlyList<BindingAnalysis> analyses,
         IReadOnlyList<string> fingerprints,
         NativeBuildContext verification,
         CancellationToken cancellationToken
     ) {
+        // A fresh BGCS check includes negative lookups and search directory membership. Only
+        // parser facts survive the wait. Configuration, plugins and tool bytes are read again.
+        using HostServices services = BindingHostFactory.CreateHostServices(verification.engineRoot);
+        List<SourceSnapshot> snapshots = [];
+        foreach (BindingAnalysis analysis in analyses)
+        {
+            snapshots.Add(analysis.snapshot);
+            if (analysis.argumentInputs is { } arguments)
+            {
+                snapshots.Add(arguments);
+            }
+        }
+        if (SourceSnapshotBatch.GetMismatch(snapshots, services.paths, cancellationToken) is string mismatch)
+        {
+            throw new InvalidOperationException($"Binding inputs changed during an ownership wait or generation: {mismatch}");
+        }
         for (int index = 0; index < definitions.Count; index++)
         {
             BindingGenerationConfiguration current = m_bindingDefinitionReader.Read(
@@ -289,21 +328,19 @@ internal sealed class BindingGenerationOperation : IDisposable
                 m_request,
                 m_profile
             );
-            if (Compute(current, verification, cancellationToken) != fingerprints[index])
+            string fingerprint = m_nativeBindingGenerationIdentity.Compute(
+                current.Load(verification, cancellationToken),
+                current,
+                verification,
+                analyses[index],
+                cancellationToken
+            );
+            if (fingerprint != fingerprints[index])
             {
                 throw new InvalidOperationException(
                     "Binding inputs changed during an ownership wait or generation; the candidate was not published."
                 );
             }
         }
-    }
-
-    private string Compute(
-        BindingGenerationConfiguration definition,
-        NativeBuildContext context,
-        CancellationToken cancellationToken
-    ) {
-        GenerationRequest loaded = definition.Load(context, cancellationToken);
-        return m_nativeBindingGenerationIdentity.Compute(loaded, definition, context, cancellationToken);
     }
 }

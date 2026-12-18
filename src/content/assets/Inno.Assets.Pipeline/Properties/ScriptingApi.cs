@@ -11,6 +11,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(IAssetEditor), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IElementEditor), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetEditorInput), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AssetEditorPoint), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetEditorItem), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetEditorChoice), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetEditorPage), ScriptingApiScope.Editor)]

@@ -20,7 +20,7 @@ internal sealed class AvaloniaPresentationContext(
 ) : IPresentationContext
 {
     private readonly Dictionary<PresentationTextureHandle, PersistentTextureHandle> m_textures = [];
-    private readonly List<PresentationViewportInput> m_inputs = new(2);
+    private readonly List<AvaloniaViewport> m_inputViewports = new(2);
     private readonly HashSet<AvaloniaPreviewControl> m_previews = [];
     private readonly Dictionary<string, WorkerOutput> m_outputs = CreateOutputs(createOutput);
     private AvaloniaViewport? m_currentViewport;
@@ -82,7 +82,7 @@ internal sealed class AvaloniaPresentationContext(
     ) {
         ArgumentNullException.ThrowIfNull(drawFrame);
         presenter.ClearDrawRequests();
-        m_inputs.Clear();
+        m_inputViewports.Clear();
         prepareFrame?.Invoke();
         drawFrame();
         foreach (AvaloniaPreviewControl preview in m_previews)
@@ -140,14 +140,23 @@ internal sealed class AvaloniaPresentationContext(
             throw new InvalidOperationException($"Viewport '{id}' is outside its current draw scope.");
         }
         DrawImage(texture, size);
-        if (CaptureInput(viewport) is { } input)
-        {
-            m_inputs.Add(input);
-        }
+        m_inputViewports.Add(viewport);
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<PresentationViewportInput> CaptureViewportInput() => m_inputs;
+    public IReadOnlyList<PresentationViewportInput> CaptureViewportInput()
+    {
+        // Only presented images are eligible. Focus and hover can change between drawing and dispatch.
+        var inputs = new List<PresentationViewportInput>(m_inputViewports.Count);
+        foreach (AvaloniaViewport viewport in m_inputViewports)
+        {
+            if (viewport.IsEffectivelyVisible && CaptureInput(viewport) is { } input)
+            {
+                inputs.Add(input);
+            }
+        }
+        return inputs;
+    }
 
     /// <inheritdoc/>
     public void PrepareFrame(ulong frameIndex) => presenter.PrepareFrame();
@@ -185,6 +194,7 @@ internal sealed class AvaloniaPresentationContext(
             output.surface?.Dispose();
         }
         m_outputs.Clear();
+        m_inputViewports.Clear();
         presenter.Dispose();
         m_textures.Clear();
         window.window.Content = null;
@@ -225,7 +235,11 @@ internal sealed class AvaloniaPresentationContext(
         }
     }
 
-    internal void DetachViewport(AvaloniaViewport viewport) => presenter.Release(viewport);
+    internal void DetachViewport(AvaloniaViewport viewport)
+    {
+        m_inputViewports.Remove(viewport);
+        presenter.Release(viewport);
+    }
 
     internal void AttachPreview(AvaloniaPreviewControl preview) => m_previews.Add(preview);
 
@@ -322,7 +336,7 @@ internal sealed class AvaloniaPresentationContext(
         composition?.Show(viewport.imageRegion);
         if (acceptsInput)
         {
-            m_inputs.Add(input);
+            m_inputViewports.Add(viewport);
         }
         return true;
 

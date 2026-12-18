@@ -133,6 +133,8 @@ public sealed class EditorExecutionViewport : IDisposable
         {
             selectedTarget = scene ? gesture.focus : null
         };
+        // Several submissions can be needed to obtain the first readable image for a single request.
+        document?.BeginSubmission();
         EditorViewportContributorRegistry.Registration? selected = null;
         foreach (EditorViewportContributorRegistry.Registration entry in entries)
         {
@@ -140,7 +142,17 @@ public sealed class EditorExecutionViewport : IDisposable
             {
                 continue;
             }
-            if (selected is not null)
+            if (scene)
+            {
+                document?.AddMode(entry.attribute);
+                if (selected is not null && (selected.attribute.id == document?.requestedMode
+                                             || entry.attribute.id != document?.requestedMode
+                                                && entry.attribute.controllerPriority <= selected.attribute.controllerPriority)
+                ) {
+                    continue;
+                }
+            }
+            else if (selected is not null)
             {
                 throw new InvalidOperationException($"Multiple contributors for '{viewportID}' require an explicit composition route.");
             }
@@ -194,7 +206,7 @@ public sealed class EditorExecutionViewport : IDisposable
                 {
                     provider.provider.Collect(gizmoContext, gizmos);
                 }
-                document.Complete(context.navigation, profile!, contribution.manipulationSpace, sceneRegions, gizmos);
+                document.Complete(context.navigation, profile!, contribution.manipulationSpace, sceneRegions, gizmos, contribution.tools);
             }
         }
         renderer.Submit(

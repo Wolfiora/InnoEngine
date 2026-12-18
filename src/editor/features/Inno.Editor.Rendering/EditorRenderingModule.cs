@@ -37,6 +37,7 @@ public sealed class EditorRenderingModule : EditorModule
 
     private readonly Dictionary<string, RenderOutputInput> m_outputInputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RenderOutputRoute> m_outputRoutes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> m_sceneModes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, EditorDocumentView> m_documents = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ViewportStatus> m_viewports = new(StringComparer.Ordinal);
     private IEditorRenderingHost m_host = default!;
@@ -730,6 +731,7 @@ public sealed class EditorRenderingModule : EditorModule
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
         m_documents.Remove(viewportID);
+        m_sceneModes.Remove(viewportID);
         m_viewports.Remove(viewportID);
         if (m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true)
         {
@@ -774,6 +776,51 @@ public sealed class EditorRenderingModule : EditorModule
             return;
         }
         m_viewports[viewportID] = new ViewportStatus(viewportID, "Ready", "Play", width, height, null, generation);
+    }
+
+    /// <summary>
+    /// Gets the latest isolated view, including only the controls matched to its rendered image.
+    /// </summary>
+    /// <param name="viewportID">
+    /// Live viewport identity.
+    /// </param>
+    /// <returns>
+    /// The captured image description, or null while waiting for a contributor.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public EditorDocumentView? GetDocumentView(string viewportID) => m_documents.GetValueOrDefault(viewportID);
+
+    /// <summary>
+    /// Binds the camera and requested contributor for the active scene in this viewport.
+    /// </summary>
+    /// <param name="viewportID">
+    /// Live viewport identity.
+    /// </param>
+    /// <param name="modeID">
+    /// Requested contributor, or null to use contributor priority.
+    /// </param>
+    /// <param name="camera">
+    /// Camera owned by this scene and view.
+    /// </param>
+    [ScriptingApiIgnore]
+    public void BindSceneView(
+        string viewportID,
+        string? modeID,
+        EditorViewportNavigationState camera
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        ArgumentNullException.ThrowIfNull(camera);
+        m_documents.Remove(viewportID);
+        m_manipulationSpaces.Remove(viewportID);
+        m_navigationStates[viewportID] = camera;
+        if (modeID is null)
+        {
+            m_sceneModes.Remove(viewportID);
+        }
+        else
+        {
+            m_sceneModes[viewportID] = modeID;
+        }
     }
 
     internal IEnumerable<ViewportStatus> viewports => m_viewports.Values;
@@ -874,6 +921,7 @@ public sealed class EditorRenderingModule : EditorModule
         m_contributors?.Dispose();
         m_gizmos?.Dispose();
         m_navigationStates.Clear();
+        m_sceneModes.Clear();
         m_documents.Clear();
         m_viewports.Clear();
         m_interactions = null;
@@ -924,6 +972,7 @@ public sealed class EditorRenderingModule : EditorModule
             m_outputInputs.GetValueOrDefault(viewportID, RenderOutputInput.empty)
         )
         {
+            requestedMode = m_sceneModes.GetValueOrDefault(viewportID),
             selectedTarget = m_selection.selectedTarget as IdentityObject
         };
         return true;
@@ -937,6 +986,11 @@ public sealed class EditorRenderingModule : EditorModule
         string id = context.viewportID;
         output = default;
         var (view, image, error) = documents.Render(context);
+        if (view is { scene: true } && (view.sceneID != context.content.activeContent || view.requestedMode != context.requestedMode))
+        {
+            SetCompositionFailures(id, ["Waiting for the active Scene view…"]);
+            return false;
+        }
         if (view is not null && image is not null)
         {
             m_documents[id] = view;

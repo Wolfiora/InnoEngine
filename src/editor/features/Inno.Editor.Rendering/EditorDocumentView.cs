@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -45,6 +46,26 @@ public sealed class EditorDocumentView
     }
 
     /// <summary>
+    /// Gets the active scene captured with the image.
+    /// </summary>
+    public Guid? sceneID => m_snapshot.sceneID;
+
+    /// <summary>
+    /// Gets the contributor that rendered the current image.
+    /// </summary>
+    public string? modeID => m_snapshot.contributor;
+
+    /// <summary>
+    /// Gets the available mode identifiers and their captions for the active scene.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> modes => m_snapshot.modes;
+
+    /// <summary>
+    /// Gets the detached controls for this image and selection.
+    /// </summary>
+    public IReadOnlyList<EditorViewportControl> tools => m_snapshot.tools;
+
+    /// <summary>
     /// Freezes a request while its source scope is active.
     /// </summary>
     /// <param name="context">
@@ -59,6 +80,8 @@ public sealed class EditorDocumentView
         m_snapshot = new Snapshot
         {
             scene = context.kind.value == "inno.editor.viewport.scene",
+            sceneID = context.content.activeContent,
+            requestedMode = context.requestedMode,
             background = context.presentation.backgroundColor,
             density = context.presentation.pixelDensity,
             navigation = context.navigation.isInitialized ? context.navigation : null,
@@ -92,6 +115,8 @@ public sealed class EditorDocumentView
         return JsonSerializer.SerializeToUtf8Bytes(m_snapshot, m_json);
     }
 
+    internal string? requestedMode => m_snapshot.requestedMode;
+
     internal string? contributor
     {
         get => m_snapshot.contributor;
@@ -116,13 +141,24 @@ public sealed class EditorDocumentView
            ? new EditorViewportManipulationSpace(view, projection, m_snapshot.orthographic, m_snapshot.plane)
            : null;
 
+    internal void BeginSubmission() => m_snapshot.modes.Clear();
+
+    internal void AddMode(EditorViewportContributorExtensionAttribute entry)
+        => m_snapshot.modes.Add(entry.id, string.IsNullOrWhiteSpace(entry.sceneLabel) ? entry.id : entry.sceneLabel);
+
     internal void Complete(
         EditorViewportNavigationState navigation,
         EditorViewportNavigationProfile profile,
         EditorViewportManipulationSpace? space,
         ImmutableArray<EditorViewportPickRegion> regions,
-        EditorGizmoFrame gizmos
+        EditorGizmoFrame gizmos,
+        IReadOnlyList<EditorViewportControl> tools
     ) {
+        if (tools.Count > 4096)
+        {
+            throw new InvalidDataException("The viewport exceeds the limit of 4096 editing controls.");
+        }
+        m_snapshot.tools = [.. tools];
         m_snapshot.navigation = navigation.isInitialized ? navigation : null;
         m_snapshot.profileID = profile.id.value;
         m_snapshot.capabilities = profile.capabilities;
@@ -201,6 +237,26 @@ public sealed class EditorDocumentView
         /// Indicates whether the request targets the independent Scene camera.
         /// </summary>
         public bool scene { get; init; }
+
+        /// <summary>
+        /// Identifies the scene that owns the captured view.
+        /// </summary>
+        public Guid? sceneID { get; init; }
+
+        /// <summary>
+        /// Carries the preferred contributor for this scene.
+        /// </summary>
+        public string? requestedMode { get; init; }
+
+        /// <summary>
+        /// Lists matching contributor identities and their labels.
+        /// </summary>
+        public Dictionary<string, string> modes { get; init; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Contains the controls declared by the selected contributor.
+        /// </summary>
+        public EditorViewportControl[] tools { get; set; } = [];
 
         /// <summary>
         /// Carries the asset descriptor or the detached result of a provider query.

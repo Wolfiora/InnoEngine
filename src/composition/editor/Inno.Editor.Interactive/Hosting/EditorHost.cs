@@ -349,29 +349,22 @@ internal sealed class EditorHost : ShellHost
         {
             editorLayer.isFocused = HasEditorFocus();
             editorLayer.totalTime = (float)frame.totalTime;
+            // The platform has already routed the pointer press. Resolve its new focus before the Edit tick dispatches it.
+            if (m_viewportInputs is { } inputs)
+            {
+                inputs.BeginFrame();
+                foreach (PresentationViewportInput input in m_presentation!.CaptureViewportInput())
+                {
+                    inputs.Report(input.id, input.viewportID, input.origin, input.size, input.focused, input.hovered);
+                }
+                inputs.CompleteFrame();
+            }
             productSession.Update(frame.deltaTime);
             using (productSession.EnterExecutionScope())
             using (productSession.EnterUIExecutionScope())
             {
                 layers.OnUpdate(frame.deltaTime);
-                m_viewportInputs?.BeginFrame();
-                bool presented = false;
-                try
-                {
-                    layers.OnLateUpdate(frame.deltaTime);
-                    presented = true;
-                }
-                finally
-                {
-                    if (m_viewportInputs is { } inputs)
-                    {
-                        foreach (PresentationViewportInput input in presented ? m_presentation!.CaptureViewportInput() : [])
-                        {
-                            inputs.Report(input.id, input.viewportID, input.origin, input.size, input.focused, input.hovered);
-                        }
-                        inputs.CompleteFrame();
-                    }
-                }
+                layers.OnLateUpdate(frame.deltaTime);
             }
         }
 

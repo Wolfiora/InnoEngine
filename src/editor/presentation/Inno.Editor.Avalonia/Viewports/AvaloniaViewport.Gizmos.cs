@@ -1,19 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 
-using EngineMatrix = Inno.Core.Mathematics.Matrix;
-using EngineVector3 = Inno.Core.Mathematics.Vector3;
-using EngineVector4 = Inno.Core.Mathematics.Vector4;
+using EngineVector2 = Inno.Core.Mathematics.Vector2;
 
 namespace Inno.Editor.Avalonia;
 
@@ -26,7 +22,7 @@ internal sealed partial class AvaloniaViewport
         int width,
         int height
     ) {
-        if (m_gizmos is null)
+        if (m_gizmos is null || m_surface is null)
         {
             return;
         }
@@ -35,12 +31,18 @@ internal sealed partial class AvaloniaViewport
             ClearGizmos();
             return;
         }
-        m_gizmos.Update(rendering.CollectGizmos(m_viewportID, width, height), space.projectionMatrix * space.viewMatrix, imageRegion);
+        m_surface.projection.Update(
+            rendering.CollectGizmos(m_viewportID, width, height),
+            space.projectionMatrix * space.viewMatrix,
+            new EngineVector2((float)imageRegion.Width, (float)imageRegion.Height)
+        );
+        m_gizmos.Update(m_surface.projection, imageRegion);
         m_gizmos.IsVisible = true;
     }
 
     private void ClearGizmos()
     {
+        m_surface?.projection.Clear();
         if (m_gizmos is not null)
         {
             m_gizmos.IsVisible = false;
@@ -60,14 +62,8 @@ internal sealed partial class AvaloniaViewport
         {
             return false;
         }
-        List<SceneObjectSnapshot> owners = [];
-        foreach (EditorObjectReference reference in m_gizmos.HitTestIcons(position).Distinct())
-        {
-            if (queries.FindHierarchyTarget(reference) is { kind: SceneObjectKind.Object } owner)
-            {
-                owners.Add(owner);
-            }
-        }
+        var local = new EngineVector2((float)(position.X - imageRegion.X), (float)(position.Y - imageRegion.Y));
+        IReadOnlyList<SceneObjectSnapshot> owners = m_surface?.projection.Pick(local, queries) ?? [];
         if (owners.Count == 0)
         {
             return false;
@@ -100,7 +96,6 @@ internal sealed partial class AvaloniaViewport
     private sealed class GizmoOverlay : Control
     {
         private const double ICON_SIZE = 24;
-        private const double HIT_RADIUS = 20;
         private const string UNKNOWN_GLYPH = "\uf059";
         private static readonly Pen LINE = new(Brushes.White, 2.5);
         private static readonly Pen SHADOW = new(new ImmutableSolidColorBrush(Color.FromArgb(192, 0, 0, 0)), 3.5);
@@ -145,59 +140,26 @@ internal sealed partial class AvaloniaViewport
         }
 
         internal void Update(
-            EditorGizmoFrame frame,
-            EngineMatrix worldToClip,
+            SceneOverlayProjection projection,
             Rect region
         ) {
             bool hadGeometry = m_icons.Count != 0 || m_lines.Count != 0;
             m_region = region;
             m_lines.Clear();
             m_icons.Clear();
-            foreach (EditorGizmoLine line in frame.lines)
+            foreach ((EngineVector2 from, EngineVector2 to) in projection.lines)
             {
-                if (TryProject(line.start, out Point start) && TryProject(line.end, out Point end))
-                {
-                    m_lines.Add((start, end));
-                }
+                m_lines.Add((new Point(region.X + from.x, region.Y + from.y), new Point(region.X + to.x, region.Y + to.y)));
             }
-            foreach (EditorGizmoIcon icon in frame.icons)
+            foreach ((EngineVector2 position, EditorObjectReference owner, string icon) in projection.icons)
             {
-                if (icon.owner.runtimeIdentity is { } runtime && icon.owner.persistentID != Guid.Empty
-                    && TryProject(icon.position, out Point center)
-                ) {
-                    var owner = new EditorObjectReference(runtime, icon.owner.persistentID);
-                    m_icons.Add((center, owner, ResolveGlyph(icon.iconID)));
-                }
+                m_icons.Add((new Point(region.X + position.x, region.Y + position.y), owner, ResolveGlyph(icon)));
             }
             if (hadGeometry || m_icons.Count != 0 || m_lines.Count != 0)
             {
                 InvalidateVisual();
             }
-
-            bool TryProject(
-                EngineVector3 world,
-                out Point position
-            ) {
-                EngineVector4 clip = EngineVector4.Transform(new EngineVector4(world.x, world.y, world.z, 1f), worldToClip);
-                position = default;
-                if (clip.w <= 0.000001f)
-                {
-                    return false;
-                }
-                position = new Point(
-                    region.X + (clip.x / clip.w + 1f) * region.Width * 0.5,
-                    region.Y + (1f - clip.y / clip.w) * region.Height * 0.5
-                );
-                return double.IsFinite(position.X) && double.IsFinite(position.Y);
-            }
         }
-
-        internal IEnumerable<EditorObjectReference> HitTestIcons(Point position)
-            => m_icons.Where(icon =>
-            {
-                Point offset = icon.center - position;
-                return offset.X * offset.X + offset.Y * offset.Y <= HIT_RADIUS * HIT_RADIUS;
-            }).Select(static icon => icon.owner);
 
         internal void Clear()
         {
@@ -210,16 +172,6 @@ internal sealed partial class AvaloniaViewport
             InvalidateVisual();
         }
 
-        private static string ResolveGlyph(string id)
-        {
-            string stableID = id switch
-            {
-                "camera" => IconIDs.CAMERA,
-                "light" => IconIDs.LIGHT,
-                "canvas" => IconIDs.CANVAS,
-                _ => id
-            };
-            return EditorIcon.IsBuiltIn(stableID) ? EditorIcon.Resolve(stableID).glyph : UNKNOWN_GLYPH;
-        }
+        private static string ResolveGlyph(string id) => EditorIcon.IsBuiltIn(id) ? EditorIcon.Resolve(id).glyph : UNKNOWN_GLYPH;
     }
 }

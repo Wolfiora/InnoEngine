@@ -29,7 +29,7 @@ internal sealed class NativeBindingGenerationIdentity
     private readonly BindingHostFactory m_bindingHostFactory = new();
     private readonly NativeBuildFingerprint m_nativeBuildFingerprint = new();
 
-    internal string Compute(
+    internal BindingAnalysis Analyze(
         GenerationRequest request,
         BindingGenerationConfiguration definition,
         NativeBuildContext context,
@@ -75,66 +75,76 @@ internal sealed class NativeBindingGenerationIdentity
             {
                 throw new InvalidDataException("BGCS input analysis failed: " + analysis.GetDiagnosticSummary());
             }
-            List<string> declarations =
-            [
-                SerializeIdentity(config),
-                SerializeIdentity(analysis.target),
-                SerializeIdentity(analysis.snapshot),
-                SerializeIdentity(analysis.argumentInputs),
-                SerializeIdentity(request.configurationSnapshot),
-                SerializeIdentity(request.pluginSnapshots),
-                definition.component.nativeProject,
-                definition.request.targetID,
-                definition.request.outputMode.ToString()
-            ];
-            IEnumerable<NativeBuildInput> profileInputs = definition.profile.inputPaths.Select(
-                path => NativeBuildInput.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))
-            );
-            List<NativeBuildInput> inputs = request.configurationSnapshot.files
-                .Concat(request.pluginSnapshots.SelectMany(static snapshot => snapshot.files))
-                .Concat(analysis.snapshot.files)
-                .Concat(analysis.argumentInputs?.files ?? [])
-                .Select(input => NativeBuildInput.FromPath(context.engineRoot, input.path))
-                .ToList();
-            inputs.AddRange(profileInputs);
-            Assembly implementation = typeof(NativeBindingGenerator).Assembly;
-            string implementationIdentity = implementation.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .Single(attribute => attribute.Key == "Inno.BindingImplementation").Value
-                ?? throw new InvalidDataException("The binding implementation must declare its content identity.");
-            declarations.Add("bindingImplementation=" + implementationIdentity);
-            List<Assembly> assemblies = new[]
-            {
-                typeof(BindingHost).Assembly,
-                typeof(BindingDiagnostic).Assembly,
-                typeof(NativeModuleSession).Assembly
-            }.Concat(definition.profile.GetExtensionAssemblies()).ToList();
-            foreach (AssemblyName reference in assemblies
-                .Prepend(implementation)
-                .SelectMany(static assembly => assembly.GetReferencedAssemblies())
-                .Where(
-                    static reference => reference.Name == "BGCS" || reference.Name!.StartsWith("BGCS.", StringComparison.Ordinal)
-                )
-                .DistinctBy(static reference => reference.FullName)
-                .ToArray()
-            ) {
-                assemblies.Add(Assembly.Load(reference));
-            }
-            foreach (Assembly assembly in assemblies.Distinct())
-            {
-                inputs.Add(new NativeBuildInput("binding-implementation/" + Path.GetFileName(assembly.Location), assembly.Location));
-            }
-            string resources = Path.Combine(Path.GetDirectoryName(typeof(BindingHost).Assembly.Location)!, "bgcs", "worker-assets");
-            if (!Directory.Exists(resources))
-            {
-                throw new DirectoryNotFoundException("The restored BGCS SDK worker content is missing: " + resources);
-            }
-            inputs.Add(new NativeBuildInput("binding-worker-assets", resources));
-            return m_nativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
+            return new BindingAnalysis(analysis.snapshot, analysis.argumentInputs, SerializeIdentity(analysis.target));
         }
         finally
         {
             host.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
+    }
+
+    internal string Compute(
+        GenerationRequest request,
+        BindingGenerationConfiguration definition,
+        NativeBuildContext context,
+        BindingAnalysis analysis,
+        CancellationToken cancellationToken
+    ) {
+        List<string> declarations =
+        [
+            SerializeIdentity(request.configuration),
+            analysis.target,
+            SerializeIdentity(analysis.snapshot),
+            SerializeIdentity(analysis.argumentInputs),
+            SerializeIdentity(request.configurationSnapshot),
+            SerializeIdentity(request.pluginSnapshots),
+            definition.component.nativeProject,
+            definition.request.targetID,
+            definition.request.outputMode.ToString()
+        ];
+        IEnumerable<NativeBuildInput> profileInputs = definition.profile.inputPaths.Select(
+            path => NativeBuildInput.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))
+        );
+        List<NativeBuildInput> inputs = request.configurationSnapshot.files
+            .Concat(request.pluginSnapshots.SelectMany(static snapshot => snapshot.files))
+            .Concat(analysis.snapshot.files)
+            .Concat(analysis.argumentInputs?.files ?? [])
+            .Select(input => NativeBuildInput.FromPath(context.engineRoot, input.path))
+            .ToList();
+        inputs.AddRange(profileInputs);
+        Assembly implementation = typeof(NativeBindingGenerator).Assembly;
+        string implementationIdentity = implementation.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(attribute => attribute.Key == "Inno.BindingImplementation").Value
+                                        ?? throw new InvalidDataException("The binding implementation must declare its content identity.");
+        declarations.Add("bindingImplementation=" + implementationIdentity);
+        List<Assembly> assemblies = new[]
+        {
+            typeof(BindingHost).Assembly,
+            typeof(BindingDiagnostic).Assembly,
+            typeof(NativeModuleSession).Assembly
+        }.Concat(definition.profile.GetExtensionAssemblies()).ToList();
+        foreach (AssemblyName reference in assemblies
+            .Prepend(implementation)
+            .SelectMany(static assembly => assembly.GetReferencedAssemblies())
+            .Where(
+                static reference => reference.Name == "BGCS" || reference.Name!.StartsWith("BGCS.", StringComparison.Ordinal)
+            )
+            .DistinctBy(static reference => reference.FullName)
+            .ToArray()
+        ) {
+            assemblies.Add(Assembly.Load(reference));
+        }
+        foreach (Assembly assembly in assemblies.Distinct())
+        {
+            inputs.Add(new NativeBuildInput("binding-implementation/" + Path.GetFileName(assembly.Location), assembly.Location));
+        }
+        string resources = Path.Combine(Path.GetDirectoryName(typeof(BindingHost).Assembly.Location)!, "bgcs", "worker-assets");
+        if (!Directory.Exists(resources))
+        {
+            throw new DirectoryNotFoundException("The restored BGCS SDK worker content is missing: " + resources);
+        }
+        inputs.Add(new NativeBuildInput("binding-worker-assets", resources));
+        return m_nativeBuildFingerprint.Create(context, declarations, inputs, cancellationToken);
     }
 
     private static string SerializeIdentity<T>(T value)

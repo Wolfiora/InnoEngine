@@ -361,6 +361,64 @@ public sealed class BuildCachePublisher
     }
 
     /// <summary>
+    /// Reclaims a small batch of exited private loaders without inventorying shared artifacts.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels before another directory is removed.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// This publisher does not manage private process directories.
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// An ownership record does not identify its exact directory and lease.
+    /// </exception>
+    /// <remarks>
+    /// Only for terminal process directories that no other artifact depends on. A loader may retain
+    /// shared dependencies, but this operation never follows them. A busy publisher defers the batch.
+    /// </remarks>
+    public void RetireExitedLoaders(CancellationToken cancellationToken = default)
+    {
+        if (m_role != BuildCacheArtifactRole.ProcessWorkingDirectory)
+        {
+            throw new InvalidOperationException("Only private process directories can retire independently.");
+        }
+        if (!Directory.Exists(m_root))
+        {
+            return;
+        }
+        try
+        {
+            using FileLease owner = FileLease.AcquireAsync(
+                m_paths.RequireUnlinkedPath(m_root, Path.Combine(m_root, "owner.lock")),
+                TimeSpan.Zero,
+                cancellationToken
+            ).AsTask().GetAwaiter().GetResult();
+            // Each registration creates at most one directory per root. Allow a small surplus
+            // to drain interrupted builds without making the cost proportional to the backlog.
+            int remaining = 3;
+            foreach (string record in Directory.EnumerateFiles(m_root, "*.json").Take(24))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (TryRetireLoader(record, cancellationToken) && --remaining == 0)
+                    {
+                        break;
+                    }
+                }
+                catch (TimeoutException)
+                {
+                    // A reader owns this leaf. Other exited operations are independent.
+                }
+            }
+        }
+        catch (TimeoutException)
+        {
+            // Publication takes precedence over opportunistic retirement.
+        }
+    }
+
+    /// <summary>
     /// Registers an exact cache index and the publication directories required to keep it useful.
     /// </summary>
     /// <param name="path">
@@ -386,6 +444,62 @@ public sealed class BuildCachePublisher
             Path.Combine(m_root, Key(relative) + ".metadata.json"),
             JsonSerializer.SerializeToUtf8Bytes(new Index(relative, dependencies.ToArray()))
         );
+    }
+
+    private bool TryRetireLoader(
+        string record,
+        CancellationToken cancellationToken
+    ) {
+        if (record.EndsWith(".work.json", StringComparison.Ordinal))
+        {
+            // A bootstrap worker can exit before the publisher has registered its payload.
+            return File.Exists(record) && !File.Exists(record[..^".work.json".Length] + ".cache.json")
+                   && ProcessOwnedDirectory.TryRetireExitedUnderOwnership(m_root, record, cancellationToken);
+        }
+        if (!record.EndsWith(".cache.json", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        Entry entry = ReadEntry(m_paths.RequireUnlinkedPath(m_root, record));
+        if (!Guid.TryParseExact(entry.directory, "N", out _) || entry.leasePath != entry.directory + ".lock"
+            || Path.GetFileName(record) != Key(entry.directory) + ".cache.json"
+        ) {
+            throw new InvalidDataException("Invalid private loader identity.");
+        }
+        string directory = m_paths.RequireUnlinkedPath(m_root, m_paths.Resolve(m_root, entry.directory));
+        string leaf = m_paths.RequireUnlinkedPath(m_root, m_paths.Resolve(m_root, entry.leasePath));
+        using (FileLease.AcquireAsync(leaf, TimeSpan.Zero, cancellationToken).AsTask().GetAwaiter().GetResult())
+        {
+            if (Directory.Exists(directory))
+            {
+                string owners = m_paths.RequireUnlinkedPath(m_root, Path.Combine(directory, "owners"));
+                if (!Directory.Exists(owners))
+                {
+                    return false;
+                }
+                string[] markers = m_paths.EnumerateFiles(owners).Where(static file => Path.GetExtension(file) == ".pid").ToArray();
+                if (markers.Length == 0 || markers.Any(IsProcessAlive))
+                {
+                    return false;
+                }
+            }
+            string claim = Path.Combine(m_root, Key(entry.directory) + ".work.json");
+            if (File.Exists(claim))
+            {
+                if (!ProcessOwnedDirectory.TryRetireExitedUnderOwnership(m_root, claim, cancellationToken))
+                {
+                    return false;
+                }
+            }
+            else if (Directory.Exists(directory))
+            {
+                _ = m_buildCacheFileInventory.Measure(directory, m_role, cancellationToken);
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        File.Delete(leaf);
+        File.Delete(record);
+        return true;
     }
 
     private void RetireMetadata(CancellationToken cancellationToken)

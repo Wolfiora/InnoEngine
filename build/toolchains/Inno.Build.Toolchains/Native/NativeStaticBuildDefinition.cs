@@ -24,6 +24,9 @@ public sealed class NativeStaticBuildDefinition
     /// <param name="nativeSourceDirectory">
     /// The declared checkout-relative root used by the component's native CMake fragment, or null when no such fragment is consumed.
     /// </param>
+    /// <param name="excludedDirectories">
+    /// Checkout-relative subtrees that this component never consumes, including local build outputs.
+    /// </param>
     /// <exception cref="ArgumentException">
     /// A path escapes its root or an archive name is invalid or duplicated.
     /// </exception>
@@ -34,12 +37,23 @@ public sealed class NativeStaticBuildDefinition
         string cmakeFile,
         IEnumerable<string> inputPaths,
         IEnumerable<string> logicalOutputs,
-        string? nativeSourceDirectory = null
+        string? nativeSourceDirectory = null,
+        IEnumerable<string>? excludedDirectories = null
     ) {
         ArgumentNullException.ThrowIfNull(inputPaths);
         ArgumentNullException.ThrowIfNull(logicalOutputs);
         this.cmakeFile = ValidatePath(cmakeFile);
         this.inputPaths = Array.AsReadOnly(inputPaths.Select(ValidatePath).Distinct(StringComparer.Ordinal).ToArray());
+        this.excludedDirectories = Array.AsReadOnly(
+            (excludedDirectories ?? []).Select(ValidatePath).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
+        );
+        foreach (string directory in this.excludedDirectories)
+        {
+            if (!this.inputPaths.Any(root => directory.StartsWith(root + "/", StringComparison.Ordinal)))
+            {
+                throw new ArgumentException("An exclusion must be below a declared component input.", nameof(excludedDirectories));
+            }
+        }
         this.nativeSourceDirectory = nativeSourceDirectory is null ? null : ValidatePath(nativeSourceDirectory);
         if (this.nativeSourceDirectory is not null && !this.inputPaths.Any(path => (
             path == this.nativeSourceDirectory
@@ -78,6 +92,11 @@ public sealed class NativeStaticBuildDefinition
     /// Gets the exact required output closure within this component's target directory.
     /// </summary>
     public IReadOnlyList<string> logicalOutputs { get; }
+
+    /// <summary>
+    /// Gets the exact subtrees omitted when capturing this component's source roots.
+    /// </summary>
+    public IReadOnlyList<string> excludedDirectories { get; }
 
     private static string ValidatePath(string path)
     {

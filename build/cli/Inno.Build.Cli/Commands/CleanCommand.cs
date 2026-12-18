@@ -23,7 +23,7 @@ internal sealed class CleanCommand
         string scope = options.Require("scope");
         if (scope == "cache")
         {
-            await CleanCachesAsync(context, options, automatic: false, cancellationToken).ConfigureAwait(false);
+            await CleanCachesAsync(context, options, cancellationToken).ConfigureAwait(false);
             return;
         }
         if (scope != "product")
@@ -36,31 +36,17 @@ internal sealed class CleanCommand
         m_productCleanExecutor.Execute(plan, options.Has("dry-run"), cancellationToken);
     }
 
-    internal async Task CleanCachesAsync(
+    private async Task CleanCachesAsync(
         BuildCommandContext context,
         BuildCommandLine options,
-        bool automatic,
         CancellationToken cancellationToken
     ) {
-        long ReadBytes(
-            string name,
-            long fallback
-        ) {
-            string? value = options.Has(name) ? options.Require(name) : null;
-            return value is null
-                   ? fallback
-                   : checked(long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) * 1024 * 1024 * 1024);
-        }
         double seconds = double.Parse(
-            options.Read("cache-time-seconds", automatic ? "5" : "600"),
+            options.Read("cache-time-seconds", "600"),
             NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture
         );
-        var policy = new BuildCachePolicy(
-            ReadBytes("cache-budget-gib", 64L << 30),
-            ReadBytes("cache-min-free-gib", 20L << 30),
-            TimeSpan.FromSeconds(seconds)
-        );
+        var policy = new BuildCachePolicy(timeBudget: TimeSpan.FromSeconds(seconds));
         if (!options.Has("dry-run"))
         {
             m_standardBuildCaches.CreateOwners(
@@ -74,9 +60,9 @@ internal sealed class CleanCommand
         await m_buildMaintenanceApplication.CleanAsync(
             context.root,
             policy,
-            !automatic,
+            true,
             options.Has("dry-run"),
-            !automatic && options.Has("target") ? options.Require("target") : null,
+            options.Has("target") ? options.Require("target") : null,
             cancellationToken
         ).ConfigureAwait(false);
     }

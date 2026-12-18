@@ -200,6 +200,13 @@ public sealed class EditorViewportInputsTests
         Assert.Equal(50f, output.pointerPosition.x);
         Assert.Equal(120f, output.pointerPosition.y);
         Assert.True(output.pointerInside);
+        inputs.ReportOutput("first", 1, 200, 300);
+        inputs.ProcessEvent(new MouseMovedEvent(7, 45, 70));
+        inputs.ProcessEvent(new MouseButtonPressedEvent(7, MouseButton.Left));
+        frame = endpoint.Capture();
+        Assert.True(frame.WasMouseButtonPressed(MouseButton.Left));
+        Assert.Equal(output.pointerPosition, frame.mousePosition);
+        Assert.Equal(frame.mousePosition, inputs.GetOutputInput("first", frame, 200, 300).pointerPosition);
         inputs.ReleaseFocus("first");
         Assert.False(inputs.GetOutputInput("first", frame, 200, 300).interactionEnabled);
     }

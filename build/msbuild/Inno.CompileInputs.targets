@@ -1,0 +1,19 @@
+<Project>
+  <!-- Let the SDK own compilation and its incremental cache. Source paths alone cannot
+       distinguish a restored or generated file whose previous write time was preserved. -->
+  <Target
+    Name="CollectInnoCompileContent"
+    BeforeTargets="_GenerateCompileDependencyCache"
+    Condition="'$(MSBuildProjectExtension)' == '.csproj' and '$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true'">
+    <ItemGroup>
+      <_InnoCompilerInput Include="@(Compile);@(AdditionalFiles);@(AvaloniaResource)" />
+      <_InnoPresentInput Include="@(_InnoCompilerInput)" Condition="Exists('%(_InnoCompilerInput.FullPath)')" />
+    </ItemGroup>
+    <GetFileHash Files="@(_InnoPresentInput)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_InnoSourceContent" />
+    </GetFileHash>
+    <ItemGroup>
+      <CoreCompileCache Include="@(_InnoSourceContent->'%(FullPath)=%(FileHash)')" />
+    </ItemGroup>
+  </Target>
+</Project>

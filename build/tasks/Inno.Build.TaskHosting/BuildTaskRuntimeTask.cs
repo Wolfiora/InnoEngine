@@ -235,6 +235,7 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                 {
                     throw new ArgumentException("Task-runtime preparation requires a publication target after restore.", nameof(Targets));
                 }
+                IReadOnlyDictionary<string, string> content = locked.CaptureContent(project, token);
                 BuildEngineResult result = engine.BuildProjectFilesInParallel(
                     [project],
                     compilationTargets,
@@ -256,13 +257,14 @@ public sealed class BuildTaskRuntimeTask : Task, ICancelableTask
                     throw new InvalidDataException("The task project returned no runtime closure.");
                 }
                 TaskRuntimeRequestSnapshot compiled = m_taskRuntimeRequestKey.Capture(project, artifacts, targets, properties, token);
-                if (compiled.key != request)
+                if (!locked.MatchesCompilation(compiled, content, project, token))
                 {
                     throw new InvalidOperationException(
                         "Task-runtime inputs changed during compilation; its preparation was not cached. "
                         + locked.DescribeChanges(compiled)
                     );
                 }
+                request = compiled.key;
                 TargetOutputs = m_taskRuntimePreparation.Publish(cache, TargetOutputs, scope, load, token);
                 TaskRuntimePreparation.RegisterReader(
                     load,

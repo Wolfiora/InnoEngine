@@ -37,6 +37,7 @@
     <CompileShaderTask
       NativeDependencyManifestPath="$(InnoNativeDependencyManifest)"
       EngineRoot="$(InnoShaderToolSourceRoot)"
+      SelectedShaderTools="$(InnoSelectedShaderTools)"
       Configuration="$(Configuration)"
       AssetRoot="$(MSBuildProjectDirectory)/Shaders"
       ShaderPath="Composition.ishader"
@@ -47,6 +48,7 @@
     <CompileShaderTask
       NativeDependencyManifestPath="$(InnoNativeDependencyManifest)"
       EngineRoot="$(InnoShaderToolSourceRoot)"
+      SelectedShaderTools="$(InnoSelectedShaderTools)"
       Configuration="$(Configuration)"
       AssetRoot="$(MSBuildProjectDirectory)/Shaders"
       ShaderPath="OutputTransfer.ishader"

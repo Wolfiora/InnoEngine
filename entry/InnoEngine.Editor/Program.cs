@@ -125,7 +125,20 @@ internal sealed class Program
         {
             FileLease.AcquireAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult().Dispose();
         }
-        return FileLease.AcquireSharedAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult();
+        FileLease reading = FileLease.AcquireSharedAsync(ownership, timeout, cancellationToken).GetAwaiter().GetResult();
+        try
+        {
+            if (File.ReadAllText(declaration).TrimEnd('\r', '\n') != ownership)
+            {
+                throw new InvalidDataException("The development product changed during startup.");
+            }
+            return reading;
+        }
+        catch
+        {
+            reading.Dispose();
+            throw;
+        }
     }
 
     private static int Main(string[] arguments) => new Program().Run(arguments);

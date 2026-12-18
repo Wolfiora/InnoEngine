@@ -11,8 +11,7 @@ using EngineVector3 = Inno.Core.Mathematics.Vector3;
 
 namespace Inno.Editor.Scene;
 
-[EditorSceneMode("inno.editor.scene.3d", "3D")]
-internal sealed class EditorScene3DMode(
+internal sealed class ContributorNavigation(
     EditorRenderingModule rendering,
     SceneQueries queries
 ) : IEditorSceneMode

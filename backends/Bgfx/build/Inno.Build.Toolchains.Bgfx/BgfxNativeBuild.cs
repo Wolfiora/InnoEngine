@@ -21,7 +21,8 @@ public sealed class BgfxNativeBuild
         new NativeStaticBuildDefinition(
             "backends/Bgfx/build/Inno.Build.Toolchains.Bgfx/Native/StaticLibraries.cmake",
             ["extern/bgfx", "extern/bx", "extern/bimg"],
-            ["bgfxRelease", "bxRelease", "bimgRelease", "bimg_decodeRelease"]
+            ["bgfxRelease", "bxRelease", "bimgRelease", "bimg_decodeRelease"],
+            excludedDirectories: ["extern/bgfx/examples/runtime", "extern/bgfx/docs"]
         ),
         bindingDefinition: "backends/Bgfx/native/Inno.Native.Bgfx/Bindings/bindings.props"
     );

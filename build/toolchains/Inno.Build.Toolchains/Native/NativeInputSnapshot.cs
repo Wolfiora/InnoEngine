@@ -23,7 +23,7 @@ internal sealed class NativeInputSnapshot
         foreach (NativeBuildInput input in inputs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach ((string relative, string physical) in cache.Enumerate(input.physicalPath, cancellationToken))
+            foreach ((string relative, string physical) in cache.Enumerate(input, cancellationToken))
             {
                 string logical = relative.Length == 0 ? input.logicalPath : input.logicalPath + "/" + relative;
                 if (paths.TryGetValue(logical, out string? previous))

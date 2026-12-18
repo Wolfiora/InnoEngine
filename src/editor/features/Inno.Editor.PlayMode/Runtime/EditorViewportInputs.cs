@@ -525,6 +525,12 @@ public sealed class EditorViewportInputs : IDisposable
             ) {
                 continue;
             }
+            // The isolated worker consumes the session snapshot directly. Virtual input already uses output pixels.
+            if (routed is MouseMovedEvent moved && endpoint.outputGeneration != 0)
+            {
+                Vector2 scale = endpoint.inputSize / endpoint.size;
+                routed = moved.WithPosition(moved.x * scale.X, moved.y * scale.Y);
+            }
             endpoint.deliver(routed);
             if (routed is WindowFocusChangedEvent { isFocused: false }
                 or ApplicationSuspensionChangedEvent { isSuspended: true }
@@ -557,7 +563,10 @@ public sealed class EditorViewportInputs : IDisposable
         foreach (Endpoint endpoint in m_endpoints.Values)
         {
             if (endpoint.capture.focusedWindowID == 0 || endpoint.readTextInput() is not { } current) continue;
-            if (endpoint.capture.MapTextInput(current.area) is not { } area) continue;
+            Vector2 scale = endpoint.size / endpoint.inputSize;
+            TextInputArea caret = current.area;
+            var local = new TextInputArea(caret.x * scale.X, caret.y * scale.Y, caret.width * scale.X, caret.height * scale.Y);
+            if (endpoint.capture.MapTextInput(local) is not { } area) continue;
             windowID = endpoint.capture.focusedWindowID;
             request = new TextInputRequest(current.owner, area);
             return true;
@@ -609,10 +618,11 @@ public sealed class EditorViewportInputs : IDisposable
             bool insideOutput = pointer.x >= 0f && pointer.y >= 0f && pointer.x < pixelWidth && pointer.y < pixelHeight;
             return new RenderOutputInput(pointer, insideOutput, snapshot);
         }
+        Vector2 size = endpoint.inputSize;
         bool inside = endpoint.hovered && pointer.x >= 0f && pointer.y >= 0f
-                      && pointer.x < endpoint.size.X && pointer.y < endpoint.size.Y;
+                      && pointer.x < size.X && pointer.y < size.Y;
         return new RenderOutputInput(
-            new EngineVector2(pointer.x * pixelWidth / endpoint.size.X, pointer.y * pixelHeight / endpoint.size.Y),
+            new EngineVector2(pointer.x * pixelWidth / size.X, pointer.y * pixelHeight / size.Y),
             inside,
             snapshot
         );
@@ -944,6 +954,7 @@ public sealed class EditorViewportInputs : IDisposable
         internal bool automationFocused { get; set; }
         internal Guid? virtualFocusClient { get; set; }
         internal Vector2 size { get; set; }
+        internal Vector2 inputSize => outputGeneration == 0 ? size : new Vector2(outputPixelWidth, outputPixelHeight);
         internal bool reported { get; set; }
         internal bool hovered { get; set; }
 

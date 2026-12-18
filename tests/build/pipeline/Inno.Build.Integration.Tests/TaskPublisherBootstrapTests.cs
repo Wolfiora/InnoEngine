@@ -35,7 +35,7 @@ public sealed class TaskPublisherBootstrapTests
                 <Project>
                   <Import Project="{{SecurityElement.Escape(Path.Combine(repository, "Directory.Build.targets"))}}" />
                   <Target Name="ReportPublisher" AfterTargets="Build" DependsOnTargets="PrepareInnoBuildTaskHost">
-                    <Message Importance="high" Text="INNO-PUBLISHER-PROBE|$(MSBuildProjectName)|$(InnoTaskBootstrapDirectory)|$(InnoTaskPublisherAssembly)" />
+                    <Message Importance="high" Text="INNO-PUBLISHER-PROBE|$(MSBuildProjectName)|$(InnoTaskBootstrapOwner)|$(InnoTaskPublisherAssembly)" />
                   </Target>
                 </Project>
                 """);
@@ -68,10 +68,14 @@ public sealed class TaskPublisherBootstrapTests
                 );
             }
             (string output, string binlog) first = await BuildAsync(root, restore: true);
-            string firstOwner = Validate(first.output, first.binlog);
+            string firstOwner = Validate(first.output, first.binlog, 1);
+            string[] previous = Directory.GetDirectories(Path.Combine(root, "tasks", "publishers"))
+                .Concat(Directory.GetDirectories(Path.Combine(root, "tasks", "loads")))
+                .ToArray();
             (string output, string binlog) second = await BuildAsync(root, restore: false);
-            string secondOwner = Validate(second.output, second.binlog);
+            string secondOwner = Validate(second.output, second.binlog, 0);
             Assert.NotEqual(firstOwner, secondOwner);
+            Assert.DoesNotContain(previous, Directory.Exists);
         }
         finally
         {
@@ -133,12 +137,12 @@ public sealed class TaskPublisherBootstrapTests
                 item
             ) =>
             {
-                if (Path.GetFileNameWithoutExtension(item.ProjectFile) != "Inno.Core.IO"
-                    || item.TargetNames != "Restore;Build"
-                ) {
+                if (Path.GetFileNameWithoutExtension(item.ProjectFile) != "Inno.Core.IO")
+                {
                     return;
                 }
                 requests++;
+                Assert.NotEqual("Restore;Build", item.TargetNames);
                 Assert.NotNull(item.GlobalProperties);
                 foreach (string property in new[] {
                     "RuntimeIdentifier",
@@ -168,7 +172,8 @@ public sealed class TaskPublisherBootstrapTests
 
     private static string Validate(
         string output,
-        string binlog
+        string binlog,
+        int expectedCompilations
     ) {
         string[][] reports = output.Split('\n')
             .Select(static line => line.Trim())
@@ -226,14 +231,15 @@ public sealed class TaskPublisherBootstrapTests
         events.Replay(binlog);
         Assert.True(sharedFoundationRequests > 0, "The real shared Foundation graph was not exercised.");
         Assert.True(bootstrapFoundationRequests > 0, "The neutral bootstrap output owner was not exercised.");
-        Assert.True(compilations == 1, $"Expected one bootstrap Csc task, observed {compilations}.\n{output}");
+        Assert.True(
+            compilations == expectedCompilations,
+            $"Expected {expectedCompilations} bootstrap compilations, observed {compilations}.\n{output}"
+        );
         string[] runtimeReports = output.Split('\n')
             .Select(static line => line.Trim())
             .Where(static line => line.StartsWith("INNO-TASK-RUNTIME ", StringComparison.Ordinal))
             .ToArray();
-        Assert.Equal(4, runtimeReports.Length);
-        Assert.Single(runtimeReports.Select(static line => line[(line.LastIndexOf(' ') + 1)..]).Distinct());
-        Assert.InRange(runtimeReports.Count(static line => line.StartsWith("INNO-TASK-RUNTIME prepared ", StringComparison.Ordinal)), 0, 1);
+        Assert.Matches("^INNO-TASK-RUNTIME (prepared|reused) [A-F0-9]{64}$", Assert.Single(runtimeReports));
         foreach (string[] report in reports)
         {
             Assert.True(File.Exists(report[3]), "The private publisher was not retained for its loading process: " + report[3]);

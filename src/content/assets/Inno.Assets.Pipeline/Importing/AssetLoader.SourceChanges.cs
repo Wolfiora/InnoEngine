@@ -137,12 +137,6 @@ public sealed partial class AssetLoader
 
         foreach (AssetRecord record in m_recordsByPath.Values.ToArray())
         {
-            if (!IsMounted(record.relativePath))
-            {
-                RetireUnmountedRecordLocked(record);
-                continue;
-            }
-
             if (IOFile.Exists(GetSourcePath(record.relativePath))
                 || Directory.Exists(GetSourcePath(record.relativePath))
             ) {

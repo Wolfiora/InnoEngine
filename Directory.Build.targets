@@ -18,13 +18,6 @@
     <SourceRoot Include="$(MSBuildThisFileDirectory)" />
   </ItemGroup>
 
-  <Target
-    Name="MaintainInnoRootBuildCaches"
-    AfterTargets="Build;Publish"
-    DependsOnTargets="PrepareInnoBuildTaskHost"
-    Condition="'$(MSBuildProjectName)' == 'InnoEngine.Editor' and '$(DesignTimeBuild)' != 'true' and '$(InnoSuppressBuildMaintenance)' != 'true'">
-    <Inno.Build.Tasks.MaintainBuildCachesTask EngineRoot="$(MSBuildThisFileDirectory)" />
-  </Target>
   <!-- Only the binding owner consumes its selection as a compilation input. -->
   <Import Project="$(InnoNativeBindingSelection)" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(InnoNativeBindingSelection)' != '' and Exists('$(InnoNativeBindingSelection)')" />
   <Import Project="$(MSBuildThisFileDirectory)build/msbuild/Inno.Build.Tasks.targets" />
@@ -39,6 +32,9 @@
   <PropertyGroup>
     <InnoProductReferenceProperties Condition="'$(InnoNativeTarget)' != ''">InnoNativeTarget=$(InnoNativeTarget);InnoToolTarget=$(InnoToolTarget)</InnoProductReferenceProperties>
     <InnoProductReferenceProperties Condition="'$(InnoProductBuildProperties)' != ''">$(InnoProductReferenceProperties);InnoProductBuildProperties=$(InnoProductBuildProperties)</InnoProductReferenceProperties>
+    <!-- Direct and SDK-added edges must use the same globals or they can compile the same obj path concurrently. -->
+    <InnoProductReferenceProperties
+      Condition="'$(InnoBindingSelectionDependsOn)' != '' and '$(InnoProductRestoreProject)' == '$(MSBuildProjectFullPath)' and '$(DesignTimeBuild)' != 'true'">$(InnoProductReferenceProperties);InnoProductRestore=false</InnoProductReferenceProperties>
   </PropertyGroup>
 
   <!-- The SDK adds runtime references after evaluation without the direct reference's metadata. -->
@@ -55,7 +51,7 @@
       <ProjectReference
         Update="@(_TransitiveProjectReferences)"
         Condition="'$(InnoNativeBindingSelection)' != '' and '%(ProjectReference.OutputItemType)' != 'Analyzer'">
-        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
+        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection);InnoSelectedShaderTools=$(InnoSelectedShaderTools)</AdditionalProperties>
       </ProjectReference>
     </ItemGroup>
   </Target>
@@ -236,7 +232,11 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="ValidateBindGenBindings" BeforeTargets="CoreCompile" DependsOnTargets="EnsureBindGenBindings;MaterializeBindGenBindings" Condition="'$(BindGenGeneratedBindings)' == 'true'">
+  <Target
+    Name="ValidateBindGenBindings"
+    BeforeTargets="_GenerateCompileDependencyCache;CoreCompile"
+    DependsOnTargets="EnsureBindGenBindings;MaterializeBindGenBindings"
+    Condition="'$(BindGenGeneratedBindings)' == 'true'">
     <Error
       Condition="'$(InnoNativeBindingSelection)' != '' and '$(InnoNativeRuntimeImports)' != 'true' and '$(InnoNativeRuntimeImports)' != 'false'"
       Text="The selected native component must declare its generated import initialization." />
@@ -255,6 +255,8 @@
     <Error Condition="'@(_BindGenCompileSources->Count())' != '1'" Text="The native component must compile exactly one selected Bindings.cs source: @(_BindGenCompileSources)" />
   </Target>
 
+  <Import Project="$(MSBuildThisFileDirectory)build/msbuild/Inno.CompileInputs.targets" />
+
   <PropertyGroup Condition="'$(InnoProductId)' != ''">
     <InnoProductRestoreProject Condition="'$(InnoProductRestoreProject)' == ''">$(MSBuildProjectFullPath)</InnoProductRestoreProject>
   </PropertyGroup>
@@ -263,7 +265,7 @@
     Name="RestoreProductTargetGraph"
     BeforeTargets="PrepareForBuild"
     DependsOnTargets="PrepareInnoTaskPublisher"
-    Condition="'$(InnoProductRestoreProject)' != '' and '$(DesignTimeBuild)' != 'true' and '$(InnoProductRestore)' != 'false'">
+    Condition="'$(InnoProductRestoreProject)' != '' and '$(DesignTimeBuild)' != 'true' and '$(InnoProductRestore)' != 'false' and '$(_InnoDevelopmentRestoreCurrent)' != 'true'">
     <Inno.Build.TaskHosting.RestoreOwnedProjectTask
       Projects="$(InnoProductRestoreProject)"
       Properties="InnoNativeTarget=$(InnoNativeTarget);InnoToolTarget=$(InnoToolTarget);InnoProductBuildProperties=$(InnoProductBuildProperties);InnoProductRestore=false"
@@ -283,8 +285,8 @@
        build lifecycle, before references consume the selected product bindings. -->
   <Target
     Name="PrepareProductNativeDeployment"
-    BeforeTargets="PrepareForBuild"
-    DependsOnTargets="PrepareInnoBuildTaskHost"
+    Returns="@(_InnoProductSelection)"
+    DependsOnTargets="ValidateProductTarget;PrepareInnoBuildTaskHost"
     Condition="'$(InnoProductId)' != '' and '$(InnoPrepareProductNative)' != 'false' and '$(DesignTimeBuild)' != 'true' and '$(InnoNativeBindingSelection)' == ''">
     <PropertyGroup>
       <_InnoOwnedProductBindingSelection>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)NativeBindingSelection.props', '$(MSBuildProjectDirectory)'))</_InnoOwnedProductBindingSelection>
@@ -295,16 +297,28 @@
       TargetId="$(InnoProductTarget)"
       Configuration="$(Configuration)"
       BindingSelectionOutputPath="$(_InnoOwnedProductBindingSelection)"
-      OutputDirectory="$(TargetDir)" />
+      OutputDirectory="$(TargetDir)">
+      <Output TaskParameter="SelectedShaderTools" PropertyName="InnoSelectedShaderTools" Condition="'$(InnoToolTarget)' == '$(InnoProductTarget)'" />
+    </Inno.Build.Tasks.PrepareProductNativeTask>
+    <ItemGroup>
+      <_InnoProductSelection Include="$(_InnoOwnedProductBindingSelection)" ShaderTools="$(InnoSelectedShaderTools)" Deployment="$(TargetDir)native" />
+    </ItemGroup>
     <PropertyGroup>
       <InnoNativeBindingSelection>$(_InnoOwnedProductBindingSelection)</InnoNativeBindingSelection>
     </PropertyGroup>
-    <ItemGroup>
+  </Target>
+
+  <Target
+    Name="ApplyProductBindingSelection"
+    BeforeTargets="PrepareForBuild"
+    DependsOnTargets="$(InnoBindingSelectionDependsOn);PrepareProductNativeDeployment"
+    Condition="'$(DesignTimeBuild)' != 'true' and ('$(InnoProductId)' != '' or '$(InnoBindingSelectionDependsOn)' != '')">
+    <ItemGroup Condition="'$(InnoNativeBindingSelection)' != ''">
       <ProjectReference Condition="'%(ProjectReference.OutputItemType)' != 'Analyzer'">
-        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
+        <AdditionalProperties>%(ProjectReference.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection);InnoSelectedShaderTools=$(InnoSelectedShaderTools)</AdditionalProperties>
       </ProjectReference>
       <_MSBuildProjectReferenceExistent Condition="'%(_MSBuildProjectReferenceExistent.OutputItemType)' != 'Analyzer'">
-        <AdditionalProperties>%(_MSBuildProjectReferenceExistent.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection)</AdditionalProperties>
+        <AdditionalProperties>%(_MSBuildProjectReferenceExistent.AdditionalProperties);InnoNativeBindingSelection=$(InnoNativeBindingSelection);InnoSelectedShaderTools=$(InnoSelectedShaderTools)</AdditionalProperties>
       </_MSBuildProjectReferenceExistent>
     </ItemGroup>
   </Target>

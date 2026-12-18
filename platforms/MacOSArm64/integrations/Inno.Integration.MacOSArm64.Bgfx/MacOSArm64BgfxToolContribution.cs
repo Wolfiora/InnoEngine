@@ -32,6 +32,7 @@ internal sealed class MacOSArm64BgfxToolContribution
         };
         string dotnet = sdk.ResolveExecutable("dotnet");
         string cmake = sdk.ResolveExecutable("cmake");
+        string data = NativeToolchainPreparation.GetCMakeDataDirectory(cmake);
         if (!includeTools)
         {
             tools.Add("cmake", cmake);
@@ -41,7 +42,7 @@ internal sealed class MacOSArm64BgfxToolContribution
             sdk.host,
             tools,
             sdk.environment,
-            sdk.inputPaths.Where(path => path != dotnet && (!includeTools || path != cmake))
+            sdk.inputPaths.Where(path => path != dotnet && (!includeTools || path != cmake && path != data))
                 .Concat([Path.Combine(owner, "MacOSArm64BgfxToolContribution.cs"), Path.Combine(owner, "MacOSArm64BgfxBuildProfile.cs")]),
             includeTools ? [] : sdk.cmakeArguments,
             sdk.linkPlan,

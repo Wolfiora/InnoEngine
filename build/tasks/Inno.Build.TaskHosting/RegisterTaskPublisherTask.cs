@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Build.Framework;
+using Inno.Build.Toolchains;
 using Inno.Core.IO;
 
 using BuildTask = Microsoft.Build.Utilities.Task;
@@ -27,13 +29,6 @@ public sealed class RegisterTaskPublisherTask : BuildTask
     public string PublisherDirectory { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the operation-owned compilation directory shared by publishers in this project invocation.
-    /// This directory is never used as a task assembly load location.
-    /// </summary>
-    [Required]
-    public string BootstrapDirectory { get; set; } = string.Empty;
-
-    /// <summary>
     /// Records ownership using the same protocol as full task-runtime publication.
     /// </summary>
     /// <returns>
@@ -45,9 +40,7 @@ public sealed class RegisterTaskPublisherTask : BuildTask
         {
             string root = TaskRuntimePreparation.RequireAbsolute(PublisherRoot);
             string directory = TaskRuntimePreparation.RequireAbsolute(PublisherDirectory);
-            string bootstrap = TaskRuntimePreparation.RequireAbsolute(BootstrapDirectory);
             m_paths.RequireUnlinkedPath(root, directory);
-            m_paths.RequireUnlinkedPath(root, bootstrap);
             string assembly = Path.GetFullPath(typeof(RegisterTaskPublisherTask).Assembly.Location);
             string expected = Path.Combine(directory, "Inno.Build.TaskHosting.dll");
             if (!string.Equals(
@@ -60,13 +53,28 @@ public sealed class RegisterTaskPublisherTask : BuildTask
                 throw new InvalidOperationException("Publisher ownership must identify this task's actual private assembly.");
             }
             TaskRuntimePreparation.RegisterProcessOwner(directory);
-            TaskRuntimePreparation.RegisterProcessOwner(bootstrap);
+            RetireExitedLoaders(root);
+            RetireExitedLoaders(Path.Combine(Path.GetDirectoryName(root)!, "loads"));
             return true;
         }
         catch (Exception failure)
         {
             Log.LogErrorFromException(failure, showStackTrace: true);
             return false;
+        }
+    }
+
+    private void RetireExitedLoaders(string root)
+    {
+        try
+        {
+            new BuildCachePublisher(root, BuildCacheArtifactRole.ProcessWorkingDirectory).RetireExitedLoaders();
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidDataException
+                                        or JsonException or ArgumentException or InvalidOperationException or FormatException
+                                        or OverflowException)
+        {
+            Log.LogWarning("Private task directory retirement deferred for '{0}': {1}", root, failure.Message);
         }
     }
 }

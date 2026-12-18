@@ -133,7 +133,8 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                 tools.targetID,
                 inputs,
                 declarations,
-                [Path.Combine(owner, "Native", "BrowserWasm32NativeProductExecutor.cs")]
+                [Path.Combine(owner, "Native", "BrowserWasm32NativeProductExecutor.cs")],
+                plan.steps.SelectMany(static step => step.component.staticBuild!.excludedDirectories)
             );
             NativeBuildProduct product = await m_nativeArtifactPublisher.PublishAsync(
                 context,

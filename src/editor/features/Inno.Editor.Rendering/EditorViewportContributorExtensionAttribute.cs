@@ -56,4 +56,9 @@ public sealed class EditorViewportContributorExtensionAttribute : Attribute
     /// Gets the priority used to select the viewport interaction controller.
     /// </summary>
     public int controllerPriority { get; }
+
+    /// <summary>
+    /// Gets or sets the Scene mode caption displayed when this contributor accepts the active scene.
+    /// </summary>
+    public string? sceneLabel { get; set; }
 }

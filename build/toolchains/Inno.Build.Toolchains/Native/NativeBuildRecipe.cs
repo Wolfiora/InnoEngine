@@ -144,6 +144,9 @@ public sealed class NativeBuildRecipe
     /// <param name="implementationPaths">
     /// The complete explicit implementation inputs used by this component, excluding unrelated product code.
     /// </param>
+    /// <param name="sourceExclusions">
+    /// Checkout-relative directory exclusions for composite recipes. Single components use their own source declaration.
+    /// </param>
     /// <returns>
     /// The frozen component declaration, without generating bindings or reading generated output.
     /// Unrelated build and Editor implementation assemblies do not affect it.
@@ -158,7 +161,8 @@ public sealed class NativeBuildRecipe
         string targetID,
         IEnumerable<string> inputPaths,
         IEnumerable<string> declarations,
-        IEnumerable<string> implementationPaths
+        IEnumerable<string> implementationPaths,
+        IEnumerable<string>? sourceExclusions = null
     ) {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(owner);
@@ -172,9 +176,24 @@ public sealed class NativeBuildRecipe
         {
             throw new FileNotFoundException("A native recipe owner project is unavailable.", projectFile);
         }
+        string[] exclusions = (sourceExclusions ?? owner.staticBuild?.excludedDirectories ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        IEnumerable<NativeBuildInput> sources = inputPaths.Select(path =>
+        {
+            NativeBuildInput input = NativeBuildInput.FromPath(context.engineRoot, path);
+            string prefix = input.logicalPath + "/";
+            return input with
+            {
+                excludedDirectories = exclusions.Select(static directory => "engine/" + directory)
+                    .Where(directory => directory.StartsWith(prefix, StringComparison.Ordinal))
+                    .Select(directory => directory[prefix.Length..])
+                    .ToArray()
+            };
+        });
         List<string> paths =
         [
-            ..inputPaths,
             ..options.inputPaths.Select(path => Path.GetFullPath(path, context.engineRoot)),
             ..(context.toolchain?.inputPaths ?? []),
             projectFile
@@ -266,8 +285,9 @@ public sealed class NativeBuildRecipe
             owner,
             component,
             targetID,
-            paths.Select(path => NativeBuildInput.FromPath(context.engineRoot, path)),
+            sources.Concat(paths.Select(path => NativeBuildInput.FromPath(context.engineRoot, path))),
             new[] { component, targetID, context.configuration, "executionRoot=" + context.engineRoot }.Concat(declarations)
+                .Concat(exclusions.Select(static path => "exclude-directory=" + path))
                 .Concat(options.declarations)
                 .Concat(context.toolchain?.declarations ?? [])
         ) { toolchain = context.toolchain };

@@ -1,0 +1,64 @@
+<Project>
+  <Import Project="Inno.Build.Environment.props" />
+
+  <!-- The SDK expands CoreBuildDependsOn after BeforeBuild. Preserve GetTargetPath for callers
+       that consume the Build return items. Explicit deployment and independent owners stay separate. -->
+  <Target Name="RequireInnoDevelopmentBuild" BeforeTargets="BeforeRebuild;BeforeClean;PrepareForPublish">
+    <PropertyGroup>
+      <_InnoRequireDevelopmentBuild>true</_InnoRequireDevelopmentBuild>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="CheckInnoDevelopmentBuild" BeforeTargets="BeforeBuild;BeforeClean;BeforeRebuild;PrepareForBuild"
+    DependsOnTargets="ValidateDevelopmentHost;PrepareInnoBuildTaskHost"
+    Condition="'$(DesignTimeBuild)' != 'true' and '$(InnoDevelopmentEditorProject)' != ''
+      and '$(ArtifactsPath)' == '' and '$(UseArtifactsOutput)' != 'true'
+      and $([MSBuild]::NormalizeDirectory('$(TargetDir)')) == $([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)/bin/$(Configuration)/$(TargetFramework)'))">
+    <PropertyGroup>
+      <_InnoDevelopmentReuse>false</_InnoDevelopmentReuse>
+      <_InnoDevelopmentReuse Condition="'$(Configuration)' == 'Debug' and '$(_InnoRequireDevelopmentBuild)' != 'true'
+        and '$(IsPublishing)' != 'true' and '$(_IsPublishing)' != 'true' and '$(RuntimeIdentifier)' == ''
+        and '$(InnoBuildPurpose)' == ''
+        and '$(InnoNativeDependencyManifest)' == '' and '$(InnoNativeBindingSelection)' == '' and '$(InnoSelectedShaderTools)' == ''
+        and '$(InnoPrepareProductNative)' != 'false' and '$(InnoProductRestore)' != 'false'
+        and '$(InnoNativeTarget)' == '$(InnoDevelopmentTarget)'
+        and '$(InnoToolTarget)' == '$(InnoDevelopmentTarget)' and '$(InnoUseVerifiedProjectOutputs)' != 'true'
+        and '$(InnoProductBuildProperties)' == '$(InnoDevelopmentEditorBuildProperties)'
+        and $([MSBuild]::NormalizeDirectory('$(InnoShaderToolSourceRoot)')) == $([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../'))
+        and !Exists('$(CustomBeforeMicrosoftCommonTargets)') and !Exists('$(CustomAfterMicrosoftCommonTargets)')
+        and !Exists('$(MSBuildUserExtensionsPath)/$(MSBuildToolsVersion)/Microsoft.Common.targets/ImportBefore')
+        and !Exists('$(MSBuildUserExtensionsPath)/$(MSBuildToolsVersion)/Microsoft.Common.targets/ImportAfter')
+        and '$(PreBuildEvent)' == '' and '$(PostBuildEvent)' == ''">true</_InnoDevelopmentReuse>
+      <_InnoCheckingDevelopment>true</_InnoCheckingDevelopment>
+      <_InnoDevelopmentReceipt>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)development.receipt', '$(MSBuildProjectDirectory)'))</_InnoDevelopmentReceipt>
+      <_InnoDevelopmentRequest>MSBuildVersion=$(MSBuildVersion);NETCoreSdkVersion=$(NETCoreSdkVersion);TargetFramework=$(TargetFramework);Configuration=$(Configuration);Platform=$(Platform);InnoProductBuildProperties=$(InnoProductBuildProperties);DefineConstants=$(DefineConstants);LangVersion=$(LangVersion);Optimize=$(Optimize);DebugType=$(DebugType);Nullable=$(Nullable);PathMap=$(PathMap);CoreBuildDependsOn=$(CoreBuildDependsOn)</_InnoDevelopmentRequest>
+    </PropertyGroup>
+    <ItemGroup>
+      <FileWrites Include="$(_InnoDevelopmentReceipt);$(TargetDir)$(AssemblyName).product" />
+    </ItemGroup>
+    <Inno.Build.Tasks.CheckDevelopmentBuildTask EngineRoot="$(MSBuildThisFileDirectory)../../"
+      TargetId="$(InnoDevelopmentTarget)" ProductId="editor" SdkDirectory="$(MSBuildToolsPath)" Assets="$(ProjectAssetsFile)"
+      Receipt="$(_InnoDevelopmentReceipt)" AssemblyPath="$(TargetPath)" ProductLock="$(_EditorProductLock)"
+      TaskInputs="@(InnoBuildTaskInput)" AllowReuse="$(_InnoDevelopmentReuse)" Request="$(_InnoDevelopmentRequest)">
+      <Output TaskParameter="Fingerprint" PropertyName="_InnoDevelopmentFingerprint" />
+      <Output TaskParameter="RestoreCurrent" PropertyName="_InnoDevelopmentRestoreCurrent" />
+      <Output TaskParameter="Current" PropertyName="_InnoDevelopmentCurrent" />
+      <Output TaskParameter="Selection" PropertyName="InnoNativeBindingSelection" Condition="'$(_InnoDevelopmentReuse)' == 'true'" />
+      <Output TaskParameter="Deployment" PropertyName="_InnoDevelopmentDeployment" Condition="'$(_InnoDevelopmentReuse)' == 'true'" />
+      <Output TaskParameter="Tools" PropertyName="InnoSelectedShaderTools" Condition="'$(_InnoDevelopmentReuse)' == 'true'" />
+    </Inno.Build.Tasks.CheckDevelopmentBuildTask>
+    <PropertyGroup>
+      <CoreBuildDependsOn Condition="'$(_InnoDevelopmentCurrent)' == 'true'">GetTargetPath</CoreBuildDependsOn>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="RecordInnoDevelopmentBuild" AfterTargets="Build"
+    Condition="'$(_InnoCheckingDevelopment)' == 'true' and '$(_InnoDevelopmentCurrent)' != 'true'">
+    <Inno.Build.Tasks.CheckDevelopmentBuildTask EngineRoot="$(MSBuildThisFileDirectory)../../"
+      TargetId="$(InnoDevelopmentTarget)" ProductId="editor" SdkDirectory="$(MSBuildToolsPath)" Assets="$(ProjectAssetsFile)"
+      Receipt="$(_InnoDevelopmentReceipt)" AssemblyPath="$(TargetPath)" ProductLock="$(_EditorProductLock)"
+      TaskInputs="@(InnoBuildTaskInput)" AllowReuse="$(_InnoDevelopmentReuse)" Request="$(_InnoDevelopmentRequest)"
+      Complete="true" Fingerprint="$(_InnoDevelopmentFingerprint)"
+      Deployment="$(_InnoDevelopmentDeployment)" Selection="$(InnoNativeBindingSelection)" Tools="$(InnoSelectedShaderTools)" />
+  </Target>
+</Project>

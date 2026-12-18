@@ -43,7 +43,7 @@ public sealed class BuildMaintenanceApplication
             var allowed = new HashSet<string>(StringComparer.Ordinal)
             {
                 "scope", "engine-root", "target", "tools-target", "dotnet", "configuration", "dry-run",
-                "cache-budget-gib", "cache-min-free-gib", "cache-time-seconds"
+                "cache-time-seconds"
             };
             for (int index = 1; index < arguments.Length; index++)
             {
@@ -70,12 +70,6 @@ public sealed class BuildMaintenanceApplication
             {
                 throw new ArgumentException("Cache maintenance requires --scope cache and --engine-root.");
             }
-            long Bytes(
-                string name,
-                long fallback
-            ) => options.TryGetValue(name, out string? value)
-                 ? checked(long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture) * (1L << 30))
-                 : fallback;
             double seconds = double.Parse(
                 options.GetValueOrDefault("cache-time-seconds", "600"),
                 NumberStyles.AllowDecimalPoint,
@@ -83,11 +77,7 @@ public sealed class BuildMaintenanceApplication
             );
             await CleanAsync(
                 root,
-                new BuildCachePolicy(
-                    Bytes("cache-budget-gib", 64L << 30),
-                    Bytes("cache-min-free-gib", 20L << 30),
-                    TimeSpan.FromSeconds(seconds)
-                ),
+                new BuildCachePolicy(timeBudget: TimeSpan.FromSeconds(seconds)),
                 true,
                 options.ContainsKey("dry-run"),
                 options.GetValueOrDefault("target"),
@@ -107,7 +97,7 @@ public sealed class BuildMaintenanceApplication
     }
 
     /// <summary>
-    /// Uses the same owner inventory, dependency protection and retirement plan for automatic and explicit cleanup.
+    /// Uses the same owner inventory, dependency protection and retirement plan for explicit cleanup.
     /// </summary>
     /// <param name="engineRoot">
     /// The absolute checkout containing registered publishers.

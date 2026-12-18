@@ -176,6 +176,20 @@ public sealed partial class SceneQueries
         return type;
     }
 
+    internal IReadOnlyDictionary<string, Type> GetDetachedTypes(AuthoringType declaration)
+    {
+        var types = new Dictionary<string, Type>(StringComparer.Ordinal);
+        foreach ((string name, string contract) in declaration.properties)
+        {
+            Type? type = DetachedType(contract);
+            if (type is not null)
+            {
+                types.Add(name, type);
+            }
+        }
+        return types;
+    }
+
     private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
     {
         EnsureActive();
@@ -190,15 +204,7 @@ public sealed partial class SceneQueries
         int offset,
         int count
     ) {
-        var types = new Dictionary<string, Type>(StringComparer.Ordinal);
-        foreach ((string name, string contract) in declaration.properties)
-        {
-            Type? type = DetachedType(contract);
-            if (type is not null)
-            {
-                types.Add(name, type);
-            }
-        }
+        IReadOnlyDictionary<string, Type> types = GetDetachedTypes(declaration);
         SerializationRegistry serialization = m_workspace.serialization;
         IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
         var values = new Dictionary<string, object?>(

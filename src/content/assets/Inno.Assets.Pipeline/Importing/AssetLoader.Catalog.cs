@@ -261,6 +261,15 @@ public sealed partial class AssetLoader
             MergeCatalogMetaLocked(catalogEntries[i]);
         }
 
+        // A new mount can publish the same identities before source reconciliation visits the old paths.
+        if (!m_runtimeArtifactsOnly)
+        {
+            foreach (AssetRecord record in m_recordsByPath.Values.Where(record => !IsMounted(record.relativePath)).ToArray())
+            {
+                RetireUnmountedRecordLocked(record);
+            }
+        }
+
         foreach (AssetSourceMount mount in m_mounts.Values)
         {
             foreach (string metaPath in Directory.GetFiles(
@@ -283,7 +292,7 @@ public sealed partial class AssetLoader
                     if (sourceMeta.persistentId != Guid.Empty)
                     {
                         AssetRecord? existing = FindRecordByIDWithoutLoading(sourceMeta.persistentId);
-                        if (existing is not null
+                        if (existing is not null && !existing.meta.isTombstone
                             && !string.Equals(existing.relativePath, relative, StringComparison.OrdinalIgnoreCase)
                             && IOFile.Exists(GetSourcePath(existing.relativePath))
                         ) {

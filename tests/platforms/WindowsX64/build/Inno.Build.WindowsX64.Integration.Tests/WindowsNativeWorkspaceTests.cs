@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Xunit;
 using Inno.Build.Toolchains;
 using Inno.Build.WindowsX64;
+using Inno.Core.IO;
 
 namespace Inno.Build.WindowsX64.Integration.Tests;
 
@@ -25,6 +26,27 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
         Directory.CreateDirectory(Path.Combine(m_root, "build"));
         File.WriteAllText(Path.Combine(m_root, "InnoEngine.sln"), "fixture");
         File.WriteAllText(Path.Combine(m_root, "build", "fixture.csproj"), "<Project />");
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void DevelopmentRevisionsDetectSameLengthEditsWithRestoredWriteTime()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var revisions = new FileRevisionReader(m_root);
+        Assert.True(revisions.hasJournal);
+        string path = Path.Combine(m_root, "header.h");
+        File.WriteAllText(path, "first");
+        DateTime timestamp = File.GetLastWriteTimeUtc(path);
+        string original = revisions.Read(path);
+        Assert.Equal(original, revisions.Read(path));
+        File.WriteAllText(path, "other");
+        File.SetLastWriteTimeUtc(path, timestamp);
+        Assert.NotEqual(original, revisions.Read(path));
+        revisions.Verify();
     }
 
     [Fact]

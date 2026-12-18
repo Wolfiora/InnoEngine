@@ -91,6 +91,11 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
     public string NativeDependencyManifestPath { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the immutable tool directory selected by the owning product in this build.
+    /// </summary>
+    public string SelectedShaderTools { get; set; } = string.Empty;
+
+    /// <summary>
     /// Compiles the requested graph artifact and reports compilation failures through MSBuild.
     /// </summary>
     /// <returns>
@@ -110,14 +115,19 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
         try
         {
             BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
-            BgfxShaderTargetProfile platform = StandardBuildDistribution
-                .Create(execution)
-                .ResolveShaderTarget(new BuildTargetID(Target));
+            StandardBuildDistribution distribution = StandardBuildDistribution.Create(execution);
+            BgfxShaderTargetProfile platform = distribution.ResolveShaderTarget(new BuildTargetID(Target));
             if (!GraphicsApi.TryParse(Renderer, out GraphicsApi renderer))
             {
                 throw new ArgumentException("The shader platform or rendering API is invalid.");
             }
-            string[] tools = PrepareTools(out string compilerFingerprint, out BuildArtifactReadLease toolLease, cancellation.Token);
+            string[] tools = PrepareTools(
+                execution,
+                distribution.build,
+                out string compilerFingerprint,
+                out BuildArtifactReadLease toolLease,
+                cancellation.Token
+            );
             using BuildArtifactReadLease toolOwnership = toolLease;
             CompileProduct(tools, compilerFingerprint, platform, renderer, cancellation.Token);
             return true;
@@ -149,15 +159,40 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
     }
 
     private string[] PrepareTools(
+        BuildCompositionContext execution,
+        BuildDistribution distribution,
         out string compilerFingerprint,
         out BuildArtifactReadLease reading,
         CancellationToken cancellationToken
     ) {
         var context = new NativeBuildContext(EngineRoot, "release");
-        BuildCompositionContext execution = m_standardBuildEnvironment.Capture(AppContext.BaseDirectory, new BuildTargetID(ToolTarget));
-        context = context.WithBindingGenerator(
-            StandardBuildDistribution.Create(execution).build.ResolveBindingGenerator(ToolTarget)
-        );
+        NativeProductContribution contribution = distribution.ResolveNativeProduct(ToolTarget, "shader-tools");
+        ProductNativeBuildPlan plan = contribution.plan;
+        string owner = Path.Combine(context.engineRoot, "artifacts", "native");
+        if (NativeDependencyManifestPath.Length == 0 && SelectedShaderTools.Length != 0)
+        {
+            string selected = Path.GetFullPath(SelectedShaderTools);
+            string parent = Path.Combine(owner, plan.steps.Single().id, ToolTarget);
+            if (Path.GetDirectoryName(selected) == parent)
+            {
+                compilerFingerprint = Path.GetFileName(selected);
+                if (compilerFingerprint.Length != 64 || !compilerFingerprint.All(char.IsAsciiHexDigitLower))
+                {
+                    throw new InvalidDataException("The selected shader tool identity is invalid.");
+                }
+                reading = Acquire(selected, compilerFingerprint);
+                try
+                {
+                    return Directory.GetFiles(Path.Combine(selected, "Outputs"), "*", SearchOption.AllDirectories);
+                }
+                catch
+                {
+                    reading.Dispose();
+                    throw;
+                }
+            }
+        }
+        context = context.WithBindingGenerator(distribution.ResolveBindingGenerator(ToolTarget));
         string cacheKey = "Inno.Build.ShaderTools|"
                           + context.engineRoot
                           + "|"
@@ -194,20 +229,19 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                 NativeDependencyManifestPath,
                 ToolTarget,
                 context.configuration,
-                StandardBuildDistribution.Create(execution).build.ResolveNativeProduct(ToolTarget, "shader-tools").plan,
+                plan,
                 cancellationToken
             ).GetAwaiter().GetResult();
             cacheKey += "|" + string.Join("|", selected.Select(static asset => asset.sha256).Order(StringComparer.Ordinal));
         }
         // Only neutral file names cross task load contexts. MSBuild releases the record when this build ends.
         string[]? record = engine.GetRegisteredTaskObject(cacheKey, RegisteredTaskObjectLifetime.Build) as string[];
-        if (record is not null && (record.Length < 3 || !BuildArtifactManifest.IsComplete(record[0], record[1], ["Outputs", "Metadata"])))
+        if (record is { Length: < 3 })
         {
             throw new InvalidDataException("The build-owned offline tool product changed after preparation.");
         }
         if (record is null)
         {
-            BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
             if (NativeDependencyManifestPath.Length == 0)
             {
                 context = context.WithToolchain(
@@ -218,8 +252,6 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                         .GetResult()
                 );
             }
-            NativeProductContribution contribution = distribution.ResolveNativeProduct(ToolTarget, "shader-tools");
-            ProductNativeBuildPlan plan = contribution.plan;
             m_standardBuildCaches.CreateOwners(context.engineRoot, plan.steps.Select(static step => step.component).ToArray());
             using ProductNativeBuildResult products = NativeDependencyManifestPath.Length == 0
                                                       ? contribution.BuildAsync(context, cancellationToken).GetAwaiter().GetResult()
@@ -244,19 +276,19 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
             );
         }
         compilerFingerprint = record[1];
-        string[] files = record[2..];
-        reading = BuildArtifactReadLease
-            .AcquireAsync(
-                record[0],
-                Path.Combine(EngineRoot, "artifacts", "native"),
-                record[1],
-                ["Outputs", "Metadata"],
-                cancellationToken: cancellationToken
-            )
-            .AsTask()
-            .GetAwaiter()
-            .GetResult();
-        return files;
+        reading = Acquire(record[0], compilerFingerprint);
+        return record[2..];
+
+        BuildArtifactReadLease Acquire(
+            string directory,
+            string fingerprint
+        ) => BuildArtifactReadLease.AcquireAsync(
+            directory,
+            owner,
+            fingerprint,
+            ["Outputs", "Metadata"],
+            cancellationToken: cancellationToken
+        ).AsTask().GetAwaiter().GetResult();
     }
 
     private void CompileProduct(

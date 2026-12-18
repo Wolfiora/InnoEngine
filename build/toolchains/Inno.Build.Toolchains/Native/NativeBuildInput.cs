@@ -78,4 +78,6 @@ public sealed record NativeBuildInput
                          : "external/" + physical.Replace('\\', '/').TrimStart('/');
         return new NativeBuildInput(logical, physical);
     }
+
+    internal string[] excludedDirectories { get; init; } = [];
 }
