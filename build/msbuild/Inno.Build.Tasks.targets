@@ -20,6 +20,7 @@
     <InnoTaskExcludedProperties>$(InnoTaskExcludedProperties);InnoTaskBootstrapOwner</InnoTaskExcludedProperties>
   </PropertyGroup>
 
+  <UsingTask TaskName="Inno.Build.Tasks.CheckDevelopmentBuildTask" AssemblyFile="$(InnoTaskHostAssembly)" />
   <UsingTask TaskName="Inno.Build.Tasks.GenerateBindingsTask" AssemblyFile="$(InnoTaskHostAssembly)" />
   <UsingTask TaskName="Inno.Build.TaskHosting.MaterializeBindingsTask" AssemblyFile="$(InnoTaskPublisherAssembly)" />
   <UsingTask TaskName="Inno.Build.TaskHosting.RegisterTaskPublisherTask" AssemblyFile="$(InnoTaskPublisherAssembly)" />

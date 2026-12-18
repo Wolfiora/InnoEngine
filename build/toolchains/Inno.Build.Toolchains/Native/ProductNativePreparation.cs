@@ -282,6 +282,43 @@ public sealed class ProductNativePreparation
     }
 
     /// <summary>
+    /// Enumerates the effective input files of the selected SDK and component recipes for a development build check.
+    /// </summary>
+    /// <param name="context">
+    /// The operation with its selected SDK.
+    /// </param>
+    /// <param name="recipes">
+    /// The actual recipes of the target product, including component-owned exclusions.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels directory enumeration.
+    /// </param>
+    /// <returns>
+    /// Absolute input locations. Membership is enumerated anew on every call.
+    /// </returns>
+    public static IReadOnlyList<string> EnumerateInputs(
+        NativeBuildContext context,
+        IReadOnlyList<NativeBuildRecipe> recipes,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(recipes);
+        var cache = new NativeInputReadCache(new NativeBuildInputState());
+        var files = new HashSet<string>(StringComparer.Ordinal);
+        IEnumerable<NativeBuildInput> inputs = context.RequireToolchain().inputPaths
+            .Select(path => NativeBuildInput.FromPath(context.engineRoot, path))
+            .Concat(recipes.SelectMany(static recipe => recipe.inputs));
+        foreach (NativeBuildInput input in inputs)
+        {
+            foreach ((string _, string physical) in cache.Enumerate(input, cancellationToken))
+            {
+                files.Add(physical);
+            }
+        }
+        return files.Order(StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
     /// Captures successful immutable publications and the content inputs actually read during their preparation.
     /// </summary>
     /// <param name="context">

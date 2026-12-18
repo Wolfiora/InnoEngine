@@ -50,6 +50,11 @@
     </ProjectReference>
   </ItemDefinitionGroup>
 
+  <PropertyGroup>
+    <_EditorProductLock>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../artifacts/products/editor/$(InnoDevelopmentTarget)/$(Configuration)/product.lock'))</_EditorProductLock>
+  </PropertyGroup>
+  <Import Project="../../build/msbuild/Inno.Development.targets" />
+
   <!-- Restore the complete entry graph once. The platform still owns its native files and the
        selection used by both the direct adapter references and the platform's dependencies. -->
   <Target
@@ -65,6 +70,7 @@
     </MSBuild>
     <PropertyGroup Condition="'$(InnoNativeBindingSelection)' == ''">
       <InnoNativeBindingSelection>@(_EditorBindingSelection)</InnoNativeBindingSelection>
+      <_InnoDevelopmentDeployment>@(_EditorBindingSelection->'%(Deployment)')</_InnoDevelopmentDeployment>
       <InnoSelectedShaderTools>@(_EditorBindingSelection->'%(ShaderTools)')</InnoSelectedShaderTools>
     </PropertyGroup>
     <Error
@@ -73,10 +79,10 @@
   </Target>
 
   <!-- Only the development output participates in the checkout's product clean protocol. -->
-  <Target Name="DeclareEditorDevelopmentLease" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="DeclareEditorDevelopmentLease" AfterTargets="CopyFilesToOutputDirectory" Condition="'$(DesignTimeBuild)' != 'true' and '$(_InnoCheckingDevelopment)' != 'true'">
     <WriteLinesToFile
       File="$(TargetDir)$(AssemblyName).product"
-      Lines="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../artifacts/products/editor/$(InnoDevelopmentTarget)/$(Configuration)/product.lock'))"
+      Lines="$(_EditorProductLock)"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>

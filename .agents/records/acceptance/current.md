@@ -2,6 +2,16 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Development Editor build reuse before project traversal
+
+Base `846445f8faaa928a52153669555ec65f6fd2a191`. Source tree before this evidence edit `c1ab6219f5c7d7ecbb6300a3d59daf6707247ff3`. Windows x64, Debug, .NET SDK 10.0.402, DOTNET_PROCESSOR_COUNT=6 and NuGetAudit=false. Logs and binary logs are local under artifacts/perf-eval.
+
+- Used `dotnet build entry/InnoEngine.Editor/InnoEngine.Editor.csproj --no-restore -m:4 -nr:false -p:UseSharedCompilation=false -v:minimal` with ProjectImports=None binary logging and PerformanceSummary. The previous revwarm and revwarm2 runs took 58.55 and 47.27 s. After an 84.92 s build with existing caches to establish evidence (devready), devwarm1 and devwarm2 took 15.50 and 15.74 s with zero warnings and errors. The two-run mean fell from 52.91 to 15.62 s (70.5%). This measures CLI entry builds in stable environments. It excludes external restore, IDE launch and cold builds.
+- On unchanged runs the MSBuild task count dropped from 1,126 to 49 and ResolveAssemblyReference from 145 to 8. No product restore, Native preparation, shader task or C# compiler ran. The previous 44,172 Native preparation hashes covering 3,300,106,863 bytes did not execute. File inventory and revision checks still ran, taking 4.003 and 4.108 s. The build task host still required a restore and project traversal.
+- A temporary C# edit (devmanaged, 36.16 s) compiled only Inno.Editor.Icons. A temporary shader edit (devshader, 52.80 s) ran eight shader tasks and compiled only Inno.Adapter.Rendering.Bgfx. Both reused the product restore and Native selection. Reverting the changes took 38.03 and 52.48 s (devmanagedrestore and devshaderrestore). After both files were restored, devconfirm took 14.82 s.
+- Source-only strict ownership covered 267 projects and checked style and XML on 10 changed sources (gatefinal-verify). The Windows same-length edit with restored timestamp passed (gatewin). Eight static graph restore and product binding selection tests passed (gateprofiles). Two build integration checks passed during development (gatepipeline). No full validation matrix, compiled API verification, interactive launch, concurrent clean stress or other platform run is claimed.
+- A different invocation environment produced a conservative miss. A full build still validates the declared Native inputs. This change does not narrow that set by guessing header dependencies. Standalone SDK restore and changes outside the supported development request stay on their normal paths.
+
 ## Incremental Editor build input reuse on Windows
 
 Base `427b467ceebaaab137ef1fa3dd904adb42ad0d31`. Source tree before this evidence edit `fcd4b8710169e8f1da99020a720e2ab37e05c49d`. Windows x64, .NET SDK 10.0.402, Debug, DOTNET_PROCESSOR_COUNT=6, NuGetAudit=false. Local logs in artifacts/perf-eval use warm and warm2 for the previous revision and revprep, revwarm and revwarm2 for this revision.

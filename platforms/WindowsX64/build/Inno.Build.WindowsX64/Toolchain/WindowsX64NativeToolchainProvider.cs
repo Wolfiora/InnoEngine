@@ -11,7 +11,7 @@ namespace Inno.Build.WindowsX64;
 /// <summary>
 /// Resolves the Windows SDK for a declared target without deriving publication policy from this process.
 /// </summary>
-public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
+public sealed partial class WindowsX64NativeToolchainProvider : INativeToolchainProvider, IBuildFileRevisionProvider
 {
     private readonly NativeToolchainPreparation m_nativeToolchainPreparation = new();
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();

@@ -270,7 +270,7 @@
     Name="RestoreProductTargetGraph"
     BeforeTargets="PrepareForBuild"
     DependsOnTargets="PrepareInnoTaskPublisher"
-    Condition="'$(InnoProductRestoreProject)' != '' and '$(DesignTimeBuild)' != 'true' and '$(InnoProductRestore)' != 'false'">
+    Condition="'$(InnoProductRestoreProject)' != '' and '$(DesignTimeBuild)' != 'true' and '$(InnoProductRestore)' != 'false' and '$(_InnoReusedProduct)' != 'true'">
     <Inno.Build.TaskHosting.RestoreOwnedProjectTask
       Projects="$(InnoProductRestoreProject)"
       Properties="InnoNativeTarget=$(InnoNativeTarget);InnoToolTarget=$(InnoToolTarget);InnoProductBuildProperties=$(InnoProductBuildProperties);InnoProductRestore=false"
@@ -306,7 +306,7 @@
       <Output TaskParameter="SelectedShaderTools" PropertyName="InnoSelectedShaderTools" Condition="'$(InnoToolTarget)' == '$(InnoProductTarget)'" />
     </Inno.Build.Tasks.PrepareProductNativeTask>
     <ItemGroup>
-      <_InnoProductSelection Include="$(_InnoOwnedProductBindingSelection)" ShaderTools="$(InnoSelectedShaderTools)" />
+      <_InnoProductSelection Include="$(_InnoOwnedProductBindingSelection)" ShaderTools="$(InnoSelectedShaderTools)" Deployment="$(TargetDir)native" />
     </ItemGroup>
     <PropertyGroup>
       <InnoNativeBindingSelection>$(_InnoOwnedProductBindingSelection)</InnoNativeBindingSelection>

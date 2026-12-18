@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 using Xunit;
 using Inno.Build.Toolchains;
 using Inno.Build.WindowsX64;
@@ -25,6 +26,34 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
         Directory.CreateDirectory(Path.Combine(m_root, "build"));
         File.WriteAllText(Path.Combine(m_root, "InnoEngine.sln"), "fixture");
         File.WriteAllText(Path.Combine(m_root, "build", "fixture.csproj"), "<Project />");
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void DevelopmentRevisionsDetectSameLengthEditsWithRestoredWriteTime()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        var provider = new WindowsX64NativeToolchainProvider(ToolchainEnvironment.ResolveExecutable("dotnet"));
+        string path = Path.Combine(m_root, "header.h");
+        File.WriteAllText(path, "first");
+        DateTime timestamp = File.GetLastWriteTimeUtc(path);
+        string? original = Read();
+        Assert.NotNull(original);
+        Assert.Equal(original, Read());
+        File.WriteAllText(path, "other");
+        File.SetLastWriteTimeUtc(path, timestamp);
+        string? changed = Read();
+        Assert.NotNull(changed);
+        Assert.NotEqual(original, changed);
+
+        string? Read()
+        {
+            using SafeFileHandle file = File.OpenHandle(path);
+            return provider.GetRevision(file);
+        }
     }
 
     [Fact]
