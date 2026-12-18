@@ -77,6 +77,16 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
     public string[] Request { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the reviewed environment dependencies of non-SDK tasks.
+    /// </summary>
+    public ITaskItem[] TaskInputs { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets whether this invocation can reuse a verified Debug deployment.
+    /// </summary>
+    public bool AllowReuse { get; set; }
+
+    /// <summary>
     /// Gets or sets whether a completed build may publish evidence.
     /// </summary>
     public bool Complete { get; set; }
@@ -153,44 +163,60 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
             {
                 throw new InvalidDataException("Unexpected development build ownership.");
             }
-            TimeSpan timeout = TimeSpan.FromSeconds(10);
-            using (FileLease lease = (Complete || !File.Exists(ProductLock)
-                                      ? FileLease.AcquireAsync(ProductLock, timeout, cancellationToken)
-                                      : FileLease.AcquireSharedAsync(ProductLock, timeout, cancellationToken))
-                .AsTask()
-                .GetAwaiter()
-                .GetResult()
-            ) {
-                if (Complete)
+            paths.RequireUnlinkedPath(root, Path.ChangeExtension(ProductLock, ".build.lock"));
+            IBuildEngine4 engine = (IBuildEngine4)BuildEngine;
+            if (Complete)
+            {
+                DevelopmentBuildLease.RequireWriter(engine, ProductLock);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!File.Exists(AssemblyPath))
                 {
-                    new AtomicFile().WriteAllBytes(declaration, Encoding.UTF8.GetBytes(ProductLock), true, cancellationToken);
+                    throw new FileNotFoundException("The completed Editor build did not produce its assembly.", AssemblyPath);
                 }
+                new AtomicFile().WriteAllBytes(declaration, Encoding.UTF8.GetBytes(ProductLock), true, cancellationToken);
                 try
                 {
-                    Check(root, cancellationToken);
-                }
-                catch (Exception error) when (error.GetBaseException() is IOException or UnauthorizedAccessException
-                    or InvalidDataException or JsonException or System.Xml.XmlException or NotSupportedException or AggregateException
-                    or KeyNotFoundException
-                )
-                {
+                    if (AllowReuse && Fingerprint.Length != 0)
+                    {
+                        TryCheck(root, cancellationToken);
+                    }
                     cancellationToken.ThrowIfCancellationRequested();
-                    Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT unavailable: {0}", error.GetBaseException().GetType().Name);
                 }
-            }
-            if (!Complete && !Current)
-            {
-                // Invalidate before any producer can touch the deployment. The entry reads this
-                // declaration again under its shared lease, including after waiting for a writer.
-                using FileLease writing = FileLease.AcquireAsync(ProductLock, timeout, cancellationToken).AsTask().GetAwaiter().GetResult();
-                if (File.Exists(Receipt))
-                {
-                    File.Delete(Receipt);
-                }
-                if (File.Exists(declaration))
+                catch
                 {
                     File.Delete(declaration);
+                    File.Delete(Receipt);
+                    throw;
                 }
+                return true;
+            }
+            DevelopmentBuildLease lease = DevelopmentBuildLease.Begin(engine, ProductLock, cancellationToken);
+            Log.LogMessage(MessageImportance.Normal, "INNO-DEVELOPMENT acquired build ownership");
+            if (AllowReuse)
+            {
+                using FileLease reading = lease.Read(cancellationToken);
+                TryCheck(root, cancellationToken);
+                if (Current)
+                {
+                    return true;
+                }
+            }
+            lease.BeginWrite(cancellationToken);
+            // Clean may have completed during the transition from shared to exclusive access.
+            if (RestoreCurrent && !File.Exists(Receipt))
+            {
+                RestoreCurrent = false;
+                Selection = string.Empty;
+                Tools = string.Empty;
+                Deployment = string.Empty;
+            }
+            if (File.Exists(declaration))
+            {
+                File.Delete(declaration);
+            }
+            if (File.Exists(Receipt))
+            {
+                File.Delete(Receipt);
             }
             return true;
         }
@@ -206,6 +232,24 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
                 m_finished = true;
                 m_cancellation.Dispose();
             }
+        }
+    }
+
+    private void TryCheck(
+        string root,
+        CancellationToken cancellationToken
+    ) {
+        try
+        {
+            Check(root, cancellationToken);
+        }
+        catch (Exception error) when (error.GetBaseException() is IOException or UnauthorizedAccessException
+            or InvalidDataException or JsonException or System.Xml.XmlException or NotSupportedException or AggregateException
+            or KeyNotFoundException
+        )
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT unavailable: {0}", error.GetBaseException().GetType().Name);
         }
     }
 
@@ -229,7 +273,17 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
         var inputs = new DevelopmentBuildInputs(revisions, root);
         inputs.AddProject(SdkDirectory, Assets, TargetId, AssemblyPath, ProductId);
         inputs.AddNative(context, distribution.ResolveNativeProduct(TargetId, ProductId).plan, cancellationToken);
-        DevelopmentBuildIdentity identity = inputs.Capture(Request, ((IBuildEngine6)BuildEngine).GetGlobalProperties(), cancellationToken);
+        var properties = new ManagedBuildProperties(SdkDirectory);
+        foreach (ITaskItem task in TaskInputs)
+        {
+            properties.Declare(task.GetMetadata("FullPath"), task.GetMetadata("TaskName"), task.GetMetadata("Environment"));
+        }
+        DevelopmentBuildIdentity identity = inputs.Capture(
+            properties,
+            Request,
+            ((IBuildEngine6)BuildEngine).GetGlobalProperties(),
+            cancellationToken
+        );
         string fingerprint = identity.Fingerprint();
         string output = Path.GetDirectoryName(AssemblyPath)!;
         if (Complete)

@@ -87,11 +87,12 @@ internal sealed class DevelopmentBuildInputs
     }
 
     internal DevelopmentBuildIdentity Capture(
+        ManagedBuildProperties dependencies,
         string[] request,
         IEnumerable<KeyValuePair<string, string>> globals,
         CancellationToken cancellationToken
     ) {
-        ManagedBuildProperties dependencies = m_structure.ReadProperties(cancellationToken);
+        m_structure.ReadProperties(dependencies, cancellationToken);
         return new DevelopmentBuildIdentity(
             m_structure.Capture(cancellationToken),
             Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request))),

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using Microsoft.Build.Framework;
 using Xunit;
 using Inno.Build.TaskHosting;
+using Inno.Build.Tasks;
 using Inno.Build.Toolchains;
 using Inno.Core.IO;
 
@@ -30,6 +31,30 @@ public sealed class TaskRuntimeBuildTests : IDisposable
         File.WriteAllText(m_project, "<Project><ItemGroup><Compile Include=\"source.cs\" /></ItemGroup></Project>");
         File.WriteAllText(Path.Combine(m_root, "source.cs"), "class A {}");
         File.WriteAllText(Path.Combine(m_root, "Inno.Build.Tasks.dll"), "prepared-runtime");
+    }
+
+    [Fact]
+    public void CustomTaskUsesDeclaredEnvironmentAndKeepsUnknownInputsConservative()
+    {
+        File.WriteAllText(m_project, """
+            <Project><UsingTask TaskName="Generate" AssemblyFile="generator.dll" /></Project>
+            """);
+        var inputs = new ManagedBuildProperties(Path.Combine(m_root, "sdk"));
+        inputs.Declare(m_project, "Generate", "GENERATOR_MODE");
+        inputs.Include(m_project);
+        var variables = new Dictionary<string, string> { ["GENERATOR_MODE"] = "first" };
+        string initial = inputs.Capture(variables);
+        variables["TerminalLabel"] = "other";
+        Assert.Equal(initial, inputs.Capture(variables));
+        variables["GENERATOR_MODE"] = "second";
+        Assert.NotEqual(initial, inputs.Capture(variables));
+
+        var unknown = new ManagedBuildProperties(Path.Combine(m_root, "sdk"));
+        unknown.Declare(Path.Combine(m_root, "previous", "Runtime.csproj"), "Generate", "GENERATOR_MODE");
+        unknown.Include(m_project);
+        string previous = unknown.Capture(variables);
+        variables["OTHER_INPUT"] = "value";
+        Assert.NotEqual(previous, unknown.Capture(variables));
     }
 
     [Fact]
@@ -121,6 +146,44 @@ public sealed class TaskRuntimeBuildTests : IDisposable
         Assert.True(repeated.Execute(), string.Join("\n", engine.errors));
         Assert.Equal(requests, engine.requests.Count);
         Assert.Equal(1, engine.builds);
+    }
+
+    [Fact]
+    public async Task AbortedEditorBuildReleasesOwnershipWithoutPublishing()
+    {
+        string product = Path.Combine(m_root, "product.lock");
+        string marker = Path.Combine(m_root, "Editor.product");
+        File.WriteAllText(marker, product);
+        var first = new RecordingEngine(static () => true);
+        var next = new RecordingEngine(static () => true);
+        try
+        {
+            Assert.True(Begin(first).Execute());
+            Assert.False(File.Exists(marker));
+            await Assert.ThrowsAsync<TimeoutException>(() => FileLease.AcquireSharedAsync(product, TimeSpan.Zero).AsTask());
+            CheckDevelopmentBuildTask waiting = Begin(next);
+            Task<bool> pending = Task.Run(waiting.Execute);
+            Assert.True(SpinWait.SpinUntil(() => next.yielded, TimeSpan.FromSeconds(10)));
+            waiting.Cancel();
+            Assert.False(await pending);
+            Assert.False(File.Exists(marker));
+        }
+        finally
+        {
+            first.EndBuild();
+            next.EndBuild();
+        }
+        using FileLease released = await FileLease.AcquireAsync(product, TimeSpan.Zero);
+
+        CheckDevelopmentBuildTask Begin(RecordingEngine engine)
+            => new()
+        {
+            EngineRoot = m_root,
+            BuildEngine = engine,
+            ProductLock = product,
+            AssemblyPath = Path.Combine(m_root, "Editor.dll"),
+            Receipt = Path.Combine(m_root, "development.receipt")
+        };
     }
 
     [Fact]
@@ -537,5 +600,14 @@ public sealed class TaskRuntimeBuildTests : IDisposable
         internal IList<string>? removed { get; private set; }
         internal ConcurrentBag<BuildErrorEventArgs> errors { get; } = [];
         internal List<string> requests { get; } = [];
+
+        internal void EndBuild()
+        {
+            foreach (IDisposable owner in m_registry.Values.OfType<IDisposable>())
+            {
+                owner.Dispose();
+            }
+            m_registry.Clear();
+        }
     }
 }

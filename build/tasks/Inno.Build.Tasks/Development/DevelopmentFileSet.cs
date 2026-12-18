@@ -64,9 +64,10 @@ internal sealed class DevelopmentFileSet
         }
     }
 
-    internal ManagedBuildProperties ReadProperties(CancellationToken cancellationToken)
-    {
-        var properties = new ManagedBuildProperties();
+    internal void ReadProperties(
+        ManagedBuildProperties properties,
+        CancellationToken cancellationToken
+    ) {
         foreach (string path in m_files)
         {
             if (Path.GetExtension(path).ToLowerInvariant() is ".props" or ".targets" or ".csproj" or ".proj"
@@ -76,7 +77,6 @@ internal sealed class DevelopmentFileSet
                 properties.Include(path);
             }
         }
-        return properties;
     }
 
     internal string Capture(CancellationToken cancellationToken)

@@ -1,0 +1,52 @@
+<Project>
+  <!-- Each entry describes one reviewed task declaration. Environment lists direct
+       process reads outside MSBuild expansion. Omitted lists mean no extra reads.
+       Unknown tasks or commands require the whole environment and property set. -->
+  <ItemGroup>
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.Tasks.CheckDevelopmentBuildTask" Environment="DOTNET_HOST_PATH" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.Tasks.GenerateBindingsTask" Environment="DOTNET_HOST_PATH" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.TaskHosting.MaterializeBindingsTask" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.TaskHosting.RegisterTaskPublisherTask" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.Tasks.CompileShaderTask" Environment="DOTNET_HOST_PATH" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.Tasks.PublishSupportPackTask" Environment="DOTNET_HOST_PATH" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.Tasks.PrepareProductNativeTask" Environment="DOTNET_HOST_PATH" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.TaskHosting.MaintainBuildCachesTask" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.TaskHosting.PublishTaskHostTask" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.TaskHosting.BuildTaskRuntimeTask" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
+      TaskName="Inno.Build.TaskHosting.RestoreOwnedProjectTask" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.TaskBootstrap.targets"
+      TaskName="InnoPreparePrivateFiles" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)../toolchains/Inno.Build.Toolchains/Managed/ManagedBuildInputs.targets"
+      TaskName="Inno.Build.Toolchains.ManagedInputGraphTask" />
+
+    <!-- Package versions identify reviewed build code, not the version to restore.
+         A different package or version is opaque until its environment reads are reviewed. -->
+    <InnoBuildTaskInput Include="$(NuGetPackageRoot)/avalonia/12.2.1/build/AvaloniaBuildTasks.targets;
+      $(NuGetPackageRoot)/avalonia/12.2.1/buildTransitive/AvaloniaBuildTasks.targets"
+      TaskName="GenerateAvaloniaResourcesTask" />
+    <InnoBuildTaskInput Include="$(NuGetPackageRoot)/avalonia/12.2.1/build/AvaloniaBuildTasks.targets;
+      $(NuGetPackageRoot)/avalonia/12.2.1/buildTransitive/AvaloniaBuildTasks.targets"
+      TaskName="CompileAvaloniaXamlTask" />
+    <InnoBuildTaskInput Include="$(NuGetPackageRoot)/avalonia.buildservices/12.0.0/build/Avalonia.BuildServices.targets;
+      $(NuGetPackageRoot)/avalonia.buildservices/12.0.0/buildTransitive/Avalonia.BuildServices.targets"
+      TaskName="AvaloniaStatsTask" />
+
+    <!-- Separate preview and publish commands do not run during a development Build. -->
+    <InnoBuildTaskInput Include="$(NuGetPackageRoot)/avalonia/12.2.1/build/AvaloniaBuildTasks.targets;
+      $(NuGetPackageRoot)/avalonia/12.2.1/buildTransitive/AvaloniaBuildTasks.targets"
+      TaskName="Exec/AvaloniaFilePreview" />
+    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)../../platforms/MacOSArm64/build/Inno.Build.MacOSArm64/MacOSEditorBundle.targets"
+      TaskName="Exec/CreateMacOSEditorApplicationBundle" />
+  </ItemGroup>
+</Project>

@@ -38,7 +38,17 @@ internal sealed class TaskRuntimeRequestKey
         var inputs = new HashSet<string>(paths);
         List<TaskRuntimeRestoreRequest> restoreRequests = [];
         List<string> declarations = [project, artifacts, string.Join(";", targets)];
-        var dependencies = new ManagedBuildProperties();
+        ProjectInstance entry = graph.EntryPointNodes.Single().ProjectInstance;
+        string sdkRoot = entry.GetPropertyValue("MSBuildToolsPath");
+        var dependencies = new ManagedBuildProperties(sdkRoot);
+        foreach (ProjectItemInstance task in entry.GetItems("InnoBuildTaskInput"))
+        {
+            dependencies.Declare(
+                task.GetMetadataValue("FullPath"),
+                task.GetMetadataValue("TaskName"),
+                task.GetMetadataValue("Environment")
+            );
+        }
         ProjectInstance[] instances = graph.ProjectNodes.Select(static node => node.ProjectInstance)
             .OrderBy(static instance => instance.FullPath, paths)
             .ToArray();
@@ -148,7 +158,6 @@ internal sealed class TaskRuntimeRequestKey
                 }
             }
         }
-        string sdkRoot = graph.EntryPointNodes.Single().ProjectInstance.GetPropertyValue("MSBuildToolsPath");
         foreach (string name in new[] { "Microsoft.Build.dll", "Microsoft.Build.Framework.dll", "Microsoft.Build.Utilities.Core.dll",
             "Microsoft.Build.Tasks.Core.dll", "MSBuild.runtimeconfig.json", "MSBuild.deps.json" }
         ) {

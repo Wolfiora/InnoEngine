@@ -2,6 +2,17 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Editor output ownership and task environment contracts
+
+Base `b27d720a410a2cff9b4c4a72eb489ef107ef48d8`. Implementation and test tree before this record `4c5fda0458b7effd351d37d227649b92bc26cdbe`.
+
+- The checkout Editor serializes competing development builds before checking its receipt. A hit permits a running Editor reader. A miss retains exclusive product access through publication and build cleanup. MSBuild owns disposal on failure or cancellation. Independent artifacts directories retain their existing ownership.
+- The Editor and private task graph share an explicit environment declaration for reviewed tasks and commands. Matching uses the full declaring path and task or command target. Package versions in these declarations describe reviewed code and do not select restore versions. Unknown tasks, new package versions and dynamic reads use conservative input capture. Reviewed changes must keep direct environment reads declared. Custom common target imports disable the Editor shortcut. NuGet and Native invalidation policy remains unchanged.
+- Windows x64 Debug, .NET SDK 10.0.402, DOTNET_PROCESSOR_COUNT=6, NuGetAudit=false. The negative probe requested a nonexistent MSBuild target after CheckInnoDevelopmentBuild. It failed as intended with MSB4057. Both leases were immediately available, and both the receipt and runnable marker were absent. Two independent Editor builds then targeted the same directory. The first published a fresh receipt. The second finished preparing its task runtime while the first had both locks, waited, and reported current despite a different terminal marker and unused global. Both exited successfully with zero warnings or errors. The waiter performed no product restore, Native preparation, shader or compiler tasks. Elapsed times of 122.23 and 116.04 s include waiting and concurrent validation. They are not startup benchmarks.
+- Separate PowerShell, extra unused environment variable, CMD and unused global property builds took 16.54, 12.71, 12.77 and 12.44 s using the command below. All four kept the same task runtime, receipt and output digests (BDCDFFC7FF34, FE1104F0AABD, 0585AEBCAD9C). With a shared product reader held, two simultaneous builds both hit in 18.79 and 14.39 s and left the receipt unchanged. Both locks were free afterward.
+- Strict ownership covered 267 projects and the seven changed C# sources passed style and XML checks. Initial verification flagged missing Dispose documentation, corrected before the final rerun. An earlier preparation deferred automatic cache retirement when its inventory budget expired. All 29 selected build tests passed without skips on the final tree. The two new cases cover canceled waiting and abandoned publication, and declared versus unknown environment reads including same-named files in other directories.
+- Local evidence under artifacts/perf-eval includes final-abort, final-writer, final-waiter, final-reader-*, lease7-*, leasefinaltests, leasefinal-verify and leasefinal-validation. The plan selected 22 owners and 42 checks. The full plan, separate compiled API checks, non-Windows products, interactive IDE startup and remote CI were not run.
+
 ## Development build reuse across launch environments
 
 Base `6dc9d58b112fb4531889ab283d84ecd5e30dbd8a`. Implementation and test tree before this record `7201cc73a00fbeb6ed77784b5dd0bd75bc4a1976`.

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Inno.Build.Toolchains;
 
@@ -34,7 +35,44 @@ public sealed class ManagedBuildProperties
         "LOCALAPPDATA", "SOURCE_DATE_EPOCH"
     };
 
+    private readonly HashSet<string> m_tasks = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    private readonly string m_sdk;
     private bool m_dynamic;
+
+    /// <summary>
+    /// Uses the selected SDK's own task declarations as the built-in tool contract.
+    /// </summary>
+    /// <param name="sdkDirectory">
+    /// Absolute tools directory of the SDK evaluating these projects.
+    /// </param>
+    public ManagedBuildProperties(string sdkDirectory)
+    {
+        m_sdk = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sdkDirectory)) + Path.DirectorySeparatorChar;
+    }
+
+    /// <summary>
+    /// Registers the direct environment reads of a reviewed task or command.
+    /// </summary>
+    /// <param name="declaration">
+    /// Absolute path to the reviewed project or import.
+    /// </param>
+    /// <param name="taskName">
+    /// Registered task name, or Exec followed by a slash and its declaring target name.
+    /// </param>
+    /// <param name="environment">
+    /// Semicolon-separated literal variable names. An empty list declares no additional reads.
+    /// </param>
+    public void Declare(
+        string declaration,
+        string taskName,
+        string environment
+    ) {
+        m_tasks.Add(Path.GetFullPath(declaration) + "/" + taskName);
+        foreach (string name in environment.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            m_names.Add(name);
+        }
+    }
 
     /// <summary>
     /// Includes conditional reads as well as active reads. An absent variable can
@@ -46,6 +84,13 @@ public sealed class ManagedBuildProperties
     public void Include(string path)
     {
         string text = File.ReadAllText(path);
+        if (!path.StartsWith(m_sdk, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            && (text.Contains("UsingTask", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("<Exec", StringComparison.OrdinalIgnoreCase))
+            && Path.GetExtension(path).ToLowerInvariant() is not (".rsp" or ".config")
+        ) {
+            CheckTasks(path, text);
+        }
         if (text.Contains("&#", StringComparison.Ordinal))
         {
             text = System.Net.WebUtility.HtmlDecode(text);
@@ -114,6 +159,28 @@ public sealed class ManagedBuildProperties
             byte[] bytes = Encoding.UTF8.GetBytes(value);
             digest.AppendData(BitConverter.GetBytes(bytes.Length));
             digest.AppendData(bytes);
+        }
+    }
+
+    private void CheckTasks(
+        string path,
+        string text
+    ) {
+        string prefix = Path.GetFullPath(path) + "/";
+        foreach (XElement element in XDocument.Parse(text).Descendants())
+        {
+            string? declaration = element.Name.LocalName switch
+            {
+                "UsingTask" => (string?)element.Attribute("TaskName") ?? string.Empty,
+                "Exec" => "Exec/" + (string?)element.Parent?.Attribute("Name"),
+                _ => null
+            };
+            if (declaration is not null && !m_tasks.Contains(prefix + declaration))
+            {
+                // Undeclared third-party code can read any variable or global property.
+                m_dynamic = true;
+                return;
+            }
         }
     }
 }
