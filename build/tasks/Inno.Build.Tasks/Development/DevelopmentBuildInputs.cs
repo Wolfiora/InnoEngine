@@ -19,7 +19,7 @@ internal sealed class DevelopmentBuildInputs
     private readonly string m_root;
 
     internal DevelopmentBuildInputs(
-        IBuildFileRevisionProvider revisions,
+        FileRevisionReader revisions,
         string root
     ) {
         m_root = root;

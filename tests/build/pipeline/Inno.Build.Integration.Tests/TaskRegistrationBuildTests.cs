@@ -17,6 +17,57 @@ public sealed class TaskRegistrationBuildTests
     private readonly ToolchainEnvironment m_toolchainEnvironment = new();
 
     [Fact]
+    public async Task RestoredWriteTimeDoesNotHideAChangedProgram()
+    {
+        string repository = TestRepository.GetRoot(typeof(TaskRegistrationBuildTests).Assembly);
+        string root = Path.Combine(Path.GetTempPath(), "InnoCompileInputs", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string project = Path.Combine(root, "Probe.csproj");
+            string inputs = Path.Combine(repository, "build/msbuild/Inno.CompileInputs.targets");
+            await File.WriteAllTextAsync(project, $$"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net10.0</TargetFramework>
+                    <OutputType>Exe</OutputType>
+                  </PropertyGroup>
+                  <Import Project="{{SecurityElement.Escape(inputs)}}" />
+                </Project>
+                """);
+            string source = Path.Combine(root, "Program.cs");
+            string host = ToolchainEnvironment.ResolveExecutable("dotnet");
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            IReadOnlyDictionary<string, string?> environment = m_dotNetSdkEnvironment.Create(host);
+            DateTime original = DateTime.UtcNow.AddDays(-1);
+            foreach (string value in new[] { "first", "other" })
+            {
+                await File.WriteAllTextAsync(source, $"System.Console.Write(\"{value}\");");
+                File.SetLastWriteTimeUtc(source, original);
+                await m_toolchainEnvironment.RunAsync(
+                    host,
+                    ["build", project, "--disable-build-servers", "-nr:false"],
+                    root,
+                    environment,
+                    timeout.Token
+                );
+                string actual = await m_toolchainEnvironment.CaptureOutputAsync(
+                    host,
+                    [Path.Combine(root, "bin/Debug/net10.0/Probe.dll")],
+                    root,
+                    environment,
+                    timeout.Token
+                );
+                Assert.Equal(value, actual.Trim());
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PreEvaluatedProjectsBindPrivatePublishersToTheWorkerTaskRegistry()
     {
         string repository = TestRepository.GetRoot(typeof(TaskRegistrationBuildTests).Assembly);

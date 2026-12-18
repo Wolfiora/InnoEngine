@@ -6,8 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32.SafeHandles;
-using Inno.Build.Toolchains;
+using Inno.Core.IO;
 using Inno.Core.Jobs;
 
 namespace Inno.Build.Tasks;
@@ -17,19 +16,17 @@ namespace Inno.Build.Tasks;
 internal sealed class DevelopmentFileSet
 {
     private readonly JobResourceClient m_jobs = new();
-    private readonly IBuildFileRevisionProvider m_provider;
+    private readonly FileRevisionReader m_reader;
     private readonly string m_volume;
-    private readonly string m_journal;
     private readonly HashSet<string> m_files = new(StringComparer.Ordinal);
     private readonly List<string> m_declarations = [];
 
     internal DevelopmentFileSet(
-        IBuildFileRevisionProvider provider,
+        FileRevisionReader reader,
         string root
     ) {
-        m_provider = provider;
+        m_reader = reader;
         m_volume = Path.GetPathRoot(root)!;
-        m_journal = provider.GetJournal(m_volume) ?? throw new IOException("No accessible build volume journal.");
     }
 
     internal void Declare(string value) => m_declarations.Add(value);
@@ -100,24 +97,11 @@ internal sealed class DevelopmentFileSet
                 {
                     throw new IOException("Unsupported development input location: " + path);
                 }
-                using SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                string? revision = m_provider.GetRevision(handle);
-                if (revision is null)
-                {
-                    // A file can predate journaling. Read its actual content under the same write exclusion.
-                    using var input = new FileStream(handle, FileAccess.Read);
-                    revisions[index] = "content/" + Convert.ToHexString(SHA256.HashData(input));
-                    return;
-                }
-                revisions[index] = revision + "/" + RandomAccess.GetLength(handle);
+                revisions[index] = m_reader.Read(path);
             }
         );
-        if (m_journal != m_provider.GetJournal(m_volume))
-        {
-            throw new IOException("The build journal changed during input capture.");
-        }
+        m_reader.Verify();
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(m_journal);
         foreach (string declaration in m_declarations.Order(StringComparer.Ordinal))
         {
             Append(declaration);

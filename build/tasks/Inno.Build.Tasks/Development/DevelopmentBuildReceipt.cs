@@ -4,7 +4,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Xml.Linq;
-using Inno.Build.Toolchains;
 using Inno.Core.IO;
 
 namespace Inno.Build.Tasks;
@@ -26,7 +25,7 @@ internal sealed record DevelopmentBuildReceipt(
     }
 
     internal string CaptureOutputs(
-        IBuildFileRevisionProvider revisions,
+        FileRevisionReader revisions,
         string root,
         string output,
         CancellationToken cancellationToken

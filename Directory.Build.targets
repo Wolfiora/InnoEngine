@@ -262,6 +262,8 @@
     <Error Condition="'@(_BindGenCompileSources->Count())' != '1'" Text="The native component must compile exactly one selected Bindings.cs source: @(_BindGenCompileSources)" />
   </Target>
 
+  <Import Project="$(MSBuildThisFileDirectory)build/msbuild/Inno.CompileInputs.targets" />
+
   <PropertyGroup Condition="'$(InnoProductId)' != ''">
     <InnoProductRestoreProject Condition="'$(InnoProductRestoreProject)' == ''">$(MSBuildProjectFullPath)</InnoProductRestoreProject>
   </PropertyGroup>

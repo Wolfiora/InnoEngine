@@ -83,17 +83,18 @@ public sealed class SolutionBootstrapOwnershipTests
             string project = Path.Combine(root, "Probe.proj");
             await File.WriteAllTextAsync(project, $$"""
                 <Project>
-                  <UsingTask TaskName="Inno.Build.TaskHosting.TaskRuntimeBootstrapOwner" TaskFactory="RoslynCodeTaskFactory"
-                             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
-                    <Task><Code Type="Class" Language="cs" Source="{{SecurityElement.Escape(Path.Combine(repository, "build/tasks/Inno.Build.TaskHosting/TaskRuntimeBootstrapOwner.cs"))}}" /></Task>
-                  </UsingTask>
+                  <PropertyGroup>
+                    <InnoTaskLoadId>$(InnoTaskBootstrapOwner)</InnoTaskLoadId>
+                    <Foundation>{{SecurityElement.Escape(typeof(ProcessOwnedDirectory).Assembly.Location)}}</Foundation>
+                  </PropertyGroup>
+                  <Import Project="{{SecurityElement.Escape(Path.Combine(repository, "build/msbuild/Inno.TaskBootstrap.targets"))}}" />
                   <Target Name="Clean">
-                    <Inno.Build.TaskHosting.TaskRuntimeBootstrapOwner Root="$(MSBuildProjectDirectory)/publishers" Identity="$(InnoTaskBootstrapOwner)"
-                        FoundationAssembly="{{SecurityElement.Escape(typeof(ProcessOwnedDirectory).Assembly.Location)}}" />
+                    <InnoPreparePrivateFiles Root="$(MSBuildProjectDirectory)/publishers" Configuration="Debug"
+                        SourceFiles="$(Foundation)" FoundationAssembly="$(Foundation)" />
                   </Target>
                   <Target Name="Build" DependsOnTargets="Clean">
-                    <Inno.Build.TaskHosting.TaskRuntimeBootstrapOwner Root="$(MSBuildProjectDirectory)/publishers" Identity="$(InnoTaskBootstrapOwner)"
-                        FoundationAssembly="{{SecurityElement.Escape(typeof(ProcessOwnedDirectory).Assembly.Location)}}" />
+                    <InnoPreparePrivateFiles Root="$(MSBuildProjectDirectory)/publishers" Configuration="Debug"
+                        SourceFiles="$(Foundation)" FoundationAssembly="$(Foundation)" />
                   </Target>
                 </Project>
                 """);

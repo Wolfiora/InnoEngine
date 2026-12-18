@@ -6,10 +6,10 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32.SafeHandles;
 using Xunit;
 using Inno.Build.Toolchains;
 using Inno.Build.WindowsX64;
+using Inno.Core.IO;
 
 namespace Inno.Build.WindowsX64.Integration.Tests;
 
@@ -36,24 +36,17 @@ public sealed class WindowsNativeWorkspaceTests : IDisposable
         {
             return;
         }
-        var provider = new WindowsX64NativeToolchainProvider(ToolchainEnvironment.ResolveExecutable("dotnet"));
+        var revisions = new FileRevisionReader(m_root);
+        Assert.True(revisions.hasJournal);
         string path = Path.Combine(m_root, "header.h");
         File.WriteAllText(path, "first");
         DateTime timestamp = File.GetLastWriteTimeUtc(path);
-        string? original = Read();
-        Assert.NotNull(original);
-        Assert.Equal(original, Read());
+        string original = revisions.Read(path);
+        Assert.Equal(original, revisions.Read(path));
         File.WriteAllText(path, "other");
         File.SetLastWriteTimeUtc(path, timestamp);
-        string? changed = Read();
-        Assert.NotNull(changed);
-        Assert.NotEqual(original, changed);
-
-        string? Read()
-        {
-            using SafeFileHandle file = File.OpenHandle(path);
-            return provider.GetRevision(file);
-        }
+        Assert.NotEqual(original, revisions.Read(path));
+        revisions.Verify();
     }
 
     [Fact]

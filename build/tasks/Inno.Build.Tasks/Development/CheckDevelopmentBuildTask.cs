@@ -217,9 +217,10 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
         BuildCompositionContext execution = m_environment.Capture(AppContext.BaseDirectory, new BuildTargetID(TargetId));
         BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
         INativeToolchainProvider provider = distribution.ResolveNativeToolchain(TargetId);
-        if (provider is not IBuildFileRevisionProvider revisions)
+        var revisions = new FileRevisionReader(root);
+        if (!revisions.hasJournal)
         {
-            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT no file revision provider");
+            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT no file revision journal");
             return;
         }
         var context = new NativeBuildContext(root, "debug");

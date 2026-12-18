@@ -10,6 +10,7 @@ using System.Threading;
 using Microsoft.Build.Evaluation;
 using Microsoft.Build.Execution;
 using Microsoft.Build.Graph;
+using Inno.Core.IO;
 
 namespace Inno.Build.TaskHosting;
 
@@ -163,7 +164,8 @@ internal sealed class TaskRuntimeRequestKey
             }
         }
         using IncrementalHash digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var hashes = new Dictionary<string, string>(paths);
+        var revisions = new FileRevisionReader(project);
+        var versions = new Dictionary<string, string>(paths);
         foreach (string declaration in declarations)
         {
             digest.AppendData(Encoding.UTF8.GetBytes(declaration + "\n"));
@@ -172,15 +174,15 @@ internal sealed class TaskRuntimeRequestKey
         {
             cancellationToken.ThrowIfCancellationRequested();
             digest.AppendData(Encoding.UTF8.GetBytes(input + "\n"));
-            using FileStream stream = File.OpenRead(input);
-            byte[] hash = SHA256.HashData(stream);
-            digest.AppendData(hash);
-            hashes.Add(input, Convert.ToHexString(hash));
+            string version = revisions.Read(input);
+            digest.AppendData(Encoding.UTF8.GetBytes(version + "\n"));
+            versions.Add(input, version);
         }
+        revisions.Verify();
         return new TaskRuntimeRequestSnapshot(
             Convert.ToHexString(digest.GetHashAndReset()),
             needsRestore,
-            new ReadOnlyDictionary<string, string>(hashes),
+            new ReadOnlyDictionary<string, string>(versions),
             declarations.AsReadOnly(),
             restoreRequests.AsReadOnly()
         );
