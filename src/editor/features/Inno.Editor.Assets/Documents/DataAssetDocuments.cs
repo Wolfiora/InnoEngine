@@ -175,10 +175,18 @@ public sealed partial class DataAssetDocuments : EditorModule, IEditorDataInspec
     }
 
     /// <inheritdoc/>
-    protected override void OnUpdate(EditorContext context) => m_drafts.Update();
+    protected override void OnUpdate(EditorContext context)
+    {
+        m_drafts.Update();
+        CompleteCommand();
+    }
 
     /// <inheritdoc/>
-    protected override void OnStop(EditorContext context) => m_drafts.Dispose();
+    protected override void OnStop(EditorContext context)
+    {
+        CancelCommand();
+        m_drafts.Dispose();
+    }
 
     internal EditorActionResult Apply(
         DataAssetPropertyEdit edit,

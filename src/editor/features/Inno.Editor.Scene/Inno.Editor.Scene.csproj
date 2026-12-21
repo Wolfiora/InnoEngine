@@ -13,7 +13,6 @@
     <ProjectReference Include="../Inno.Editor.Assets/Inno.Editor.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../Inno.Editor.Scripting/Inno.Editor.Scripting.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../framework/Inno.Editor.Core/Inno.Editor.Core.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../content/assets/Inno.Assets/Inno.Assets.csproj" PrivateAssets="compile" />
     <ProjectReference
       Include="../../../foundation/extensibility/Inno.Extensibility.Modules/Inno.Extensibility.Modules.csproj"
@@ -39,6 +38,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Inno.Editor.Rendering/Inno.Editor.Rendering.csproj" />
     <ProjectReference Include="../../../content/scene/Inno.Scene/Inno.Scene.csproj" />
     <ProjectReference Include="../../../runtime/scripting/Inno.Scripting.Reload/Inno.Scripting.Reload.csproj" />
     <ProjectReference Include="../../../runtime/engine/Inno.Runtime/Inno.Runtime.csproj" />

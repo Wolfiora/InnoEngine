@@ -11,7 +11,7 @@ using Inno.Scripting.Reload;
 namespace Inno.Editor.PlayMode;
 
 [EditorModule("play-mode", order = 220)]
-internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPanelModeSource
+internal sealed partial class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEditorPanelModeSource
 {
     private EditorPlayModeController m_controller = default!;
     private EditorPlayModeLoop m_loop = default!;
@@ -89,6 +89,8 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
 
     internal ScriptExecutionSession? world => m_controller.world;
 
+    internal int? randomSeed => m_controller.randomSeed;
+
     internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.GAME_VIEW);
 
     /// <summary>
@@ -123,7 +125,10 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
             m_clientRetirementEvents = m_interactions.events.CreateHub();
             m_clientRetirementEvents.Listen<EditorActionClientRetiringEvent>(
                 message =>
-                    m_viewportInputs.ReleaseClientVirtualFocus(message.clientID)
+                {
+                    m_viewportInputs.ReleaseClientVirtualFocus(message.clientID);
+                    CancelSimulation(message.clientID);
+                }
             );
             m_loop.Attach(m_controller);
             m_journalSubscription = m_controller.ListenStateChanges(state =>
@@ -152,7 +157,11 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
     /// <param name="context">
     /// The operation scope that provides state, services, and ownership boundaries.
     /// </param>
-    protected override void OnUpdate(EditorContext context) => m_controller.AdvanceTransition();
+    protected override void OnUpdate(EditorContext context)
+    {
+        m_controller.AdvanceTransition();
+        PumpSimulations();
+    }
 
     /// <summary>
     /// Stops this feature before its owning runtime releases generation-scoped services.
@@ -166,6 +175,7 @@ internal sealed class EditorPlayModeModule : EditorModule, IEditorPlayMode, IEdi
         {
             return;
         }
+        CancelSimulation(null);
         ReleaseVirtualInput();
         m_controller.Quiesce();
         m_controller.Dispose();

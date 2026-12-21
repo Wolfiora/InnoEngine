@@ -59,6 +59,44 @@ static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::Event
 static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::EventInfo, target_id_length) == 16 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_EventInfo_dto_92074699a356bed9, target_id_length) == 16, "BGCS DTO field offset changed");
 static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::EventInfo&>().target_id_length), unsigned long long>::value, "BGCS DTO field type changed");
 
+static_assert(std::is_standard_layout<::Inno::UI::RmlUiAdapter::ElementInfo>::value && std::is_trivially_copyable<::Inno::UI::RmlUiAdapter::ElementInfo>::value, "BGCS DTO storage requires standard layout and trivial copyability under final native arguments");
+static_assert(sizeof(::Inno::UI::RmlUiAdapter::ElementInfo) == 64 && sizeof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea) == 64, "BGCS DTO byte size changed");
+static_assert(alignof(::Inno::UI::RmlUiAdapter::ElementInfo) == 8 && alignof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea) == 8, "BGCS DTO alignment changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, context) == 0 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, context) == 0, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().context), unsigned long long>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, document) == 8 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, document) == 8, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().document), unsigned long long>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, parent) == 16 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, parent) == 16, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().parent), int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, viewport_width) == 20 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, viewport_width) == 20, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().viewport_width), int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, viewport_height) == 24 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, viewport_height) == 24, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().viewport_height), int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, left) == 28 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, left) == 28, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().left), float>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, top) == 32 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, top) == 32, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().top), float>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, width) == 36 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, width) == 36, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().width), float>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, height) == 40 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, height) == 40, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().height), float>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, id_length) == 44 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, id_length) == 44, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().id_length), unsigned int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, tag_length) == 48 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, tag_length) == 48, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().tag_length), unsigned int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, text_length) == 52 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, text_length) == 52, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().text_length), unsigned int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, value_length) == 56 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, value_length) == 56, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().value_length), unsigned int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, focused) == 60 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, focused) == 60, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().focused), unsigned char>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, hit) == 61 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, hit) == 61, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().hit), unsigned char>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, visible) == 62 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, visible) == 62, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().visible), unsigned char>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, enabled) == 63 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, enabled) == 63, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().enabled), unsigned char>::value, "BGCS DTO field type changed");
+
 static_assert(std::is_standard_layout<::Inno::UI::RmlUiAdapter::TextureInfo>::value && std::is_trivially_copyable<::Inno::UI::RmlUiAdapter::TextureInfo>::value, "BGCS DTO storage requires standard layout and trivial copyability under final native arguments");
 static_assert(sizeof(::Inno::UI::RmlUiAdapter::TextureInfo) == 32 && sizeof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_TextureInfo_dto_05607f3aea5e42df) == 32, "BGCS DTO byte size changed");
 static_assert(alignof(::Inno::UI::RmlUiAdapter::TextureInfo) == 8 && alignof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_TextureInfo_dto_05607f3aea5e42df) == 8, "BGCS DTO alignment changed");
@@ -552,6 +590,23 @@ BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAd
     {
         auto* bgcs_instance = reinterpret_cast<::Inno::UI::RmlUiAdapter::Runtime*>(bgcs_self);
         *bgcs_result = static_cast<bgcs_inno_rmlui_Result_27eacae197510b4d>(bgcs_instance->ProcessText(static_cast<unsigned long long>(arg0), reinterpret_cast<char const *>(arg1)));
+        return 0;
+    }
+    catch (const std::exception& exception) { return bgcs_capture_error(bgcs_error, exception.what(), 1); }
+    catch (...) { return bgcs_capture_error(bgcs_error, "Native exception", 1); }
+}
+
+BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ReadElements_7629e8b577570f4d(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, int32_t arg0, bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_object_d86f17980150c7e0 * arg1, int32_t arg2, uint8_t * arg3, uint32_t arg4, int32_t * arg5, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error)
+{
+    if (bgcs_error != nullptr) *bgcs_error = nullptr;
+    if (bgcs_result == nullptr) return bgcs_capture_error(bgcs_error, "Missing result storage", 2);
+    *bgcs_result = {};
+    if (bgcs_self == nullptr) return bgcs_capture_error(bgcs_error, "Missing native object or reference", 2);
+    if (arg5 == nullptr) return bgcs_capture_error(bgcs_error, "Missing native object or reference", 2);
+    try
+    {
+        auto* bgcs_instance = reinterpret_cast<::Inno::UI::RmlUiAdapter::Runtime*>(bgcs_self);
+        *bgcs_result = static_cast<bgcs_inno_rmlui_Result_27eacae197510b4d>(bgcs_instance->ReadElements(static_cast<int>(arg0), reinterpret_cast<::Inno::UI::RmlUiAdapter::ElementInfo *>(arg1), static_cast<int>(arg2), reinterpret_cast<unsigned char *>(arg3), static_cast<unsigned int>(arg4), *reinterpret_cast<int*>(arg5)));
         return 0;
     }
     catch (const std::exception& exception) { return bgcs_capture_error(bgcs_error, exception.what(), 1); }

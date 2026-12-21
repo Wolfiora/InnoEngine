@@ -26,7 +26,7 @@ public sealed class ExportWorkflowTests : BuildPipelineFixture
             context,
             m_engine.types,
             m_engine.logs,
-            [m_pipeline, settings, m_settings, new EditorReloadCoordinator()],
+            [m_pipeline, settings, m_settings, m_engine.serialization, new EditorReloadCoordinator()],
             moduleIDs: [
                 "exporting",
                 "export.windows",
@@ -35,17 +35,26 @@ public sealed class ExportWorkflowTests : BuildPipelineFixture
         );
         runtime.Start();
         Assert.True(runtime.interactions.TryGetModule<EditorExportService>(out EditorExportService? exports));
-        exports!.StartGame(new GameBuildRequest
-        {
-            profile = CreateProfile(new BuildTargetID("macos-arm64")),
-            outputDirectory = Path.Combine(m_root, "ProgressOutput")
-        });
-        EditorExportProgress observed = exports.progress;
+        IEditorInteractionHost interactions = runtime.interactions;
+        EditorActionDescriptor action = Assert.Single(interactions.Describe("export/game"));
+        const string REQUEST = """
+            {
+                "target": "macos-arm64",
+                "productName": "Test Game",
+                "startupScene": "Scenes/Startup.iscene",
+                "outputDirectory": "ProgressOutput"
+            }
+            """;
+        EditorActionResult started = interactions.Execute(new EditorActionRequest(action.action, action.argumentContract, REQUEST));
+        Assert.True(started.succeeded, started.message);
+        EditorExportProgress observed = Assert.IsType<EditorExportProgress>(
+            interactions.CaptureQuery(new EditorQueryRequest("export/status")).value
+        );
         Assert.Null(observed.fraction);
         Assert.True(observed.isBusy);
-        exports.Cancel(observed.operationID - 1);
-        Assert.False(exports.progress.cancellationRequested);
-        exports.Cancel(observed.operationID);
+        Assert.False(interactions.Execute(interactions.CreateRequest("export/cancel", observed.operationID - 1)).succeeded);
+        Assert.False(exports!.progress.cancellationRequested);
+        Assert.True(interactions.Execute(interactions.CreateRequest("export/cancel", observed.operationID)).succeeded);
         Assert.True(exports.progress.cancellationRequested);
         Assert.False(observed.cancellationRequested);
         exports.Stop(context);

@@ -60,10 +60,16 @@ internal sealed partial class EditorExtensionCatalog
         ScriptAuthoringSession session,
         long revision,
         string id
-    ) : EditorQuery<string>
+    ) : EditorQuery
     {
+        internal override Type? argumentType => null;
+        internal override Type resultType => typeof(string);
+
         /// <inheritdoc/>
-        protected override string Capture(EditorQueryContext context) => session.CaptureTextAsync(revision, id).GetAwaiter().GetResult();
+        private protected override object CaptureCore(
+            EditorQueryContext context,
+            object? argument
+        ) => EditorQueryResult.FromTask(session.CaptureTextAsync(revision, id));
     }
 
     private sealed class ProjectAction(

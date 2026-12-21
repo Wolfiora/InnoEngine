@@ -30,6 +30,10 @@ public enum ScriptExecutionWorldCommand
     /// </summary>
     ReadProperty,
     /// <summary>
+    /// Reads one detached page without ticking the addressed world.
+    /// </summary>
+    ReadPage,
+    /// <summary>
     /// Restores an independent preview in the current generation.
     /// </summary>
     OpenPreview,

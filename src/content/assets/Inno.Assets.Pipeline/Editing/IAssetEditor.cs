@@ -64,6 +64,18 @@ public sealed record AssetEditorInput(
     /// Gets the completed pointer path in the local coordinate system of a viewport control.
     /// </summary>
     public AssetEditorPoint[] path { get; init; } = [];
+
+    /// <summary>
+    /// Gets the requested semantic operation, exclusively of presentation controls.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public string? command { get; init; }
+
+    /// <summary>
+    /// Gets the values in the order declared by the asset command.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public string[] arguments { get; init; } = [];
 }
 
 /// <summary>
@@ -170,6 +182,12 @@ public sealed record AssetEditorPage(
     /// </summary>
     [ScriptingApiIgnore]
     public Guid[] requiredReferences { get; init; } = [];
+
+    /// <summary>
+    /// Gets the result text of a semantic operation.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public string? output { get; init; }
 }
 
 /// <summary>

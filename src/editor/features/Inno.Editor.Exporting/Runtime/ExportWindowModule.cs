@@ -160,16 +160,13 @@ public sealed class ExportWindowModule : EditorModule
     public void BeginPluginExport()
     {
         m_formError = string.Empty;
-        m_exports.StartPlugin(
-            new PluginBuildRequest
-            {
-                pluginID = pluginID,
-                displayName = pluginDisplayName,
-                outputPath = ResolveOutputPath(pluginOutputPath),
-                dependencies = [.. pluginDependencyIDs],
-                includeDependencies = includePluginDependencies
-            }
-        );
+        Submit(ExportInteractionIDs.EXPORT_PLUGIN, new PluginExport
+        {
+            displayName = pluginDisplayName,
+            outputPath = pluginOutputPath,
+            dependencies = [.. pluginDependencyIDs],
+            includeDependencies = includePluginDependencies
+        });
         m_pluginOperation = m_exports.progress.operationID;
     }
 
@@ -179,23 +176,17 @@ public sealed class ExportWindowModule : EditorModule
     public void BeginGameExport()
     {
         m_formError = string.Empty;
-        m_exports.StartGame(
-            new GameBuildRequest
-            {
-                profile = new BuildProfile
-                {
-                    applicationId = gameApplicationID,
-                    productName = gameProductName,
-                    persistentDataPath = gamePersistentDataPath,
-                    startupScene = gameStartupScene,
-                    target = gameTarget,
-                    managedDeployment = gameManagedDeployment,
-                    windowWidth = gameWindowWidth,
-                    windowHeight = gameWindowHeight
-                },
-                outputDirectory = ResolveOutputPath(gameOutputDirectory)
-            }
-        );
+        Submit(ExportInteractionIDs.EXPORT_GAME, new GameExport
+        {
+            productName = gameProductName,
+            persistentDataPath = gamePersistentDataPath,
+            startupScene = gameStartupScene,
+            target = gameTarget.value,
+            deployment = gameManagedDeployment?.value ?? string.Empty,
+            windowWidth = gameWindowWidth,
+            windowHeight = gameWindowHeight,
+            outputDirectory = gameOutputDirectory
+        });
         m_gameOperation = m_exports.progress.operationID;
         isGameVisible = false;
     }
@@ -206,7 +197,7 @@ public sealed class ExportWindowModule : EditorModule
     /// <param name="operationID">
     /// The operation observed by the caller.
     /// </param>
-    public void Cancel(long operationID) => m_exports.Cancel(operationID);
+    public void Cancel(long operationID) => Submit("export/cancel", operationID);
 
     /// <summary>
     /// Closes the plugin draft and requests cancellation of an active plugin export.
@@ -215,7 +206,7 @@ public sealed class ExportWindowModule : EditorModule
     {
         if (pluginProgress is { isBusy: true } active)
         {
-            m_exports.Cancel(active.operationID);
+            Cancel(active.operationID);
         }
         m_pluginOperation = null;
         isPluginVisible = false;
@@ -228,7 +219,7 @@ public sealed class ExportWindowModule : EditorModule
     {
         if (gameProgress is { isBusy: true } active)
         {
-            m_exports.Cancel(active.operationID);
+            Cancel(active.operationID);
         }
         m_gameOperation = null;
         isGameVisible = false;
@@ -300,12 +291,14 @@ public sealed class ExportWindowModule : EditorModule
         }
     }
 
-    private string ResolveOutputPath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
+    private void Submit(
+        string action,
+        object argument
+    ) {
+        EditorActionResult result = m_editor.actions.Execute(m_editor.actions.CreateRequest(action, argument));
+        if (!result.succeeded)
         {
-            return path;
+            throw new InvalidOperationException(result.message);
         }
-        return Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : Path.GetFullPath(path, m_editor.projectDirectory);
     }
 }

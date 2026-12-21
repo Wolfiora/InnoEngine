@@ -275,8 +275,9 @@ public sealed partial class AssetSourceStore
                 continue;
             }
             AssetObject asset = m_assets.Load<AssetObject>(key);
+            // Loaded script assets retain only property bytes. The pipeline tracks their runtime references.
             AssetPropertySnapshot state = asset is AuthoringImportTable.DetachedAsset detached
-                                          ? new AssetPropertySnapshot(detached.typeID, detached.state, detached.dependencies)
+                                          ? new AssetPropertySnapshot(detached.typeID, detached.state, m_assets.GetDependencies(asset))
                                           : m_serialization.CaptureProperties(asset);
             references.Add(new AuthoringDependency(key, state.stableTypeID, info.assetPath.ToString(), state.data.ToArray()));
             foreach (AssetDependency dependency in state.dependencies)

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using Inno.Editor.Interactions;
 using Inno.Editor.Scene;
 using Inno.Scene;
@@ -79,16 +80,44 @@ internal sealed class RunUntilAction(
         }
         string[] path = request.property.Split('.');
         Stopwatch clock = Stopwatch.StartNew();
-        for (int frames = 0; ; frames++)
+        int frames = 0;
+        Guid client = context.clientID;
+        long initial = play ? playMode.frameCount : previews.GetPosition(scene!).frame;
+        Guid id = play ? generation!.Value.sessionID : previews.GetPosition(scene!).id;
+        Task<ScriptExecutionInspection?>? inspection = null;
+        Task<string?>? read = null;
+        bool submitting = false;
+        return playMode.Schedule(id, client, Advance, context.cancellationToken);
+
+        EditorActionResult? Advance()
         {
+            if (clock.Elapsed.TotalSeconds >= request.timeoutSeconds)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Canceled, $"Run-until timed out after {frames} frames.");
+            }
+            if (play && (playMode.world?.active != generation || !playMode.isPaused)
+                || !play && (scene!.isDestroyed || previews.GetPosition(scene).id != id)
+            ) {
+                return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The paused world changed.");
+            }
+            long frame = play ? playMode.frameCount : previews.GetPosition(scene!).frame;
+            if (frame < initial + frames) return null;
+            if (frame != initial + frames)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Conflict, "Another operation advanced the world.");
+            }
+            if (submitting) return Submit();
             string? propertyJson;
             string? unavailable = null;
             if (play && execution is not null && generation is { } identity)
             {
-                ScriptExecutionInspection? snapshot = execution.ReadSceneInspection(
+                inspection ??= execution.TryReadSceneInspection(
                     identity,
                     new ScriptExecutionSceneTarget(subject.persistentID, subject.runtimeIdentity.runtimeID)
                 );
+                if (inspection is not { IsCompleted: true }) return null;
+                ScriptExecutionInspection? snapshot = inspection.GetAwaiter().GetResult();
+                inspection = null;
                 if (snapshot is null)
                 {
                     return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The exact Play target has retired.");
@@ -97,7 +126,10 @@ internal sealed class RunUntilAction(
             }
             else if (!play && previews.GetExecution(scene!) is { } preview)
             {
-                propertyJson = preview.ReadProperty(subject.persistentID, path[0]);
+                read ??= preview.ReadPropertyAsync(subject.persistentID, path[0]).AsTask();
+                if (!read.IsCompleted) return null;
+                propertyJson = read.GetAwaiter().GetResult();
+                read = null;
             }
             else
             {
@@ -138,8 +170,7 @@ internal sealed class RunUntilAction(
                     new Dictionary<string, string>
                     {
                         ["frames"] = frames.ToString(CultureInfo.InvariantCulture),
-                        ["frame"] = (play ? playMode.frameCount : previews.GetExecution(scene!)?.ReadState().frameCount)
-                            ?.ToString(CultureInfo.InvariantCulture) ?? frames.ToString(CultureInfo.InvariantCulture),
+                        ["frame"] = frame.ToString(CultureInfo.InvariantCulture),
                         ["value"] = json
                     },
                     subject
@@ -152,25 +183,24 @@ internal sealed class RunUntilAction(
                     $"Property '{request.property}' was {json} after {frames} frames without satisfying {request.comparison} {request.value}."
                 );
             }
-            if (context.cancellationToken.IsCancellationRequested || clock.Elapsed.TotalSeconds >= request.timeoutSeconds)
+            submitting = true;
+            return Submit();
+        }
+
+        EditorActionResult? Submit()
+        {
+            if (play)
             {
-                return EditorActionResult.Failure(
-                    EditorActionStatus.Canceled,
-                    $"Run-until stopped after {frames} frames; property '{request.property}' was {json}."
-                );
+                if (!playMode.TrySubmitStep()) return null;
             }
-            EditorActionResult step = play
-                                      ? playMode.Step(1)
-                                        ? EditorActionResult.Success()
-                                        : EditorActionResult.Failure(
-                                            EditorActionStatus.Failed,
-                                            playMode.lastFailure ?? "Play Mode stopped while running."
-                                        )
-                                      : previews.Step(scene!, context.clientID, 1);
-            if (!step.succeeded)
+            else
             {
-                return step;
+                EditorActionResult step = previews.Step(scene!, client, 1);
+                if (!step.succeeded) return step;
             }
+            submitting = false;
+            frames++;
+            return null;
         }
     }
 

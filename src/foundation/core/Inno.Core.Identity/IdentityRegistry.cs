@@ -378,6 +378,10 @@ internal sealed class IdentityRegistry
         }
 
         int slot = m_generations.Count;
+        if (slot > RuntimeIDCodec.SLOT_MASK)
+        {
+            throw new InvalidOperationException("The identity domain has exhausted its runtime identifiers.");
+        }
         m_generations.Add(1);
         m_sparseToDense.Add(-1);
         return slot;
@@ -603,14 +607,12 @@ internal sealed class IdentityRegistry
         m_denseToSlot.RemoveAt(lastIndex);
 
         m_sparseToDense[slot] = -1;
-        int nextGeneration = m_generations[slot] + 1;
-        if (nextGeneration > RuntimeIDCodec.GENERATION_MASK)
+        // Retire exhausted slots. Wrapping would let a stale handle resolve a different object.
+        if (m_generations[slot] < RuntimeIDCodec.GENERATION_MASK)
         {
-            nextGeneration = 1;
+            m_generations[slot]++;
+            m_freeSlots.Push(slot);
         }
-
-        m_generations[slot] = nextGeneration;
-        m_freeSlots.Push(slot);
 
         if (denseIndex == lastIndex)
         {

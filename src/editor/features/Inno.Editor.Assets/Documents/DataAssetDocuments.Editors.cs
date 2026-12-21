@@ -149,27 +149,7 @@ public sealed partial class DataAssetDocuments
             input,
             cancellationToken
         );
-        cancellationToken.ThrowIfCancellationRequested();
-        if (m_drafts.RequireOpen(id) != draft || draft.revision != current.revision)
-        {
-            throw new InvalidOperationException("The document changed while the editor was preparing its response.");
-        }
-        if (response.replacement is { } candidate && !candidate.AsSpan().SequenceEqual(current.data))
-        {
-            if (draft.readOnly || input.control.Length == 0)
-            {
-                throw new InvalidOperationException("Only an explicit interaction can edit a writable source.");
-            }
-            AssetObject before = m_sources.Decode<AssetObject>(current.data);
-            AssetObject after = m_sources.Decode<AssetObject>(candidate);
-            m_sources.ValidateEditorAssignment(before, after);
-            current.data = candidate;
-            EditorActionResult result = m_drafts.ApplyEdit(new AssetDraftEdit { entries = [current] }, response.gesture, cancellationToken);
-            if (!result.succeeded)
-            {
-                throw new InvalidOperationException(result.message);
-            }
-        }
+        ApplyPage(draft, current, input, response, cancellationToken);
         return response;
     }
 
@@ -189,6 +169,36 @@ public sealed partial class DataAssetDocuments
             throw new InvalidOperationException($"Asset '{assetID}' has no active source editor.");
         }
         return GetRevision(Open(info.assetPath));
+    }
+
+    private void ApplyPage(
+        AssetDraftDocuments<AssetObject>.Draft draft,
+        AssetDraftAssignment current,
+        AssetEditorInput input,
+        AssetEditorPage response,
+        CancellationToken cancellationToken
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (m_drafts.RequireOpen(draft.id) != draft || draft.revision != current.revision)
+        {
+            throw new InvalidOperationException("The document changed while the editor was preparing its response.");
+        }
+        if (response.replacement is { } candidate && !candidate.AsSpan().SequenceEqual(current.data))
+        {
+            if (draft.readOnly || input.control.Length == 0 && input.command is null)
+            {
+                throw new InvalidOperationException("Only an explicit interaction can edit a writable source.");
+            }
+            AssetObject before = m_sources.Decode<AssetObject>(current.data);
+            AssetObject after = m_sources.Decode<AssetObject>(candidate);
+            m_sources.ValidateEditorAssignment(before, after);
+            current.data = candidate;
+            EditorActionResult result = m_drafts.ApplyEdit(new AssetDraftEdit { entries = [current] }, response.gesture, cancellationToken);
+            if (!result.succeeded)
+            {
+                throw new InvalidOperationException(result.message);
+            }
+        }
     }
 
     private bool OwnsEditorSource(string path)

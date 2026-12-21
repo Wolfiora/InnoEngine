@@ -345,6 +345,17 @@ public sealed class EditorAudioHost : IEditorAudioHost
     /// <inheritdoc/>
     void IEditorAudioHost.ReleaseLocalPreview() => ReleasePreview();
 
+    /// <inheritdoc/>
+    void IEditorAudioHost.StopMixerAudition(RuntimeSession session)
+    {
+        if (m_audition is not null)
+        {
+            m_audition.Revoke();
+            return;
+        }
+        ApplyDefaultMixer(session, GetRuntime(session), m_settingsProvider().defaultMixer ?? new AudioMixerAsset());
+    }
+
     private void ApplyDefaultMixer(
         RuntimeSession session,
         AudioModule runtime,

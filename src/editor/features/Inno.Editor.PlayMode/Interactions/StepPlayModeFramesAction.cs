@@ -6,7 +6,7 @@ namespace Inno.Editor.PlayMode;
     PlayModeInteractionIDs.STEP,
     description = "Simulates the requested number of fixed-delta frames of a paused Play session."
 )]
-internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : EditorArgumentAction<EditorFrameStep>
+internal sealed class StepPlayModeFramesAction(EditorPlayModeModule playMode) : EditorArgumentAction<EditorFrameStep>
 {
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionArgumentContext<EditorFrameStep> context)
@@ -24,11 +24,6 @@ internal sealed class StepPlayModeFramesAction(IEditorPlayMode playMode) : Edito
                 $"Frames must be between 1 and {EditorFrameStep.MAX_FRAMES}."
             );
         }
-        return playMode.Step(context.argument.frames)
-               ? EditorActionResult.Success()
-               : EditorActionResult.Failure(
-                   EditorActionStatus.Unavailable,
-                   "The Play Mode request was rejected in state " + playMode.state + "."
-               );
+        return playMode.AdvanceFrames(context.argument.frames, context.clientID, context.cancellationToken);
     }
 }

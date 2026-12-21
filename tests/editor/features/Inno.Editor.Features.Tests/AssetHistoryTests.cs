@@ -182,7 +182,13 @@ public sealed class AssetHistoryTests : IDisposable
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? initial));
         Assert.Equal(frontend.languageID.value, initial!.languageID);
         Assert.Equal(INITIAL, initial.text);
-        Assert.True(interactions.Execute(Assert.IsType<EditorActionRequest>(provider.CreateEdit(initial, DRAFT))).succeeded);
+        EditorActionRequest edit = Assert.IsType<EditorActionRequest>(provider.CreateEdit(initial, DRAFT));
+        Assert.Equal(EditorDocumentActionIDs.EDIT_TEXT, edit.action);
+        Assert.True(interactions.Execute(edit).succeeded);
+        var read = new EditorQueryRequest("documents/text", argumentJson: $"\"{document.documentID:D}\"");
+        Assert.Equal(DRAFT, Assert.IsType<EditorTextSnapshot>(interactions.CaptureQuery(read).value).text);
+        EditorActionRequest close = interactions.CreateRequest("documents/close", document.documentID);
+        Assert.Equal(EditorActionStatus.Conflict, interactions.Execute(close).status);
         Assert.Equal(INITIAL, File.ReadAllText(fullPath));
         Assert.True(interactions.history.Undo().succeeded);
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? undone));
@@ -208,6 +214,7 @@ public sealed class AssetHistoryTests : IDisposable
         EditorActionRequest save = interactions.CreateRequest(EditorDocumentActionIDs.SAVE, document.documentID);
         Assert.True(interactions.Execute(save).succeeded);
         Assert.Equal(DRAFT, File.ReadAllText(fullPath));
+        Assert.True(interactions.Execute(close).succeeded);
     }
 
     [Fact]
@@ -259,7 +266,7 @@ public sealed class AssetHistoryTests : IDisposable
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("First/Child"), out AssetFileEntry child));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Second"), out AssetFileEntry second));
         m_runtime.interactions.SetSelection([child, first, second], child);
-        Assert.True(m_runtime.interactions.ForSelection("panel/asset.file-browser", second).Execute("file-browser/delete").accepted);
+        Assert.True(m_runtime.interactions.ForSelection("panel/asset.file-browser", second).Execute("assets/delete").accepted);
         Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("First"), out _));
         Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("Second"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -271,7 +278,7 @@ public sealed class AssetHistoryTests : IDisposable
     public void CreateFolderUndoAndRedoUseTheAssetDatabase()
     {
         EditorInteraction interaction = m_runtime.interactions.For("panel/asset.file-browser", string.Empty);
-        Assert.True(interaction.Execute("file-browser/create-folder", string.Empty).accepted);
+        Assert.True(interaction.Execute("assets/create-folder", string.Empty).accepted);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("New Folder"), out AssetFileEntry created));
         Assert.True(created.isDirectory);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -287,7 +294,7 @@ public sealed class AssetHistoryTests : IDisposable
         m_assets.CreateDirectory(AssetPath.Project("Folder/Empty"));
         Assert.True(m_assets.TryGetPersistentID(AssetPath.Project("Folder"), out Guid folderID));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder"), out AssetFileEntry folder));
-        Assert.True(m_runtime.interactions.For("panel/asset.file-browser", folder).Execute("file-browser/delete").accepted);
+        Assert.True(m_runtime.interactions.For("panel/asset.file-browser", folder).Execute("assets/delete").accepted);
         Assert.False(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder"), out _));
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("Folder/Empty"), out AssetFileEntry restoredEmpty));
@@ -303,7 +310,7 @@ public sealed class AssetHistoryTests : IDisposable
     {
         m_assets.CreateDirectory(AssetPath.Project("ReloadSafe"));
         Assert.True(m_assets.TryGetFileSystemEntry(AssetPath.Project("ReloadSafe"), out AssetFileEntry folder));
-        Assert.True(m_runtime.interactions.For("panel/asset.file-browser", folder).Execute("file-browser/delete").accepted);
+        Assert.True(m_runtime.interactions.For("panel/asset.file-browser", folder).Execute("assets/delete").accepted);
         m_types.Rebuild();
         _ = m_runtime.panelCount;
         Assert.True(m_runtime.interactions.history.Undo().succeeded);

@@ -2,6 +2,7 @@ namespace Inno.Editor.Interactions;
 
 [EditorAction(
     EditorBuiltInInteractionIDs.TOGGLE_PANEL,
+    presentationOnly = true,
     description = "Opens the named Editor panel when closed, or closes it when open."
 )]
 internal sealed class TogglePanelAction : EditorArgumentAction<string>

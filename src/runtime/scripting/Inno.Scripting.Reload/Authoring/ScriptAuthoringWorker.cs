@@ -41,6 +41,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (AuthoringContributor descriptor, IAuthoringChildContributor handler)> m_contributors = [];
     private readonly Dictionary<Guid, Type> m_dataTypes = [];
+    private readonly Dictionary<Guid, AssetCommand[]> m_commands = [];
     private readonly Dictionary<Guid, IAssetEditor> m_assetEditors = [];
     private readonly Dictionary<Guid, IElementEditor> m_elementEditors = [];
     private long? m_revision;
@@ -107,6 +108,7 @@ public sealed class ScriptAuthoringWorker
             m_queries.Clear();
             m_contributors.Clear();
             m_dataTypes.Clear();
+            m_commands.Clear();
             m_assetEditors.Clear();
             m_elementEditors.Clear();
             List<Exception> failures = [];
@@ -221,7 +223,28 @@ public sealed class ScriptAuthoringWorker
                 AssetEditorPage page;
                 if (editor.section is null)
                 {
-                    page = m_assetEditors[editor.typeID].Edit(new AssetEditorFrame(editor, scope));
+                    IAssetEditor provider = m_assetEditors[editor.typeID];
+                    var view = new AssetEditorFrame(editor, scope);
+                    if (editor.input.command is { } id)
+                    {
+                        if (provider is not IAssetCommandProvider commands
+                            || m_commands[editor.typeID].FirstOrDefault(item => item.id == id) is not { } command
+                            || command.parameters.Length != editor.input.arguments.Length
+                        ) {
+                            throw new InvalidDataException("The asset command is no longer declared.");
+                        }
+                        var arguments = new Dictionary<string, string>(StringComparer.Ordinal);
+                        for (int i = 0; i < command.parameters.Length; i++)
+                        {
+                            arguments.Add(command.parameters[i].name, editor.input.arguments[i]);
+                        }
+                        AssetCommandResult result = commands.Execute(view, id, arguments);
+                        page = new AssetEditorPage([], result.replacement) { output = result.output };
+                    }
+                    else
+                    {
+                        page = provider.Edit(view);
+                    }
                 }
                 else
                 {
@@ -429,8 +452,8 @@ public sealed class ScriptAuthoringWorker
             byte[] defaults = kind == AuthoringElementKind.None
                               ? []
                               : serialization.CapturePropertiesData((ISerializable)types.CreateInstance(type));
-            string? settingID = type.GetCustomAttribute<ProjectSettingDefinitionAttribute>(inherit: false)?.id;
-            if (settingID is not null)
+            ProjectSettingDefinitionAttribute? settingDefinition = type.GetCustomAttribute<ProjectSettingDefinitionAttribute>(false);
+            if (settingDefinition is not null)
             {
                 // The host composes contributions and applied overrides over this generation's defaults.
                 defaults = serialization.CapturePropertiesData(
@@ -439,7 +462,15 @@ public sealed class ScriptAuthoringWorker
                 );
                 m_elements.Add(reference.stableID, type);
             }
-            var fact = new AuthoringType(reference.stableID, type.FullName ?? type.Name, properties, kind, defaults, settingID);
+            var fact = new AuthoringType(
+                reference.stableID,
+                type.FullName ?? type.Name,
+                properties,
+                kind,
+                defaults,
+                settingDefinition?.id,
+                allowPluginContributions: settingDefinition?.allowPluginContributions == true
+            );
             declarations.Add(fact);
             if (typeof(AssetObject).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null)
             {
@@ -569,7 +600,23 @@ public sealed class ScriptAuthoringWorker
                     {
                         throw new InvalidDataException("An asset editor requires concrete asset targets.");
                     }
-                    m_assetEditors.Add(types.GetTypeRef(target).stableID, editor);
+                    Guid assetType = types.GetTypeRef(target).stableID;
+                    m_assetEditors.Add(assetType, editor);
+                    if (editor is not IAssetCommandProvider provider) continue;
+                    AssetCommand[] operations = provider.GetCommands(target).ToArray();
+                    if (operations.DistinctBy(item => item.id).Count() != operations.Length
+                        || operations.Any(item => (
+                            string.IsNullOrWhiteSpace(item.id) || string.IsNullOrWhiteSpace(item.description)
+                            || item.parameters.DistinctBy(parameter => parameter.name).Count() != item.parameters.Length
+                            || item.parameters.Any(parameter => (
+                                string.IsNullOrWhiteSpace(parameter.name)
+                                || string.IsNullOrWhiteSpace(parameter.kind)
+                            ))
+                        ))
+                    ) {
+                        throw new InvalidDataException("Asset commands require unique names and parameter declarations.");
+                    }
+                    m_commands.Add(assetType, operations);
                 }
             }
             if (instance is IElementEditor elementEditor)
@@ -675,7 +722,12 @@ public sealed class ScriptAuthoringWorker
             actions,
             queries,
             m_contributors.Values.Select(static item => item.descriptor).ToArray(),
-            dataTypes.Select(item => item with { hasEditor = m_assetEditors.ContainsKey(item.id) }).ToArray(),
+            dataTypes.Select(item => item with
+            {
+                hasEditor = m_assetEditors.ContainsKey(item.id),
+                commandGeneration = revision,
+                commands = m_commands.GetValueOrDefault(item.id) ?? []
+            }).ToArray(),
             editorSettings,
             templates
         );

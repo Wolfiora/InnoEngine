@@ -51,6 +51,8 @@ public sealed class EditorPlayModeController :
     private bool m_entryFailed;
     private Exception? m_startupRetirementFailure;
     private IScriptCompilationTicket? m_compilationTicket;
+    private long m_admissionStarted;
+    private long? m_recoveryFrame;
     private IdentityAllocator? m_inputIdentities;
     private EventDispatcher? m_inputEvents;
     private InputModule? m_inputModule;
@@ -201,13 +203,15 @@ public sealed class EditorPlayModeController :
         {
             return false;
         }
-        m_engineHost.generations.EnsureReady("enter Play Mode");
+        bool ready = m_engineHost.generations.TryEnsureReady("enter Play Mode");
+        m_admissionStarted = Environment.TickCount64;
+        m_recoveryFrame = null;
         m_entryFailed = false;
-        m_randomSeed = randomSeed;
+        m_randomSeed = randomSeed ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MinValue, int.MaxValue);
         m_retirement = null;
         m_lastFailure = null;
         m_activeSessionID = LogSessionID.none;
-        m_compilationTicket = m_scripting.RequestCompilation();
+        m_compilationTicket = ready ? m_scripting.RequestCompilation() : null;
         SetState(EditorPlayModeState.Compiling);
         return true;
     }
@@ -283,6 +287,7 @@ public sealed class EditorPlayModeController :
             if (m_paused)
             {
                 current.PumpHierarchy();
+                Synchronize(current);
                 if (current.PresentPaused(m_requestedViewports, ReadSceneNavigation(current)))
                 {
                     m_sceneNavigation = default;
@@ -399,6 +404,8 @@ public sealed class EditorPlayModeController :
         m_disposed = true;
     }
 
+    internal int? randomSeed => m_randomSeed;
+
     internal EditorPlayExecutionOptions? execution { get; init; }
 
     internal ScriptExecutionSession? world => isLive ? m_execution : null;
@@ -497,6 +504,16 @@ public sealed class EditorPlayModeController :
         }
     }
 
+    internal bool TrySubmitStep(int frames)
+    {
+        if (!isPaused || world is not { } current) return false;
+        return current.TrySubmitStep(frames, () =>
+        {
+            m_snapshot = m_input!.Capture(current.acknowledgedFrame, 0f);
+            return execution!.encodeInput(m_snapshot);
+        }, m_requestedViewports);
+    }
+
     private bool canReloadAuthoring
         => m_state is EditorPlayModeState.Editing or EditorPlayModeState.Compiling or EditorPlayModeState.Failed
            && m_execution is null && m_sceneLease is null && m_retirementReservation is null
@@ -518,7 +535,15 @@ public sealed class EditorPlayModeController :
             m_paused = true;
             m_startClock = false;
             Synchronize(current);
-            m_lastFailure = $"Execution restarted paused at committed frame {m_frameCount}.";
+            if (m_recoveryFrame == m_frameCount)
+            {
+                m_lastFailure = $"Execution failed repeatedly at committed frame {m_frameCount}. {current.recoveryReason}";
+                m_log.Write(LogLevel.Error, m_lastFailure);
+                SetState(EditorPlayModeState.Stopping);
+                return true;
+            }
+            m_recoveryFrame = m_frameCount;
+            m_lastFailure = $"Execution restarted paused at committed frame {m_frameCount}. {current.recoveryReason}";
             m_log.Write(LogLevel.Warn, m_lastFailure);
         }
         catch (Exception failure)
@@ -589,7 +614,21 @@ public sealed class EditorPlayModeController :
         IScriptCompilationTicket? ticket = m_compilationTicket;
         if (ticket is null)
         {
-            Fail("Play Mode lost its script compilation ticket.");
+            try
+            {
+                if (m_engineHost.generations.TryEnsureReady("enter Play Mode"))
+                {
+                    m_compilationTicket = m_scripting.RequestCompilation();
+                }
+                else if (Environment.TickCount64 - m_admissionStarted >= 10_000)
+                {
+                    Fail("Play Mode timed out waiting for active generation readers.");
+                }
+            }
+            catch (InvalidOperationException error) when (RetirementPendingException.Find(error) is null)
+            {
+                Fail(error.Message);
+            }
             return;
         }
         switch (ticket.state)

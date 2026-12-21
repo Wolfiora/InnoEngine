@@ -40,8 +40,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         InitializeComponent();
         PreviewSection.Content = null;
         PreviewSection.Content = AvaloniaInspectorControls.CreateInspectorSection("Preview", DraftPreview, headerAction: m_checkGraph);
-        m_preview = new AvaloniaViewport(interactions, presentation, $"shader-graph-preview/{m_checkOwner:N}") { Height = 160 };
-        m_previewReporter = m_previewDiagnostics.CreateReporter(new DiagnosticSource("shader-graph-preview", "Shader Graph Preview"));
+        m_preview = new AvaloniaViewport(interactions, presentation, $"shader-graph-preview/{Guid.NewGuid():N}") { Height = 160 };
         PreviewSurface.Content = m_preview;
         m_checkGraph.Click += (
             _,
@@ -85,10 +84,10 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         }
         if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is null)
         {
-            ReleasePreviewTarget();
+            ClearCheck();
             return;
         }
-        AdvanceCheck(target.selection.assetID);
+        AdvanceCheck();
         AdvancePreview();
     }
 
@@ -102,11 +101,7 @@ internal sealed partial class AvaloniaShaderInspector : UserControl
         GraphInspector.Children.Clear();
     }
 
-    internal void Dispose()
-    {
-        Reset();
-        m_previewReporter.Dispose();
-    }
+    internal void Dispose() => Reset();
 
     private void RefreshDocument()
     {

@@ -111,22 +111,20 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationRequest request,
         CancellationToken cancellationToken
     ) {
-        Task<EditorActionResult>? completion = null;
+        Task<EditorAutomationReply>? completion = null;
         EditorActionArtifact? payload = null;
         EditorAutomationResponse response = DispatchNow(request, ref completion, ref payload, cancellationToken);
-        return completion is null ? Task.FromResult(new EditorAutomationReply(response, payload)) : CompleteAsync(request, completion);
+        return completion ?? Task.FromResult(new EditorAutomationReply(response, payload));
     }
 
     internal EditorAutomationResponse DispatchActions(EditorAutomationRequest request)
-        => Success(request, m_interactions.Describe());
+        => Success(request, DescribeActions());
 
     internal EditorAutomationResponse DispatchDescribe(EditorAutomationRequest request)
-        => Success(request, m_interactions.Describe(request.action));
+        => Success(request, DescribeActions(request.action));
 
     internal EditorAutomationResponse DispatchQueries(EditorAutomationRequest request)
         => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query));
-
-    internal EditorAutomationResponse DispatchQuery(EditorAutomationRequest request) => Query(request);
 
     internal EditorAutomationOperationDispatchResult DispatchExecute(
         EditorAutomationRequest request,
@@ -136,7 +134,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationReply reply = ExecutionReply(request, result);
         return new EditorAutomationOperationDispatchResult(
             reply.receipt,
-            request.operationID == Guid.Empty ? result.completion : null,
+            request.operationID == Guid.Empty && result.completion is { } task ? CompleteAsync(request, task) : null,
             reply.payload
         );
     }
@@ -161,9 +159,30 @@ public sealed class EditorAutomationDispatcher : IDisposable
     internal EditorAutomationResponse DispatchEvents(EditorAutomationRequest request)
         => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count));
 
+    internal EditorAutomationOperationDispatchResult DispatchQuery(EditorAutomationRequest request)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(request.offset);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(request.count, 1000);
+        EditorQueryResult result = m_interactions.CaptureQuery(
+            new EditorQueryRequest(
+                request.query,
+                ResolveTargets(request, null),
+                request.arguments?.GetRawText(),
+                request.offset,
+                request.count,
+                request.expectedGeneration == Guid.Empty ? null : request.expectedGeneration
+            )
+        );
+        return new(QueryReply(request, result), result.completion is { } pending ? CompleteQueryAsync(request, pending) : null);
+    }
+
+    private EditorActionDescriptor[] DescribeActions(string? action = null)
+        => m_interactions.Describe(action).Where(item => !item.presentationOnly).ToArray();
+
     private EditorAutomationResponse DispatchNow(
         EditorAutomationRequest request,
-        ref Task<EditorActionResult>? completion,
+        ref Task<EditorAutomationReply>? completion,
         ref EditorActionArtifact? payload,
         CancellationToken cancellationToken
     ) {
@@ -219,30 +238,22 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
     }
 
-    private EditorAutomationResponse Query(EditorAutomationRequest request)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(request.offset);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.count);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(request.count, 1000);
-        EditorQueryResult result = m_interactions.CaptureQuery(
-            new EditorQueryRequest(
-                request.query,
-                ResolveTargets(request, null),
-                request.arguments?.GetRawText(),
-                request.offset,
-                request.count,
-                request.expectedGeneration == Guid.Empty ? null : request.expectedGeneration
-            )
-        );
-        return result.succeeded
-               ? Reply(
-                   request,
-                   "Succeeded",
-                   string.Empty,
-                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
-               )
-               : Reply(request, result.status.ToString(), result.message);
-    }
+    private async Task<EditorAutomationReply> CompleteQueryAsync(
+        EditorAutomationRequest request,
+        Task<EditorQueryResult> pending
+    ) => new(QueryReply(request, await pending.ConfigureAwait(false)));
+
+    private EditorAutomationResponse QueryReply(
+        EditorAutomationRequest request,
+        EditorQueryResult result
+    ) => result.succeeded
+         ? Reply(
+             request,
+             "Succeeded",
+             string.Empty,
+             EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
+         )
+         : Reply(request, result.status.ToString(), result.message);
 
     private string ResolveArgumentContract(EditorAutomationRequest request)
     {
@@ -250,7 +261,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             return request.argumentContract;
         }
-        string[] contracts = m_interactions.Describe(request.action)
+        string[] contracts = DescribeActions(request.action)
             .Where(candidate => candidate.area.Length == 0 || candidate.area == request.area)
             .Select(static candidate => candidate.argumentContract)
             .Where(static contract => contract.Length != 0)
@@ -272,6 +283,10 @@ public sealed class EditorAutomationDispatcher : IDisposable
         Guid operationID,
         CancellationToken cancellationToken
     ) {
+        if (m_interactions.Describe(request.action).Any(item => item.presentationOnly))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.NotFound, "Desktop view commands are not automation actions.");
+        }
         IReadOnlyList<EditorObjectReference> targets = ResolveTargets(request, results);
         if (request.arguments is null && request.argumentContract.Length != 0)
         {
@@ -314,7 +329,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 throw new ArgumentException("Batch steps require unique names, preceding results and transactional execute operations.");
             }
             string argumentContract = step.arguments is null ? step.argumentContract : ResolveArgumentContract(step);
-            EditorActionDescriptor[] candidates = m_interactions.Describe(step.action)
+            EditorActionDescriptor[] candidates = DescribeActions(step.action)
                 .Where(candidate => candidate.argumentContract == argumentContract)
                 .ToArray();
             if (candidates.Length == 0 || candidates.Any(static candidate => !candidate.transactional))

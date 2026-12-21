@@ -599,6 +599,18 @@ public sealed partial class AssetEditingModule : EditorModule
         m_editors?.Dispose();
     }
 
+    internal IReadOnlyList<AssetLink> Links(
+        string source,
+        bool incoming
+    ) {
+        AssetPath path = AssetPath.Parse(source);
+        if (!m_pipeline.TryGetFileSystemEntry(path, out AssetFileEntry entry) || entry.isDirectory)
+        {
+            throw new ArgumentException("Specify the indexed path of a source file.");
+        }
+        return m_pipeline.GetLinks(path, incoming);
+    }
+
     internal bool Delete(AssetEditorContext context)
     {
         AssetEditor editor = m_editors.Resolve(context.assetType);

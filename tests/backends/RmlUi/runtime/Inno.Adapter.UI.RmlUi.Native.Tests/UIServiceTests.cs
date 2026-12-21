@@ -142,7 +142,10 @@ public sealed class UIServiceTests : IDisposable
         );
         backend.ShowDocument(context, document);
         backend.Update(context, EmptyInput());
-        Assert.True(backend.HasElementAtPoint(context, new Vector2(30f, 30f)));
+        UIElementSnapshot button = Assert.Single(backend.ReadElements(0, 10)!, row => row.id == "button");
+        Assert.True(button.visible && button.enabled && button.hit);
+        Assert.Equal(60f, button.width);
+        Assert.True(backend.HasElementAtPoint(context, new Vector2(button.left + 10f, button.top + 10f)));
         Assert.False(backend.HasElementAtPoint(context, new Vector2(120f, 30f)));
         Assert.False(backend.HasElementAtPoint(context, new Vector2(200f, 100f)));
     }

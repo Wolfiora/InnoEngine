@@ -132,6 +132,10 @@ internal sealed class GamePlayerHost : ShellHost
     protected override void DisposeProductResources()
     {
         List<Exception> failures = [];
+        if (m_session is { } owner && m_rendering is not null && owner.scenes.loadedScenes.Count > 0)
+        {
+            Attempt(() => WithSceneServices(owner.scenes.UnloadAllScenes));
+        }
         Attempt(() => m_session?.Dispose());
         m_session = null;
         Attempt(() => m_rendering?.Dispose());
@@ -326,10 +330,6 @@ internal sealed class GamePlayerHost : ShellHost
             }
         });
         GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
-        AudioModule audio = session.modules
-            .Get<AudioModule>();
-        AnimationModule animation = session.modules
-            .Get<AnimationModule>();
         InputModule inputRuntime = session.modules
             .Get<InputModule>();
         if (settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile is { } profile)
@@ -355,15 +355,23 @@ internal sealed class GamePlayerHost : ShellHost
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
         m_rendering = new Renderer(m_engine.types, rendererOptions, m_composition.rendering);
-        using (settings.EnterExecutionScope())
-        using (m_animationExecutionContext.EnterScope(animation))
-        using (audio.EnterExecutionScope())
-        using (rendering.EnterExecutionScope())
-        using (session.EnterExecutionScope())
+        WithSceneServices(() =>
         {
             SceneAsset startupAsset = session.assets.Load<SceneAsset>(AssetPath.Parse(manifest.startupScene));
             session.scenes.LoadScene(startupAsset.Instantiate(m_engine.serialization, session.assets));
-        }
+        });
+    }
+
+    private void WithSceneServices(Action transition)
+    {
+        // Startup and destruction callbacks run outside the frame loop and need the same live services.
+        using IDisposable project = settings.EnterExecutionScope();
+        using IDisposable execution = session.EnterExecutionScope();
+        using IDisposable animation = m_animationExecutionContext.EnterScope(session.modules.Get<AnimationModule>());
+        using IDisposable audio = session.modules.Get<AudioModule>().EnterExecutionScope();
+        using IDisposable ui = session.modules.Get<UIModule>().EnterExecutionScope();
+        using IDisposable graphics = rendering.EnterExecutionScope();
+        transition();
     }
 
     private void ApplyPlayerInputBindings(

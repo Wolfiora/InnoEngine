@@ -82,6 +82,28 @@ struct TextureInfo
     std::uint64_t byte_length;
 };
 
+/// A document node with its direct text and identifier in a caller-owned UTF-8 buffer.
+struct ElementInfo
+{
+    std::uint64_t context;
+    std::uint64_t document;
+    std::int32_t parent;
+    std::int32_t viewport_width;
+    std::int32_t viewport_height;
+    float left;
+    float top;
+    float width;
+    float height;
+    std::uint32_t id_length;
+    std::uint32_t tag_length;
+    std::uint32_t text_length;
+    std::uint32_t value_length;
+    std::uint8_t focused;
+    std::uint8_t hit;
+    std::uint8_t visible;
+    std::uint8_t enabled;
+};
+
 /// Describes one queued UI event without exposing third-party event objects.
 struct EventInfo
 {
@@ -242,6 +264,14 @@ class Runtime final
         std::uint64_t mesh_capacity
     );
     Result FinishFrame(std::uint64_t context);
+    Result ReadElements(
+        std::int32_t offset,
+        ElementInfo* elements,
+        std::int32_t capacity,
+        std::uint8_t* strings,
+        std::uint32_t string_capacity,
+        std::int32_t& count
+    );
     Result GetEventCount(
         std::uint64_t context,
         std::uint64_t& count

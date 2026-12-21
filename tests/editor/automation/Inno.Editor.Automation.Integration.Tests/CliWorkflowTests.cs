@@ -103,6 +103,23 @@ public sealed partial class CliWorkflowTests : IDisposable
         JsonElement actions = await reopened.SendAsync(new { operation = "actions" });
         Succeeded(actions);
         Assert.NotEmpty(actions.GetProperty("data").EnumerateArray());
+        Assert.DoesNotContain(
+            actions.GetProperty("data").EnumerateArray(),
+            row => row.GetProperty("action").GetString()!.StartsWith("view/", StringComparison.Ordinal)
+        );
+        JsonElement current = await reopened.SendAsync(new { operation = "query", query = "project/current" });
+        Succeeded(current);
+        Assert.Equal(reopenedEditor.projectDirectory, current.GetProperty("data").GetProperty("directory").GetString());
+        JsonElement modules = await reopened.SendAsync(new { operation = "query", query = "modules/list", arguments = "editor" });
+        Succeeded(modules);
+        Assert.NotEmpty(modules.GetProperty("data").EnumerateArray());
+        Succeeded(await reopened.SendAsync(new { operation = "query", query = "settings/editor" }));
+        Succeeded(await reopened.SendAsync(new { operation = "query", query = "editor/statistics" }));
+        Succeeded(await reopened.SendAsync(new { operation = "execute", action = "assets/refresh" }));
+        foreach (string query in new[] { "assets/list", "assets/templates", "project/health", "scripting/status", "scripting/diagnostics" })
+        {
+            Succeeded(await reopened.SendAsync(new { operation = "query", query }));
+        }
         JsonElement scenes = await reopened.SendAsync(new { operation = "query", query = "scene/scenes" });
         Succeeded(scenes);
         Assert.Empty(scenes.GetProperty("data").EnumerateArray());

@@ -1315,13 +1315,13 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         runtime.Start();
         IEditorQueries queries = runtime.interactions;
         var request = new EditorQueryRequest(Assert.Single(queries.DescribeQueries("test.frame")).query);
-        Assert.Equal("0/False", queries.CaptureQuery(request).value);
+        Assert.Equal("0/False", ReadQuery(queries, request));
         runtime.Update(new EditorFrame(0.125f, 8.75f, false));
         runtime.Update(new EditorFrame(0.25f, 9f, true));
-        Assert.Equal("2/True", queries.CaptureQuery(request).value);
-        Assert.Equal("2/True", queries.CaptureQuery(request).value);
+        Assert.Equal("2/True", ReadQuery(queries, request));
+        Assert.Equal("2/True", ReadQuery(queries, request));
         runtime.Update(new EditorFrame(0.125f, 9.125f, false));
-        Assert.Equal("3/False", queries.CaptureQuery(request).value);
+        Assert.Equal("3/False", ReadQuery(queries, request));
     }
 
     [Fact]
@@ -1373,7 +1373,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         var request = new EditorQueryRequest(Assert.Single(queries.DescribeQueries("test.frame")).query);
         runtime.Update(new EditorFrame());
         runtime.Update(new EditorFrame());
-        Assert.Equal("1/0/2", queries.CaptureQuery(request).value);
+        Assert.Equal("1/0/2", ReadQuery(queries, request));
         reload.ReconcileInputs();
         Assert.Contains(
             m_fixture.host.diagnostics.Capture().SelectMany(report => report.diagnostics),

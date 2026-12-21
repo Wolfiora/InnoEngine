@@ -22,7 +22,6 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
     private IEditorInteractionHost m_interactions = null!;
-    private string m_editAction = null!;
 
     /// <inheritdoc/>
     public string providerID { get; private set; } = null!;
@@ -86,11 +85,33 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
             return null;
         }
 
-        var edit = new AssetDraftEdit
+        var edit = new EditorTextBatch
         {
-            entries = [drafts.CaptureAssignment(document.assetID, text, snapshot.revision)]
+            entries = [new EditorTextAssignment { documentID = document.documentID, revision = snapshot.revision, text = text }]
         };
-        return m_interactions.CreateRequest(m_editAction, edit);
+        return m_interactions.CreateRequest(EditorDocumentActionIDs.EDIT_TEXT, edit);
+    }
+
+    /// <inheritdoc/>
+    public EditorActionResult ApplyText(EditorActionArgumentContext<EditorTextBatch> context)
+    {
+        List<AssetDraftAssignment> assignments = [];
+        foreach (EditorTextAssignment entry in context.argument.entries)
+        {
+            EditorDocumentContext? document = m_interactions.documents.documents.FirstOrDefault(
+                candidate => candidate.documentID == entry.documentID
+            );
+            if (document is null || !Owns(document) || entry.text is null)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Supply text for open drafts of one provider.");
+            }
+            assignments.Add(drafts.CaptureAssignment(document.assetID, entry.text, entry.revision));
+        }
+        return drafts.ApplyEdit(
+            new AssetDraftEdit { entries = assignments.ToArray() },
+            context.operationID == Guid.Empty ? null : $"gesture:{context.operationID:N}",
+            context.cancellationToken
+        );
     }
 
     /// <summary>
@@ -111,24 +132,17 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     /// <param name="label">
     /// The display name for the source kind.
     /// </param>
-    /// <param name="editAction">
-    /// The transactional Editor action registered by this feature.
-    /// </param>
     protected void StartDocuments(
         EditorContext context,
         string providerID,
         string historyKind,
         IReadOnlyList<string> extensions,
-        string label,
-        string editAction
+        string label
     ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(editAction);
-
         AssetPipeline assets = context.services.Get<AssetPipeline>();
         SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
         IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
         m_interactions = interactions;
-        m_editAction = editAction;
         this.providerID = providerID;
         drafts = new AssetDraftDocuments<string>(
             assets,

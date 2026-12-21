@@ -50,6 +50,11 @@ public sealed class ScriptCompilationResult
     public bool success { get; }
 
     /// <summary>
+    /// Gets the identity of this compilation attempt, including attempts that reuse all outputs.
+    /// </summary>
+    public Guid buildID { get; } = Guid.NewGuid();
+
+    /// <summary>
     /// Gets all diagnostics produced by the compilation.
     /// </summary>
     public IReadOnlyList<ScriptDiagnostic> diagnostics { get; }

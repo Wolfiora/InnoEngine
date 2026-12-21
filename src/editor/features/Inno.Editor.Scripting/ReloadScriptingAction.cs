@@ -4,7 +4,6 @@ namespace Inno.Editor.Scripting;
 
 [EditorAction(
     EditorScripting.RELOAD_SCRIPTING,
-    EditorScripting.MAIN_MENU_AREA,
     description = "Restarts project and enabled plugin scripts in a fresh process, reusing unchanged assemblies."
 )]
 [EditorMenu(
@@ -38,9 +37,5 @@ internal sealed class ReloadScriptingAction(EditorScripting scripting) : EditorA
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext context)
-    {
-        scripting.ReloadScripting();
-        return EditorActionResult.Success();
-    }
+    protected override EditorActionResult Execute(EditorActionContext context) => scripting.Reload(plugins: false);
 }

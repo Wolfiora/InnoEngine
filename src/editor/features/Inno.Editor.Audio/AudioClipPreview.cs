@@ -12,7 +12,7 @@ namespace Inno.Editor.Audio;
 /// <remarks>
 /// Use this lease on the Editor owner thread. Disposing it releases only its own preview voice.
 /// </remarks>
-public sealed class AudioClipPreview : IDisposable
+internal sealed class AudioClipPreview : IDisposable
 {
     private readonly AssetPipeline m_assets;
     private readonly IEditorAudioHost m_host;
@@ -113,18 +113,12 @@ public sealed class AudioClipPreview : IDisposable
     {
         if (!m_disposed)
         {
-            if (audition is { } worker)
-            {
-                worker.Revoke();
-                m_workerLease = Guid.Empty;
-            }
-            else
-            {
-                Stop();
-            }
+            Stop();
             m_disposed = true;
         }
     }
+
+    internal AssetPath path => m_import.assetPath;
 
     internal void Update()
     {

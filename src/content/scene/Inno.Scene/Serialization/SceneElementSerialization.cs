@@ -19,6 +19,48 @@ public sealed class SceneElementSerialization
     private readonly AssetSerializationContext m_assetSerializationContext = new();
 
     /// <summary>
+    /// Reads type references from a committed scene payload without instantiating objects or running scripts.
+    /// </summary>
+    /// <param name="serialization">
+    /// Active scene serialization registry.
+    /// </param>
+    /// <param name="payload">
+    /// The scene runtime artifact.
+    /// </param>
+    /// <returns>
+    /// Persistent scene identity and the declared behavior and system types in source order.
+    /// </returns>
+    public (Guid sceneID, IReadOnlyList<(Guid id, string name, bool system)> types) ReadTypes(
+        SerializationRegistry serialization,
+        ReadOnlySpan<byte> payload
+    ) => serialization.Decode(payload, reader =>
+    {
+        List<(Guid id, string name, bool system)> types = [];
+        foreach (SerializationReader owner in reader.ReadObjectArray(SceneGraphSerialization.OBJECTS_KEY))
+        {
+            Collect(owner.ReadObjectArray(SceneGraphSerialization.COMPONENTS_KEY), false);
+        }
+        Collect(reader.ReadObjectArray(SceneGraphSerialization.SYSTEMS_KEY), true);
+        return (reader.Read<Guid>(SceneGraphSerialization.SCENE_ID_KEY), types);
+
+        void Collect(
+            IReadOnlyList<SerializationReader> elements,
+            bool system
+        ) {
+            foreach (SerializationReader element in elements)
+            {
+                types.Add(
+                    (
+                        element.Read<Guid>(SceneGraphSerialization.STABLE_TYPE_ID_KEY),
+                        element.Read<string>(SceneGraphSerialization.TYPE_NAME_KEY),
+                        system
+                    )
+                );
+            }
+        }
+    });
+
+    /// <summary>
     /// Checks whether removing an attached component or system preserves the retained scene's serialized references.
     /// </summary>
     /// <param name="target">

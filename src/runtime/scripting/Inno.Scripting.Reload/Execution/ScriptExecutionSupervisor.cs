@@ -27,6 +27,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
+    private (ScriptExecutionIdentity id, string reason)? m_lastFailure;
     private ProcessSlot? m_secondary;
     private Task? m_secondaryRetirement;
     private ScriptExecutionIdentity? m_published;
@@ -806,6 +807,19 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         inspectionTarget: target
     ).ConfigureAwait(false)).sceneInspection;
 
+    internal async ValueTask<string?> ReadPageAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionPage page,
+        int offset,
+        int count,
+        Guid previewID = default
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.ReadPage,
+        input: m_frames.CreatePageRequest(page, offset, count),
+        previewID: previewID
+    ).ConfigureAwait(false)).json;
+
     internal async ValueTask<string?> ReadPropertyAsync(
         ScriptExecutionIdentity identity,
         Guid target,
@@ -818,7 +832,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldCommand.ReadProperty,
             input: request,
             previewID: previewID
-        ).ConfigureAwait(false)).property;
+        ).ConfigureAwait(false)).json;
     }
 
     internal async ValueTask<(ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image)> RenderDocumentAsync(
@@ -919,6 +933,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ).ConfigureAwait(false);
         return (reply.admitted, reply.changed, reply.output, reply.textInput);
     }
+
+    internal string FailureReason(ScriptExecutionIdentity identity)
+        => m_lastFailure is { } last && last.id == identity ? last.reason : "The execution worker exited.";
 
     private bool IsStale(ScriptExecutionIdentity identity)
         => m_published is { } published
@@ -1118,7 +1135,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                                                  or ScriptExecutionWorldCommand.ReadHierarchy
                                                  ? new CancellationTokenSource()
                                                  : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
         if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
             || active.process.hasExited || !active.TryBeginExchange()
         ) {
@@ -1126,6 +1142,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         try
         {
+            exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
             ScriptExecutionReceipt? receipt = null;
             bool changed = false;
             ScriptExecutionTextInput? textInput = null;
@@ -1133,7 +1150,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
             ReadOnlyMemory<byte> metadata = default;
-            string? property = null;
+            string? json = null;
             ReadOnlyMemory<byte>? audition = null;
             ReadOnlyMemory<byte>? sceneEdit = null;
             ScriptExecutionHierarchy? hierarchy = null;
@@ -1232,8 +1249,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         exchange.Token
                     ).ConfigureAwait(false);
                     break;
+                case ScriptExecutionWorldCommand.ReadPage:
                 case ScriptExecutionWorldCommand.ReadProperty:
-                    property = await m_frames.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    json = await m_frames.ReadJsonAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
@@ -1254,7 +1272,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 captured,
                 state,
                 output,
-                property,
+                json,
                 audition,
                 sceneEdit,
                 sceneEdited,
@@ -1269,6 +1287,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         catch (Exception exchangeFailure)
         {
+            string reason = exchangeFailure is OperationCanceledException && !cancellationToken.IsCancellationRequested
+                            ? "Worker exchange timed out."
+                            : exchangeFailure.Message;
+            m_lastFailure = (identity, $"{command} {operation}: {reason}");
             _ = active.EndExchange(failed: true, advanced: false);
             try
             {
@@ -1333,7 +1355,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionSceneSet? scenes,
         ScriptExecutionWorldState? state,
         ScriptExecutionRenderedFrame? output,
-        string? property,
+        string? json,
         ReadOnlyMemory<byte>? audition,
         ReadOnlyMemory<byte>? sceneEdit,
         bool sceneEdited,

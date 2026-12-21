@@ -95,6 +95,9 @@ public sealed record AuthoringManifest(
 /// <param name="editorSections">
 /// Published setting paths or an empty array for a scene inspector. Null when no editor is registered.
 /// </param>
+/// <param name="allowPluginContributions">
+/// Whether the isolated project setting admits contributions from exported plugins.
+/// </param>
 public sealed record AuthoringType(
     Guid id,
     string name,
@@ -102,7 +105,8 @@ public sealed record AuthoringType(
     AuthoringElementKind kind,
     byte[] defaults,
     string? settingID,
-    string[]? editorSections = null
+    string[]? editorSections = null,
+    bool allowPluginContributions = false
 );
 
 /// <summary>

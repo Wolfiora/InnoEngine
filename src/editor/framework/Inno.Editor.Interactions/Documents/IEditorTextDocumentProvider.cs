@@ -50,4 +50,15 @@ public interface IEditorTextDocumentProvider
         EditorTextSnapshot snapshot,
         string text
     );
+
+    /// <summary>
+    /// Validates and applies the requested replacements through the provider's own history.
+    /// </summary>
+    /// <param name="context">
+    /// The assignments, cancellation and operation identity.
+    /// </param>
+    /// <returns>
+    /// The outcome of the whole edit.
+    /// </returns>
+    EditorActionResult ApplyText(EditorActionArgumentContext<EditorTextBatch> context);
 }

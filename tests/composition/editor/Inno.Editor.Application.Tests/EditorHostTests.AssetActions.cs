@@ -80,6 +80,6 @@ public sealed partial class EditorHostTests
         Assert.False(Directory.Exists(Path.Combine(m_project, "Assets", "Renamed")));
         Assert.True(host.interactions.Execute(new EditorActionRequest("editor/redo")).succeeded);
         Assert.True(Directory.Exists(Path.Combine(m_project, "Assets", "Renamed")));
-        Assert.Equal(EditorActionStatus.NotFound, host.interactions.Execute(new EditorActionRequest("file-browser/rename-input")).status);
+        Assert.Equal(EditorActionStatus.NotFound, host.interactions.Execute(new EditorActionRequest("assets/rename-input")).status);
     }
 }

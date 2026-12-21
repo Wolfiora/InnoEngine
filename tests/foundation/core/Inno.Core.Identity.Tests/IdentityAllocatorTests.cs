@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Xunit;
 using Inno.Core.Identity;
 
@@ -203,6 +204,23 @@ public sealed class IdentityAllocatorTests
     }
 
     [Fact]
+    public void RepeatedRegistrationKeepsRuntimeIdentitiesPositiveAndUnique()
+    {
+        var entity = new Entity();
+        HashSet<int> issued = [];
+
+        for (int i = 0; i < 4096; i++)
+        {
+            Assert.True(m_allocator.Register(entity));
+            RuntimeIdentity current = entity.identity.runtimeIdentity!.Value;
+
+            Assert.True(issued.Add(current.runtimeID));
+            Assert.Same(entity, m_allocator.Get<Entity>(current));
+            Assert.True(m_allocator.Unregister(entity));
+        }
+    }
+
+    [Fact]
     public void RegisterRequiresUniquePersistentID()
     {
         Guid fixedID = Guid.NewGuid();
@@ -260,7 +278,7 @@ public sealed class IdentityAllocatorTests
 
     private static int UnpackSlot(int runtimeID) => runtimeID & 0x000F_FFFF;
 
-    private static int UnpackGeneration(int runtimeID) => (runtimeID >> 20) & 0x0000_0FFF;
+    private static int UnpackGeneration(int runtimeID) => runtimeID >> 20;
 
     private static Identity GetIdentity(IdentityObject target) => target.identity;
 

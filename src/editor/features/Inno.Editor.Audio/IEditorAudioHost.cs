@@ -23,6 +23,14 @@ public interface IEditorAudioHost : IDisposable
     void ReleaseLocalPreview();
 
     /// <summary>
+    /// Releases the audition and restores the Edit mix.
+    /// </summary>
+    /// <param name="session">
+    /// The owning Edit session.
+    /// </param>
+    void StopMixerAudition(RuntimeSession session);
+
+    /// <summary>
     /// Creates the reusable factory that contributes audio runtimes to local Editor sessions.
     /// </summary>
     /// <param name="session">

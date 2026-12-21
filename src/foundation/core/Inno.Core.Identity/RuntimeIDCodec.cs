@@ -13,19 +13,14 @@ internal sealed class RuntimeIDCodec
     public const int SLOT_BITS = 20;
 
     /// <summary>
-    /// The generation bits value used as part of this type's public representation.
-    /// </summary>
-    public const int GENERATION_BITS = 12;
-
-    /// <summary>
     /// The slot mask value used as part of this type's public representation.
     /// </summary>
     public const int SLOT_MASK = (1 << SLOT_BITS) - 1;
 
     /// <summary>
-    /// The generation mask value used as part of this type's public representation.
+    /// Reserves the sign bit so packed runtime identifiers stay positive.
     /// </summary>
-    public const int GENERATION_MASK = (1 << GENERATION_BITS) - 1;
+    public const int GENERATION_MASK = int.MaxValue >> SLOT_BITS;
 
     /// <summary>
     /// Packs a storage slot and generation into one opaque runtime identifier.
@@ -47,7 +42,7 @@ internal sealed class RuntimeIDCodec
         {
             throw new ArgumentOutOfRangeException(nameof(slot));
         }
-        if ((uint)generation > GENERATION_MASK)
+        if (generation is < 1 or > GENERATION_MASK)
         {
             throw new ArgumentOutOfRangeException(nameof(generation));
         }
@@ -75,5 +70,5 @@ internal sealed class RuntimeIDCodec
     /// <returns>
     /// The scalar result calculated from the supplied inputs.
     /// </returns>
-    public static int UnpackGeneration(int runtimeID) => (runtimeID >> SLOT_BITS) & GENERATION_MASK;
+    public static int UnpackGeneration(int runtimeID) => runtimeID >> SLOT_BITS;
 }

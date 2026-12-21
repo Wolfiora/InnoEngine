@@ -25,8 +25,9 @@ public sealed partial class ScriptExecutionFrame
     private const byte ADVANCE_WITH_OUTPUT = 14;
     private const byte RENDERED = 15;
     private const byte READ_PROPERTY = 16;
-    private const byte PROPERTY = 17;
-    private const byte PROPERTY_UNAVAILABLE = 18;
+    private const byte READ_PAGE = 35;
+    private const byte JSON_VALUE = 17;
+    private const byte JSON_UNAVAILABLE = 18;
     private const byte OPEN_PREVIEW = 19;
     private const byte ADDRESS_PREVIEW = 20;
     private const byte CLOSE_PREVIEW = 21;
@@ -454,47 +455,111 @@ public sealed partial class ScriptExecutionFrame
     }
 
     /// <summary>
+    /// Encodes a read-only page request for one world.
+    /// </summary>
+    /// <param name="page">
+    /// Collection to inspect.
+    /// </param>
+    /// <param name="offset">
+    /// Number of rows to skip.
+    /// </param>
+    /// <param name="count">
+    /// Maximum rows to return.
+    /// </param>
+    /// <returns>
+    /// Validated request bytes.
+    /// </returns>
+    public byte[] CreatePageRequest(
+        ScriptExecutionPage page,
+        int offset,
+        int count
+    ) {
+        if (!Enum.IsDefined(page)) throw new ArgumentOutOfRangeException(nameof(page));
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, 1000);
+        var request = new byte[2 + 2 * sizeof(int)];
+        request[0] = READ_PAGE;
+        request[1] = (byte)page;
+        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(2), offset);
+        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(2 + sizeof(int)), count);
+        return request;
+    }
+
+    /// <summary>
+    /// Decodes the collection and validated limits of a read-only request.
+    /// </summary>
+    /// <param name="request">
+    /// Request from the session owner.
+    /// </param>
+    /// <returns>
+    /// Collection and page bounds.
+    /// </returns>
+    public (ScriptExecutionPage page, int offset, int count) DecodePageRequest(ReadOnlyMemory<byte> request)
+    {
+        if (request.Length != 2 + 2 * sizeof(int) || request.Span[0] != READ_PAGE)
+        {
+            throw new InvalidDataException("Invalid world page header.");
+        }
+        ScriptExecutionPage page = (ScriptExecutionPage)request.Span[1];
+        int offset = BinaryPrimitives.ReadInt32LittleEndian(request.Span[2..]);
+        int count = BinaryPrimitives.ReadInt32LittleEndian(request.Span[(2 + sizeof(int))..]);
+        if (!Enum.IsDefined(page) || offset < 0 || count is < 1 or > 1000)
+        {
+            throw new InvalidDataException("Invalid world page range.");
+        }
+        return (page, offset, count);
+    }
+
+    /// <summary>
     /// Reads a bounded JSON value without advancing the active world.
     /// </summary>
     /// <param name="channel">
     /// Authenticated worker channel.
     /// </param>
     /// <param name="request">
-    /// Encoded property request from the session owner.
+    /// Encoded page or property request from the session owner.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the frame exchange.
     /// </param>
     /// <returns>
-    /// Detached JSON, or null for an unavailable property.
+    /// Detached JSON, or null for an unavailable result.
     /// </returns>
-    public async ValueTask<string?> ReadPropertyAsync(
+    public async ValueTask<string?> ReadJsonAsync(
         ScriptExecutionChannel channel,
         ReadOnlyMemory<byte> request,
         CancellationToken cancellationToken
     ) {
-        _ = DecodePropertyRequest(request);
+        if (request.Span is [READ_PAGE, ..])
+        {
+            _ = DecodePageRequest(request);
+        }
+        else
+        {
+            _ = DecodePropertyRequest(request);
+        }
         await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
         byte[]? response = await channel.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (response is [PROPERTY_UNAVAILABLE])
+        if (response is [JSON_UNAVAILABLE])
         {
             return null;
         }
-        if (response is not [PROPERTY, _, ..])
+        if (response is not [JSON_VALUE, _, ..])
         {
-            throw new InvalidDataException("Invalid execution property reply.");
+            throw new InvalidDataException("Invalid execution JSON reply.");
         }
         return UTF8.GetString(response.AsSpan(1));
     }
 
     /// <summary>
-    /// Completes an execution property read.
+    /// Completes a world page or property read.
     /// </summary>
     /// <param name="channel">
     /// Authenticated Editor channel.
     /// </param>
     /// <param name="json">
-    /// Serialized property, or null when unavailable.
+    /// Serialized result, or null when unavailable.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels the frame exchange.
@@ -502,17 +567,17 @@ public sealed partial class ScriptExecutionFrame
     /// <returns>
     /// Completion of the bounded reply.
     /// </returns>
-    public ValueTask ReplyToPropertyAsync(
+    public ValueTask ReplyWithJsonAsync(
         ScriptExecutionChannel channel,
         string? json,
         CancellationToken cancellationToken
     ) {
         if (string.IsNullOrEmpty(json) || UTF8.GetByteCount(json) >= ScriptExecutionChannel.FRAME_LIMIT)
         {
-            return channel.WriteAsync(new byte[] { PROPERTY_UNAVAILABLE }, cancellationToken);
+            return channel.WriteAsync(new byte[] { JSON_UNAVAILABLE }, cancellationToken);
         }
         var response = new byte[1 + UTF8.GetByteCount(json)];
-        response[0] = PROPERTY;
+        response[0] = JSON_VALUE;
         UTF8.GetBytes(json, response.AsSpan(1));
         return channel.WriteAsync(response, cancellationToken);
     }
@@ -598,6 +663,11 @@ public sealed partial class ScriptExecutionFrame
         if (request.Length == INSPECTION_REQUEST_SIZE && request[0] == READ_SCENE_INSPECTION)
         {
             return (ScriptExecutionWorldCommand.ReadSceneInspection, 0, request[1..], default);
+        }
+        if (request is [READ_PAGE, ..])
+        {
+            _ = DecodePageRequest(request);
+            return (ScriptExecutionWorldCommand.ReadPage, 0, request, default);
         }
         if (request is [READ_PROPERTY, ..])
         {

@@ -88,6 +88,58 @@ public sealed partial class AssetLoader
         return Execute(() => GetReferenceInfoLocked(asset));
     }
 
+    internal IReadOnlyList<AssetLink> GetLinks(
+        AssetPath path,
+        bool incoming
+    ) => Execute(() =>
+    {
+        string key = NormalizeRelativePath(path.ToString());
+        List<AssetLink> edges = [];
+        if (incoming)
+        {
+            foreach (string from in m_importGraph.GetDependents(key))
+            {
+                edges.Add(new AssetLink(from, key, Guid.Empty, true, false));
+            }
+            if (m_recordsByPath.TryGetValue(key, out AssetRecord? target))
+            {
+                foreach (Guid id in m_runtimeGraph.GetDependents(target.persistentID))
+                {
+                    if (m_recordsByID.TryGetValue(id, out AssetRecord? owner) && !owner.meta.isTombstone)
+                    {
+                        edges.Add(new AssetLink(owner.relativePath, key, target.persistentID, false, false));
+                    }
+                }
+            }
+        }
+        else
+        {
+            foreach (string to in m_importGraph.GetDependencies(key))
+            {
+                edges.Add(new AssetLink(key, to, Guid.Empty, true, !IOFile.Exists(GetSourcePath(to))));
+            }
+            if (m_recordsByPath.TryGetValue(key, out AssetRecord? owner))
+            {
+                foreach (AssetDependency dependency in GetDependenciesLocked(owner.persistentID, false))
+                {
+                    edges.Add(
+                        new AssetLink(
+                            key,
+                            dependency.lastKnownPath,
+                            dependency.persistentID,
+                            false,
+                            !m_recordsByID.TryGetValue(dependency.persistentID, out AssetRecord? target) || target.meta.isTombstone
+                        )
+                    );
+                }
+            }
+        }
+        return edges.OrderBy(edge => edge.source, StringComparer.Ordinal)
+            .ThenBy(edge => edge.target, StringComparer.Ordinal)
+            .ThenBy(edge => edge.targetID)
+            .ToArray();
+    });
+
     private void AttachDependenciesLocked(AssetRecord record)
     {
         if (record.asset is null)

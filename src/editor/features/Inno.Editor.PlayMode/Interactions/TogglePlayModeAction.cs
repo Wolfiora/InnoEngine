@@ -5,6 +5,7 @@ namespace Inno.Editor.PlayMode;
 
 [EditorAction(
     PlayModeInteractionIDs.TOGGLE_PLAY_MODE,
+    presentationOnly = true,
     description = "Enters Play Mode from editing, or exits Play Mode while compiling, preparing or playing."
 )]
 [EditorToolbarItem(

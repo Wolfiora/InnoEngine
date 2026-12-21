@@ -37,6 +37,19 @@ public abstract class ScriptingPipelineFixture : IDisposable
 
     public void Dispose() => m_fixture.Dispose();
 
+    private protected static object? ReadQuery(
+        IEditorQueries queries,
+        EditorQueryRequest request
+    ) {
+        EditorQueryResult result = queries.CaptureQuery(request);
+        if (result.completion is { } pending)
+        {
+            result = pending.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        }
+        Assert.True(result.succeeded, result.message);
+        return result.value;
+    }
+
     private protected static void PumpEditorUntil(
         ScriptingFixture fixture,
         EditorInteractionRuntime runtime,

@@ -17,6 +17,7 @@ extern "C" {
 
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_EventInfo_object_3ad1de19e30e0756 bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_EventInfo_object_3ad1de19e30e0756;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70;
+typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_object_d86f17980150c7e0 bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_object_d86f17980150c7e0;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_TextureInfo_object_b3dd028c8723354d bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_TextureInfo_object_b3dd028c8723354d;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Vertex_object_e30329981f1847b2 bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Vertex_object_e30329981f1847b2;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_MeshInfo_object_15d30c42a87516be bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_MeshInfo_object_15d30c42a87516be;
@@ -45,6 +46,7 @@ typedef uint32_t bgcs_inno_rmlui_Result_27eacae197510b4d;
 #define BGCS_INNO_RMLUI_API_ALIGN(n) __attribute__((aligned(n)))
 #endif
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_EventInfo_dto_92074699a356bed9 bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_EventInfo_dto_92074699a356bed9;
+typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_TextureInfo_dto_05607f3aea5e42df bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_TextureInfo_dto_05607f3aea5e42df;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Vertex_dto_89ebad80dddd704a bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Vertex_dto_89ebad80dddd704a;
 typedef struct bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_MeshInfo_dto_97e66f220be85842 bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_MeshInfo_dto_97e66f220be85842;
@@ -57,6 +59,28 @@ struct BGCS_INNO_RMLUI_API_ALIGN(8) bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_EventIn
     uint8_t bgcs_padding_0[4];
     uint64_t document;
     uint64_t target_id_length;
+};
+#pragma pack(pop)
+#pragma pack(push, 1)
+struct BGCS_INNO_RMLUI_API_ALIGN(8) bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea
+{
+    uint64_t context;
+    uint64_t document;
+    int32_t parent;
+    int32_t viewport_width;
+    int32_t viewport_height;
+    float left;
+    float top;
+    float width;
+    float height;
+    uint32_t id_length;
+    uint32_t tag_length;
+    uint32_t text_length;
+    uint32_t value_length;
+    uint8_t focused;
+    uint8_t hit;
+    uint8_t visible;
+    uint8_t enabled;
 };
 #pragma pack(pop)
 #pragma pack(push, 1)
@@ -139,6 +163,7 @@ BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAd
 BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseMove_46a889b93055b341(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, int32_t arg1, int32_t arg2, int32_t arg3, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);
 BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseWheel_f0cd4325ef53ddb7(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, float arg1, float arg2, int32_t arg3, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);
 BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessText_7541512155857a5d(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, const int8_t * arg1, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);
+BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ReadElements_7629e8b577570f4d(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, int32_t arg0, bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_object_d86f17980150c7e0 * arg1, int32_t arg2, uint8_t * arg3, uint32_t arg4, int32_t * arg5, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);
 BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_abbcef7fc1e87569(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, const int8_t * arg1, int32_t arg2, int32_t arg3, uint8_t * arg4, uint64_t arg5, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);
 BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Render_d0121f4f96b5e93d(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_FrameInfo_object_87a83d942b2f139f * arg1, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);
 BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Runtime_adbece7a44bfa9d1(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * *bgcs_result, bgcs_inno_rmlui_error **bgcs_error);

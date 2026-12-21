@@ -101,8 +101,8 @@ internal sealed partial class AvaloniaShaderGraphPanel
         menu.Items.Add(
             Group(
                 "Document",
-                Item("Save", () => QueueTargetAction(ShaderActionIDs.SAVE), editable),
-                Item("Reload", () => QueueTargetAction(ShaderActionIDs.RELOAD), available),
+                Item("Save", () => QueueDocumentAction(EditorDocumentActionIDs.SAVE), editable),
+                Item("Reload", () => QueueDocumentAction(EditorDocumentActionIDs.REVERT), available),
                 Item(
                     checkUnavailable is null ? "Check Draft" : $"Check Draft · {checkUnavailable}",
                     RequestDraftCheck,

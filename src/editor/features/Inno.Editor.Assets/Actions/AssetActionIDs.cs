@@ -13,32 +13,32 @@ public static class AssetActionIDs
     /// <summary>
     /// Renames an explicit asset entry using a string containing its editable name.
     /// </summary>
-    public const string RENAME = "file-browser/rename";
+    public const string RENAME = "assets/rename";
 
     /// <summary>
     /// Creates an asset from a declared template and destination carried by AssetCreationRequest.
     /// </summary>
-    public const string CREATE_ASSET = "file-browser/create-asset";
+    public const string CREATE_ASSET = "assets/create-asset";
 
     /// <summary>
     /// Creates a uniquely named folder in the source-relative directory supplied as a string argument.
     /// </summary>
-    public const string CREATE_FOLDER = "file-browser/create-folder";
+    public const string CREATE_FOLDER = "assets/create-folder";
 
     /// <summary>
     /// Deletes explicitly supplied source identities in one reversible transaction.
     /// </summary>
-    public const string DELETE = "file-browser/delete";
+    public const string DELETE = "assets/delete";
 
     /// <summary>
     /// Moves explicitly supplied source identities into the directory supplied as a string argument.
     /// </summary>
-    public const string MOVE = "file-browser/move";
+    public const string MOVE = "assets/move";
 
     /// <summary>
     /// Imports an explicitly selected installed sample into the writable project source.
     /// </summary>
-    public const string IMPORT_SAMPLE = "file-browser/import-sample";
+    public const string IMPORT_SAMPLE = "assets/import-sample";
 
     /// <summary>
     /// Opens an explicit source or imported asset through its owning document feature.

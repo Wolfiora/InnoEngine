@@ -19,6 +19,8 @@ public sealed class AudioInspectionModule : EditorModule
     private RuntimeSession m_session = null!;
     private AudioClipPreview? m_preview;
     private bool m_active;
+    private AudioAudition? m_owner;
+    private bool m_mixerActive;
 
     /// <summary>
     /// Gets whether the active Edit audio generation can accept an audition request.
@@ -31,26 +33,6 @@ public sealed class AudioInspectionModule : EditorModule
     public string? mixerAuditionStatus => m_host?.audition?.mixerStatus;
 
     /// <summary>
-    /// Tries to audition the selected mixer from its committed source.
-    /// </summary>
-    /// <param name="path">
-    /// The selected mixer asset path.
-    /// </param>
-    /// <returns>
-    /// True if Audio Runtime accepted the mixer.
-    /// </returns>
-    public bool AuditionMixer(AssetPath path)
-        => canAudition && path.isValid
-           && m_assets.TryGetInfo(path, out AssetInfo? info) && info is { status: AssetImportStatus.Imported }
-           && m_assets.TryLoad(info.persistentID, out AudioMixerAsset? mixer) && mixer is { isMissing: false }
-           && m_host.AuditionMixer(m_session, mixer);
-
-    /// <summary>
-    /// Retires the saved mixer audition when its Inspector selection closes.
-    /// </summary>
-    public void StopMixerAudition() => m_host?.audition?.Revoke();
-
-    /// <summary>
     /// Reads the current Editor mode's detached mixer state.
     /// </summary>
     /// <returns>
@@ -60,29 +42,12 @@ public sealed class AudioInspectionModule : EditorModule
         => m_active ? m_host.CaptureMixerState(m_session) : null;
 
     /// <summary>
-    /// Opens a transient preview for the current committed import of an Inspector selection.
+    /// Creates a view that releases only its own clip and mixer when closed.
     /// </summary>
-    /// <param name="path">
-    /// The selected source path.
-    /// </param>
     /// <returns>
-    /// The visible interval's disposable preview, or null if there is no imported clip at the path.
+    /// An independent Inspector audition.
     /// </returns>
-    public AudioClipPreview? OpenClip(AssetPath path)
-    {
-        if (!m_active || !path.isValid || !m_assets.TryGetInfo(path, out AssetInfo? info)
-            || info is not { status: AssetImportStatus.Imported }
-            || !m_assets.TryGetAssetType(path, out Type? assetType) || assetType != typeof(AudioClipAsset)
-            || !m_assets.TryLoad(info.persistentID, out AudioClipAsset? clip)
-            || clip is not { isMissing: false, metadata: { } metadata }
-        ) {
-            return null;
-        }
-
-        m_preview?.Dispose();
-        m_preview = new AudioClipPreview(m_assets, m_host, m_session, info, metadata);
-        return m_preview;
-    }
+    public AudioAudition CreateAudition() => new(this);
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
@@ -99,9 +64,10 @@ public sealed class AudioInspectionModule : EditorModule
     {
         m_host?.audition?.Update();
         m_preview?.Update();
-        if (m_preview is { isCurrent: false })
+        if (m_preview is { isCurrent: false } or { state: AudioPlaybackState.Invalid or AudioPlaybackState.Completed })
         {
-            m_preview = null;
+            ReleaseClip();
+            if (!m_mixerActive) m_owner = null;
         }
     }
 
@@ -109,8 +75,85 @@ public sealed class AudioInspectionModule : EditorModule
     protected override void OnStop(EditorContext context)
     {
         m_active = false;
+        if (m_owner is not null) Stop(m_owner);
+        m_host?.audition?.Revoke();
+    }
+
+    internal AudioClipPreview? GetClip(AudioAudition owner) => m_owner == owner ? m_preview : null;
+
+    internal bool Play(
+        AudioAudition owner,
+        AssetPath path,
+        bool mixer
+    ) {
+        if (!canAudition || m_owner is not null && m_owner != owner) return false;
+        if (mixer)
+        {
+            if (!AuditionMixer(path)) return false;
+            m_mixerActive = true;
+        }
+        else
+        {
+            AudioClipPreview? clip = m_preview is { isCurrent: true } current && current.path == path ? current : OpenClip(path);
+            if (clip is null) return false;
+            if (!clip.Play())
+            {
+                ReleaseClip();
+                if (!m_mixerActive) m_owner = null;
+                return false;
+            }
+        }
+        m_owner = owner;
+        return true;
+    }
+
+    internal void Stop(AudioAudition owner)
+    {
+        if (m_owner != owner) return;
+        ReleaseClip();
+        if (m_mixerActive)
+        {
+            m_host.StopMixerAudition(m_session);
+            m_mixerActive = false;
+        }
+        m_owner = null;
+    }
+
+    /// <summary>
+    /// Tries to audition the selected mixer from its committed source.
+    /// </summary>
+    /// <param name="path">
+    /// The selected mixer asset path.
+    /// </param>
+    /// <returns>
+    /// True if Audio Runtime accepted the mixer.
+    /// </returns>
+    private bool AuditionMixer(AssetPath path)
+        => canAudition && path.isValid
+           && m_assets.TryGetInfo(path, out AssetInfo? info) && info is { status: AssetImportStatus.Imported }
+           && m_assets.TryLoad(info.persistentID, out AudioMixerAsset? mixer) && mixer is { isMissing: false }
+           && m_host.AuditionMixer(m_session, mixer);
+
+    private AudioClipPreview? OpenClip(AssetPath path)
+    {
+        if (!m_active || !path.isValid || !m_assets.TryGetInfo(path, out AssetInfo? info)
+            || info is not { status: AssetImportStatus.Imported }
+            || !m_assets.TryGetAssetType(path, out Type? assetType) || assetType != typeof(AudioClipAsset)
+            || !m_assets.TryLoad(info.persistentID, out AudioClipAsset? clip)
+            || clip is not { isMissing: false, metadata: { } metadata }
+        ) {
+            return null;
+        }
+
+        ReleaseClip();
+        m_preview = new AudioClipPreview(m_assets, m_host, m_session, info, metadata);
+        return m_preview;
+    }
+
+    private void ReleaseClip()
+    {
         m_preview?.Dispose();
         m_preview = null;
-        m_host?.audition?.Revoke();
+        if (!m_mixerActive) m_owner = null;
     }
 }

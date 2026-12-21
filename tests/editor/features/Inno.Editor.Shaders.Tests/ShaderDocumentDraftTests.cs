@@ -132,7 +132,14 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Tick();
         Assert.Equal(new GraphPosition(111, 222), graph.document.FindNode(node)!.position);
         Assert.Equal(original, ReadPosition(entry, node));
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute("shader/save").accepted);
+        Assert.True(
+            m_runtime.interactions.Execute(
+                m_runtime.interactions.CreateRequest(
+                    EditorDocumentActionIDs.SAVE,
+                    Assert.Single(m_runtime.interactions.documents.documents).documentID
+                )
+            ).accepted
+        );
         Assert.Equal(new GraphPosition(111, 222), ReadPosition(entry, node));
         Assert.False(Assert.Single(m_runtime.interactions.documents.documents).isDirty);
         Assert.True(m_runtime.interactions.history.Undo().succeeded);
@@ -262,8 +269,11 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         controller.ReplaceDocument(graph, "Rename Shader");
         Tick();
         Assert.Equal(before, asset.contentVersion);
-        EditorInteraction interaction = m_runtime.interactions.For("panel/rendering.shader-editor", entry);
-        Assert.True(interaction.Execute(ShaderActionIDs.SAVE).succeeded);
+        EditorActionRequest save = m_runtime.interactions.CreateRequest(
+            EditorDocumentActionIDs.SAVE,
+            Assert.Single(m_runtime.interactions.documents.documents).documentID
+        );
+        Assert.True(m_runtime.interactions.Execute(save).succeeded);
         Tick();
         Assert.True(m_assets.TryLoad(AssetID(entry), out ShaderAsset? saved));
         Assert.Equal("Saved Change", saved!.definition!.name);
@@ -273,7 +283,7 @@ public sealed class ShaderDocumentDraftTests : ShaderEditorFixture
         Tick();
         Assert.Equal("Saved Change", saved.definition!.name);
         Assert.Equal(savedVersion, saved.contentVersion);
-        Assert.True(interaction.Execute("shader/save").accepted);
+        Assert.True(m_runtime.interactions.Execute(save).accepted);
         Tick();
         Assert.True(m_assets.TryLoad(AssetID(entry), out ShaderAsset? undone));
         Assert.NotEqual("Saved Change", undone!.definition!.name);

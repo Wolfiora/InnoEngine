@@ -4,7 +4,6 @@ namespace Inno.Editor.Scripting;
 
 [EditorAction(
     EditorScripting.RELOAD_PLUGINS,
-    EditorScripting.MAIN_MENU_AREA,
     description = "Applies pending plugin changes and reloads dependent scripts."
 )]
 [EditorMenu(
@@ -38,9 +37,5 @@ internal sealed class ReloadPluginsAction(EditorScripting scripting) : EditorAct
     /// <returns>
     /// The operation outcome and any produced identities.
     /// </returns>
-    protected override EditorActionResult Execute(EditorActionContext context)
-    {
-        scripting.ReloadPlugins();
-        return EditorActionResult.Success();
-    }
+    protected override EditorActionResult Execute(EditorActionContext context) => scripting.Reload(plugins: true);
 }

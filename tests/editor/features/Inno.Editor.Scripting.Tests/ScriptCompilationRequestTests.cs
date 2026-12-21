@@ -705,13 +705,18 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             using Process previous = Process.GetProcessById(Assert.IsType<int>(session.processID));
             long revision = session.manifest!.revision;
             EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/reload"));
-            Assert.True(actions.Execute(new EditorActionRequest(action.action, area: action.area)).succeeded);
+            EditorActionResult submitted = actions.Execute(new EditorActionRequest(action.action));
+            Assert.True(submitted.succeeded, submitted.message);
+            Assert.Equal("Queued", submitted.values["state"]);
             PumpEditorUntil(
                 m_fixture,
                 runtime,
                 () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
                 () => scripting.progress.status
             );
+            IScriptCompilationTicket ticket = Assert.IsAssignableFrom<IScriptCompilationTicket>(scripting.currentTicket);
+            Assert.Equal(submitted.values["requestID"], ticket.requestID.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
             ScriptCompilationResult reused = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
             Assert.True(reused.success, FormatDiagnostics(reused));
             Assert.Empty(reused.compiledAssemblyNames);
@@ -726,7 +731,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         }
 
         object? Next(string id)
-            => queries.CaptureQuery(new EditorQueryRequest(Assert.Single(queries.DescribeQueries(id)).query)).value;
+            => ReadQuery(queries, new EditorQueryRequest(Assert.Single(queries.DescribeQueries(id)).query));
     }
 
     [Fact]
@@ -798,7 +803,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("Runs the generation 1 lifecycle action.", retainedDescriptor.description);
         Assert.Equal(string.Empty, retainedParameters.description);
         Assert.Equal("Reads the generation 1 label.", retainedQuery.description);
-        Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
+        Assert.Equal("Generation 1", ReadQuery(queries, new EditorQueryRequest(retainedQuery.query)));
         var request = new EditorActionRequest(
             retainedDescriptor.action,
             area: retainedDescriptor.area,
@@ -819,7 +824,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.False(reload.ApplyPendingReload());
         AssertMenu(runtime, 1, enabled: false);
         Assert.True(client.Update(pendingEdit, request).succeeded);
-        Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
+        Assert.Equal("Generation 1", ReadQuery(queries, new EditorQueryRequest(retainedQuery.query)));
 
         WriteAction(2);
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
@@ -838,7 +843,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.NotEqual(retainedQuery.generation, currentQuery.generation);
         Assert.Equal("Runs the generation 2 lifecycle action.", currentDescriptor.description);
         Assert.Equal("Reads the generation 2 label.", currentQuery.description);
-        Assert.Equal("Generation 2", queries.CaptureQuery(new EditorQueryRequest(currentQuery.query)).value);
+        Assert.Equal("Generation 2", ReadQuery(queries, new EditorQueryRequest(currentQuery.query)));
         AssertMenu(runtime, 2);
         var stale = new EditorQueryRequest(retainedQuery.query, expectedGeneration: retainedQuery.generation);
         Assert.Equal(EditorActionStatus.Conflict, queries.CaptureQuery(stale).status);

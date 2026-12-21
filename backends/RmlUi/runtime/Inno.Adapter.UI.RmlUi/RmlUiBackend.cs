@@ -19,7 +19,7 @@ namespace Inno.Adapter.UI.RmlUi;
 /// Use and dispose the backend on the thread that created it. Other backends on that
 /// thread can share the native process host while retaining independent sessions.
 /// </remarks>
-public sealed unsafe partial class RmlUiBackend : IUIBackend
+public sealed unsafe partial class RmlUiBackend : IUIBackend, IUIInspection
 {
     /// <summary>
     /// Identifies the RML source language shared by the importer and runtime.

@@ -64,6 +64,16 @@ public sealed partial class ShaderDocuments
         };
     }
 
+    internal ShaderGraphSnapshot ReadGraph(Guid assetID)
+        => m_drafts.TryGetValue(assetID, out ShaderDocument? source)
+           ? Read(source)
+           : throw new ArgumentException("Open the shader document before checking it.");
+
+    internal bool IsCurrent(
+        Guid assetID,
+        Guid token
+    ) => m_drafts.TryGetValue(assetID, out ShaderDocument? source) && Revision(source, Controller(source)) == token;
+
     internal ShaderDraftSnapshot CaptureDraft(Guid assetID)
     {
         if (!m_drafts.TryGetValue(assetID, out ShaderDocument? source))

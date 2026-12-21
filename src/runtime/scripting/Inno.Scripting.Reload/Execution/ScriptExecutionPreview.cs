@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload;
@@ -72,6 +73,30 @@ public sealed class ScriptExecutionPreview : IDisposable
     }
 
     /// <summary>
+    /// Reads a detached inspection page between simulation frames.
+    /// </summary>
+    /// <param name="page">
+    /// World collection to inspect.
+    /// </param>
+    /// <param name="offset">
+    /// Number of rows to skip.
+    /// </param>
+    /// <param name="count">
+    /// Maximum number of rows to return.
+    /// </param>
+    /// <returns>
+    /// Bounded JSON or null when the requested information is unavailable.
+    /// </returns>
+    public ValueTask<string?> ReadPageAsync(
+        ScriptExecutionPage page,
+        int offset,
+        int count
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        return m_supervisor.ReadPageAsync(m_identity, page, offset, count, m_id);
+    }
+
+    /// <summary>
     /// Reads a serialized property from the object in this preview's identity domain.
     /// </summary>
     /// <param name="target">
@@ -83,12 +108,12 @@ public sealed class ScriptExecutionPreview : IDisposable
     /// <returns>
     /// The detached JSON value, or null if the generation, object or property is unavailable.
     /// </returns>
-    public string? ReadProperty(
+    public ValueTask<string?> ReadPropertyAsync(
         Guid target,
         string name
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        return m_supervisor.ReadPropertyAsync(m_identity, target, name, m_id).AsTask().GetAwaiter().GetResult();
+        return m_supervisor.ReadPropertyAsync(m_identity, target, name, m_id);
     }
 
     /// <summary>

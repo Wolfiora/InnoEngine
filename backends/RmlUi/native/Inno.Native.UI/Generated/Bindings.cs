@@ -72,18 +72,19 @@ namespace Inno.Native.UI
         private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, int, int, int, Result*, BgcsInnoRmluiError**, int> m_function22;
         private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, float, float, int, Result*, BgcsInnoRmluiError**, int> m_function23;
         private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, sbyte*, Result*, BgcsInnoRmluiError**, int> m_function24;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, sbyte*, int, int, byte*, ulong, Result*, BgcsInnoRmluiError**, int> m_function25;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, InnoUIRmlUiAdapterFrameInfoNative*, Result*, BgcsInnoRmluiError**, int> m_function26;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime**, BgcsInnoRmluiError**, int> m_function27;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> m_function28;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte, byte*, Result*, BgcsInnoRmluiError**, int> m_function29;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> m_function30;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, int, int, float, Result*, BgcsInnoRmluiError**, int> m_function31;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, Result*, BgcsInnoRmluiError**, int> m_function32;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, Result*, BgcsInnoRmluiError**, int> m_function33;
-        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, BgcsInnoRmluiError**, int> m_function34;
-        private readonly delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, void> m_function35;
-        private readonly delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, sbyte*> m_function36;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, int, InnoUIRmlUiAdapterElementInfoNative*, int, byte*, uint, int*, Result*, BgcsInnoRmluiError**, int> m_function25;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, sbyte*, int, int, byte*, ulong, Result*, BgcsInnoRmluiError**, int> m_function26;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, InnoUIRmlUiAdapterFrameInfoNative*, Result*, BgcsInnoRmluiError**, int> m_function27;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime**, BgcsInnoRmluiError**, int> m_function28;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> m_function29;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte, byte*, Result*, BgcsInnoRmluiError**, int> m_function30;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> m_function31;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, int, int, float, Result*, BgcsInnoRmluiError**, int> m_function32;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, Result*, BgcsInnoRmluiError**, int> m_function33;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, Result*, BgcsInnoRmluiError**, int> m_function34;
+        private readonly delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, BgcsInnoRmluiError**, int> m_function35;
+        private readonly delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, void> m_function36;
+        private readonly delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, sbyte*> m_function37;
         public RawApi Raw { get; }
 
         private UiNativeContext(global::BGCS.Runtime.INativeModuleProvider provider)
@@ -131,6 +132,42 @@ namespace Inno.Native.UI
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterDrawCommand>("ScissorHeight").ToInt64() != 32)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (sizeof(InnoUIRmlUiAdapterElementInfo) != 64)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Context").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Document").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Parent").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("ViewportWidth").ToInt64() != 20)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("ViewportHeight").ToInt64() != 24)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Left").ToInt64() != 28)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Top").ToInt64() != 32)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Width").ToInt64() != 36)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Height").ToInt64() != 40)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("IdLength").ToInt64() != 44)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("TagLength").ToInt64() != 48)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("TextLength").ToInt64() != 52)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("ValueLength").ToInt64() != 56)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Focused").ToInt64() != 60)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Hit").ToInt64() != 61)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Visible").ToInt64() != 62)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterElementInfo>("Enabled").ToInt64() != 63)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (sizeof(InnoUIRmlUiAdapterEventInfo) != 24)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterEventInfo>("Type").ToInt64() != 0)
@@ -173,7 +210,7 @@ namespace Inno.Native.UI
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<InnoUIRmlUiAdapterFrameInfo>("ReleasedTextureCount").ToInt64() != 32)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                var symbols = m_session.ResolveRequiredSymbols(new string[] { "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ClearEvents_94ee3ab71b3b9162", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CloseDocument_7519deef3f965800", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyCommands_2cb14af3c9732e87", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyEventTargetId_4a6f987808428ab6", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyMeshIndices_e1dbb6d383264720", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyMeshVertices_6817d1f0dc558233", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyReleasedMeshes_70c06192246aba15", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyReleasedTextures_617d1e6d2dc228ea", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyTexturePixels_a5ca74f49309074b", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CreateContext_5b988c6b56152d40", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_DestroyContext_bbe30ed7e7cba5e8", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_FinishFrame_03185f36e37d62d8", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetEventCount_8acc04f091e90f06", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetEventInfo_b5e838df0f820470", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetMeshInfo_b926a7aa9749cbc3", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetTextureInfo_bd3f8d4de21960a4", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_HasElementAtPoint_c41a82c57472cc45", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_HideDocument_b911df46231a1340", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_LoadDocument_e1e2ef6eb18bae50", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_LoadFont_30982f7cad8a1290", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessKey_2b03c3d21e2a2573", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseButton_992574a7c3145b2f", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseMove_46a889b93055b341", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseWheel_f0cd4325ef53ddb7", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessText_7541512155857a5d", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_abbcef7fc1e87569", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Render_d0121f4f96b5e93d", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Runtime_adbece7a44bfa9d1", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetAttribute_f3a27092538fe6e5", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetClass_5ea39a27615d6e0a", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetInnerMarkup_046cbc209eba48fc", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetViewport_6e31eea2758fbcd9", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ShowDocument_c07988fd3877ea3b", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Update_c415381f8a41d3c6", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_destroy_cbaa4b0ab5ba5681", "bgcs_inno_rmlui_error_release", "bgcs_inno_rmlui_error_message" });
+                var symbols = m_session.ResolveRequiredSymbols(new string[] { "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ClearEvents_94ee3ab71b3b9162", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CloseDocument_7519deef3f965800", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyCommands_2cb14af3c9732e87", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyEventTargetId_4a6f987808428ab6", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyMeshIndices_e1dbb6d383264720", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyMeshVertices_6817d1f0dc558233", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyReleasedMeshes_70c06192246aba15", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyReleasedTextures_617d1e6d2dc228ea", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyTexturePixels_a5ca74f49309074b", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CreateContext_5b988c6b56152d40", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_DestroyContext_bbe30ed7e7cba5e8", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_FinishFrame_03185f36e37d62d8", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetEventCount_8acc04f091e90f06", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetEventInfo_b5e838df0f820470", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetMeshInfo_b926a7aa9749cbc3", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_GetTextureInfo_bd3f8d4de21960a4", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_HasElementAtPoint_c41a82c57472cc45", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_HideDocument_b911df46231a1340", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_LoadDocument_e1e2ef6eb18bae50", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_LoadFont_30982f7cad8a1290", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessKey_2b03c3d21e2a2573", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseButton_992574a7c3145b2f", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseMove_46a889b93055b341", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseWheel_f0cd4325ef53ddb7", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessText_7541512155857a5d", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ReadElements_7629e8b577570f4d", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_abbcef7fc1e87569", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Render_d0121f4f96b5e93d", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Runtime_adbece7a44bfa9d1", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetAttribute_f3a27092538fe6e5", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetClass_5ea39a27615d6e0a", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetInnerMarkup_046cbc209eba48fc", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetViewport_6e31eea2758fbcd9", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ShowDocument_c07988fd3877ea3b", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Update_c415381f8a41d3c6", "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_destroy_cbaa4b0ab5ba5681", "bgcs_inno_rmlui_error_release", "bgcs_inno_rmlui_error_message" });
                 m_function0 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ClearEvents_94ee3ab71b3b9162"];
                 m_function1 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CloseDocument_7519deef3f965800"];
                 m_function2 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, InnoUIRmlUiAdapterDrawCommandNative*, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_CopyCommands_2cb14af3c9732e87"];
@@ -199,18 +236,19 @@ namespace Inno.Native.UI
                 m_function22 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, int, int, int, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseMove_46a889b93055b341"];
                 m_function23 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, float, float, int, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessMouseWheel_f0cd4325ef53ddb7"];
                 m_function24 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, sbyte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ProcessText_7541512155857a5d"];
-                m_function25 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, sbyte*, int, int, byte*, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_abbcef7fc1e87569"];
-                m_function26 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, InnoUIRmlUiAdapterFrameInfoNative*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Render_d0121f4f96b5e93d"];
-                m_function27 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime**, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Runtime_adbece7a44bfa9d1"];
-                m_function28 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetAttribute_f3a27092538fe6e5"];
-                m_function29 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte, byte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetClass_5ea39a27615d6e0a"];
-                m_function30 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetInnerMarkup_046cbc209eba48fc"];
-                m_function31 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, int, int, float, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetViewport_6e31eea2758fbcd9"];
-                m_function32 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ShowDocument_c07988fd3877ea3b"];
-                m_function33 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Update_c415381f8a41d3c6"];
-                m_function34 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_destroy_cbaa4b0ab5ba5681"];
-                m_function35 = (delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, void> )symbols["bgcs_inno_rmlui_error_release"];
-                m_function36 = (delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, sbyte*> )symbols["bgcs_inno_rmlui_error_message"];
+                m_function25 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, int, InnoUIRmlUiAdapterElementInfoNative*, int, byte*, uint, int*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ReadElements_7629e8b577570f4d"];
+                m_function26 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, sbyte*, int, int, byte*, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_abbcef7fc1e87569"];
+                m_function27 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, InnoUIRmlUiAdapterFrameInfoNative*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Render_d0121f4f96b5e93d"];
+                m_function28 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime**, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Runtime_adbece7a44bfa9d1"];
+                m_function29 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetAttribute_f3a27092538fe6e5"];
+                m_function30 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte, byte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetClass_5ea39a27615d6e0a"];
+                m_function31 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, sbyte*, sbyte*, byte*, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetInnerMarkup_046cbc209eba48fc"];
+                m_function32 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, int, int, float, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_SetViewport_6e31eea2758fbcd9"];
+                m_function33 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_ShowDocument_c07988fd3877ea3b"];
+                m_function34 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, ulong, Result*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_Update_c415381f8a41d3c6"];
+                m_function35 = (delegate* unmanaged[Cdecl]<InnoUIRmlUiAdapterRuntime*, BgcsInnoRmluiError**, int> )symbols["bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_destroy_cbaa4b0ab5ba5681"];
+                m_function36 = (delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, void> )symbols["bgcs_inno_rmlui_error_release"];
+                m_function37 = (delegate* unmanaged[Cdecl]<BgcsInnoRmluiError*, sbyte*> )symbols["bgcs_inno_rmlui_error_message"];
                 Raw = new RawApi(this);
             }
             catch
@@ -448,12 +486,20 @@ namespace Inno.Native.UI
                 return this.m_owner.m_function24(bgcs_self, context, text, bgcs_result, bgcs_error);
             }
 
+            [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::ReadElements")]
+            [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")]
+            public int ReadElements([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "offset")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")] int offset, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "elements")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_object_d86f17980150c7e0 *")] InnoUIRmlUiAdapterElementInfoNative* elements, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "capacity")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")] int capacity, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "strings")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint8_t *")] byte* strings, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "string_capacity")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint32_t")] uint string_capacity, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "count")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t *")] int* count, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
+            {
+                using var __bgcsCall = this.m_owner.m_session.AcquireCall();
+                return this.m_owner.m_function25(bgcs_self, offset, elements, capacity, strings, string_capacity, count, bgcs_result, bgcs_error);
+            }
+
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::RegisterTexture")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")]
             public int RegisterTexture([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "source")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* source, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "width")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")] int width, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "height")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")] int height, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pixels")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint8_t *")] byte* pixels, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pixel_capacity")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong pixel_capacity, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function25(bgcs_self, context, source, width, height, pixels, pixel_capacity, bgcs_result, bgcs_error);
+                return this.m_owner.m_function26(bgcs_self, context, source, width, height, pixels, pixel_capacity, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::Render")]
@@ -461,7 +507,7 @@ namespace Inno.Native.UI
             public int Render([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "frame")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_FrameInfo_object_87a83d942b2f139f *")] InnoUIRmlUiAdapterFrameInfoNative* frame, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function26(bgcs_self, context, frame, bgcs_result, bgcs_error);
+                return this.m_owner.m_function27(bgcs_self, context, frame, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::Runtime")]
@@ -469,7 +515,7 @@ namespace Inno.Native.UI
             public int CreateRuntime([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * *")] InnoUIRmlUiAdapterRuntime** bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function27(bgcs_result, bgcs_error);
+                return this.m_owner.m_function28(bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::SetAttribute")]
@@ -477,7 +523,7 @@ namespace Inno.Native.UI
             public int SetAttribute([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "document")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong document, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "element_id")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* element_id, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "name")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* name, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "value")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* value, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "changed")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint8_t *")] byte* changed, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function28(bgcs_self, context, document, element_id, name, value, changed, bgcs_result, bgcs_error);
+                return this.m_owner.m_function29(bgcs_self, context, document, element_id, name, value, changed, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::SetClass")]
@@ -485,7 +531,7 @@ namespace Inno.Native.UI
             public int SetClass([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "document")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong document, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "element_id")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* element_id, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "class_name")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* class_name, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "active")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint8_t")] byte active, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "changed")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint8_t *")] byte* changed, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function29(bgcs_self, context, document, element_id, class_name, active, changed, bgcs_result, bgcs_error);
+                return this.m_owner.m_function30(bgcs_self, context, document, element_id, class_name, active, changed, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::SetInnerMarkup")]
@@ -493,7 +539,7 @@ namespace Inno.Native.UI
             public int SetInnerMarkup([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "document")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong document, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "element_id")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* element_id, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "markup")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int8_t const *")] sbyte* markup, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "changed")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint8_t *")] byte* changed, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function30(bgcs_self, context, document, element_id, markup, changed, bgcs_result, bgcs_error);
+                return this.m_owner.m_function31(bgcs_self, context, document, element_id, markup, changed, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::SetViewport")]
@@ -501,7 +547,7 @@ namespace Inno.Native.UI
             public int SetViewport([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "width")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")] int width, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "height")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "int32_t")] int height, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "density")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "float")] float density, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function31(bgcs_self, context, width, height, density, bgcs_result, bgcs_error);
+                return this.m_owner.m_function32(bgcs_self, context, width, height, density, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::ShowDocument")]
@@ -509,7 +555,7 @@ namespace Inno.Native.UI
             public int ShowDocument([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "document")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong document, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function32(bgcs_self, context, document, bgcs_result, bgcs_error);
+                return this.m_owner.m_function33(bgcs_self, context, document, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::Update")]
@@ -517,7 +563,7 @@ namespace Inno.Native.UI
             public int Update([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "context")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "uint64_t")] ulong context, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_result")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Result_27eacae197510b4d *")] Result* bgcs_result, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function33(bgcs_self, context, bgcs_result, bgcs_error);
+                return this.m_owner.m_function34(bgcs_self, context, bgcs_result, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "Inno::UI::RmlUiAdapter::Runtime::~Runtime")]
@@ -525,7 +571,7 @@ namespace Inno.Native.UI
             public int DestroyRuntime([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_self")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 *")] InnoUIRmlUiAdapterRuntime* bgcs_self, [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "bgcs_error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error * *")] BgcsInnoRmluiError** bgcs_error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function34(bgcs_self, bgcs_error);
+                return this.m_owner.m_function35(bgcs_self, bgcs_error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "bgcs_inno_rmlui_error_release")]
@@ -533,7 +579,7 @@ namespace Inno.Native.UI
             public void BgcsInnoRmluiErrorRelease([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error *")] BgcsInnoRmluiError* error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                this.m_owner.m_function35(error);
+                this.m_owner.m_function36(error);
             }
 
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "bgcs_inno_rmlui_error_message")]
@@ -541,7 +587,7 @@ namespace Inno.Native.UI
             public sbyte* BgcsInnoRmluiErrorMessage([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "error")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "bgcs_inno_rmlui_error const *")] BgcsInnoRmluiError* error)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
-                return this.m_owner.m_function36(error);
+                return this.m_owner.m_function37(error);
             }
         }
     }
@@ -608,6 +654,63 @@ namespace Inno.Native.UI
 {
     // Opaque native marker: storage size and by-value use are intentionally unavailable.
     public unsafe partial struct InnoUIRmlUiAdapterDrawCommandNative
+    {
+    }
+}
+
+// <auto-generated/>
+#nullable enable
+#pragma warning disable CS1591
+namespace Inno.Native.UI
+{
+    // Native allocation alignment: 8 bytes. Use aligned native memory when required.
+    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 1, Size = 64)]
+    public unsafe partial struct InnoUIRmlUiAdapterElementInfo
+    {
+        [global::System.Runtime.InteropServices.FieldOffset(0)]
+        public ulong Context;
+        [global::System.Runtime.InteropServices.FieldOffset(8)]
+        public ulong Document;
+        [global::System.Runtime.InteropServices.FieldOffset(16)]
+        public int Parent;
+        [global::System.Runtime.InteropServices.FieldOffset(20)]
+        public int ViewportWidth;
+        [global::System.Runtime.InteropServices.FieldOffset(24)]
+        public int ViewportHeight;
+        [global::System.Runtime.InteropServices.FieldOffset(28)]
+        public float Left;
+        [global::System.Runtime.InteropServices.FieldOffset(32)]
+        public float Top;
+        [global::System.Runtime.InteropServices.FieldOffset(36)]
+        public float Width;
+        [global::System.Runtime.InteropServices.FieldOffset(40)]
+        public float Height;
+        [global::System.Runtime.InteropServices.FieldOffset(44)]
+        public uint IdLength;
+        [global::System.Runtime.InteropServices.FieldOffset(48)]
+        public uint TagLength;
+        [global::System.Runtime.InteropServices.FieldOffset(52)]
+        public uint TextLength;
+        [global::System.Runtime.InteropServices.FieldOffset(56)]
+        public uint ValueLength;
+        [global::System.Runtime.InteropServices.FieldOffset(60)]
+        public byte Focused;
+        [global::System.Runtime.InteropServices.FieldOffset(61)]
+        public byte Hit;
+        [global::System.Runtime.InteropServices.FieldOffset(62)]
+        public byte Visible;
+        [global::System.Runtime.InteropServices.FieldOffset(63)]
+        public byte Enabled;
+    }
+}
+
+// <auto-generated/>
+#nullable enable
+#pragma warning disable CS1591
+namespace Inno.Native.UI
+{
+    // Opaque native marker: storage size and by-value use are intentionally unavailable.
+    public unsafe partial struct InnoUIRmlUiAdapterElementInfoNative
     {
     }
 }

@@ -288,6 +288,24 @@ public sealed partial class AssetPipeline
     public IReadOnlyList<AssetPath> GetLoadedPaths() => GetLoader().GetLoadedPaths();
 
     /// <summary>
+    /// Reads direct import and runtime edges without loading assets or scanning source files.
+    /// </summary>
+    /// <param name="path">
+    /// Indexed source to inspect.
+    /// </param>
+    /// <param name="incoming">
+    /// True for consumers of the source, false for its dependencies.
+    /// </param>
+    /// <returns>
+    /// Detached catalog edges in stable path order.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public IReadOnlyList<AssetLink> GetLinks(
+        AssetPath path,
+        bool incoming
+    ) => GetLoader().GetLinks(path, incoming);
+
+    /// <summary>
     /// Gets direct or transitive runtime dependencies of an asset.
     /// </summary>
     /// <param name="asset">
