@@ -422,6 +422,10 @@ internal sealed partial class EditorWorkbench : UserControl
             && playMode.state != m_hierarchy.playState
         ) {
             m_hierarchy.playState = playMode.state;
+            if (playMode.state == EditorPlayModeState.Playing)
+            {
+                _ = m_interactions.For("editor/global").Execute("editor/open-panel", GameViewPanel.ID);
+            }
             m_hierarchy.IsEnabled = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
             if (m_hierarchy.IsEnabled)
             {

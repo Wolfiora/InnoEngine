@@ -17,7 +17,7 @@ internal sealed class GameExport : ISerializable
     public string outputDirectory { get; set; } = string.Empty;
 
     /// <summary>
-    /// Storage path used by the exported application.
+    /// Optional lowercase portable folder names separated by '/'. An empty path uses the application ID.
     /// </summary>
     [SerializableProperty]
     public string persistentDataPath { get; set; } = string.Empty;

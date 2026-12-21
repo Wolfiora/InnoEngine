@@ -85,11 +85,33 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
             return null;
         }
 
-        var edit = new AssetDraftEdit
+        var edit = new EditorTextBatch
         {
-            entries = [drafts.CaptureAssignment(document.assetID, text, snapshot.revision)]
+            entries = [new EditorTextAssignment { documentID = document.documentID, revision = snapshot.revision, text = text }]
         };
         return m_interactions.CreateRequest(EditorDocumentActionIDs.EDIT_TEXT, edit);
+    }
+
+    /// <inheritdoc/>
+    public EditorActionResult ApplyText(EditorActionArgumentContext<EditorTextBatch> context)
+    {
+        List<AssetDraftAssignment> assignments = [];
+        foreach (EditorTextAssignment entry in context.argument.entries)
+        {
+            EditorDocumentContext? document = m_interactions.documents.documents.FirstOrDefault(
+                candidate => candidate.documentID == entry.documentID
+            );
+            if (document is null || !Owns(document) || entry.text is null)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Supply text for open drafts of one provider.");
+            }
+            assignments.Add(drafts.CaptureAssignment(document.assetID, entry.text, entry.revision));
+        }
+        return drafts.ApplyEdit(
+            new AssetDraftEdit { entries = assignments.ToArray() },
+            context.operationID == Guid.Empty ? null : $"gesture:{context.operationID:N}",
+            context.cancellationToken
+        );
     }
 
     /// <summary>

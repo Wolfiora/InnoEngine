@@ -197,6 +197,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 AcknowledgePreparation();
                 ServeFrames();
             }
+            catch (Exception failure) when (failure is not (IOException or OperationCanceledException))
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                string reason = failure.GetBaseException().Message;
+                channel.WriteFailureAsync(reason, deadline.Token).AsTask().GetAwaiter().GetResult();
+                throw;
+            }
             finally
             {
                 rendering?.Dispose();

@@ -127,16 +127,24 @@ public sealed partial class EditorHostTests
         Assert.True(stepped.paused);
         Assert.Equal(paused + 1, stepped.frameCount);
         SceneObjectSnapshot system = Assert.Single(queries!.GetSystems(scene));
-        EditorActionResult counted = host.interactions.Execute(
-            RunUntil(host, system.reference, EditorRunUntilComparison.Equal, checked((int)stepped.frameCount), 1)
+        EditorActionResult counted = AwaitPlayAction(
+            host,
+            play,
+            host.interactions.Execute(
+                RunUntil(host, system.reference, EditorRunUntilComparison.Equal, checked((int)stepped.frameCount), 1)
+            )
         );
         Assert.True(counted.succeeded, counted.message);
         Assert.Equal("0", counted.values["frames"]);
-        EditorActionResult audio = host.interactions.Execute(
-            host.interactions.CreateRequest(
-                "runtime/run-until",
-                new EditorRunUntil { property = nameof(PlayCounterSystem.audioIsMuted), value = "true", maxFrames = 1 },
-                [system.reference]
+        EditorActionResult audio = AwaitPlayAction(
+            host,
+            play,
+            host.interactions.Execute(
+                host.interactions.CreateRequest(
+                    "runtime/run-until",
+                    new EditorRunUntil { property = nameof(PlayCounterSystem.audioIsMuted), value = "true", maxFrames = 1 },
+                    [system.reference]
+                )
             )
         );
         Assert.True(audio.succeeded, audio.message);

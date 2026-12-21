@@ -18,17 +18,17 @@ internal sealed class PlayModeStateQuery(
     /// <inheritdoc/>
     protected override EditorPlayModeSnapshot Capture(EditorQueryContext context)
     {
-        ScriptExecutionWorldState? state = playMode.world?.ReadState();
+        ScriptExecutionIdentity? identity = playMode.world?.active;
         return new EditorPlayModeSnapshot(
             playMode.state,
             playMode.isPaused,
-            state?.frameCount ?? playMode.frameCount,
+            playMode.frameCount,
             playMode.lastFailure,
-            state?.randomSeed,
-            state is not null
+            identity.HasValue ? playMode.randomSeed : null,
+            identity.HasValue
             ? queries.GetScenes(count: 1000).Select(static scene => scene.reference).ToArray()
             : [],
             playMode.outputGeneration
-        ) { sessionID = playMode.world?.active?.sessionID ?? System.Guid.Empty };
+        ) { sessionID = identity?.sessionID ?? System.Guid.Empty };
     }
 }

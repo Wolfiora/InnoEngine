@@ -48,7 +48,6 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     private readonly EditorPreviewPng m_encoder = new();
     private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly SceneContentSource m_sceneContentSource = new();
-    private readonly EditorValueCodec m_editorValueCodec = new();
     private readonly Dictionary<Guid, Preview> m_previews = [];
     private readonly List<WaitingStart> m_waiting = [];
     private readonly List<(Guid clientID, WeakReference<EditorActionArtifact> artifact)> m_captureHandoffs = [];
@@ -85,30 +84,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<EditorPreviewSnapshot> Capture()
-    {
-        EnsureQueryOwner();
-        return m_previews.Values.Where(static preview => preview.published)
-            .OrderBy(static preview => preview.id)
-            .Select(preview => new EditorPreviewSnapshot(
-                preview.id,
-                preview.clientID,
-                preview.source,
-                preview.sceneReference,
-                preview.paused,
-                preview.retiring,
-                ReadSceneName(preview),
-                preview.failure,
-                preview.renderFailure,
-                preview.output?.isValid == true,
-                preview.capture?.state ?? preview.captureReceipt.state,
-                preview.capture?.path ?? preview.captureReceipt.path,
-                preview.capture is { } capture ? capture.failure : preview.captureReceipt.failure,
-                preview.session!.randomSeed,
-                m_options.inputs?.GetOutputGeneration(preview.viewportID) ?? 0
-            ))
-            .ToArray();
-    }
+    public IReadOnlyList<EditorPreviewSnapshot> Capture() => CaptureAsync(0, int.MaxValue).GetAwaiter().GetResult();
 
     /// <inheritdoc/>
     public IGenerationChange Capture(AssemblyReloadContext context) => new ReloadChange(this);
@@ -272,6 +248,20 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => Stop();
 
+    internal Task<EditorPreviewSnapshot[]> CaptureAsync(
+        int offset,
+        int count
+    ) {
+        EnsureQueryOwner();
+        return Task.WhenAll(
+            m_previews.Values.Where(static preview => preview.published)
+                .OrderBy(static preview => preview.id)
+                .Skip(offset)
+                .Take(count)
+                .Select(CapturePreviewAsync)
+        );
+    }
+
     internal (RuntimeSession session, ScriptExecutionPreview? worker) GetSession(Guid id)
     {
         EnsureQueryOwner();
@@ -352,6 +342,16 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "Pause the preview before requesting steps.");
         }
         return Step(preview, frames);
+    }
+
+    internal (Guid id, long frame) GetPosition(GameScene scene)
+    {
+        Preview? preview = m_previews.Values.FirstOrDefault(candidate => candidate.sceneReference == EditorObjectReference.Capture(scene));
+        if (preview is null || preview.retiring || !preview.paused)
+        {
+            throw new InvalidOperationException("The paused preview is no longer available.");
+        }
+        return (preview.id, preview.frameIndex);
     }
 
     internal ScriptExecutionPreview? GetExecution(GameScene scene)
@@ -1038,28 +1038,34 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         return preview.renderFailure;
     }
 
-    private string ReadSceneName(Preview preview)
+    private async Task<EditorPreviewSnapshot> CapturePreviewAsync(Preview preview)
     {
         Guid id = preview.sceneReference.persistentID;
-        if (preview.worker is { } worker && preview.dirty && !preview.retiring && preview.failure is null)
+        var snapshot = new EditorPreviewSnapshot(
+            preview.id,
+            preview.clientID,
+            preview.source,
+            preview.sceneReference,
+            preview.paused,
+            preview.retiring,
+            preview.session!.identities.Get<GameScene>(id)?.name ?? string.Empty,
+            preview.failure,
+            preview.renderFailure,
+            preview.output?.isValid == true,
+            preview.capture?.state ?? preview.captureReceipt.state,
+            preview.capture?.path ?? preview.captureReceipt.path,
+            preview.capture is { } capture ? capture.failure : preview.captureReceipt.failure,
+            preview.session.randomSeed,
+            m_options.inputs?.GetOutputGeneration(preview.viewportID) ?? 0
+        );
+        if (preview.worker is not { } worker || !preview.dirty || preview.retiring || preview.failure is not null)
         {
-            try
-            {
-                if (preview.sceneName is { } cached)
-                {
-                    return cached;
-                }
-                string json = worker.ReadProperty(id, nameof(GameScene.name))
-                              ?? throw new InvalidOperationException("The preview scene is unavailable.");
-                return preview.sceneName = (string)m_editorValueCodec.ReadJson(json, typeof(string), m_engine.serialization)!;
-            }
-            catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
-            {
-                preview.failure = failure.Message;
-                preview.paused = true;
-            }
+            return snapshot;
         }
-        return preview.session!.identities.Get<GameScene>(id)?.name ?? string.Empty;
+        preview.nameRead ??= worker.ReadPropertyAsync(id, nameof(GameScene.name)).AsTask();
+        string json = await preview.nameRead.ConfigureAwait(false)
+                      ?? throw new InvalidOperationException("The preview scene is unavailable.");
+        return snapshot with { name = System.Text.Json.JsonSerializer.Deserialize<string>(json) ?? string.Empty };
     }
 
     private void RefreshPresentation(Preview preview)
@@ -1101,6 +1107,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             {
                 using var ui = new RuntimeUIScope(session);
                 session.Tick(deltaTime);
+                preview.frameIndex++;
                 return;
             }
             // Capture the viewport endpoint without running a second simulation in the presentation world.
@@ -1109,7 +1116,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             preview.input.Apply(worker.textInput, m_execution!.active!.Value.generation);
             preview.image = null;
             preview.frameIndex++;
-            preview.sceneName = null;
+            preview.nameRead = null;
             preview.dirty = true;
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
@@ -1302,7 +1309,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         internal bool dirty { get; set; }
         internal EditorExecutionInputBridge? input { get; set; }
         internal long frameIndex { get; set; }
-        internal string? sceneName { get; set; }
+        internal Task<string?>? nameRead { get; set; }
         internal EditorObjectReference sceneReference { get; set; }
         internal bool paused { get; set; } = paused;
         internal bool published { get; set; }

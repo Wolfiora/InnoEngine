@@ -15,6 +15,8 @@ namespace Inno.UI.Runtime;
 public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
+    private readonly Dictionary<UIContextHandle, Func<Vector2, Vector2?>> m_projections = [];
+    private long m_revision;
     private IUIBackend m_backend = null!;
     private UIDocumentResources m_documents = null!;
     private InputSnapshot m_input = InputSnapshot.empty;
@@ -53,7 +55,29 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
-    public void DestroyContext(UIContextHandle context) => m_documents.DestroyContext(context);
+    public void DestroyContext(UIContextHandle context)
+    {
+        m_projections.Remove(context);
+        m_revision++;
+        m_documents.DestroyContext(context);
+    }
+
+    /// <inheritdoc/>
+    public void SetInputProjection(
+        UIContextHandle context,
+        Func<Vector2, Vector2?>? project
+    ) {
+        EnsureActive();
+        if (project is null)
+        {
+            m_projections.Remove(context);
+        }
+        else
+        {
+            m_projections[context] = project;
+        }
+        m_revision++;
+    }
 
     /// <summary>
     /// Updates the viewport state and applies the resulting invariants.
@@ -348,6 +372,7 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     public void Update(UIContextHandle context)
     {
         EnsureActive();
+        m_revision++;
         m_backend.Update(context, new UIInputSnapshot(m_input));
     }
 
@@ -366,6 +391,7 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     ) {
         ArgumentNullException.ThrowIfNull(input);
         EnsureActive();
+        m_revision++;
         m_backend.Update(context, input);
     }
 
@@ -405,7 +431,19 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
         int count
     ) {
         EnsureActive();
-        return (m_backend as IUIInspection)?.ReadElements(offset, count);
+        UIElementSnapshot[]? rows = (m_backend as IUIInspection)?.ReadElements(offset, count);
+        if (rows is null) return null;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            UIElementSnapshot item = rows[i];
+            Vector2? point = null;
+            if (item.hit && m_projections.TryGetValue(new UIContextHandle(item.contextID), out var project))
+            {
+                point = project(new Vector2(item.left + item.width * 0.5f, item.top + item.height * 0.5f));
+            }
+            rows[i] = item with { inputX = point?.x, inputY = point?.y, revision = m_revision };
+        }
+        return rows;
     }
 
     /// <param name="context">
@@ -437,6 +475,7 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     /// </param>
     protected override void OnStop(RuntimeContext context)
     {
+        m_projections.Clear();
         m_documents?.Dispose();
         m_input = InputSnapshot.empty;
         m_backendRetired = true;

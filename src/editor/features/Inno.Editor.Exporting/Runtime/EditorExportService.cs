@@ -12,6 +12,7 @@ using Inno.Core.Logging;
 using Inno.Core.Settings;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Exporting;
 
@@ -30,6 +31,8 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
     private string m_status = string.Empty;
     private string m_error = string.Empty;
     private float? m_fraction;
+    private BuildResult? m_result;
+    private bool m_canceled;
     private CancellationTokenSource? m_cancellation;
     private Task<PlayerSupportPackLease>? m_gamePreparation;
     private Task<BuildResult>? m_gameExport;
@@ -58,7 +61,17 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
             m_error,
             isGameBusy || isPluginBusy,
             m_cancellation?.IsCancellationRequested == true
-        );
+        )
+    {
+        state = m_operation == 0
+                ? "Idle"
+                : isGameBusy || isPluginBusy
+                  ? m_cancellation?.IsCancellationRequested == true ? "Canceling" : "Running"
+                  : m_canceled ? "Canceled" : m_result?.succeeded == true ? "Succeeded" : "Failed",
+        outputPath = m_result?.outputPath,
+        assetCount = m_result?.assetCount ?? 0,
+        diagnostics = m_result?.diagnostics.ToArray() ?? []
+    };
 
     /// <summary>
     /// Gets the targets registered by the active Build distribution.
@@ -161,9 +174,9 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 
     internal EditorActionResult Submit(GameExport request)
     {
-        if (string.IsNullOrWhiteSpace(request.target) || request.windowWidth <= 0 || request.windowHeight <= 0)
+        if (string.IsNullOrWhiteSpace(request.target))
         {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Supply a target and positive window dimensions.");
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Supply a build target.");
         }
         var target = new BuildTargetID(request.target);
         ManagedDeploymentID? deployment = string.IsNullOrEmpty(request.deployment) ? null : new ManagedDeploymentID(request.deployment);
@@ -171,7 +184,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target or deployment is unavailable.");
         }
-        StartGame(new GameBuildRequest
+        var build = new GameBuildRequest
         {
             profile = new BuildProfile
             {
@@ -185,19 +198,33 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
                 windowHeight = request.windowHeight
             },
             outputDirectory = ResolveOutputPath(request.outputDirectory)
-        });
+        };
+        try
+        {
+            build.profile.Validate();
+        }
+        catch (InvalidDataException failure)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, failure.Message);
+        }
+        StartGame(build);
         return Started();
     }
 
     internal EditorActionResult Submit(PluginExport request)
     {
+        m_editor.services.TryGet(out ScriptAuthoringSession? authoring);
         StartPlugin(new PluginBuildRequest
         {
             pluginID = m_editor.services.Get<ProjectSettingsStore>().projectID.value,
             displayName = request.displayName,
             outputPath = ResolveOutputPath(request.outputPath),
             dependencies = request.dependencies,
-            includeDependencies = request.includeDependencies
+            includeDependencies = request.includeDependencies,
+            isolatedSettings = authoring?.manifest?.types
+                .Where(type => type.settingID is not null && type.allowPluginContributions)
+                .ToDictionary(type => type.settingID!, type => type.id, StringComparer.Ordinal)
+                               ?? new Dictionary<string, Guid>(StringComparer.Ordinal)
         });
         return Started();
     }
@@ -324,6 +351,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
             string outputPath = result.outputPath ?? throw new InvalidOperationException("A successful Plugin build has no output path.");
             string contentHash = result.contentHash
                                  ?? throw new InvalidOperationException("A successful Plugin build has no content identity.");
+            m_result = result;
             m_fraction = 1f;
             m_status = $"Exported {result.assetCount} source files to {outputPath}";
             m_error = string.Empty;
@@ -336,6 +364,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         catch (OperationCanceledException)
         {
             m_status = string.Empty;
+            m_canceled = true;
             m_error = "Plugin export was canceled; no partial package was installed.";
             m_log.Write(LogLevel.Info, "Plugin export was canceled.");
         }
@@ -371,6 +400,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
             string outputPath = result.outputPath ?? throw new InvalidOperationException("A successful game build has no output path.");
             m_status = $"Exported {result.assetCount} assets and {result.runtimeAssemblyCount} runtime assemblies to {outputPath}";
             m_error = string.Empty;
+            m_result = result;
             m_fraction = 1f;
             m_log.Write(
                 LogLevel.Info,
@@ -387,6 +417,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         catch (OperationCanceledException)
         {
             m_status = string.Empty;
+            m_canceled = true;
             m_error = "Game build was canceled; no partial output was installed.";
             m_log.Write(LogLevel.Info, "Game build was canceled.");
         }
@@ -426,6 +457,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         {
             m_pendingGameRequest = null;
             m_status = string.Empty;
+            m_canceled = true;
             m_error = "Game build was canceled; no partial output was installed.";
             m_log.Write(LogLevel.Info, "Game build was canceled while preparing its Support Pack.");
             ReleaseCancellation();
@@ -454,6 +486,8 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
 
     private void StartCancellation()
     {
+        m_result = null;
+        m_canceled = false;
         m_operation++;
         m_fraction = null;
         m_cancellation?.Dispose();
@@ -480,6 +514,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         string operation,
         BuildResult result
     ) {
+        m_result = result;
         string message = string.Join(
             Environment.NewLine,
             result.diagnostics.Select(static diagnostic => $"[{diagnostic.code}] {diagnostic.message}")

@@ -92,6 +92,26 @@ public sealed class GenerationCoordinator
     /// </exception>
     public void EnsureReady(string operation)
     {
+        if (!TryEnsureReady(operation))
+        {
+            throw new InvalidOperationException($"Cannot {operation}: an owner operation holds a generation read lease.");
+        }
+    }
+
+    /// <summary>
+    /// Checks strict admission at a safe point without blocking the owner while readers drain.
+    /// </summary>
+    /// <param name="operation">
+    /// The operation included in rejection diagnostics.
+    /// </param>
+    /// <returns>
+    /// False only for transient readers. A generation transition or failure still rejects admission.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// A generation transition, retirement or terminal failure blocks admission.
+    /// </exception>
+    public bool TryEnsureReady(string operation)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         if (state == GenerationState.AwaitingCollection)
         {
@@ -107,10 +127,7 @@ public sealed class GenerationCoordinator
             {
                 throw new InvalidOperationException($"Cannot {operation}: generation state is {m_state}.");
             }
-            if (m_readers > 0)
-            {
-                throw new InvalidOperationException($"Cannot {operation}: an owner operation holds a generation read lease.");
-            }
+            return m_readers == 0;
         }
     }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.Interactions;
 
@@ -44,6 +45,17 @@ public sealed class EditorQueryResult
     /// </summary>
     public Type? valueType { get; }
 
+    /// <summary>
+    /// Gets the final detached result when a worker is still producing the requested snapshot.
+    /// </summary>
+    public Task<EditorQueryResult>? completion { get; private init; }
+
+    internal static EditorQueryResult FromTask<T>(Task<T> task)
+    {
+        if (task.IsCompletedSuccessfully) return Success(task.Result, typeof(T));
+        return new EditorQueryResult(EditorActionStatus.Running, string.Empty, null, null) { completion = CompleteAsync(task) };
+    }
+
     internal static EditorQueryResult Success(
         object? value,
         Type valueType
@@ -53,4 +65,24 @@ public sealed class EditorQueryResult
         EditorActionStatus status,
         string message
     ) => new(status, message, null, null);
+
+    private static async Task<EditorQueryResult> CompleteAsync<T>(Task<T> task)
+    {
+        try
+        {
+            return Success(await task.ConfigureAwait(false), typeof(T));
+        }
+        catch (OperationCanceledException)
+        {
+            return Failure(EditorActionStatus.Canceled, "The snapshot was canceled.");
+        }
+        catch (ArgumentException error)
+        {
+            return Failure(EditorActionStatus.InvalidArguments, error.Message);
+        }
+        catch (Exception error)
+        {
+            return Failure(EditorActionStatus.Unavailable, error.Message);
+        }
+    }
 }

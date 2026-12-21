@@ -86,9 +86,15 @@ static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, tag_leng
 static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().tag_length), unsigned int>::value, "BGCS DTO field type changed");
 static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, text_length) == 52 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, text_length) == 52, "BGCS DTO field offset changed");
 static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().text_length), unsigned int>::value, "BGCS DTO field type changed");
-static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, visible) == 56 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, visible) == 56, "BGCS DTO field offset changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, value_length) == 56 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, value_length) == 56, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().value_length), unsigned int>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, focused) == 60 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, focused) == 60, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().focused), unsigned char>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, hit) == 61 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, hit) == 61, "BGCS DTO field offset changed");
+static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().hit), unsigned char>::value, "BGCS DTO field type changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, visible) == 62 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, visible) == 62, "BGCS DTO field offset changed");
 static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().visible), unsigned char>::value, "BGCS DTO field type changed");
-static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, enabled) == 57 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, enabled) == 57, "BGCS DTO field offset changed");
+static_assert(__builtin_offsetof(::Inno::UI::RmlUiAdapter::ElementInfo, enabled) == 63 && __builtin_offsetof(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_ElementInfo_dto_55ac3fd882596bea, enabled) == 63, "BGCS DTO field offset changed");
 static_assert(std::is_same<decltype(std::declval<::Inno::UI::RmlUiAdapter::ElementInfo&>().enabled), unsigned char>::value, "BGCS DTO field type changed");
 
 static_assert(std::is_standard_layout<::Inno::UI::RmlUiAdapter::TextureInfo>::value && std::is_trivially_copyable<::Inno::UI::RmlUiAdapter::TextureInfo>::value, "BGCS DTO storage requires standard layout and trivial copyability under final native arguments");

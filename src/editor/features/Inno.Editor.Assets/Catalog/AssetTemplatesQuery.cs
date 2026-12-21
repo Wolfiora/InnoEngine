@@ -4,7 +4,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Assets;
 
-[EditorQuery("assets/templates", description = "Lists available creation templates for file-browser/create-asset.")]
+[EditorQuery("assets/templates", description = "Lists available creation templates for assets/create-asset.")]
 internal sealed class AssetTemplatesQuery(AssetEditingModule assets) : EditorQuery<AssetTemplate[]>
 {
     /// <inheritdoc/>

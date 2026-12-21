@@ -3,23 +3,49 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Execution;
+using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
+using Inno.Scene;
 
 namespace Inno.Editor.Scene;
 
-[EditorQuery("project/health", description = "Lists import problems, unresolved asset links and missing scripts in open authoring scenes.")]
+[EditorQuery(
+    "project/health",
+    description = "Lists import problems, unresolved asset links and missing scripts in saved scenes and open drafts."
+)]
 internal sealed class ProjectHealthQuery(
     EditorContext editor,
     SceneQueries scenes
 ) : EditorQuery<ProjectIssue[]>
 {
+    private readonly SceneElementSerialization m_elements = new();
+    private long m_assetRevision = -1;
+    private long m_authoringRevision;
+    private ProjectIssue[] m_catalog = [];
+
     /// <inheritdoc/>
     protected override ProjectIssue[] Capture(EditorQueryContext context)
-        => Inspect().Skip(context.offset).Take(context.count).ToArray();
-
-    private IEnumerable<ProjectIssue> Inspect()
     {
         AssetPipeline assets = editor.services.Get<AssetPipeline>();
+        long revision = assets.revision;
+        long authoring = scenes.authoringRevision;
+        if (context.offset == 0 || revision != m_assetRevision || authoring != m_authoringRevision)
+        {
+            m_catalog = InspectCatalog(assets).ToArray();
+            m_assetRevision = revision;
+            m_authoringRevision = authoring;
+        }
+        SceneObjectSnapshot[] open = Pages(scenes.GetAuthoringScenes).ToArray();
+        return m_catalog.Where(item => item.sceneID is null || !open.Any(scene => scene.reference.persistentID == item.sceneID))
+            .Concat(InspectOpen(open))
+            .Skip(context.offset)
+            .Take(context.count)
+            .ToArray();
+    }
+
+    private IEnumerable<ProjectIssue> InspectCatalog(AssetPipeline assets)
+    {
         IAssetSourceSnapshot catalog = assets;
         foreach (AssetFileEntry entry in assets.GetFileSystemEntries(includeDirectories: false)
             .OrderBy(item => item.assetPath.ToString(), StringComparer.Ordinal)
@@ -35,6 +61,13 @@ internal sealed class ProjectHealthQuery(
                     null
                 );
             }
+            if (info.status == AssetImportStatus.Imported && info.importerID == "inno.engine.scene")
+            {
+                foreach (ProjectIssue issue in InspectScene(assets, info))
+                {
+                    yield return issue;
+                }
+            }
             foreach (AssetLink link in assets.GetLinks(entry.assetPath, incoming: false))
             {
                 if (link.isMissing)
@@ -43,7 +76,38 @@ internal sealed class ProjectHealthQuery(
                 }
             }
         }
-        foreach (SceneObjectSnapshot scene in Pages(scenes.GetAuthoringScenes))
+    }
+
+    private ProjectIssue[] InspectScene(
+        AssetPipeline assets,
+        AssetInfo info
+    ) {
+        string path = info.assetPath.ToString();
+        try
+        {
+            using ArtifactLease lease = assets.AcquireArtifact(info.persistentID, "runtime");
+            var (sceneID, types) = m_elements.ReadTypes(editor.services.Get<SerializationRegistry>(), lease.ReadAllBytes());
+            return types.Distinct()
+                .Where(item => !scenes.HasElementType(item.id, item.system))
+                .Select(item => new ProjectIssue(
+                    item.system ? "MissingSystem" : "MissingBehavior",
+                    path,
+                    item.id,
+                    item.name,
+                    null,
+                    sceneID
+                ))
+                .ToArray();
+        }
+        catch (Exception failure) when (RetirementPendingException.Find(failure) is null)
+        {
+            return [new ProjectIssue("UnreadableScene", path, info.persistentID, failure.Message, null)];
+        }
+    }
+
+    private IEnumerable<ProjectIssue> InspectOpen(SceneObjectSnapshot[] open)
+    {
+        foreach (SceneObjectSnapshot scene in open)
         {
             foreach (SceneObjectSnapshot system in Pages((
                 offset,
@@ -100,5 +164,6 @@ internal sealed record ProjectIssue(
     string source,
     Guid id,
     string detail,
-    EditorObjectReference? target
+    EditorObjectReference? target,
+    Guid? sceneID = null
 );

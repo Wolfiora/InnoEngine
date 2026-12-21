@@ -47,8 +47,12 @@ public sealed partial class EditorHostTests
         PreviewCounterSystem system = Assert.IsType<PreviewCounterSystem>(Assert.Single(preview.GetSystems()));
         int before = system.count;
         Assert.True(
-            client.Execute(
-                host.interactions.CreateRequest(EditorPreviewActionIDs.STEP, new EditorFrameStep { frames = 3 }, started.objects)
+            AwaitPlayAction(
+                host,
+                play,
+                client.Execute(
+                    host.interactions.CreateRequest(EditorPreviewActionIDs.STEP, new EditorFrameStep { frames = 3 }, started.objects)
+                )
             ).succeeded
         );
         Assert.Equal(before + 3, system.count);
@@ -60,52 +64,80 @@ public sealed partial class EditorHostTests
         );
         EditorObjectReference counter = EditorObjectReference.Capture(system);
         Assert.True(client.Execute(new EditorActionRequest(EditorPreviewActionIDs.RESUME, started.objects)).succeeded);
-        EditorActionResult alreadyMet = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, system.count, 1));
+        EditorActionResult alreadyMet = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, system.count, 1))
+        );
         Assert.True(alreadyMet.succeeded, alreadyMet.message);
         Assert.Equal("0", alreadyMet.values["frames"]);
         Assert.True(Assert.Single(previews.Capture()).paused);
 
-        EditorActionResult timedOut = client.Execute(
-            host.interactions.CreateRequest(
-                "runtime/run-until",
-                new EditorRunUntil { property = "count", value = "-1", timeoutSeconds = float.Epsilon },
-                [counter]
+        EditorActionResult timedOut = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(
+                host.interactions.CreateRequest(
+                    "runtime/run-until",
+                    new EditorRunUntil { property = "count", value = "-1", timeoutSeconds = float.Epsilon },
+                    [counter]
+                )
             )
         );
         Assert.Equal(EditorActionStatus.Canceled, timedOut.status);
         Assert.Equal(before + 3, system.count);
-        EditorActionResult reached = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.GreaterOrEqual, before + 10, 100));
+        EditorActionResult reached = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(RunUntil(host, counter, EditorRunUntilComparison.GreaterOrEqual, before + 10, 100))
+        );
         Assert.True(reached.succeeded, reached.message);
         Assert.Equal("7", reached.values["frames"]);
         Assert.Equal(before + 10, system.count);
-        EditorActionResult missed = client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, -1, 2));
+        EditorActionResult missed = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(RunUntil(host, counter, EditorRunUntilComparison.Equal, -1, 2))
+        );
         Assert.Equal(EditorActionStatus.Failed, missed.status);
         Assert.Contains("after 2 frames", missed.message);
         Assert.Equal(before + 12, system.count);
-        EditorActionResult unknown = client.Execute(
-            host.interactions.CreateRequest(
-                "runtime/run-until",
-                new EditorRunUntil { property = "missing", value = "1" },
-                [counter]
+        EditorActionResult unknown = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(
+                host.interactions.CreateRequest(
+                    "runtime/run-until",
+                    new EditorRunUntil { property = "missing", value = "1" },
+                    [counter]
+                )
             )
         );
         Assert.Equal(EditorActionStatus.InvalidArguments, unknown.status);
         EditorObjectReference probe = EditorObjectReference.Capture(Assert.IsType<GameObject>(preview.FindObject("Probe")).transform);
-        EditorActionResult member = client.Execute(
-            host.interactions.CreateRequest(
-                "runtime/run-until",
-                new EditorRunUntil { property = "localPosition.y", value = "2", maxFrames = 1 },
-                [probe]
+        EditorActionResult member = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(
+                host.interactions.CreateRequest(
+                    "runtime/run-until",
+                    new EditorRunUntil { property = "localPosition.y", value = "2", maxFrames = 1 },
+                    [probe]
+                )
             )
         );
         Assert.True(member.succeeded, member.message);
         Assert.Equal("0", member.values["frames"]);
         Assert.Equal("2", member.values["value"]);
-        EditorActionResult absent = client.Execute(
-            host.interactions.CreateRequest(
-                "runtime/run-until",
-                new EditorRunUntil { property = "localPosition.w", value = "2", maxFrames = 1 },
-                [probe]
+        EditorActionResult absent = AwaitPlayAction(
+            host,
+            play,
+            client.Execute(
+                host.interactions.CreateRequest(
+                    "runtime/run-until",
+                    new EditorRunUntil { property = "localPosition.w", value = "2", maxFrames = 1 },
+                    [probe]
+                )
             )
         );
         Assert.Equal(EditorActionStatus.InvalidArguments, absent.status);
@@ -128,15 +160,23 @@ public sealed partial class EditorHostTests
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/pause")).succeeded);
         long frame = QueryPlayMode(host).frameCount;
         Assert.True(
-            host.interactions.Execute(host.interactions.CreateRequest("play-mode/step", new EditorFrameStep { frames = 4 })).succeeded
+            AwaitPlayAction(
+                host,
+                play,
+                host.interactions.Execute(host.interactions.CreateRequest("play-mode/step", new EditorFrameStep { frames = 4 }))
+            ).succeeded
         );
         Assert.Equal(frame + 4, QueryPlayMode(host).frameCount);
         EditorObjectReference playScene = WaitForPlayScene(host, play);
         Assert.True(host.interactions.TryGetModule(out SceneQueries? queries));
         EditorObjectReference playSystem = Assert.Single(queries!.GetSystems(playScene)).reference;
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/resume")).succeeded);
-        EditorActionResult played = host.interactions.Execute(
-            RunUntil(host, playSystem, EditorRunUntilComparison.GreaterOrEqual, checked((int)frame + 9), 50)
+        EditorActionResult played = AwaitPlayAction(
+            host,
+            play,
+            host.interactions.Execute(
+                RunUntil(host, playSystem, EditorRunUntilComparison.GreaterOrEqual, checked((int)frame + 9), 50)
+            )
         );
         Assert.True(played.succeeded, played.message);
         Assert.Equal("5", played.values["frames"]);

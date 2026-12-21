@@ -27,6 +27,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
+    private (ScriptExecutionIdentity id, string reason)? m_lastFailure;
     private ProcessSlot? m_secondary;
     private Task? m_secondaryRetirement;
     private ScriptExecutionIdentity? m_published;
@@ -933,6 +934,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return (reply.admitted, reply.changed, reply.output, reply.textInput);
     }
 
+    internal string FailureReason(ScriptExecutionIdentity identity)
+        => m_lastFailure is { } last && last.id == identity ? last.reason : "The execution worker exited.";
+
     private bool IsStale(ScriptExecutionIdentity identity)
         => m_published is { } published
            && published.sessionID == identity.sessionID
@@ -1131,7 +1135,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                                                  or ScriptExecutionWorldCommand.ReadHierarchy
                                                  ? new CancellationTokenSource()
                                                  : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
         if (m_closing || Volatile.Read(ref m_active) is not { } active || active.identity != identity
             || active.process.hasExited || !active.TryBeginExchange()
         ) {
@@ -1139,6 +1142,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         try
         {
+            exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
             ScriptExecutionReceipt? receipt = null;
             bool changed = false;
             ScriptExecutionTextInput? textInput = null;
@@ -1283,6 +1287,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         catch (Exception exchangeFailure)
         {
+            string reason = exchangeFailure is OperationCanceledException && !cancellationToken.IsCancellationRequested
+                            ? "Worker exchange timed out."
+                            : exchangeFailure.Message;
+            m_lastFailure = (identity, $"{command} {operation}: {reason}");
             _ = active.EndExchange(failed: true, advanced: false);
             try
             {

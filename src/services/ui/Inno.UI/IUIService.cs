@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Inno.Core.Mathematics;
 
@@ -26,6 +27,20 @@ public interface IUIService
     /// The context that owns the requested document or state.
     /// </param>
     void DestroyContext(UIContextHandle context);
+
+    /// <summary>
+    /// Publishes the current surface's read-only pointer projection until replaced or destroyed.
+    /// </summary>
+    /// <param name="context">
+    /// Context rendered by the input surface.
+    /// </param>
+    /// <param name="project">
+    /// Maps a local point to output pixels or returns null when occluded. Pass null to detach.
+    /// </param>
+    void SetInputProjection(
+        UIContextHandle context,
+        Func<Vector2, Vector2?>? project
+    );
 
     /// <summary>
     /// Changes one context's pixel dimensions and density.

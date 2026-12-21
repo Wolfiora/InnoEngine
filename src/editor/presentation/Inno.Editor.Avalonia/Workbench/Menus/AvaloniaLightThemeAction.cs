@@ -4,7 +4,7 @@ using Inno.Editor.SettingsEditing;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(ID, description = "Switches the Editor presentation between light and dark themes.")]
+[EditorAction(ID, presentationOnly = true, description = "Switches the Editor presentation between light and dark themes.")]
 [EditorMenu(ID, "editor/main-menu", "View/Appearance/Light")]
 internal sealed class AvaloniaLightThemeAction(
     AvaloniaTheme theme,

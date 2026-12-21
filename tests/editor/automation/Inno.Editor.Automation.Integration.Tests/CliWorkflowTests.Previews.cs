@@ -362,14 +362,6 @@ public sealed partial class CliWorkflowTests
         });
         Succeeded(injected);
         await StepAndCheckNameAsync("Text received: 你好");
-        Succeeded(
-            await owner.SendAsync(new
-            {
-                operation = "execute",
-                action = "editor/open-panel",
-                arguments = "rendering.game-view"
-            })
-        );
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/enter" }));
         JsonElement playData = await WaitForGameOutputAsync();
         JsonElement elements = await owner.SendAsync(new

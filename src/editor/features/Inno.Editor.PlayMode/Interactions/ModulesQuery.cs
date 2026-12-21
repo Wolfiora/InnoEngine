@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Inno.Editor.Interactions;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
@@ -12,10 +13,10 @@ namespace Inno.Editor.PlayMode;
 internal sealed class ModulesQuery(
     EditorContext editor,
     EditorPreviewModule previews
-) : EditorQuery<string, IReadOnlyList<EditorModuleInfo>>
+) : EditorAsyncQuery<string, IReadOnlyList<EditorModuleInfo>>
 {
     /// <inheritdoc/>
-    protected override IReadOnlyList<EditorModuleInfo> Capture(EditorQueryContext<string> context)
+    protected override async Task<IReadOnlyList<EditorModuleInfo>> CaptureAsync(EditorQueryContext<string> context)
     {
         if (Guid.TryParse(context.argument, out Guid id) && id != Guid.Empty)
         {
@@ -26,7 +27,7 @@ internal sealed class ModulesQuery(
             var (session, worker) = previews.GetSession(id);
             if (worker is not null)
             {
-                string json = worker.ReadPage(ScriptExecutionPage.Modules, context.offset, context.count)
+                string json = await worker.ReadPageAsync(ScriptExecutionPage.Modules, context.offset, context.count).ConfigureAwait(false)
                               ?? throw new InvalidOperationException("Preview module inspection is unavailable.");
                 return JsonSerializer.Deserialize<EditorModuleInfo[]>(json)!;
             }

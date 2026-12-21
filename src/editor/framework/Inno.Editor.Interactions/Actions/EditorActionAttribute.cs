@@ -85,4 +85,9 @@ public sealed class EditorActionAttribute : Attribute
     /// Catalog descriptors publish an empty string when no description is declared.
     /// </remarks>
     public string description { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets whether this declaration belongs exclusively to the desktop presentation.
+    /// </summary>
+    public bool presentationOnly { get; set; }
 }

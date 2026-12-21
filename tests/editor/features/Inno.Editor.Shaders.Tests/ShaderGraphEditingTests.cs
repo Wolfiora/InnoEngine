@@ -625,7 +625,10 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         string original = documents.drafts.Read(assetID);
         string filename = Path.Combine(m_root, "Assets", path.localPath);
         const string UPDATED = "float Evaluate(float tone) { return tone; }";
-        var edit = new AssetDraftEdit { entries = [documents.drafts.CaptureAssignment(assetID, UPDATED, draft.revision)] };
+        var edit = new EditorTextBatch
+        {
+            entries = [new EditorTextAssignment { documentID = draft.documentID, text = UPDATED, revision = draft.revision }]
+        };
         EditorActionRequest request = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.EDIT_TEXT, edit);
         Assert.True(m_runtime.interactions.Execute(request).succeeded);
         Assert.True(draft.isDirty);
@@ -644,7 +647,7 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.True(m_runtime.interactions.documents.Revert(draft.documentID));
         Assert.Equal(EXTERNAL, documents.drafts.Read(assetID));
 
-        edit.entries = [documents.drafts.CaptureAssignment(assetID, UPDATED, draft.revision)];
+        edit.entries[0].revision = draft.revision;
         request = m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.EDIT_TEXT, edit);
         Assert.True(m_runtime.interactions.Execute(request).succeeded);
         Assert.True(m_runtime.interactions.documents.Save(draft.documentID));

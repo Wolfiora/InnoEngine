@@ -508,7 +508,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 m_plugins.RollbackPending();
             }
             m_activationFailure = $"Script generation activation failed: {exception.Message}";
-            ticket?.MarkFailed(ticket.result, $"Script generation activation failed: {exception.Message}");
+            ticket?.MarkFailed(
+                compilation.IsCompletedSuccessfully ? compilation.Result : null,
+                $"Script generation activation failed: {exception.Message}"
+            );
             m_reports.PublishReloadFailure(exception);
             m_log.Write(LogLevel.Error, "Script assembly reload failed: {0}", [exception]);
         }

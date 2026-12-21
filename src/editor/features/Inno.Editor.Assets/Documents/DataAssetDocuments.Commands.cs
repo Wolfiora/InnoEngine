@@ -41,12 +41,15 @@ public sealed partial class DataAssetDocuments
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The asset editor generation has changed.");
         }
-        if (!declaration.commands.Any(item => item.id == request.id))
-        {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Unknown asset command.");
+        if (declaration.commands.FirstOrDefault(item => item.id == request.id) is not { } command
+            || request.arguments is null
+            || request.arguments.Length != command.parameters.Length
+            || request.arguments.Any(value => value is null)
+        ) {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Unknown asset command or invalid argument count.");
         }
         AssetDraftAssignment current = m_drafts.CaptureDraft(draft.id);
-        var input = new AssetEditorInput(value: request.input) { command = request.id };
+        var input = new AssetEditorInput { command = request.id, arguments = request.arguments };
         CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var completion = new TaskCompletionSource<EditorActionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         m_command = new PendingCommand(

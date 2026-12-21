@@ -89,6 +89,11 @@ public sealed class ScriptExecutionSession : IDisposable
     public ScriptExecutionTextInput? textInput { get; private set; }
 
     /// <summary>
+    /// Gets the last failed exchange or process exit that required recovery.
+    /// </summary>
+    public string? recoveryReason { get; private set; }
+
+    /// <summary>
     /// Gets the published identity, or null before initial publication and after retirement.
     /// </summary>
     public ScriptExecutionIdentity? active => m_active;
@@ -563,6 +568,39 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     /// <summary>
+    /// Admits a paused step without blocking the owner. PumpHierarchy publishes the acknowledgement and checkpoint.
+    /// </summary>
+    /// <param name="frames">
+    /// Number of fixed steps in this submission.
+    /// </param>
+    /// <param name="input">
+    /// Captures input only when the channel can accept the step.
+    /// </param>
+    /// <param name="viewports">
+    /// Requested output extents.
+    /// </param>
+    /// <returns>
+    /// False while another sample, inspection or checkpoint holds the world.
+    /// </returns>
+    public bool TrySubmitStep(
+        int frames,
+        Func<ReadOnlyMemory<byte>> input,
+        ScriptExecutionViewports viewports
+    ) {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frames);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(frames, 100_000);
+        PumpHierarchy();
+        if (m_running || m_frozen || m_sceneAdmissionClosed || m_sample is not null || HasPendingSceneExchange()
+            || m_backgroundCapture is not null || m_active is not { } identity
+        ) {
+            return false;
+        }
+        m_sample = m_supervisor.ControlAsync(identity, ScriptExecutionOperation.Step, frames, input(), viewports);
+        m_checkpointDirty = true;
+        return true;
+    }
+
+    /// <summary>
     /// Advances the published generation with one detached input snapshot.
     /// </summary>
     /// <param name="deltaTime">
@@ -634,11 +672,11 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <returns>
     /// Bounded JSON or null when the requested information is unavailable.
     /// </returns>
-    public string? ReadPage(
+    public ValueTask<string?> ReadPageAsync(
         ScriptExecutionPage page,
         int offset,
         int count
-    ) => m_supervisor.ReadPageAsync(RequireActive(), page, offset, count).AsTask().GetAwaiter().GetResult();
+    ) => m_supervisor.ReadPageAsync(RequireActive(), page, offset, count);
 
     /// <summary>
     /// Reads an inspectable value from the current worker between simulation frames.
@@ -880,6 +918,7 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return false;
         }
+        recoveryReason = m_supervisor.FailureReason(failed);
         m_running = false;
         DrainOutstanding();
         Discard();

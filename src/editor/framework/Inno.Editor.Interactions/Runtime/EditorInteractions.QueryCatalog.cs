@@ -88,7 +88,7 @@ internal sealed partial class EditorInteractions
                 new EditorQueryContext(request.targets, request.offset, request.count),
                 argument
             );
-            return EditorQueryResult.Success(value, registration.query.resultType);
+            return value as EditorQueryResult ?? EditorQueryResult.Success(value, registration.query.resultType);
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is not null)
         {

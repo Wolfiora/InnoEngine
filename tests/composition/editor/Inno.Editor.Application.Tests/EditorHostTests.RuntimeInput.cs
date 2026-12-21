@@ -114,7 +114,7 @@ public sealed partial class EditorHostTests
                 },
                 [playSystem]
             );
-            EditorActionResult result = host.interactions.Execute(read);
+            EditorActionResult result = AwaitPlayAction(host, play, host.interactions.Execute(read));
             Assert.True(result.succeeded, result.message);
             Assert.Equal("0", result.values["frames"]);
         }

@@ -28,4 +28,24 @@ public readonly record struct EditorExportProgress(
     string error,
     bool isBusy,
     bool cancellationRequested
-);
+) {
+    /// <summary>
+    /// Gets Idle, Running, Canceling, Canceled, Failed or Succeeded for this operation.
+    /// </summary>
+    public string state { get; init; } = "Idle";
+
+    /// <summary>
+    /// Gets the installed destination on success.
+    /// </summary>
+    public string? outputPath { get; init; }
+
+    /// <summary>
+    /// Gets the packaged source or asset count on success.
+    /// </summary>
+    public int assetCount { get; init; }
+
+    /// <summary>
+    /// Gets the machine-readable diagnostics of the completed build.
+    /// </summary>
+    public Inno.Build.BuildDiagnostic[] diagnostics { get; init; } = [];
+}

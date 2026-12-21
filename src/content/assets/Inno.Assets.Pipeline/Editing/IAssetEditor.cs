@@ -70,6 +70,12 @@ public sealed record AssetEditorInput(
     /// </summary>
     [ScriptingApiIgnore]
     public string? command { get; init; }
+
+    /// <summary>
+    /// Gets the values in the order declared by the asset command.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public string[] arguments { get; init; } = [];
 }
 
 /// <summary>

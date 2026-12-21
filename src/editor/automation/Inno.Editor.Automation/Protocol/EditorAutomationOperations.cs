@@ -78,7 +78,7 @@ internal sealed class EditorAutomationOperations
                 dispatcher,
                 request,
                 _
-            ) => Immediate(dispatcher.DispatchQuery(request))
+            ) => dispatcher.DispatchQuery(request)
         ),
         new EditorAutomationOperationDescriptor(
             "execute",
@@ -224,6 +224,6 @@ internal sealed record EditorAutomationOperationDescriptor(
 
 internal readonly record struct EditorAutomationOperationDispatchResult(
     EditorAutomationResponse response,
-    Task<EditorActionResult>? completion,
+    Task<EditorAutomationReply>? completion,
     EditorActionArtifact? payload = null
 );

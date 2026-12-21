@@ -37,6 +37,12 @@ public sealed class PluginBuildRequest
     public IReadOnlyList<string> dependencies { get; init; } = [];
 
     /// <summary>
+    /// Gets the isolated authoring generation's exportable setting keys and stable type identities.
+    /// The build reads the values from the captured project document.
+    /// </summary>
+    public IReadOnlyDictionary<string, Guid> isolatedSettings { get; init; } = new Dictionary<string, Guid>(StringComparer.Ordinal);
+
+    /// <summary>
     /// Validates package identity and destination syntax.
     /// </summary>
     /// <exception cref="InvalidDataException">

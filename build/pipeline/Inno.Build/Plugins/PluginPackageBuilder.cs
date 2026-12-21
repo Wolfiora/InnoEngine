@@ -212,6 +212,18 @@ internal sealed class PluginPackageBuilder
             )) {
                 settings.Add(captured);
             }
+            else if (request.isolatedSettings.TryGetValue(record.id.value, out Guid typeID)
+                     && m_settings.unavailableSettings.Any(item => item.id == record.id)
+            ) {
+                if (typeID != record.stableTypeId)
+                {
+                    throw new InvalidDataException(
+                        $"The isolated setting '{record.id}' changed type. Reload the project before exporting."
+                    );
+                }
+                _ = m_serialization.DecodePropertySnapshots(record.propertyData);
+                settings.Add(record);
+            }
         }
 
         AssetFileEntry[] projectFiles = m_assets.GetFileSystemEntries(includeDirectories: false)

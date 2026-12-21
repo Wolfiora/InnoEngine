@@ -19,7 +19,8 @@ public sealed class EditorActionDescriptor
         string argumentContract,
         IReadOnlyList<EditorActionValueContract> parameterContracts,
         bool transactional,
-        string description
+        string description,
+        bool presentationOnly
     ) {
         this.generation = generation;
         this.action = action;
@@ -32,6 +33,7 @@ public sealed class EditorActionDescriptor
         this.parameterContracts = parameterContracts;
         this.transactional = transactional;
         this.description = description;
+        this.presentationOnly = presentationOnly;
     }
 
     /// <summary>
@@ -92,4 +94,9 @@ public sealed class EditorActionDescriptor
     /// Gets the declared one-sentence purpose, or an empty string when the declaration provides none.
     /// </summary>
     public string description { get; }
+
+    /// <summary>
+    /// Gets whether this declaration belongs exclusively to the desktop presentation.
+    /// </summary>
+    public bool presentationOnly { get; }
 }

@@ -2,7 +2,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(ID, description = "Displays the desktop project directory picker.")]
+[EditorAction(ID, presentationOnly = true, description = "Displays the desktop project directory picker.")]
 [EditorMenu(ID, "editor/main-menu", "File/Open Project in New Window...", order: 21)]
 internal sealed class PickProjectWindowAction(AvaloniaProjectPicker projects) : EditorAction
 {

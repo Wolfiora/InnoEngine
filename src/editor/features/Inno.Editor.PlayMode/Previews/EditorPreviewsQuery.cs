@@ -1,5 +1,4 @@
-using System.Collections.Generic;
-using System.Linq;
+using System.Threading.Tasks;
 using Inno.Editor.Interactions;
 
 namespace Inno.Editor.PlayMode;
@@ -8,9 +7,9 @@ namespace Inno.Editor.PlayMode;
     "play/previews",
     description = "Lists isolated scene preview sessions with their source, state and output."
 )]
-internal sealed class EditorPreviewsQuery(EditorPreviewModule previews) : EditorQuery<IReadOnlyList<EditorPreviewSnapshot>>
+internal sealed class EditorPreviewsQuery(EditorPreviewModule previews) : EditorAsyncQuery<EditorPreviewSnapshot[]>
 {
     /// <inheritdoc/>
-    protected override IReadOnlyList<EditorPreviewSnapshot> Capture(EditorQueryContext context)
-        => previews.Capture().Skip(context.offset).Take(context.count).ToArray();
+    protected override Task<EditorPreviewSnapshot[]> CaptureAsync(EditorQueryContext context)
+        => previews.CaptureAsync(context.offset, context.count);
 }

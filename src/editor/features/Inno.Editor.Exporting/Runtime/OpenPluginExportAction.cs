@@ -2,7 +2,7 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Exporting;
 
-[EditorAction("view/export-plugin", description = "Opens the plugin export dialog for packaging a plugin.")]
+[EditorAction("view/export-plugin", presentationOnly = true, description = "Opens the plugin export dialog for packaging a plugin.")]
 [EditorMenu(
     "view/export-plugin",
     ExportInteractionIDs.MAIN_MENU_AREA,

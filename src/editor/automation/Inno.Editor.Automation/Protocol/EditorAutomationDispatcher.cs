@@ -111,10 +111,10 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationRequest request,
         CancellationToken cancellationToken
     ) {
-        Task<EditorActionResult>? completion = null;
+        Task<EditorAutomationReply>? completion = null;
         EditorActionArtifact? payload = null;
         EditorAutomationResponse response = DispatchNow(request, ref completion, ref payload, cancellationToken);
-        return completion is null ? Task.FromResult(new EditorAutomationReply(response, payload)) : CompleteAsync(request, completion);
+        return completion ?? Task.FromResult(new EditorAutomationReply(response, payload));
     }
 
     internal EditorAutomationResponse DispatchActions(EditorAutomationRequest request)
@@ -126,8 +126,6 @@ public sealed class EditorAutomationDispatcher : IDisposable
     internal EditorAutomationResponse DispatchQueries(EditorAutomationRequest request)
         => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query));
 
-    internal EditorAutomationResponse DispatchQuery(EditorAutomationRequest request) => Query(request);
-
     internal EditorAutomationOperationDispatchResult DispatchExecute(
         EditorAutomationRequest request,
         CancellationToken cancellationToken
@@ -136,7 +134,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationReply reply = ExecutionReply(request, result);
         return new EditorAutomationOperationDispatchResult(
             reply.receipt,
-            request.operationID == Guid.Empty ? result.completion : null,
+            request.operationID == Guid.Empty && result.completion is { } task ? CompleteAsync(request, task) : null,
             reply.payload
         );
     }
@@ -161,12 +159,30 @@ public sealed class EditorAutomationDispatcher : IDisposable
     internal EditorAutomationResponse DispatchEvents(EditorAutomationRequest request)
         => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count));
 
+    internal EditorAutomationOperationDispatchResult DispatchQuery(EditorAutomationRequest request)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(request.offset);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(request.count, 1000);
+        EditorQueryResult result = m_interactions.CaptureQuery(
+            new EditorQueryRequest(
+                request.query,
+                ResolveTargets(request, null),
+                request.arguments?.GetRawText(),
+                request.offset,
+                request.count,
+                request.expectedGeneration == Guid.Empty ? null : request.expectedGeneration
+            )
+        );
+        return new(QueryReply(request, result), result.completion is { } pending ? CompleteQueryAsync(request, pending) : null);
+    }
+
     private EditorActionDescriptor[] DescribeActions(string? action = null)
-        => m_interactions.Describe(action).Where(item => !IsViewAction(item.action)).ToArray();
+        => m_interactions.Describe(action).Where(item => !item.presentationOnly).ToArray();
 
     private EditorAutomationResponse DispatchNow(
         EditorAutomationRequest request,
-        ref Task<EditorActionResult>? completion,
+        ref Task<EditorAutomationReply>? completion,
         ref EditorActionArtifact? payload,
         CancellationToken cancellationToken
     ) {
@@ -222,30 +238,22 @@ public sealed class EditorAutomationDispatcher : IDisposable
         }
     }
 
-    private EditorAutomationResponse Query(EditorAutomationRequest request)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(request.offset);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(request.count);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(request.count, 1000);
-        EditorQueryResult result = m_interactions.CaptureQuery(
-            new EditorQueryRequest(
-                request.query,
-                ResolveTargets(request, null),
-                request.arguments?.GetRawText(),
-                request.offset,
-                request.count,
-                request.expectedGeneration == Guid.Empty ? null : request.expectedGeneration
-            )
-        );
-        return result.succeeded
-               ? Reply(
-                   request,
-                   "Succeeded",
-                   string.Empty,
-                   EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
-               )
-               : Reply(request, result.status.ToString(), result.message);
-    }
+    private async Task<EditorAutomationReply> CompleteQueryAsync(
+        EditorAutomationRequest request,
+        Task<EditorQueryResult> pending
+    ) => new(QueryReply(request, await pending.ConfigureAwait(false)));
+
+    private EditorAutomationResponse QueryReply(
+        EditorAutomationRequest request,
+        EditorQueryResult result
+    ) => result.succeeded
+         ? Reply(
+             request,
+             "Succeeded",
+             string.Empty,
+             EditorAutomationProtocol.CaptureQueryResult(result.value, result.valueType!, m_sessionID)
+         )
+         : Reply(request, result.status.ToString(), result.message);
 
     private string ResolveArgumentContract(EditorAutomationRequest request)
     {
@@ -275,7 +283,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         Guid operationID,
         CancellationToken cancellationToken
     ) {
-        if (IsViewAction(request.action))
+        if (m_interactions.Describe(request.action).Any(item => item.presentationOnly))
         {
             return EditorActionResult.Failure(EditorActionStatus.NotFound, "Desktop view commands are not automation actions.");
         }
@@ -496,9 +504,6 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationReply reply = await completion.ConfigureAwait(false);
         return m_editorAutomationProtocol.ToInlineResponse(reply);
     }
-
-    // The view namespace is reserved for desktop presentation commands such as opening native dialogs.
-    private static bool IsViewAction(string action) => action.StartsWith("view/", StringComparison.Ordinal);
 
     private static void ValidateShape(EditorAutomationRequest request)
     {

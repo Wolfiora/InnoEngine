@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Inno.Editor.Interactions;
 using Inno.Scripting.Execution;
 using Inno.UI;
@@ -13,16 +14,16 @@ namespace Inno.Editor.PlayMode;
 internal sealed class UIElementsQuery(
     EditorPlayModeModule play,
     EditorPreviewModule previews
-) : EditorQuery<Guid, UIElementSnapshot[]>
+) : EditorAsyncQuery<Guid, UIElementSnapshot[]>
 {
     /// <inheritdoc/>
-    protected override UIElementSnapshot[] Capture(EditorQueryContext<Guid> context)
+    protected override async Task<UIElementSnapshot[]> CaptureAsync(EditorQueryContext<Guid> context)
     {
         Guid id = context.argument;
         string? json;
         if (id != Guid.Empty && play.world is { } world && world.active?.sessionID == id)
         {
-            json = world.ReadPage(ScriptExecutionPage.UIElements, context.offset, context.count);
+            json = await world.ReadPageAsync(ScriptExecutionPage.UIElements, context.offset, context.count).ConfigureAwait(false);
         }
         else
         {
@@ -34,7 +35,7 @@ internal sealed class UIElementsQuery(
                        ? elements
                        : throw Unavailable();
             }
-            json = worker.ReadPage(ScriptExecutionPage.UIElements, context.offset, context.count);
+            json = await worker.ReadPageAsync(ScriptExecutionPage.UIElements, context.offset, context.count).ConfigureAwait(false);
         }
         return json is null ? throw Unavailable() : JsonSerializer.Deserialize<UIElementSnapshot[]>(json)!;
     }

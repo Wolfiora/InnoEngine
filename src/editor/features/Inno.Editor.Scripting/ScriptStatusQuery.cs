@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Inno.Editor.Interactions;
 using Inno.Scripting.Compiler;
@@ -16,7 +17,10 @@ internal sealed class ScriptStatusQuery(EditorScripting scripting) : EditorQuery
             scripting.state.ToString(),
             scripting.progress,
             scripting.authoringProcessID,
-            ticket is null ? null : new ScriptRequest(ticket.requestID, ticket.state.ToString(), ticket.status, ticket.isCompleted),
+            ticket is null
+            ? null
+            : new ScriptRequest(ticket.requestID, ticket.state.ToString(), ticket.status, ticket.isCompleted, ticket.result?.buildID),
+            build?.buildID,
             build?.success,
             build?.diagnostics.Count ?? 0,
             build?.compiledAssemblyNames ?? [],
@@ -30,6 +34,7 @@ internal sealed record ScriptStatus(
     EditorScriptCompilationProgress progress,
     int? authoringProcessID,
     ScriptRequest? latestRequest,
+    Guid? buildID,
     bool? lastBuildSucceeded,
     int diagnosticCount,
     IReadOnlyList<string> compiled,
@@ -40,5 +45,6 @@ internal sealed record ScriptRequest(
     long requestID,
     string state,
     string status,
-    bool isCompleted
+    bool isCompleted,
+    Guid? buildID
 );

@@ -731,7 +731,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         }
 
         object? Next(string id)
-            => queries.CaptureQuery(new EditorQueryRequest(Assert.Single(queries.DescribeQueries(id)).query)).value;
+            => ReadQuery(queries, new EditorQueryRequest(Assert.Single(queries.DescribeQueries(id)).query));
     }
 
     [Fact]
@@ -803,7 +803,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.Equal("Runs the generation 1 lifecycle action.", retainedDescriptor.description);
         Assert.Equal(string.Empty, retainedParameters.description);
         Assert.Equal("Reads the generation 1 label.", retainedQuery.description);
-        Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
+        Assert.Equal("Generation 1", ReadQuery(queries, new EditorQueryRequest(retainedQuery.query)));
         var request = new EditorActionRequest(
             retainedDescriptor.action,
             area: retainedDescriptor.area,
@@ -824,7 +824,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.False(reload.ApplyPendingReload());
         AssertMenu(runtime, 1, enabled: false);
         Assert.True(client.Update(pendingEdit, request).succeeded);
-        Assert.Equal("Generation 1", queries.CaptureQuery(new EditorQueryRequest(retainedQuery.query)).value);
+        Assert.Equal("Generation 1", ReadQuery(queries, new EditorQueryRequest(retainedQuery.query)));
 
         WriteAction(2);
         ScriptCompilationResult replacement = m_fixture.CompilePending(reload);
@@ -843,7 +843,7 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         Assert.NotEqual(retainedQuery.generation, currentQuery.generation);
         Assert.Equal("Runs the generation 2 lifecycle action.", currentDescriptor.description);
         Assert.Equal("Reads the generation 2 label.", currentQuery.description);
-        Assert.Equal("Generation 2", queries.CaptureQuery(new EditorQueryRequest(currentQuery.query)).value);
+        Assert.Equal("Generation 2", ReadQuery(queries, new EditorQueryRequest(currentQuery.query)));
         AssertMenu(runtime, 2);
         var stale = new EditorQueryRequest(retainedQuery.query, expectedGeneration: retainedQuery.generation);
         Assert.Equal(EditorActionStatus.Conflict, queries.CaptureQuery(stale).status);

@@ -97,6 +97,9 @@ struct ElementInfo
     std::uint32_t id_length;
     std::uint32_t tag_length;
     std::uint32_t text_length;
+    std::uint32_t value_length;
+    std::uint8_t focused;
+    std::uint8_t hit;
     std::uint8_t visible;
     std::uint8_t enabled;
 };

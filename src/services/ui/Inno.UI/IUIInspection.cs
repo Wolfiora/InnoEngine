@@ -87,4 +87,34 @@ public sealed record UIElementSnapshot(
     float height,
     bool visible,
     bool enabled
-);
+) {
+    /// <summary>
+    /// Gets the current non-password form value.
+    /// </summary>
+    public string value { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Gets whether the document currently focuses this element.
+    /// </summary>
+    public bool focused { get; init; }
+
+    /// <summary>
+    /// Gets whether this element or a descendant receives a center hit within its own context.
+    /// </summary>
+    public bool hit { get; init; }
+
+    /// <summary>
+    /// Gets the projected horizontal position in game output pixels when the center receives pointer input.
+    /// </summary>
+    public float? inputX { get; init; }
+
+    /// <summary>
+    /// Gets the projected vertical position in game output pixels when the center receives pointer input.
+    /// </summary>
+    public float? inputY { get; init; }
+
+    /// <summary>
+    /// Gets the session layout revision. Restart paging if it changes.
+    /// </summary>
+    public long revision { get; init; }
+}

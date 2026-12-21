@@ -10,6 +10,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(INativeAssetBaker), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAssetEditor), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IAssetCommandProvider), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(AssetCommandParameter), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetCommand), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(AssetCommandResult), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IElementEditor), ScriptingApiScope.Editor)]

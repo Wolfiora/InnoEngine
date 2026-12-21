@@ -66,7 +66,12 @@ public sealed unsafe partial class RmlUiBackend
                     row.Height,
                     row.Visible != 0,
                     row.Enabled != 0
-                );
+                )
+                {
+                    value = Read(row.ValueLength),
+                    focused = row.Focused != 0,
+                    hit = row.Hit != 0
+                };
             }
             return page;
 

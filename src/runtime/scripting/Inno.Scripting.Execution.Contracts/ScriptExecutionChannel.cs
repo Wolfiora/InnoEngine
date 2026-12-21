@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,7 @@ public sealed class ScriptExecutionChannel
 {
     internal const int FRAME_LIMIT = 4 * 1024 * 1024;
     private const int PRESENTATION_LIMIT = 128;
+    private const int FAILURE_LIMIT = 4096;
 
     private readonly Stream m_input;
     private readonly Stream m_output;
@@ -106,6 +108,27 @@ public sealed class ScriptExecutionChannel
         m_receivePresentation = receive;
     }
 
+    /// <summary>
+    /// Reports a terminal worker failure before resource retirement can delay connection closure.
+    /// </summary>
+    /// <param name="reason">
+    /// The bounded diagnostic sent to the authenticated owner.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the terminal write.
+    /// </param>
+    /// <returns>
+    /// Completion of the final diagnostic frame.
+    /// </returns>
+    public ValueTask WriteFailureAsync(
+        string reason,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        byte[] bytes = Encoding.UTF8.GetBytes(reason.AsSpan(0, Math.Min(reason.Length, FAILURE_LIMIT / 3)).ToString());
+        return WriteFrameAsync(-PRESENTATION_LIMIT - bytes.Length, bytes, cancellationToken);
+    }
+
     internal async ValueTask<byte[]?> ReadAsync(
         int maximumLength,
         CancellationToken cancellationToken
@@ -167,6 +190,12 @@ public sealed class ScriptExecutionChannel
                 await m_input.ReadExactlyAsync(presentation, cancellationToken).ConfigureAwait(false);
                 receive(presentation);
                 continue;
+            }
+            if (length is < -PRESENTATION_LIMIT and >= -(PRESENTATION_LIMIT + FAILURE_LIMIT))
+            {
+                var failure = new byte[-length - PRESENTATION_LIMIT];
+                await m_input.ReadExactlyAsync(failure, cancellationToken).ConfigureAwait(false);
+                throw new InvalidDataException(Encoding.UTF8.GetString(failure));
             }
             ValidateLength(length, FRAME_LIMIT);
             return length;

@@ -16,6 +16,8 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneQueries
 {
+    internal long authoringRevision => authoring?.manifest?.revision ?? 0;
+
     internal AuthoringType? FindDeclaration(
         TypeRef reference,
         SceneObjectKind kind
@@ -102,6 +104,18 @@ public sealed partial class SceneQueries
             properties.ToDictionary(static property => property.inspection.name, StringComparer.Ordinal),
             null
         );
+    }
+
+    internal bool HasElementType(
+        Guid id,
+        bool system
+    ) {
+        var reference = new TypeRef(id);
+        if (m_workspace.types.TryResolve(reference, out Type? type))
+        {
+            return (system ? typeof(GameSystem) : typeof(GameBehavior)).IsAssignableFrom(type);
+        }
+        return FindDeclaration(reference, system ? SceneObjectKind.System : SceneObjectKind.Component) is not null;
     }
 
     internal static AuthoringType? FindDeclaration(

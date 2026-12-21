@@ -76,9 +76,11 @@ struct BGCS_INNO_RMLUI_API_ALIGN(8) bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Element
     uint32_t id_length;
     uint32_t tag_length;
     uint32_t text_length;
+    uint32_t value_length;
+    uint8_t focused;
+    uint8_t hit;
     uint8_t visible;
     uint8_t enabled;
-    uint8_t bgcs_padding_0[6];
 };
 #pragma pack(pop)
 #pragma pack(push, 1)

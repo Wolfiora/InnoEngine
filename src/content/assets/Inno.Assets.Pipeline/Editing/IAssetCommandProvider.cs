@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Inno.Assets.Pipeline;
@@ -10,7 +11,13 @@ public interface IAssetCommandProvider : IAssetEditor
     /// <summary>
     /// Gets commands with unique, stable identifiers for the editor's asset types.
     /// </summary>
-    IReadOnlyList<AssetCommand> commands { get; }
+    /// <param name="assetType">
+    /// One concrete type handled by this editor.
+    /// </param>
+    /// <returns>
+    /// The commands available for this type in the current generation.
+    /// </returns>
+    IReadOnlyList<AssetCommand> GetCommands(Type assetType);
 
     /// <summary>
     /// Runs a declared operation on the detached document without generating presentation controls.
@@ -30,7 +37,7 @@ public interface IAssetCommandProvider : IAssetEditor
     AssetCommandResult Execute(
         AssetEditorFrame context,
         string id,
-        string input
+        IReadOnlyDictionary<string, string> input
     );
 }
 
@@ -43,9 +50,27 @@ public interface IAssetCommandProvider : IAssetEditor
 /// <param name="description">
 /// Meaning and expected input of this operation.
 /// </param>
+/// <param name="parameters">
+/// Required arguments in invocation order.
+/// </param>
 public sealed record AssetCommand(
     string id,
-    string description
+    string description,
+    params AssetCommandParameter[] parameters
+);
+
+/// <summary>
+/// Describes one required command argument conveyed as invariant text.
+/// </summary>
+/// <param name="name">
+/// Unique argument name in this command.
+/// </param>
+/// <param name="kind">
+/// Expected representation, for example integer, number, boolean or text.
+/// </param>
+public sealed record AssetCommandParameter(
+    string name,
+    string kind
 );
 
 /// <summary>

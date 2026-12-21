@@ -8,6 +8,7 @@
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/Input.h>
 
@@ -523,6 +524,20 @@ Result Runtime::ReadElements(
                 row.height = element->GetOffsetHeight();
                 row.visible = element->IsVisible(true);
                 row.enabled = enabled;
+                row.focused = state->context->GetFocusElement() == element;
+                row.hit = 0;
+                if (row.visible && enabled && row.width > 0 && row.height > 0)
+                {
+                    const Rml::Vector2f center{row.left + row.width * 0.5f, row.top + row.height * 0.5f};
+                    for (auto* hit = state->context->GetElementAtPoint(center); hit; hit = hit->GetParentNode())
+                    {
+                        if (hit == element)
+                        {
+                            row.hit = 1;
+                            break;
+                        }
+                    }
+                }
                 auto append = [&](const Rml::String& value, std::uint32_t& length)
                 {
                     if (value.size() > string_capacity)
@@ -543,6 +558,11 @@ Result Runtime::ReadElements(
                     if (child && !append(child->GetText(), row.text_length))
                         return Result::BufferTooSmall;
                 }
+                row.value_length = 0;
+                if (auto* field = dynamic_cast<Rml::ElementFormControl*>(element);
+                    field && field->GetAttribute<Rml::String>("type", "") != "password" &&
+                    !append(field->GetValue(), row.value_length))
+                    return Result::BufferTooSmall;
                 if (++count == capacity)
                     return Result::Success;
             }

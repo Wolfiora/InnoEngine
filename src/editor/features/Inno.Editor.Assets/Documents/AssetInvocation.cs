@@ -30,8 +30,8 @@ internal sealed class AssetInvocation : ISerializable
     public string id { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the command-specific input text.
+    /// Gets or sets the values in the order returned by assets/commands.
     /// </summary>
     [SerializableProperty]
-    public string input { get; set; } = string.Empty;
+    public string[] arguments { get; set; } = [];
 }
