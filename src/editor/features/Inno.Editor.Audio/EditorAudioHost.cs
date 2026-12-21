@@ -346,12 +346,6 @@ public sealed class EditorAudioHost : IEditorAudioHost
     void IEditorAudioHost.ReleaseLocalPreview() => ReleasePreview();
 
     /// <inheritdoc/>
-    IAudioService? IEditorAudioHost.GetPreviewTransport(
-        RuntimeSession session,
-        AudioVoiceHandle voice
-    ) => OwnsPreview(session, voice) ? GetRuntime(session) : null;
-
-    /// <inheritdoc/>
     void IEditorAudioHost.StopMixerAudition(RuntimeSession session)
     {
         if (m_audition is not null)

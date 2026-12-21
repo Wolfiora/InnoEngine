@@ -705,13 +705,18 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             using Process previous = Process.GetProcessById(Assert.IsType<int>(session.processID));
             long revision = session.manifest!.revision;
             EditorActionDescriptor action = Assert.Single(actions.Describe("scripting/reload"));
-            Assert.True(actions.Execute(new EditorActionRequest(action.action, area: action.area)).succeeded);
+            EditorActionResult submitted = actions.Execute(new EditorActionRequest(action.action));
+            Assert.True(submitted.succeeded, submitted.message);
+            Assert.Equal("Queued", submitted.values["state"]);
             PumpEditorUntil(
                 m_fixture,
                 runtime,
                 () => scripting.state == EditorScriptCompilationState.Ready && !ReferenceEquals(initial, scripting.lastCompilation),
                 () => scripting.progress.status
             );
+            IScriptCompilationTicket ticket = Assert.IsAssignableFrom<IScriptCompilationTicket>(scripting.currentTicket);
+            Assert.Equal(submitted.values["requestID"], ticket.requestID.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(ScriptCompilationTicketState.Succeeded, ticket.state);
             ScriptCompilationResult reused = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
             Assert.True(reused.success, FormatDiagnostics(reused));
             Assert.Empty(reused.compiledAssemblyNames);

@@ -292,6 +292,14 @@ public sealed partial class CliWorkflowTests
             })
         );
         JsonElement initialOutput = await PreviewSnapshotAsync();
+        JsonElement modules = await owner.SendAsync(new
+        {
+            operation = "query",
+            query = "modules/list",
+            arguments = initialOutput.GetProperty("id")
+        });
+        Succeeded(modules);
+        Assert.NotEmpty(modules.GetProperty("data").EnumerateArray());
         ulong initialGeneration = initialOutput.GetProperty("outputGeneration").GetUInt64();
         Assert.NotEqual(0UL, initialGeneration);
         _ = await WaitForOutputReadyAsync(initialOutput, initialGeneration);
@@ -364,6 +372,14 @@ public sealed partial class CliWorkflowTests
         );
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/enter" }));
         JsonElement playData = await WaitForGameOutputAsync();
+        JsonElement elements = await owner.SendAsync(new
+        {
+            operation = "query",
+            query = "ui/elements",
+            arguments = playData.GetProperty("sessionID")
+        });
+        Succeeded(elements);
+        Assert.Equal(JsonValueKind.Array, elements.GetProperty("data").ValueKind);
         ulong playGeneration = playData.GetProperty("outputGeneration").GetUInt64();
         object[] playTargets = [Target(playData.GetProperty("scenes")[0])];
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/pause" }));

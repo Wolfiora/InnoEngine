@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
@@ -129,7 +131,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 message,
                 current?.cancellationRequested ?? false,
                 current?.canCancel ?? false,
-                current?.isApplying ?? false
+                isCompiling && current?.isApplying == true
             );
         }
     }
@@ -166,35 +168,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// <returns>
     /// A ticket for this request that succeeds only after publication of the accepted generation.
     /// </returns>
-    public IScriptCompilationTicket RequestCompilation()
-    {
-        var ticket = new ScriptCompilationTicket(++m_nextRequestID, "Script compilation is queued.");
-        ScriptReloadHost? manager = m_manager;
-        if (m_stopping)
-        {
-            ticket.MarkFailed(result: null, "Project scripting has stopped.");
-            return ticket;
-        }
-        if (!m_reloads.CanRequestReload(out string? reason))
-        {
-            ticket.MarkFailed(result: null, reason ?? "Stop Play Mode before requesting compilation.");
-            return ticket;
-        }
-
-        if (manager is null || manager.isFaulted)
-        {
-            ticket.MarkFailed(
-                result: null,
-                manager?.isFaulted == true ? "Generation retirement failed. Restart the host before requesting compilation." : "Project scripting is not available."
-            );
-            return ticket;
-        }
-
-        m_currentTicket?.MarkSuperseded();
-        m_currentTicket = ticket;
-        QueueReload(static value => value.RequestCompilation(), supersedeCurrentTicket: false);
-        return ticket;
-    }
+    public IScriptCompilationTicket RequestCompilation() => RequestCompilation(static manager => manager.RequestCompilation());
 
     /// <param name="operationID">
     /// The observed request identity; stale actions are ignored.
@@ -218,6 +192,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     internal bool canReload
         => isAvailable && m_manager is { isFaulted: false } && !hasActiveWork && m_reloads.CanRequestReload(out _);
+
+    internal int? authoringProcessID => m_authoring.processID;
 
     /// <summary>
     /// Initializes this feature when its owning runtime becomes active.
@@ -304,6 +280,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         if (m_manager?.isFaulted == true || m_playRetirement.IsFaulted)
         {
             Exception? failure = m_manager?.retirement.Exception ?? m_playRetirement.Exception ?? m_modules.generations.failure;
+            m_currentTicket?.MarkFailed(null, failure?.Message ?? "Script retirement failed.");
             if (failure is not null && m_activationFailure != failure.Message)
             {
                 m_activationFailure = failure.Message;
@@ -363,21 +340,21 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     /// </param>
     protected override void OnStop(EditorContext context) => DisposeManager();
 
-    internal void ReloadScripting()
+    internal EditorActionResult Reload(bool plugins)
     {
-        if (canReload)
+        IScriptCompilationTicket ticket = plugins
+                                          ? RequestCompilation(static manager => manager.ReloadPlugins())
+                                          : RequestCompilation(static manager => manager.ReloadScripting());
+        if (ticket.isCompleted)
         {
-            QueueReload(static manager => manager.ReloadScripting(), supersedeCurrentTicket: true);
-            m_waitForScriptExit = true;
+            return EditorActionResult.Failure(EditorActionStatus.Failed, ticket.status);
         }
-    }
-
-    internal void ReloadPlugins()
-    {
-        if (canReload)
+        if (!plugins) m_waitForScriptExit = true;
+        return EditorActionResult.SuccessWithValues(new Dictionary<string, string>
         {
-            QueueReload(static manager => manager.ReloadPlugins(), supersedeCurrentTicket: true);
-        }
+            ["requestID"] = ticket.requestID.ToString(CultureInfo.InvariantCulture),
+            ["state"] = ticket.state.ToString()
+        });
     }
 
     private bool workerUnavailable
@@ -386,6 +363,36 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private bool hasActiveWork
         => m_showCompilation || m_compilation is not null
            || m_liveProjection is not null || m_manager?.isCompiling == true;
+
+    private IScriptCompilationTicket RequestCompilation(Action<ScriptReloadHost> request)
+    {
+        var ticket = new ScriptCompilationTicket(++m_nextRequestID, "Script compilation is queued.");
+        ScriptReloadHost? manager = m_manager;
+        if (m_stopping)
+        {
+            ticket.MarkFailed(result: null, "Project scripting has stopped.");
+            return ticket;
+        }
+        if (!m_reloads.CanRequestReload(out string? reason))
+        {
+            ticket.MarkFailed(result: null, reason ?? "Stop Play Mode before requesting compilation.");
+            return ticket;
+        }
+
+        if (manager is null || manager.isFaulted)
+        {
+            ticket.MarkFailed(
+                result: null,
+                manager?.isFaulted == true ? "Generation retirement failed. Restart the host before requesting compilation." : "Project scripting is not available."
+            );
+            return ticket;
+        }
+
+        m_currentTicket?.MarkSuperseded();
+        m_currentTicket = ticket;
+        QueueReload(request);
+        return ticket;
+    }
 
     private void CompleteCompilation()
     {
@@ -604,18 +611,12 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         }
     }
 
-    private void QueueReload(
-        Action<ScriptReloadHost> request,
-        bool supersedeCurrentTicket
-    ) {
+    private void QueueReload(Action<ScriptReloadHost> request)
+    {
         ScriptReloadHost? manager = m_manager;
         if (manager is null)
         {
             return;
-        }
-        if (supersedeCurrentTicket)
-        {
-            m_currentTicket?.MarkSuperseded();
         }
         request(manager);
         m_hideCompilationOnNextUpdate = false;
@@ -705,7 +706,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             if (owner.m_refreshAuthoring && !owner.m_stopping)
             {
                 owner.m_refreshAuthoring = false;
-                owner.QueueReload(static manager => manager.RequestCompilation(), supersedeCurrentTicket: false);
+                owner.QueueReload(static manager => manager.RequestCompilation());
             }
         }
 

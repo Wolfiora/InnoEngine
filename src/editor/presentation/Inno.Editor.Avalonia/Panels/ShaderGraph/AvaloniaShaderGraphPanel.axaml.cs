@@ -427,14 +427,18 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         });
     }
 
-    private void QueueTargetAction(string action)
+    private void QueueDocumentAction(string action)
     {
         Guid document = m_document;
         m_enqueue(() =>
         {
-            if (TryResolve(document, out _, out _, out AssetFileEntry entry, out _))
+            if (TryResolve(document, out _, out _, out _, out _))
             {
-                Execute(new EditorActionRequest(action, [EditorObjectReference.Capture(entry)]));
+                Execute(
+                    action == EditorDocumentActionIDs.REVERT
+                    ? m_interactions.CreateRequest(action, new[] { document })
+                    : m_interactions.CreateRequest(action, document)
+                );
             }
         });
     }
@@ -724,7 +728,7 @@ internal sealed partial class AvaloniaShaderGraphPanel : UserControl, IDisposabl
         switch (args.Key)
         {
             case Key.S:
-                QueueTargetAction(ShaderActionIDs.SAVE);
+                QueueDocumentAction(EditorDocumentActionIDs.SAVE);
                 break;
             case Key.Z:
                 m_enqueue(() => Execute(new EditorActionRequest(shift ? "editor/redo" : "editor/undo")));

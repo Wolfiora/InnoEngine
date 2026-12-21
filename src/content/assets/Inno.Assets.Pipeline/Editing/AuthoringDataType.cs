@@ -28,7 +28,17 @@ public sealed record AuthoringDataType(
     bool editor,
     IReadOnlyList<AuthoringDataField> fields,
     bool hasEditor = false
-);
+) {
+    /// <summary>
+    /// Gets the operations declared by the current editor generation.
+    /// </summary>
+    public AssetCommand[] commands { get; init; } = [];
+
+    /// <summary>
+    /// Gets the worker generation that declared these operations.
+    /// </summary>
+    public long commandGeneration { get; init; }
+}
 
 /// <summary>
 /// Describes a field by its closed value shape and reference identity.

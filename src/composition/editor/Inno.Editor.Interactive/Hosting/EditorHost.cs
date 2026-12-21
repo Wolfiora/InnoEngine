@@ -718,6 +718,7 @@ internal sealed class EditorHost : ShellHost
         m_editorLayer = layer;
         m_resources.Register(() =>
         {
+            using IDisposable scope = activeProduct.EnterExecutionScope();
             if (overlayPushed)
             {
                 activeLayers.PopOverlay(layer);
@@ -787,7 +788,17 @@ internal sealed class EditorHost : ShellHost
         {
             return;
         }
-        m_shutdownStateSaved = m_editorLayer.PrepareShutdown();
+        using IDisposable scope = productSession.EnterExecutionScope();
+        try
+        {
+            m_shutdownStateSaved = m_editorLayer.PrepareShutdown();
+        }
+        catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+        {
+            // The layer is still attached. Its detach stage retries capture before releasing the workspace.
+            BootLog("Project editor state capture deferred until action clients retire.");
+            return;
+        }
         BootLog(
             m_shutdownStateSaved
             ? "Project editor state frozen and saved before shutdown."

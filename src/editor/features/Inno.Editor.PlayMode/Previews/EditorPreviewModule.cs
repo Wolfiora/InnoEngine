@@ -272,14 +272,14 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context) => Stop();
 
-    internal RuntimeSession GetSession(Guid id)
+    internal (RuntimeSession session, ScriptExecutionPreview? worker) GetSession(Guid id)
     {
         EnsureQueryOwner();
         if (!m_previews.TryGetValue(id, out Preview? preview) || !preview.published || preview.retiring || preview.session is null)
         {
             throw new ArgumentException("The requested preview session is no longer available.");
         }
-        return preview.session;
+        return (preview.session, preview.worker);
     }
 
     internal EditorActionResult Start(EditorActionContext<GameScene, EditorPreviewStart> context)

@@ -142,7 +142,7 @@ internal sealed class EditorLayer : Layer
             m_isShutdownPrepared = true;
             return true;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {
             if (m_diagnostics.PublishPersistenceFailure(exception))
             {

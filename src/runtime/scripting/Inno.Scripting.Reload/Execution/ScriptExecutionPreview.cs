@@ -72,6 +72,30 @@ public sealed class ScriptExecutionPreview : IDisposable
     }
 
     /// <summary>
+    /// Reads a detached inspection page between simulation frames.
+    /// </summary>
+    /// <param name="page">
+    /// World collection to inspect.
+    /// </param>
+    /// <param name="offset">
+    /// Number of rows to skip.
+    /// </param>
+    /// <param name="count">
+    /// Maximum number of rows to return.
+    /// </param>
+    /// <returns>
+    /// Bounded JSON or null when the requested information is unavailable.
+    /// </returns>
+    public string? ReadPage(
+        ScriptExecutionPage page,
+        int offset,
+        int count
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        return m_supervisor.ReadPageAsync(m_identity, page, offset, count, m_id).AsTask().GetAwaiter().GetResult();
+    }
+
+    /// <summary>
     /// Reads a serialized property from the object in this preview's identity domain.
     /// </summary>
     /// <param name="target">

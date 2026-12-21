@@ -87,14 +87,12 @@ internal sealed class AvaloniaViewportSession : EditorModule
         string viewportID,
         ulong generation,
         int width,
-        int height,
-        ulong? resourceEpoch = null,
-        ulong? sequence = null
+        int height
     ) {
         m_inputs.ReportOutput(viewportID, generation, width, height);
         if (playing)
         {
-            m_rendering.ReportPresentation(viewportID, generation, width, height, resourceEpoch, sequence);
+            m_rendering.ReportPresentation(viewportID, generation, width, height);
         }
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Audio;
-using Inno.Core.Events;
 using Inno.Editor.Interactions;
 using Inno.Runtime;
 
@@ -20,9 +19,8 @@ public sealed class AudioInspectionModule : EditorModule
     private RuntimeSession m_session = null!;
     private AudioClipPreview? m_preview;
     private bool m_active;
-    private Guid? m_client;
-    private Guid? m_mixerClient;
-    private EventHub? m_events;
+    private AudioAudition? m_owner;
+    private bool m_mixerActive;
 
     /// <summary>
     /// Gets whether the active Edit audio generation can accept an audition request.
@@ -43,7 +41,13 @@ public sealed class AudioInspectionModule : EditorModule
     public (AudioDeviceState device, AudioStatistics statistics, IReadOnlyList<AudioMixerBusState> buses)? CaptureMixerState()
         => m_active ? m_host.CaptureMixerState(m_session) : null;
 
-    internal AudioClipPreview? current => m_preview;
+    /// <summary>
+    /// Creates a view that releases only its own clip and mixer when closed.
+    /// </summary>
+    /// <returns>
+    /// An independent Inspector audition.
+    /// </returns>
+    public AudioAudition CreateAudition() => new(this);
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
@@ -52,12 +56,6 @@ public sealed class AudioInspectionModule : EditorModule
         m_assets = context.services.Get<AssetPipeline>();
         m_session = context.services.Get<RuntimeSession>();
         m_host = host;
-        m_events = context.services.Get<IEditorInteractionHost>().events.CreateHub();
-        m_events.Listen<EditorActionClientRetiringEvent>(message =>
-        {
-            if (m_client == message.clientID) ReleaseClip();
-            if (m_mixerClient == message.clientID) StopMixerAudition();
-        });
         m_active = true;
     }
 
@@ -69,6 +67,7 @@ public sealed class AudioInspectionModule : EditorModule
         if (m_preview is { isCurrent: false } or { state: AudioPlaybackState.Invalid or AudioPlaybackState.Completed })
         {
             ReleaseClip();
+            if (!m_mixerActive) m_owner = null;
         }
     }
 
@@ -76,75 +75,48 @@ public sealed class AudioInspectionModule : EditorModule
     protected override void OnStop(EditorContext context)
     {
         m_active = false;
-        m_events?.Dispose();
-        m_events = null;
-        ReleaseClip();
-        if (m_mixerClient is not null) StopMixerAudition();
+        if (m_owner is not null) Stop(m_owner);
         m_host?.audition?.Revoke();
     }
 
-    internal EditorActionResult StopClip(Guid client)
-    {
-        if (m_client != client)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "This client does not own the preview.");
-        }
-        ReleaseClip();
-        return EditorActionResult.Success();
-    }
+    internal AudioClipPreview? GetClip(AudioAudition owner) => m_owner == owner ? m_preview : null;
 
-    internal EditorActionResult Start(
-        Guid client,
+    internal bool Play(
+        AudioAudition owner,
         AssetPath path,
         bool mixer
     ) {
-        if (client == Guid.Empty)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Use a persistent action client for an audition.");
-        }
-        if (m_client is { } clipOwner && clipOwner != client || m_mixerClient is { } mixerOwner && mixerOwner != client)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Another client owns the audition.");
-        }
+        if (!canAudition || m_owner is not null && m_owner != owner) return false;
         if (mixer)
         {
-            if (!AuditionMixer(path))
+            if (!AuditionMixer(path)) return false;
+            m_mixerActive = true;
+        }
+        else
+        {
+            AudioClipPreview? clip = m_preview is { isCurrent: true } current && current.path == path ? current : OpenClip(path);
+            if (clip is null) return false;
+            if (!clip.Play())
             {
-                return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The saved mixer could not be auditioned.");
+                ReleaseClip();
+                if (!m_mixerActive) m_owner = null;
+                return false;
             }
-            m_mixerClient = client;
-            return EditorActionResult.Success();
         }
-        AudioClipPreview? clip = m_preview is { isCurrent: true } existing && existing.path == path ? existing : OpenClip(path);
-        if (clip is null || !clip.Play())
-        {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, clip?.playbackBlocker ?? "The clip could not start.");
-        }
-        m_client = client;
-        return EditorActionResult.Success();
+        m_owner = owner;
+        return true;
     }
 
-    internal EditorActionResult Control(
-        Guid client,
-        Func<AudioClipPreview, bool> control
-    ) {
-        if (m_client != client || m_preview is not { isCurrent: true } preview)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "No current preview belongs to this client.");
-        }
-        return control(preview)
-               ? EditorActionResult.Success()
-               : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The voice or decoder cannot perform this operation.");
-    }
-
-    internal EditorActionResult StopMixer(Guid client)
+    internal void Stop(AudioAudition owner)
     {
-        if (m_mixerClient != client)
+        if (m_owner != owner) return;
+        ReleaseClip();
+        if (m_mixerActive)
         {
-            return EditorActionResult.Failure(EditorActionStatus.Conflict, "This client does not own the mixer.");
+            m_host.StopMixerAudition(m_session);
+            m_mixerActive = false;
         }
-        StopMixerAudition();
-        return EditorActionResult.Success();
+        m_owner = null;
     }
 
     /// <summary>
@@ -161,15 +133,6 @@ public sealed class AudioInspectionModule : EditorModule
            && m_assets.TryGetInfo(path, out AssetInfo? info) && info is { status: AssetImportStatus.Imported }
            && m_assets.TryLoad(info.persistentID, out AudioMixerAsset? mixer) && mixer is { isMissing: false }
            && m_host.AuditionMixer(m_session, mixer);
-
-    /// <summary>
-    /// Retires the saved mixer audition when its Inspector selection closes.
-    /// </summary>
-    private void StopMixerAudition()
-    {
-        m_host?.StopMixerAudition(m_session);
-        m_mixerClient = null;
-    }
 
     private AudioClipPreview? OpenClip(AssetPath path)
     {
@@ -191,6 +154,6 @@ public sealed class AudioInspectionModule : EditorModule
     {
         m_preview?.Dispose();
         m_preview = null;
-        m_client = null;
+        if (!m_mixerActive) m_owner = null;
     }
 }

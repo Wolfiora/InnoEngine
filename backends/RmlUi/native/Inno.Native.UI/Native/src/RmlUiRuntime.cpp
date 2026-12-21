@@ -7,12 +7,14 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/Input.h>
 
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -169,7 +171,7 @@ struct RmlUiRuntimeState
         Rml::Context* context = nullptr;
         std::unique_ptr<Inno::UI::RmlUiAdapter::RmlUiRenderInterface> renderer;
         std::unique_ptr<Inno::UI::RmlUiAdapter::RmlUiEventListener> listener;
-        std::unordered_map<std::uint64_t, Rml::ElementDocument*> documents;
+        std::map<std::uint64_t, Rml::ElementDocument*> documents;
         std::unordered_map<Rml::ElementDocument*, std::uint64_t> document_ids;
         std::vector<QueuedEvent> events;
 
@@ -186,7 +188,7 @@ struct RmlUiRuntimeState
         }
     };
 
-    std::unordered_map<std::uint64_t, std::unique_ptr<ContextState>> contexts;
+    std::map<std::uint64_t, std::unique_ptr<ContextState>> contexts;
 
     ContextState* Find(std::uint64_t context) noexcept
     {
@@ -464,6 +466,88 @@ Result Runtime::ProcessMouseMove(
     if (!state)
         return Result::InvalidHandle;
     state->context->ProcessMouseMove(x, y, MapModifiers(modifiers));
+    return Result::Success;
+}
+
+Result Runtime::ReadElements(
+    std::int32_t offset,
+    ElementInfo* elements,
+    std::int32_t capacity,
+    std::uint8_t* strings,
+    std::uint32_t string_capacity,
+    std::int32_t& count
+) {
+    auto* runtime = GetRuntimeState(m_state);
+    if (!runtime || offset < 0 || !elements || capacity <= 0 || !strings)
+        return Result::InvalidArgument;
+
+    struct Node
+    {
+        Rml::Element* element;
+        std::int32_t parent;
+        bool enabled;
+    };
+    std::vector<Node> pending;
+    std::int32_t index = 0;
+    count = 0;
+    for (const auto& [context_id, state] : runtime->contexts)
+    {
+        const auto size = state->context->GetDimensions();
+        for (const auto& [document_id, document] : state->documents)
+        {
+            pending.push_back({document, -1, true});
+            while (!pending.empty())
+            {
+                const Node node = pending.back();
+                pending.pop_back();
+                auto* element = node.element;
+                const bool enabled = node.enabled && !element->HasAttribute("disabled") && !element->IsPseudoClassSet("disabled");
+                for (int i = element->GetNumChildren() - 1; i >= 0; --i)
+                {
+                    auto* child = element->GetChild(i);
+                    if (!dynamic_cast<Rml::ElementText*>(child))
+                        pending.push_back({child, index, enabled});
+                }
+                if (index++ < offset)
+                    continue;
+
+                ElementInfo& row = elements[count];
+                row.context = context_id;
+                row.document = document_id;
+                row.parent = node.parent;
+                row.viewport_width = size.x;
+                row.viewport_height = size.y;
+                row.left = element->GetAbsoluteLeft();
+                row.top = element->GetAbsoluteTop();
+                row.width = element->GetOffsetWidth();
+                row.height = element->GetOffsetHeight();
+                row.visible = element->IsVisible(true);
+                row.enabled = enabled;
+                auto append = [&](const Rml::String& value, std::uint32_t& length)
+                {
+                    if (value.size() > string_capacity)
+                        return false;
+                    const auto bytes = static_cast<std::uint32_t>(value.size());
+                    std::memcpy(strings, value.data(), bytes);
+                    strings += bytes;
+                    string_capacity -= bytes;
+                    length += bytes;
+                    return true;
+                };
+                row.id_length = row.tag_length = row.text_length = 0;
+                if (!append(element->GetId(), row.id_length) || !append(element->GetTagName(), row.tag_length))
+                    return Result::BufferTooSmall;
+                for (int i = 0; i < element->GetNumChildren(); ++i)
+                {
+                    auto* child = dynamic_cast<Rml::ElementText*>(element->GetChild(i));
+                    if (child && !append(child->GetText(), row.text_length))
+                        return Result::BufferTooSmall;
+                }
+                if (++count == capacity)
+                    return Result::Success;
+            }
+        }
+    }
     return Result::Success;
 }
 

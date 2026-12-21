@@ -282,41 +282,34 @@ public sealed class EditorAudioHostTests : IDisposable
         Assert.True(interactions.interactions.TryGetModule(out AudioInspectionModule? inspection));
         Assert.NotNull(inspection);
 
-        IEditorInteractionHost actions = interactions.interactions;
-        EditorActionRequest Start(AssetPath path) => actions.CreateRequest("audio/preview-start", path.ToString());
-        AudioPreviewState Read()
-            => Assert.IsType<AudioPreviewState>(
-                actions.CaptureQuery(new EditorQueryRequest("audio/preview-state")).value
-            );
-
-        using EditorActionClient inspector = actions.CreateClient();
-        using (EditorActionClient client = actions.CreateClient())
+        using AudioAudition inspector = inspection.CreateAudition();
+        using (AudioAudition client = inspection.CreateAudition())
         {
-            Assert.True(client.Execute(Start(first)).succeeded);
+            Assert.True(client.Play(first));
             Guid originalLease = worker.lease;
-            Assert.False(inspector.Execute(Start(second)).succeeded);
+            Assert.False(inspector.Play(second));
             Assert.Equal(AudioPlaybackState.Playing, worker.GetState(originalLease));
-            Assert.True(client.Execute(Start(second)).succeeded);
+            Assert.True(client.Play(second));
             Assert.Equal(AudioPlaybackState.Invalid, worker.GetState(originalLease));
-            Assert.Equal(AudioPlaybackState.Playing, Read().state);
+            Assert.Equal(AudioPlaybackState.Playing, client.state);
         }
         Assert.Equal(Guid.Empty, worker.lease);
 
-        Assert.True(inspector.Execute(Start(first)).succeeded);
+        Assert.True(inspector.Play(first));
         File.WriteAllText(source, "changed source");
         Assert.True(assets.Import(first));
         interactions.Update(new EditorFrame(0.016f, 0.016f, true));
-        Assert.Null(Read().path);
-        Assert.Equal(AudioPlaybackState.Invalid, Read().state);
+        Assert.Null(inspector.path);
+        Assert.Equal(AudioPlaybackState.Invalid, inspector.state);
 
-        Assert.True(inspector.Execute(Start(first)).succeeded);
+        Assert.True(inspector.Play(first));
         using (var playResources = new LifetimeScope())
         {
             host.SuspendEditAudio(playResources);
-            Assert.Equal(AudioPlaybackState.Invalid, Read().state);
-            Assert.False(inspector.Execute(Start(first)).succeeded);
+            Assert.Equal(AudioPlaybackState.Invalid, inspector.state);
+            Assert.False(inspector.Play(first));
         }
-        Assert.True(inspector.Execute(Start(first)).succeeded);
+        Assert.True(inspector.Play(first));
         interactions.Dispose();
         Assert.Equal(Guid.Empty, worker.lease);
         host.Dispose();

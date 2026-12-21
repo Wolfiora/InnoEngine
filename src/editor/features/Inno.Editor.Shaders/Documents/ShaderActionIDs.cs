@@ -81,16 +81,6 @@ public static class ShaderActionIDs
     public const string CREATE_ASSET = "shader/create-asset";
 
     /// <summary>
-    /// Saves an explicitly targeted, open Shader source outside reversible edit transactions.
-    /// </summary>
-    public const string SAVE = "shader/save";
-
-    /// <summary>
-    /// Restores an explicitly targeted Shader draft from its source through shared History.
-    /// </summary>
-    public const string RELOAD = "shader/reload";
-
-    /// <summary>
     /// Applies a versioned ShaderGraphEdit through shared History without saving its source.
     /// </summary>
     public const string EDIT_DRAFT = "shader/edit-draft";

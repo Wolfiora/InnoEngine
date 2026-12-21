@@ -400,7 +400,7 @@ internal sealed partial class AnimationWorkspace
         AvaloniaStateGraph? graph,
         bool pinned = false
     ) {
-        AnimationPreview playback = m_documents!.CreatePreview(m_document!.assetID);
+        var playback = new AnimationPreviewPlayback(asset);
         var previewValues = new Dictionary<Guid, AnimationParameter>();
         Button? parameters = null;
         AnimationPlaybackView? sample = null;
@@ -487,6 +487,7 @@ internal sealed partial class AnimationWorkspace
                 ReleasePlaybackInterest();
                 if (playback.isPlaying)
                 {
+                    playback.Advance();
                     current = playback.status;
                 }
             }

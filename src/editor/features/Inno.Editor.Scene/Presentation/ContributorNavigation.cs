@@ -16,13 +16,8 @@ internal sealed class ContributorNavigation(
     SceneQueries queries
 ) : IEditorSceneMode
 {
-    private Session? m_session;
-
     /// <inheritdoc/>
-    public IEditorSceneModeSession Open(EditorSceneModeContext context)
-        => m_session = new Session(rendering, queries, context);
-
-    internal bool FrameSelection() => m_session?.FrameSelection() == true;
+    public IEditorSceneModeSession Open(EditorSceneModeContext context) => new Session(rendering, queries, context);
 
     private sealed class Session(
         EditorRenderingModule rendering,
@@ -74,7 +69,8 @@ internal sealed class ContributorNavigation(
                     _ = m_keys.Add(input.key);
                     if (!input.repeat && input.key == KeyCode.F && input.modifiers == KeyModifier.None)
                     {
-                        return new EditorSceneInputResult(FrameSelection());
+                        m_frameSelection = true;
+                        return new EditorSceneInputResult(true);
                     }
                     break;
                 case EditorSceneInputPhase.KeyUp:
@@ -97,12 +93,6 @@ internal sealed class ContributorNavigation(
 
         /// <inheritdoc/>
         public void Dispose() {}
-
-        internal bool FrameSelection()
-        {
-            m_frameSelection = m_capabilities.HasFlag(EditorViewportNavigationCapabilities.FrameSelection);
-            return m_frameSelection;
-        }
 
         private EditorSceneInputResult BeginPointer(EditorSceneInput input)
         {

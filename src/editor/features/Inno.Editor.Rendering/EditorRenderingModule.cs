@@ -618,8 +618,7 @@ public sealed class EditorRenderingModule : EditorModule
                 pixelHeight,
                 output.isReady ? "Ready" : "Preparing",
                 string.Join(", ", accepted.Select(static value => value.registration.attribute.id)),
-                accepted,
-                output.generation
+                accepted
             );
             SetCompositionFailures(viewportID, failures);
             return true;
@@ -764,37 +763,19 @@ public sealed class EditorRenderingModule : EditorModule
     /// <param name="height">
     /// Presented pixel height.
     /// </param>
-    /// <param name="resourceEpoch">
-    /// The resource epoch of the visible worker frame, when available.
-    /// </param>
-    /// <param name="sequence">
-    /// The published sequence within this resource epoch.
-    /// </param>
     [ScriptingApiIgnore]
     public void ReportPresentation(
         string viewportID,
         ulong generation,
         int width,
-        int height,
-        ulong? resourceEpoch = null,
-        ulong? sequence = null
+        int height
     ) {
         if (generation == 0)
         {
             m_viewports.Remove(viewportID);
             return;
         }
-        m_viewports[viewportID] = new ViewportStatus(
-            viewportID,
-            "Ready",
-            "Play",
-            width,
-            height,
-            null,
-            generation,
-            resourceEpoch: resourceEpoch,
-            sequence: sequence
-        );
+        m_viewports[viewportID] = new ViewportStatus(viewportID, "Ready", "Play", width, height, null, generation);
     }
 
     /// <summary>
@@ -841,22 +822,6 @@ public sealed class EditorRenderingModule : EditorModule
             m_sceneModes[viewportID] = modeID;
         }
     }
-
-    /// <summary>
-    /// Returns the latest resident editor output for a viewport, excluding externally presented images.
-    /// </summary>
-    /// <param name="viewportID">
-    /// The viewport to inspect.
-    /// </param>
-    /// <returns>
-    /// The ready output, or null if no editor image is available.
-    /// </returns>
-    [ScriptingApiIgnore]
-    public EditorViewportOutput? GetOutput(string viewportID)
-        => m_viewports.TryGetValue(viewportID, out ViewportStatus? status)
-           && status is { outputGeneration: ulong generation, state: "Ready" }
-           ? new EditorViewportOutput(viewportID, generation, status.width, status.height, true)
-           : null;
 
     internal IEnumerable<ViewportStatus> viewports => m_viewports.Values;
 
@@ -1056,8 +1021,7 @@ public sealed class EditorRenderingModule : EditorModule
             context.pixelWidth,
             context.pixelHeight,
             error is not null ? "Unavailable" : output.isReady ? "Ready" : "Preparing",
-            view?.contributor ?? "Isolated document",
-            outputGeneration: image is null ? null : output.generation
+            view?.contributor ?? "Isolated document"
         );
         return image is not null;
     }
@@ -1069,8 +1033,7 @@ public sealed class EditorRenderingModule : EditorModule
         int pixelHeight,
         string state,
         string contributorIDs,
-        IReadOnlyList<AcceptedContribution>? contributions = null,
-        ulong? outputGeneration = null
+        IReadOnlyList<AcceptedContribution>? contributions = null
     ) {
         if (m_context is null)
         {
@@ -1082,8 +1045,7 @@ public sealed class EditorRenderingModule : EditorModule
             contributorIDs,
             pixelWidth,
             pixelHeight,
-            GetCompositionError(viewportID),
-            outputGeneration: outputGeneration
+            GetCompositionError(viewportID)
         );
         string groupKey = $"inno.rendering.viewport.{viewportID}";
         var groupID = new EditorStatisticGroupID(groupKey);

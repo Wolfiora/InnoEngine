@@ -40,36 +40,6 @@ public sealed class ShaderChecks : EditorModule
     public EditorShaderDraftCompilationSnapshot? Read(Guid id) => m_checks.GetValueOrDefault(id)?.result;
 
     /// <summary>
-    /// Submits the same preview render request as attached clients.
-    /// </summary>
-    /// <param name="client">
-    /// The client that started the check.
-    /// </param>
-    /// <param name="id">
-    /// Check identity.
-    /// </param>
-    /// <param name="width">
-    /// Width in device pixels.
-    /// </param>
-    /// <param name="height">
-    /// Height in device pixels.
-    /// </param>
-    /// <returns>
-    /// The render request result.
-    /// </returns>
-    public EditorActionResult RenderPreview(
-        EditorActionClient client,
-        Guid id,
-        int width,
-        int height
-    ) => client.Execute(
-        m_interactions.CreateRequest(
-            "shader/preview-render",
-            new ShaderPreviewSize { checkID = id, width = width, height = height }
-        )
-    );
-
-    /// <summary>
     /// Draws a checked preview into the caller's active presentation surface.
     /// </summary>
     /// <param name="id">
@@ -86,6 +56,84 @@ public sealed class ShaderChecks : EditorModule
         {
             m_previews?.Draw(check.handle, size);
         }
+    }
+
+    /// <summary>
+    /// Prepares the current Inspector check for display.
+    /// </summary>
+    /// <param name="client">
+    /// Client that requested the check.
+    /// </param>
+    /// <param name="id">
+    /// Check identity.
+    /// </param>
+    /// <returns>
+    /// Availability of the preview.
+    /// </returns>
+    public EditorActionResult PreparePreview(
+        EditorActionClient client,
+        Guid id
+    ) {
+        Check check = Get(id);
+        if (check.client != client.id || m_previews is null || check.result?.artifact is not { } artifact
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+            || !assets.pipeline.TryLoad(check.asset, out ShaderAsset? shader) || shader is null || shader.isMissing
+        ) {
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Preview requires a compiled draft and imported shader.");
+        }
+        check.definition = m_compiler!.ReadDefinition(artifact);
+        check.material = new MaterialAsset { shader = shader };
+        return EditorActionResult.Success();
+    }
+
+    /// <summary>
+    /// Renders the active Inspector preview into its owned surface.
+    /// </summary>
+    /// <param name="client">
+    /// Client that requested the check.
+    /// </param>
+    /// <param name="id">
+    /// Check identity.
+    /// </param>
+    /// <param name="width">
+    /// Width in pixels.
+    /// </param>
+    /// <param name="height">
+    /// Height in pixels.
+    /// </param>
+    /// <returns>
+    /// The render submission result.
+    /// </returns>
+    public (bool succeeded, string message) RenderPreview(
+        EditorActionClient client,
+        Guid id,
+        int width,
+        int height
+    ) {
+        Check check = Get(id);
+        if (check.client != client.id || check.material is null || check.definition is null || check.result?.artifact is not { } artifact
+            || width is < 1 or > 2048 || height is < 1 or > 2048
+        ) {
+            return (false, "Start a preview and supply a valid size up to 2048.");
+        }
+        var preview = new ShaderPreviewContext(
+            new RenderPersistentResourceID(check.resource),
+            check.material,
+            artifact,
+            check.definition,
+            check.reporter,
+            width,
+            height
+        );
+        bool ready = m_providers.TryRender(preview, m_previews!, out EditorPreviewHandle handle, out string? reason);
+        check.handle = ready ? handle : default;
+        string message = reason ?? string.Join(
+            "\n",
+            check.diagnostics.Capture()
+                .SelectMany(report => report.diagnostics)
+                .Select(item => item.message)
+        );
+        return (reason is null, message);
     }
 
     /// <inheritdoc/>
@@ -142,7 +190,8 @@ public sealed class ShaderChecks : EditorModule
         {
             return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Shader checks require an action client.");
         }
-        if (m_compiler is null || m_checks.Count >= 32)
+        Check? previous = m_checks.Values.FirstOrDefault(item => item.client == client);
+        if (m_compiler is null || previous is null && m_checks.Count >= 32)
         {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "No shader compiler or free check slot is available.");
         }
@@ -155,6 +204,7 @@ public sealed class ShaderChecks : EditorModule
         try
         {
             Compile(check);
+            if (previous is not null) Release(previous);
             m_checks.Add(check.id, check);
         }
         catch
@@ -169,64 +219,6 @@ public sealed class ShaderChecks : EditorModule
         => m_checks.TryGetValue(id, out Check? check) && m_documents.IsCurrent(check.asset, check.snapshot.token)
            ? check
            : throw new ArgumentException("The shader check is unavailable or stale.");
-
-    internal EditorActionResult Preview(
-        Guid client,
-        Guid id
-    ) {
-        Check check = Get(id);
-        if (check.client != client || m_previews is null || check.result?.artifact is not { } artifact
-            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
-            || !assets.pipeline.TryLoad(check.asset, out ShaderAsset? shader) || shader is null || shader.isMissing
-        ) {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Preview requires a compiled draft and imported shader.");
-        }
-        check.definition = m_compiler!.ReadDefinition(artifact);
-        check.material = new MaterialAsset { shader = shader };
-        return EditorActionResult.Success();
-    }
-
-    internal EditorActionResult Render(
-        Guid client,
-        ShaderPreviewSize size
-    ) {
-        Check check = Get(size.checkID);
-        if (check.client != client || check.material is null || check.definition is null || check.result?.artifact is not { } artifact
-            || size.width is < 1 or > 2048 || size.height is < 1 or > 2048
-        ) {
-            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Start a preview and supply a valid size up to 2048.");
-        }
-        var preview = new ShaderPreviewContext(
-            new RenderPersistentResourceID(check.resource),
-            check.material,
-            artifact,
-            check.definition,
-            check.reporter,
-            size.width,
-            size.height
-        );
-        bool ready = m_providers.TryRender(preview, m_previews!, out EditorPreviewHandle handle, out string? reason);
-        check.handle = ready ? handle : default;
-        check.message = reason ?? string.Join(
-            "\n",
-            check.diagnostics.Capture()
-                .SelectMany(report => report.diagnostics)
-                .Select(item => item.message)
-        );
-        return reason is null ? EditorActionResult.Success() : EditorActionResult.Failure(EditorActionStatus.Unavailable, reason);
-    }
-
-    internal EditorActionResult Stop(
-        Guid client,
-        Guid id
-    ) {
-        if (!m_checks.TryGetValue(id, out Check? check) || check.client != client)
-        {
-            return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "The check is not owned by this client.");
-        }
-        Release(check);
-        return EditorActionResult.Success();
-    }
 
     private void Compile(Check check)
         => check.result = m_compiler!.RequestDraft(check.id, check.graph, check.snapshot.revision, RenderShaderVariant.empty);
@@ -265,7 +257,6 @@ public sealed class ShaderChecks : EditorModule
         internal EditorPreviewHandle handle;
         internal ShaderDefinition? definition;
         internal MaterialAsset? material;
-        internal string message = string.Empty;
 
         internal Check(
             Guid client,

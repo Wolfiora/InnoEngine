@@ -806,6 +806,19 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         inspectionTarget: target
     ).ConfigureAwait(false)).sceneInspection;
 
+    internal async ValueTask<string?> ReadPageAsync(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionPage page,
+        int offset,
+        int count,
+        Guid previewID = default
+    ) => (await ExchangeWorldAsync(
+        identity,
+        ScriptExecutionWorldCommand.ReadPage,
+        input: m_frames.CreatePageRequest(page, offset, count),
+        previewID: previewID
+    ).ConfigureAwait(false)).json;
+
     internal async ValueTask<string?> ReadPropertyAsync(
         ScriptExecutionIdentity identity,
         Guid target,
@@ -818,7 +831,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldCommand.ReadProperty,
             input: request,
             previewID: previewID
-        ).ConfigureAwait(false)).property;
+        ).ConfigureAwait(false)).json;
     }
 
     internal async ValueTask<(ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image)> RenderDocumentAsync(
@@ -835,21 +848,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             throw new InvalidOperationException("The document generation is no longer available.");
         }
         return (reply.metadata, reply.output);
-    }
-
-    internal async ValueTask<ScriptExecutionRenderedFrame?> CaptureViewportAsync(
-        ScriptExecutionIdentity identity,
-        bool scene,
-        (int width, int height) size,
-        CancellationToken cancellationToken
-    ) {
-        WorldReply reply = await ExchangeWorldAsync(
-            identity,
-            scene ? ScriptExecutionWorldCommand.CaptureScene : ScriptExecutionWorldCommand.CaptureGame,
-            size: size,
-            cancellationToken: cancellationToken
-        ).ConfigureAwait(false);
-        return reply.admitted ? reply.output : null;
     }
 
     internal async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
@@ -1131,8 +1129,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = command is ScriptExecutionWorldCommand.SceneEdit
                                                  or ScriptExecutionWorldCommand.ReadHierarchy
-                                                 or ScriptExecutionWorldCommand.CaptureGame
-                                                 or ScriptExecutionWorldCommand.CaptureScene
                                                  ? new CancellationTokenSource()
                                                  : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
@@ -1150,7 +1146,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             ScriptExecutionWorldState? state = null;
             ScriptExecutionRenderedFrame? output = null;
             ReadOnlyMemory<byte> metadata = default;
-            string? property = null;
+            string? json = null;
             ReadOnlyMemory<byte>? audition = null;
             ReadOnlyMemory<byte>? sceneEdit = null;
             ScriptExecutionHierarchy? hierarchy = null;
@@ -1181,16 +1177,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.RenderDocument:
                     (metadata, output) = await m_frames.RenderDocumentAsync(active.channel!, identity, document!, exchange.Token)
                         .ConfigureAwait(false);
-                    break;
-                case ScriptExecutionWorldCommand.CaptureGame:
-                case ScriptExecutionWorldCommand.CaptureScene:
-                    output = await m_frames.CaptureViewportAsync(
-                        active.channel!,
-                        identity,
-                        command == ScriptExecutionWorldCommand.CaptureScene,
-                        size,
-                        exchange.Token
-                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderPreview:
                     output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);
@@ -1259,8 +1245,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         exchange.Token
                     ).ConfigureAwait(false);
                     break;
+                case ScriptExecutionWorldCommand.ReadPage:
                 case ScriptExecutionWorldCommand.ReadProperty:
-                    property = await m_frames.ReadPropertyAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
+                    json = await m_frames.ReadJsonAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
                     break;
                 default:
                     throw new InvalidOperationException("The world operation requires a published execution worker.");
@@ -1281,7 +1268,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 captured,
                 state,
                 output,
-                property,
+                json,
                 audition,
                 sceneEdit,
                 sceneEdited,
@@ -1360,7 +1347,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionSceneSet? scenes,
         ScriptExecutionWorldState? state,
         ScriptExecutionRenderedFrame? output,
-        string? property,
+        string? json,
         ReadOnlyMemory<byte>? audition,
         ReadOnlyMemory<byte>? sceneEdit,
         bool sceneEdited,

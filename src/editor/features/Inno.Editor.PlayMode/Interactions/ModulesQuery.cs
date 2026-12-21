@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using Inno.Editor.Interactions;
 using Inno.Runtime;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.PlayMode;
 
@@ -14,7 +16,24 @@ internal sealed class ModulesQuery(
 {
     /// <inheritdoc/>
     protected override IReadOnlyList<EditorModuleInfo> Capture(EditorQueryContext<string> context)
-        => Read(context.argument).Skip(context.offset).Take(context.count).ToArray();
+    {
+        if (Guid.TryParse(context.argument, out Guid id) && id != Guid.Empty)
+        {
+            if (editor.services.TryGet(out EditorPlayModeLoop? play) && play.sessionID == id)
+            {
+                return play.DescribeModules().Skip(context.offset).Take(context.count).ToArray();
+            }
+            var (session, worker) = previews.GetSession(id);
+            if (worker is not null)
+            {
+                string json = worker.ReadPage(ScriptExecutionPage.Modules, context.offset, context.count)
+                              ?? throw new InvalidOperationException("Preview module inspection is unavailable.");
+                return JsonSerializer.Deserialize<EditorModuleInfo[]>(json)!;
+            }
+            return Describe(session).Skip(context.offset).Take(context.count).ToArray();
+        }
+        return Read(context.argument).Skip(context.offset).Take(context.count).ToArray();
+    }
 
     private IEnumerable<EditorModuleInfo> Read(string scope)
     {
@@ -22,24 +41,12 @@ internal sealed class ModulesQuery(
         {
             return editor.services.Get<IEditorInteractionHost>().DescribeModules();
         }
-        RuntimeSession session;
-        if (scope == "edit")
-        {
-            session = editor.services.Get<RuntimeSession>();
-        }
-        else if (Guid.TryParse(scope, out Guid id) && id != Guid.Empty)
-        {
-            if (editor.services.TryGet(out EditorPlayModeLoop? play) && play.sessionID == id)
-            {
-                return play.DescribeModules();
-            }
-            session = previews.GetSession(id);
-        }
-        else
-        {
-            throw new ArgumentException("Specify editor, edit, a Play session ID or a preview ID.");
-        }
-        return session.DescribeModules().Select(row => new EditorModuleInfo(
+        if (scope == "edit") return Describe(editor.services.Get<RuntimeSession>());
+        throw new ArgumentException("Specify editor, edit, a Play session ID or a preview ID.");
+    }
+
+    private static IEnumerable<EditorModuleInfo> Describe(RuntimeSession session)
+        => session.DescribeModules().Select(row => new EditorModuleInfo(
             row.id,
             row.name,
             row.typeName,
@@ -51,5 +58,4 @@ internal sealed class ModulesQuery(
             row.dependencies,
             row.isModule
         ));
-    }
 }

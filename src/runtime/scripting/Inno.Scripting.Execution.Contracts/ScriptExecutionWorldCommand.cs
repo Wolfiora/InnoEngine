@@ -30,6 +30,10 @@ public enum ScriptExecutionWorldCommand
     /// </summary>
     ReadProperty,
     /// <summary>
+    /// Reads one detached page without ticking the addressed world.
+    /// </summary>
+    ReadPage,
+    /// <summary>
     /// Restores an independent preview in the current generation.
     /// </summary>
     OpenPreview,
@@ -72,13 +76,5 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Renders a detached authoring snapshot without ticking a simulation.
     /// </summary>
-    RenderDocument,
-    /// <summary>
-    /// Reads the current Game output without advancing the world.
-    /// </summary>
-    CaptureGame,
-    /// <summary>
-    /// Reads the current Scene output without advancing the world.
-    /// </summary>
-    CaptureScene
+    RenderDocument
 }

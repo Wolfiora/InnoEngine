@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Adapter.Presentation;
@@ -430,6 +431,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     case ScriptExecutionWorldCommand.ReadState:
                         ReplyState(ReadWorldState(preview.session));
                         break;
+                    case ScriptExecutionWorldCommand.ReadPage:
+                        ReplyPage(preview.session, operation.input);
+                        break;
                     case ScriptExecutionWorldCommand.ReadProperty:
                         ReplyProperty(preview.session, operation.input);
                         break;
@@ -481,13 +485,39 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 ).AsTask().GetAwaiter().GetResult();
             }
 
+            void ReplyPage(
+                RuntimeSession session,
+                ReadOnlyMemory<byte> request
+            ) {
+                (ScriptExecutionPage page, int offset, int count) = m_frames.DecodePageRequest(request);
+                string? json = null;
+                try
+                {
+                    if (page == ScriptExecutionPage.Modules)
+                    {
+                        json = JsonSerializer.Serialize(session.DescribeModules().Skip(offset).Take(count).ToArray());
+                    }
+                    else if (session.modules.TryGet(out IUIInspection? inspection)
+                             && inspection.ReadElements(offset, count) is { } elements
+                    ) {
+                        json = JsonSerializer.Serialize(elements);
+                    }
+                }
+                catch (Exception error) when (error is InvalidOperationException or ArgumentException or JsonException)
+                {
+                    // A failed inspection must not retire the running world.
+                    json = null;
+                }
+                m_frames.ReplyWithJsonAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
+            }
+
             void ReplyProperty(
                 RuntimeSession session,
                 ReadOnlyMemory<byte> request
             ) {
                 (Guid target, string name) = m_frames.DecodePropertyRequest(request);
                 string? json = ReadProperty(host, session, target, name);
-                m_frames.ReplyToPropertyAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
+                m_frames.ReplyWithJsonAsync(channel, json, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
             void Tick(
@@ -811,19 +841,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RenderDocument(request.input, request.size);
                         continue;
                     }
-                    if (request.command is ScriptExecutionWorldCommand.CaptureGame or ScriptExecutionWorldCommand.CaptureScene)
-                    {
-                        ScriptExecutionRenderedFrame? captured = rendering?.CaptureViewport(
-                            request.command == ScriptExecutionWorldCommand.CaptureScene,
-                            request.size,
-                            cancellationToken
-                        );
-                        m_frames.ReplyWithOutputAsync(channel, captured, null, changed: false, cancellationToken)
-                            .AsTask()
-                            .GetAwaiter()
-                            .GetResult();
-                        continue;
-                    }
                     if (request.command == ScriptExecutionWorldCommand.RenderPreview)
                     {
                         throw new InvalidDataException("Rendering a preview requires an addressed world.");
@@ -836,6 +853,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (request.command == ScriptExecutionWorldCommand.ReadState)
                     {
                         ReplyState(ReadWorldState(world, clockStopped: !running));
+                        continue;
+                    }
+                    if (request.command == ScriptExecutionWorldCommand.ReadPage)
+                    {
+                        ReplyPage(world, request.input);
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadProperty)

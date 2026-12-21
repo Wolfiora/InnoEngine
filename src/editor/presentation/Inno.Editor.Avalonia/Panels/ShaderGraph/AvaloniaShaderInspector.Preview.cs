@@ -13,7 +13,7 @@ internal sealed partial class AvaloniaShaderInspector
     private void PreparePreview()
     {
         PreviewSection.IsVisible = true;
-        EditorActionResult result = m_checkClient!.Execute(m_interactions.CreateRequest("shader/preview-start", m_checkOwner));
+        EditorActionResult result = m_checkedCompiler!.PreparePreview(m_checkClient!, m_checkOwner);
         m_previewActive = result.succeeded;
         PreviewPlaceholder.IsVisible = !result.succeeded;
         PreviewPlaceholder.Text = result.message;
@@ -28,13 +28,13 @@ internal sealed partial class AvaloniaShaderInspector
             return;
         }
         double scale = root.RenderScaling;
-        EditorActionResult result = compiler.RenderPreview(
+        (bool succeeded, string message) = compiler.RenderPreview(
             m_checkClient!,
             m_checkOwner,
             Math.Clamp((int)Math.Ceiling(m_preview.Bounds.Width * scale), 1, 2048),
             Math.Clamp((int)Math.Ceiling(m_preview.Bounds.Height * scale), 1, 2048)
         );
-        if (result.succeeded)
+        if (succeeded)
         {
             m_preview.DrawPreview(size => compiler.Draw(m_checkOwner, size));
         }
@@ -42,8 +42,8 @@ internal sealed partial class AvaloniaShaderInspector
         {
             ReleasePreviewTarget();
         }
-        PreviewStatus.Text = result.message;
-        PreviewStatus.IsVisible = result.message.Length > 0;
+        PreviewStatus.Text = message;
+        PreviewStatus.IsVisible = message.Length > 0;
     }
 
     private void ClearPreview()

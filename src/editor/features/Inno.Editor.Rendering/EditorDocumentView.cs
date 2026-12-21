@@ -115,49 +115,6 @@ public sealed class EditorDocumentView
         return JsonSerializer.SerializeToUtf8Bytes(m_snapshot, m_json);
     }
 
-    /// <summary>
-    /// Resolves a point using the hit regions supplied with this exact document frame.
-    /// </summary>
-    /// <param name="x">
-    /// Normalized horizontal coordinate.
-    /// </param>
-    /// <param name="y">
-    /// Normalized vertical coordinate.
-    /// </param>
-    /// <param name="target">
-    /// Persistent object ID, or null for empty space.
-    /// </param>
-    /// <returns>
-    /// True when the contributor supplies hit regions.
-    /// </returns>
-    public bool TryPick(
-        float x,
-        float y,
-        out Guid? target
-    ) {
-        target = null;
-        if (m_snapshot.regions is not { } regions)
-        {
-            return false;
-        }
-        for (int index = regions.Length - 1; index >= 0; index--)
-        {
-            Hit hit = regions[index];
-            var region = new EditorViewportPickRegion(default, hit.left, hit.top, hit.right, hit.bottom)
-            {
-                sampleOrigin = hit.origin,
-                sampleHorizontal = hit.horizontal,
-                sampleVertical = hit.vertical
-            };
-            if (region.Contains(x, y))
-            {
-                target = hit.id;
-                break;
-            }
-        }
-        return true;
-    }
-
     internal string? requestedMode => m_snapshot.requestedMode;
 
     internal string? contributor
@@ -244,6 +201,34 @@ public sealed class EditorDocumentView
         {
             frame.Line(line.start, line.end);
         }
+    }
+
+    internal bool TryPick(
+        float x,
+        float y,
+        out Guid? target
+    ) {
+        target = null;
+        if (m_snapshot.regions is not { } regions)
+        {
+            return false;
+        }
+        for (int index = regions.Length - 1; index >= 0; index--)
+        {
+            Hit hit = regions[index];
+            var region = new EditorViewportPickRegion(default, hit.left, hit.top, hit.right, hit.bottom)
+            {
+                sampleOrigin = hit.origin,
+                sampleHorizontal = hit.horizontal,
+                sampleVertical = hit.vertical
+            };
+            if (region.Contains(x, y))
+            {
+                target = hit.id;
+                break;
+            }
+        }
+        return true;
     }
 
     private sealed class Snapshot

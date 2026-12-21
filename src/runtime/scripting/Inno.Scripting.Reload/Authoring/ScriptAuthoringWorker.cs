@@ -221,7 +221,21 @@ public sealed class ScriptAuthoringWorker
                 AssetEditorPage page;
                 if (editor.section is null)
                 {
-                    page = m_assetEditors[editor.typeID].Edit(new AssetEditorFrame(editor, scope));
+                    IAssetEditor provider = m_assetEditors[editor.typeID];
+                    var view = new AssetEditorFrame(editor, scope);
+                    if (editor.input.command is { } id)
+                    {
+                        if (provider is not IAssetCommandProvider commands || !commands.commands.Any(item => item.id == id))
+                        {
+                            throw new InvalidDataException("The asset command is no longer declared.");
+                        }
+                        AssetCommandResult result = commands.Execute(view, id, editor.input.value);
+                        page = new AssetEditorPage([], result.replacement) { output = result.output };
+                    }
+                    else
+                    {
+                        page = provider.Edit(view);
+                    }
                 }
                 else
                 {
@@ -563,6 +577,12 @@ public sealed class ScriptAuthoringWorker
             }
             if (instance is IAssetEditor editor)
             {
+                if (editor is IAssetCommandProvider provider
+                    && (provider.commands.Any(item => string.IsNullOrWhiteSpace(item.id) || string.IsNullOrWhiteSpace(item.description))
+                        || provider.commands.DistinctBy(item => item.id).Count() != provider.commands.Count)
+                ) {
+                    throw new InvalidDataException("Asset commands require unique identifiers and descriptions.");
+                }
                 foreach (Type target in editor.assetTypes)
                 {
                     if (!typeof(AssetObject).IsAssignableFrom(target) || target.IsAbstract)
@@ -675,7 +695,12 @@ public sealed class ScriptAuthoringWorker
             actions,
             queries,
             m_contributors.Values.Select(static item => item.descriptor).ToArray(),
-            dataTypes.Select(item => item with { hasEditor = m_assetEditors.ContainsKey(item.id) }).ToArray(),
+            dataTypes.Select(item => item with
+            {
+                hasEditor = m_assetEditors.ContainsKey(item.id),
+                commandGeneration = revision,
+                commands = m_assetEditors.GetValueOrDefault(item.id) is IAssetCommandProvider provider ? provider.commands.ToArray() : []
+            }).ToArray(),
             editorSettings,
             templates
         );

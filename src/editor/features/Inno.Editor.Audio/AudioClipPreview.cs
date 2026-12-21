@@ -120,16 +120,6 @@ internal sealed class AudioClipPreview : IDisposable
 
     internal AssetPath path => m_import.assetPath;
 
-    internal bool canControl => audition is null && m_host.GetPreviewTransport(m_session, m_voice) is not null;
-
-    internal bool Pause() => m_host.GetPreviewTransport(m_session, m_voice)?.Pause(m_voice) == true;
-
-    internal bool Resume() => m_host.GetPreviewTransport(m_session, m_voice)?.Resume(m_voice) == true;
-
-    internal bool Seek(double seconds)
-        => double.IsFinite(seconds) && seconds >= 0 && seconds <= metadata.duration.TotalSeconds
-           && m_host.GetPreviewTransport(m_session, m_voice)?.Seek(m_voice, TimeSpan.FromSeconds(seconds)) == true;
-
     internal void Update()
     {
         long revision = m_assets.revision;

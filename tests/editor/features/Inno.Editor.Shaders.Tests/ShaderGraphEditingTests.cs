@@ -138,7 +138,9 @@ public sealed class ShaderGraphEditingTests : ShaderEditorFixture
         Assert.True(m_runtime.interactions.history.Redo().succeeded);
         Assert.Equal(tint, documents.ReadColorDefault(documents.Read(source).document, colorNode));
 
-        Assert.True(m_runtime.interactions.For("panel/rendering.shader-editor", entry).Execute(ShaderActionIDs.SAVE).succeeded);
+        Assert.True(
+            m_runtime.interactions.Execute(m_runtime.interactions.CreateRequest(EditorDocumentActionIDs.SAVE, source.documentID)).succeeded
+        );
         Assert.True(m_runtime.interactions.documents.Close(source.documentID, EditorDocumentCloseMode.Discard));
         SelectAndOpen(entry);
         GraphDocument reopened = documents.Read(documents.Open(entry)).document;

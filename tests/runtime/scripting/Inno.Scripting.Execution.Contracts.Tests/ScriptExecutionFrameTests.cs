@@ -689,11 +689,11 @@ public sealed class ScriptExecutionFrameTests
         Assert.Throws<ArgumentException>(() => m_frames.CreatePropertyRequest(Guid.Empty, "health"));
         Assert.Throws<ArgumentException>(() => m_frames.CreatePropertyRequest(target, new string('é', 513)));
         Assert.Throws<InvalidDataException>(() => m_frames.DecodePropertyRequest(address.AsMemory(0, 16)));
-        await m_frames.ReplyToPropertyAsync(worker, "null", CancellationToken.None);
-        await m_frames.ReplyToPropertyAsync(worker, null, CancellationToken.None);
+        await m_frames.ReplyWithJsonAsync(worker, "null", CancellationToken.None);
+        await m_frames.ReplyWithJsonAsync(worker, null, CancellationToken.None);
         response.Position = 0;
-        Assert.Equal("null", await m_frames.ReadPropertyAsync(editor, address, CancellationToken.None));
-        Assert.Null(await m_frames.ReadPropertyAsync(editor, address, CancellationToken.None));
+        Assert.Equal("null", await m_frames.ReadJsonAsync(editor, address, CancellationToken.None));
+        Assert.Null(await m_frames.ReadJsonAsync(editor, address, CancellationToken.None));
         request.Position = 0;
         for (int index = 0; index < 2; index++)
         {

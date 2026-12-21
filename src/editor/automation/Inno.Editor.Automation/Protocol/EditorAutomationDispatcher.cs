@@ -118,10 +118,10 @@ public sealed class EditorAutomationDispatcher : IDisposable
     }
 
     internal EditorAutomationResponse DispatchActions(EditorAutomationRequest request)
-        => Success(request, m_interactions.Describe());
+        => Success(request, DescribeActions());
 
     internal EditorAutomationResponse DispatchDescribe(EditorAutomationRequest request)
-        => Success(request, m_interactions.Describe(request.action));
+        => Success(request, DescribeActions(request.action));
 
     internal EditorAutomationResponse DispatchQueries(EditorAutomationRequest request)
         => Success(request, m_interactions.DescribeQueries(request.query.Length == 0 ? null : request.query));
@@ -160,6 +160,9 @@ public sealed class EditorAutomationDispatcher : IDisposable
 
     internal EditorAutomationResponse DispatchEvents(EditorAutomationRequest request)
         => Success(request, m_interactions.eventJournal.Read(request.after, request.kinds, request.count));
+
+    private EditorActionDescriptor[] DescribeActions(string? action = null)
+        => m_interactions.Describe(action).Where(item => !IsViewAction(item.action)).ToArray();
 
     private EditorAutomationResponse DispatchNow(
         EditorAutomationRequest request,
@@ -250,7 +253,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
         {
             return request.argumentContract;
         }
-        string[] contracts = m_interactions.Describe(request.action)
+        string[] contracts = DescribeActions(request.action)
             .Where(candidate => candidate.area.Length == 0 || candidate.area == request.area)
             .Select(static candidate => candidate.argumentContract)
             .Where(static contract => contract.Length != 0)
@@ -272,6 +275,10 @@ public sealed class EditorAutomationDispatcher : IDisposable
         Guid operationID,
         CancellationToken cancellationToken
     ) {
+        if (IsViewAction(request.action))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.NotFound, "Desktop view commands are not automation actions.");
+        }
         IReadOnlyList<EditorObjectReference> targets = ResolveTargets(request, results);
         if (request.arguments is null && request.argumentContract.Length != 0)
         {
@@ -314,7 +321,7 @@ public sealed class EditorAutomationDispatcher : IDisposable
                 throw new ArgumentException("Batch steps require unique names, preceding results and transactional execute operations.");
             }
             string argumentContract = step.arguments is null ? step.argumentContract : ResolveArgumentContract(step);
-            EditorActionDescriptor[] candidates = m_interactions.Describe(step.action)
+            EditorActionDescriptor[] candidates = DescribeActions(step.action)
                 .Where(candidate => candidate.argumentContract == argumentContract)
                 .ToArray();
             if (candidates.Length == 0 || candidates.Any(static candidate => !candidate.transactional))
@@ -489,6 +496,9 @@ public sealed class EditorAutomationDispatcher : IDisposable
         EditorAutomationReply reply = await completion.ConfigureAwait(false);
         return m_editorAutomationProtocol.ToInlineResponse(reply);
     }
+
+    // The view namespace is reserved for desktop presentation commands such as opening native dialogs.
+    private static bool IsViewAction(string action) => action.StartsWith("view/", StringComparison.Ordinal);
 
     private static void ValidateShape(EditorAutomationRequest request)
     {

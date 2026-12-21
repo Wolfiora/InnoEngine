@@ -34,7 +34,7 @@ internal sealed partial class AvaloniaInspector
             m_unavailableAudioClip = (assets, path, revision);
             return;
         }
-        m_audioClipPreview = new AudioClipPreviewControls(metadata, assets, info, audio, m_interactions, m_enqueue);
+        m_audioClipPreview = new AudioClipPreviewControls(metadata, assets, info, audio, m_enqueue);
         m_inspectorProperties.Children.Add(m_audioClipPreview);
     }
 
@@ -64,7 +64,7 @@ internal sealed partial class AvaloniaInspector
         if (assetType == typeof(AudioMixerAsset) && IsInspectorVisible()
             && m_interactions.TryGetModule(out AudioInspectionModule? audio) && audio is not null
         ) {
-            m_audioMixer = new AudioMixerControls(audio, path, m_interactions, m_enqueue);
+            m_audioMixer = new AudioMixerControls(audio, path, m_enqueue);
             m_inspectorProperties.Children.Add(AvaloniaInspectorControls.CreateInspectorSection("Runtime Mixer", m_audioMixer));
         }
     }
@@ -74,13 +74,11 @@ internal sealed partial class AvaloniaInspector
         private readonly AssetPipeline m_assets;
         private readonly AssetInfo m_info;
         private readonly AudioInspectionModule m_audio;
-        private readonly IEditorInteractionHost m_actions;
-        private readonly EditorActionClient m_client;
+        private readonly AudioAudition m_audition;
         private readonly Button m_play = new() { Content = "Play Preview" };
         private readonly Button m_stop = new() { Content = "Stop Preview" };
         private readonly TextBlock m_status = new();
         private bool m_released;
-        private bool m_started;
         private bool m_startRejected;
 
         internal AudioClipPreviewControls(
@@ -88,14 +86,12 @@ internal sealed partial class AvaloniaInspector
             AssetPipeline assets,
             AssetInfo info,
             AudioInspectionModule audio,
-            IEditorInteractionHost actions,
             Action<Action> enqueue
         ) {
             m_assets = assets;
             m_info = info;
-            m_actions = actions;
             m_audio = audio;
-            m_client = actions.CreateClient();
+            m_audition = audio.CreateAudition();
             Classes.Add("inspector-fields");
             var controls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             controls.Children.Add(m_play);
@@ -112,15 +108,14 @@ internal sealed partial class AvaloniaInspector
             ) => enqueue(() =>
             {
                 if (!isCurrent) return;
-                m_startRejected = !m_client.Execute(actions.CreateRequest("audio/preview-start", info.assetPath.ToString())).succeeded;
-                m_started |= !m_startRejected;
+                m_startRejected = !m_audition.Play(info.assetPath);
             });
             m_stop.Click += (
                 _,
                 _
             ) => enqueue(() =>
             {
-                if (isCurrent) Stop();
+                if (isCurrent) m_audition.Stop();
             });
             Refresh();
         }
@@ -132,10 +127,8 @@ internal sealed partial class AvaloniaInspector
 
         internal void Refresh()
         {
-            AudioPreviewState? preview = m_actions.CaptureQuery(new EditorQueryRequest("audio/preview-state")).value as AudioPreviewState;
-            bool selected = preview?.path == m_info.assetPath.ToString();
-            AudioPlaybackState state = selected && m_started ? preview!.state : AudioPlaybackState.Invalid;
-            string? blocker = m_audio.canAudition ? selected ? preview!.blocker : null : "Preview is unavailable.";
+            AudioPlaybackState state = m_audition.state;
+            string? blocker = m_audio.canAudition ? m_audition.blocker : "Preview is unavailable.";
             m_play.IsEnabled = blocker is null;
             m_stop.IsEnabled = state is AudioPlaybackState.Preparing or AudioPlaybackState.Scheduled
                                or AudioPlaybackState.Playing or AudioPlaybackState.Paused;
@@ -155,23 +148,14 @@ internal sealed partial class AvaloniaInspector
         internal void Release()
         {
             m_released = true;
-            m_client.Dispose();
-        }
-
-        private void Stop()
-        {
-            if (m_started)
-            {
-                m_client.Execute(new EditorActionRequest("audio/preview-stop"));
-                m_started = false;
-            }
+            m_audition.Dispose();
         }
     }
 
     private sealed class AudioMixerControls : StackPanel
     {
         private readonly AudioInspectionModule m_audio;
-        private readonly EditorActionClient m_client;
+        private readonly AudioAudition m_audition;
         private readonly Button m_apply = new() { Content = "Audition Saved Mixer" };
         private readonly TextBlock m_status = new();
         private readonly TextBlock m_buses = new();
@@ -182,11 +166,10 @@ internal sealed partial class AvaloniaInspector
         internal AudioMixerControls(
             AudioInspectionModule audio,
             AssetPath path,
-            IEditorInteractionHost actions,
             Action<Action> enqueue
         ) {
             m_audio = audio;
-            m_client = actions.CreateClient();
+            m_audition = audio.CreateAudition();
             Classes.Add("inspector-fields");
             Children.Add(m_apply);
             Children.Add(m_status);
@@ -198,7 +181,7 @@ internal sealed partial class AvaloniaInspector
             {
                 if (!m_released && IsEffectivelyVisible)
                 {
-                    bool accepted = m_client.Execute(actions.CreateRequest("audio/audition-mixer", path.ToString())).succeeded;
+                    bool accepted = m_audition.ApplyMixer(path);
                     m_auditioning |= accepted;
                     m_status.Text = accepted
                                     ? m_audio.mixerAuditionStatus ?? "Saved mixer is active in Edit Mode."
@@ -244,7 +227,7 @@ internal sealed partial class AvaloniaInspector
         internal void Release()
         {
             m_released = true;
-            m_client.Dispose();
+            m_audition.Dispose();
         }
     }
 }

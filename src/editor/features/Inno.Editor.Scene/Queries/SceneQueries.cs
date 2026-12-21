@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Inno.Core.Events;
 using Inno.Core.Identity;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
@@ -30,11 +29,9 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     private readonly InspectionMetadata m_inspectionMetadata = new();
     private readonly Dictionary<RuntimeSession, WorldRegistration> m_worlds = [];
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
-    private readonly Dictionary<string, SceneViewport> m_viewports = new(StringComparer.Ordinal);
     private EditorSceneWorkspace m_workspace = default!;
     private IEditorInteractionHost m_interactions = default!;
     private bool m_active;
-    private EventHub? m_viewportEvents;
 
     /// <summary>
     /// Gets the current Play hierarchy revision for presentation invalidation, or null in Edit.
@@ -317,14 +314,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
         m_workspace = workspace;
         m_interactions = interactions;
-        m_viewportEvents = interactions.events.CreateHub();
-        m_viewportEvents.Listen<EditorActionClientRetiringEvent>(message =>
-        {
-            foreach (SceneViewport viewport in m_viewports.Values.ToArray())
-            {
-                viewport.ReleaseClient(message.clientID);
-            }
-        });
         m_active = true;
     }
 
@@ -332,31 +321,12 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     protected override void OnStop(EditorContext context)
     {
         m_active = false;
-        m_viewportEvents?.Dispose();
-        m_viewportEvents = null;
-        foreach (SceneViewport viewport in m_viewports.Values.ToArray())
-        {
-            viewport.session.Cancel(EditorSceneCancelReason.ExtensionsReloaded);
-        }
-        m_viewports.Clear();
         foreach (WorldRegistration registration in m_worlds.Values)
         {
             registration.Revoke();
         }
         m_worlds.Clear();
     }
-
-    internal void AttachViewport(
-        string id,
-        SceneViewport viewport
-    ) => m_viewports.Add(id, viewport);
-
-    internal void DetachViewport(string id) => m_viewports.Remove(id);
-
-    internal SceneViewport GetViewport(string id)
-        => m_viewports.TryGetValue(id, out SceneViewport? viewport) && viewport.session.hasMode
-           ? viewport
-           : throw new ArgumentException("The requested scene viewport is unavailable.");
 
     internal SceneObjectSnapshot? FindActiveAuthoringScene()
         => m_workspace.canPersist && m_workspace.activeScene is { } active

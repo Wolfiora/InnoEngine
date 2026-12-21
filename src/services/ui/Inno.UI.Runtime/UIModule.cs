@@ -12,7 +12,7 @@ namespace Inno.UI.Runtime;
 /// Owns retained UI contexts, imported font leases, and current-frame input for one runtime session.
 /// </summary>
 [RuntimeModule("inno.runtime.ui", order = -700, dependencies = ["inno.runtime.input"])]
-public sealed class UIModule : RuntimeModule, IUIService
+public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
     private IUIBackend m_backend = null!;
@@ -397,6 +397,15 @@ public sealed class UIModule : RuntimeModule, IUIService
     {
         EnsureActive();
         return m_backend.DrainEvents(context);
+    }
+
+    /// <inheritdoc/>
+    public UIElementSnapshot[]? ReadElements(
+        int offset,
+        int count
+    ) {
+        EnsureActive();
+        return (m_backend as IUIInspection)?.ReadElements(offset, count);
     }
 
     /// <param name="context">
