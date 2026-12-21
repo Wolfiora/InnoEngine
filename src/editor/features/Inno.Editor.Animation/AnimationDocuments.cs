@@ -6,6 +6,7 @@ using System.Threading;
 using Inno.Animation;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
+using Inno.Core.Events;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Assets;
@@ -40,6 +41,9 @@ public sealed partial class AnimationDocuments : EditorModule
 
     private readonly Dictionary<string, AnimationTrackEditor> m_trackEditors = new(StringComparer.Ordinal);
     private readonly Inno.Core.Execution.CollectibleObservers<Action> m_trackEditorsChangedObservers = new();
+    private readonly Dictionary<Guid, Preview> m_previews = [];
+    private EventHub? m_previewEvents;
+    private IEditorActions m_actions = null!;
     private IEditorDocumentService m_documents = default!;
     private AssetPipeline m_assets = default!;
     private SerializationRegistry m_serialization = default!;
@@ -228,16 +232,36 @@ public sealed partial class AnimationDocuments : EditorModule
             sources.Encode
         );
         drafts.Start();
+        m_actions = context.actions;
+        m_previewEvents = interactions.events.CreateHub();
+        m_previewEvents.Listen<EditorActionClientRetiringEvent>(message =>
+        {
+            foreach (Preview preview in m_previews.Values.Where(item => item.owner == message.clientID).ToArray())
+            {
+                StopPreview(preview);
+            }
+        });
     }
 
     /// <inheritdoc/>
-    protected override void OnUpdate(EditorContext context) => drafts.Update();
+    protected override void OnUpdate(EditorContext context)
+    {
+        drafts.Update();
+        AdvancePreviews();
+    }
 
     /// <inheritdoc/>
     protected override void OnStop(EditorContext context)
     {
         m_trackEditors.Clear();
         m_trackEditorsChangedObservers.snapshot?.Invoke();
+        m_previewEvents?.Dispose();
+        m_previewEvents = null;
+        foreach (Preview preview in m_previews.Values)
+        {
+            preview.playback.Dispose();
+        }
+        m_previews.Clear();
         drafts.Dispose();
     }
 

@@ -19,5 +19,8 @@ internal sealed record ViewportStatus(
     int width,
     int height,
     string? error,
-    ulong? workerGeneration = null
+    ulong? workerGeneration = null,
+    ulong? outputGeneration = null,
+    ulong? resourceEpoch = null,
+    ulong? sequence = null
 );

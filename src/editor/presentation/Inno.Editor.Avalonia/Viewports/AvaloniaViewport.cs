@@ -156,7 +156,14 @@ internal sealed partial class AvaloniaViewport : Border
                 RevealImage();
                 if (m_presentation.GetPresentedFrame(id) is { } frame)
                 {
-                    session.ReportOutput(id, checked((ulong)frame.workerGeneration), frame.pixelWidth, frame.pixelHeight);
+                    session.ReportOutput(
+                        id,
+                        checked((ulong)frame.workerGeneration),
+                        frame.pixelWidth,
+                        frame.pixelHeight,
+                        frame.resourceEpoch,
+                        frame.sequence
+                    );
                 }
                 else if (session.PresentedSize(id) is { } ready)
                 {

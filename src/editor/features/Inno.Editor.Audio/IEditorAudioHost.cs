@@ -23,6 +23,31 @@ public interface IEditorAudioHost : IDisposable
     void ReleaseLocalPreview();
 
     /// <summary>
+    /// Returns the Edit transport only while the caller still owns this live preview voice.
+    /// </summary>
+    /// <param name="session">
+    /// Session that issued the voice.
+    /// </param>
+    /// <param name="voice">
+    /// Voice returned by PlayPreview.
+    /// </param>
+    /// <returns>
+    /// The audio service for the current voice, or null after replacement.
+    /// </returns>
+    IAudioService? GetPreviewTransport(
+        RuntimeSession session,
+        AudioVoiceHandle voice
+    );
+
+    /// <summary>
+    /// Releases the audition and restores the Edit mix.
+    /// </summary>
+    /// <param name="session">
+    /// The owning Edit session.
+    /// </param>
+    void StopMixerAudition(RuntimeSession session);
+
+    /// <summary>
     /// Creates the reusable factory that contributes audio runtimes to local Editor sessions.
     /// </summary>
     /// <param name="session">

@@ -152,6 +152,31 @@ public sealed class ScriptExecutionSession : IDisposable
         => m_preparation?.WaitAsync(cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>
+    /// Reads a currently presented viewport without advancing simulation.
+    /// </summary>
+    /// <param name="scene">
+    /// Selects Scene when true and Game otherwise.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels admission of the read.
+    /// </param>
+    /// <returns>
+    /// The image, or null when the viewport is unavailable.
+    /// </returns>
+    public ValueTask<ScriptExecutionRenderedFrame?> CaptureViewportAsync(
+        bool scene,
+        CancellationToken cancellationToken
+    ) {
+        if (m_active is not { } identity || m_sceneAdmissionClosed
+            || (scene ? presentedViewports.scene : presentedViewports.game) is not { } size
+            || ScriptExecutionRenderedFrame.PIXEL_BYTES_LIMIT / 4 / size.height < size.width
+        ) {
+            return ValueTask.FromResult<ScriptExecutionRenderedFrame?>(null);
+        }
+        return m_supervisor.CaptureViewportAsync(identity, scene, size, cancellationToken);
+    }
+
+    /// <summary>
     /// Requests an image of an immutable document without advancing this session or its previews.
     /// </summary>
     /// <param name="document">

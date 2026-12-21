@@ -25,6 +25,7 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
     private BuildPipeline m_buildPipeline = default!;
     private EditorReloadCoordinator m_reloads = default!;
     private Logger m_log = default!;
+    private EditorContext m_editor = null!;
     private long m_operation;
     private string m_status = string.Empty;
     private string m_error = string.Empty;
@@ -71,20 +72,6 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
         => m_pluginExport is not null || m_gameExport is not null ? "Waiting for export to release the current generation." : null;
 
     /// <summary>
-    /// Cancels the observed export only while that operation still owns this service.
-    /// </summary>
-    /// <param name="operationID">
-    /// The operation observed by the caller.
-    /// </param>
-    public void Cancel(long operationID)
-    {
-        if (operationID == m_operation)
-        {
-            CancelCurrent();
-        }
-    }
-
-    /// <summary>
     /// Gets deployment implementations registered for a target.
     /// </summary>
     /// <param name="target">
@@ -110,60 +97,10 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
             out string displayName
         ) ? displayName : $"Missing ({target})";
 
-    /// <summary>
-    /// Starts a source-package export using the existing Build pipeline.
-    /// </summary>
-    /// <param name="request">
-    /// The complete, explicitly selected package request.
-    /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// Another export still owns the service.
-    /// </exception>
-    public void StartPlugin(PluginBuildRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        EnsureIdle();
-        StartCancellation();
-        m_status = "Capturing the current Plugin source and dependency generation...";
-        m_error = string.Empty;
-        m_pluginExport = m_buildPipeline
-            .BuildPluginAsync(request, new BuildProgressSink(m_progress, m_operation), m_cancellation!.Token)
-            .AsTask();
-    }
-
-    /// <summary>
-    /// Prepares the selected Support Pack before capturing and building the game.
-    /// </summary>
-    /// <param name="request">
-    /// The complete game request; no form or window state is retained.
-    /// </param>
-    /// <exception cref="InvalidOperationException">
-    /// Another export still owns the service.
-    /// </exception>
-    public void StartGame(GameBuildRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        EnsureIdle();
-        StartCancellation();
-        m_fraction = null;
-        m_status = "Checking or preparing the Player Support Pack...";
-        m_error = string.Empty;
-        m_pendingGameRequest = request;
-        try
-        {
-            m_gamePreparation = m_buildPipeline
-                .EnsurePlayerSupportPackAsync(request.profile.target, request.profile.managedDeployment, m_cancellation!.Token)
-                .AsTask();
-        }
-        catch (Exception exception)
-        {
-            m_gamePreparation = Task.FromException<PlayerSupportPackLease>(exception);
-        }
-    }
-
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
     {
+        m_editor = context;
         BuildPipeline buildPipeline = context.services.Get<BuildPipeline>();
         LogRouter logs = context.services.Get<LogRouter>();
         EditorReloadCoordinator reloads = context.services.Get<EditorReloadCoordinator>();
@@ -207,6 +144,114 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
     /// The active Editor context being stopped.
     /// </param>
     protected override void OnStop(EditorContext context) => RetireExports();
+
+    /// <summary>
+    /// Cancels the observed export only while that operation still owns this service.
+    /// </summary>
+    /// <param name="operationID">
+    /// The operation observed by the caller.
+    /// </param>
+    internal void Cancel(long operationID)
+    {
+        if (operationID == m_operation)
+        {
+            CancelCurrent();
+        }
+    }
+
+    internal EditorActionResult Submit(GameExport request)
+    {
+        if (string.IsNullOrWhiteSpace(request.target) || request.windowWidth <= 0 || request.windowHeight <= 0)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Supply a target and positive window dimensions.");
+        }
+        var target = new BuildTargetID(request.target);
+        ManagedDeploymentID? deployment = string.IsNullOrEmpty(request.deployment) ? null : new ManagedDeploymentID(request.deployment);
+        if (!availableGameTargets.Contains(target) || deployment is { } selected && !GetManagedDeployments(target).Contains(selected))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Unavailable, "The target or deployment is unavailable.");
+        }
+        StartGame(new GameBuildRequest
+        {
+            profile = new BuildProfile
+            {
+                applicationId = m_editor.services.Get<ProjectSettingsStore>().projectID.value,
+                productName = request.productName,
+                persistentDataPath = request.persistentDataPath,
+                startupScene = request.startupScene,
+                target = target,
+                managedDeployment = deployment,
+                windowWidth = request.windowWidth,
+                windowHeight = request.windowHeight
+            },
+            outputDirectory = ResolveOutputPath(request.outputDirectory)
+        });
+        return Started();
+    }
+
+    internal EditorActionResult Submit(PluginExport request)
+    {
+        StartPlugin(new PluginBuildRequest
+        {
+            pluginID = m_editor.services.Get<ProjectSettingsStore>().projectID.value,
+            displayName = request.displayName,
+            outputPath = ResolveOutputPath(request.outputPath),
+            dependencies = request.dependencies,
+            includeDependencies = request.includeDependencies
+        });
+        return Started();
+    }
+
+    /// <summary>
+    /// Starts a source-package export using the existing Build pipeline.
+    /// </summary>
+    /// <param name="request">
+    /// The complete, explicitly selected package request.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// Another export still owns the service.
+    /// </exception>
+    private void StartPlugin(PluginBuildRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        EnsureIdle();
+        StartCancellation();
+        m_status = "Capturing the current Plugin source and dependency generation...";
+        m_error = string.Empty;
+        m_pluginExport = m_buildPipeline
+            .BuildPluginAsync(request, new BuildProgressSink(m_progress, m_operation), m_cancellation!.Token)
+            .AsTask();
+    }
+
+    /// <summary>
+    /// Prepares the selected Support Pack before capturing and building the game.
+    /// </summary>
+    /// <param name="request">
+    /// The complete game request; no form or window state is retained.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// Another export still owns the service.
+    /// </exception>
+    private void StartGame(GameBuildRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        EnsureIdle();
+        StartCancellation();
+        m_fraction = null;
+        m_status = "Checking or preparing the Player Support Pack...";
+        m_error = string.Empty;
+        m_pendingGameRequest = request;
+        try
+        {
+            m_gamePreparation = m_buildPipeline
+                .EnsurePlayerSupportPackAsync(request.profile.target, request.profile.managedDeployment, m_cancellation!.Token)
+                .AsTask();
+        }
+        catch (Exception exception)
+        {
+            m_gamePreparation = Task.FromException<PlayerSupportPackLease>(exception);
+        }
+    }
 
     private void EnsureIdle()
     {
@@ -394,6 +439,18 @@ public sealed class EditorExportService : EditorModule, IEditorReloadGuard
             ReleaseCancellation();
         }
     }
+
+    private string ResolveOutputPath(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return Path.GetFullPath(path, m_editor.projectDirectory);
+    }
+
+    private EditorActionResult Started()
+        => EditorActionResult.SuccessWithValues(new Dictionary<string, string>
+        {
+            ["operationID"] = m_operation.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        });
 
     private void StartCancellation()
     {

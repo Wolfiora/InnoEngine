@@ -2,6 +2,15 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Unified Editor interactions
+
+Base `15701f955931a61b34a370aab51fc7c4f6f3601a`. Source and test tree before this record `1c515d3153f06d7fbbd33a3a6962e1ff10b497cb`. Windows x64 Debug, .NET SDK 10.0.402.
+
+- `validate run --base master --profile fast` completed with zero failures. Validation input `dc81fcbb25761282c408458336252993dd473b6695b3c877807474a254ae7d3b` in `artifacts/validation/interactions-verified/results.json`. All 267 project ownership checks, 142 changed C# style and XML checks and the affected compiled API boundaries passed. The 52 passed checks include 35 builds and 634 required cases in 14 test projects. The other 77 entries were outside this selection or deferred. The managed build reported 53 XML and xUnit warnings in the unchanged automation test project.
+- The first checks exposed missing serialization in an audio fixture, a shader test local redeclaration, an invalid synchronous history call and private references for public gizmo and shader types. The fixtures now use the actual client or async lifecycle. Scene and Shaders publish the required references. File watcher cases passed in the complete run. An isolated plugin case passed alone but failed in the suite when a second module swap raced retirement. The worker now waits for the generation coordinator before removal. Both deployment variants passed in the complete run. Earlier logs remain separate under `artifacts/interactions-*.log`.
+- The first combined build and CLI test held the Editor product lease during launch. Building separately and using `dotnet test --no-build` passed both selected Windows Editor journeys, `FileBatchBindsEarlierResultsWithoutImplicitlySaving` and `AttachedClientsShareCompoundHistoryIdentityAndExplicitSave`. These cover attached queries, draft history, explicit save and reopening. See `artifacts/interactions-cli-final.log`.
+- This is local evidence. Full platform and native device coverage, visual inspection of every panel, external plugin migration, remote CI and Docs publication are outside these checks.
+
 ## Private build directory retirement and explicit cache cleanup
 
 Base `30191007de5ce6a0a2708e6bb392f3f7da4615e3`. Implementation and test tree before this record `ba630879696ab135fe28db86a5641c78acbeb379`.

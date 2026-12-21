@@ -15,7 +15,6 @@ internal sealed class UIDocumentDrafts : AssetTextDocuments
     internal const string MODULE_ID = "ui.documents";
     internal const string PROVIDER_ID = "inno.ui.document";
     internal const string HISTORY = "inno.ui.document/draft";
-    internal const string EDIT = "ui/edit-document-text";
 
     private AssetPipeline m_assets = null!;
 
@@ -23,7 +22,7 @@ internal sealed class UIDocumentDrafts : AssetTextDocuments
     protected override void OnStart(EditorContext context)
     {
         m_assets = context.services.Get<AssetPipeline>();
-        StartDocuments(context, PROVIDER_ID, HISTORY, [".iuidocument", ".rml"], "UI Document", EDIT);
+        StartDocuments(context, PROVIDER_ID, HISTORY, [".iuidocument", ".rml"], "UI Document");
     }
 
     /// <inheritdoc/>

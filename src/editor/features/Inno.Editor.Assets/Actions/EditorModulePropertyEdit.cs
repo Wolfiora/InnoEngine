@@ -10,7 +10,7 @@ public sealed class EditorModulePropertyEdit : ISerializable
     /// <summary>
     /// The action accepting this edit.
     /// </summary>
-    public const string ACTION = "editor.module/edit-property";
+    public const string ACTION = "modules/set-property";
 
     /// <summary>
     /// Gets or sets the module's stable identifier.

@@ -16,6 +16,8 @@ using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
+using Inno.Editor.Settings;
+using Inno.Editor.SettingsEditing;
 
 namespace Inno.Editor.Avalonia;
 
@@ -47,6 +49,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private readonly AvaloniaHierarchy m_hierarchy;
     private readonly AvaloniaInspector m_inspector;
     private readonly AvaloniaEditorModules m_editorModules;
+    private IDisposable? m_themeSubscription;
     private double m_hierarchyWeight = 256;
     private double m_inspectorWeight = 304;
     private double m_bottomFraction = 0.25;
@@ -73,7 +76,6 @@ internal sealed partial class EditorWorkbench : UserControl
         m_presentation = presentation;
         m_projects = projects;
         AvaloniaPlatformWindow window = presentation.window;
-        presentation.theme.isLight = false;
         InitializeComponent();
         // Handle the empty title strip before Avalonia's pointer focus handler reaches the drag surface.
         TitleToolbar.AddHandler(PointerPressedEvent, OnTitleToolbarPressed, RoutingStrategies.Tunnel);
@@ -167,7 +169,6 @@ internal sealed partial class EditorWorkbench : UserControl
             Workspace.ColumnDefinitions[3].Width.Value,
             RightPane.IsVisible ? Workspace.ColumnDefinitions[5].Width.Value : m_inspectorWeight,
             m_bottomFraction,
-            m_presentation.theme.isLight,
             m_dock.Capture(force),
             windowState,
             m_presentation.zoom.percent
@@ -177,7 +178,6 @@ internal sealed partial class EditorWorkbench : UserControl
     internal void RestoreLayout(AvaloniaWorkbenchLayout layout)
     {
         m_presentation.zoom.SetPercent(layout.zoomPercent);
-        m_presentation.theme.isLight = layout.lightTheme;
         m_hierarchyWeight = layout.hierarchy;
         m_inspectorWeight = layout.inspector;
         m_bottomFraction = layout.bottomFraction;
@@ -237,6 +237,8 @@ internal sealed partial class EditorWorkbench : UserControl
         m_keyboardCapture = false;
         m_nativeMenu.Items.Clear();
         ClearPanels();
+        m_themeSubscription?.Dispose();
+        m_themeSubscription = null;
         m_projects.Retire();
         m_pending.Clear();
         m_pendingActionFeedback = null;
@@ -248,6 +250,11 @@ internal sealed partial class EditorWorkbench : UserControl
         IReadOnlyList<EditorPanelExtension> panels,
         IReadOnlyList<EditorModalExtension> modals
     ) {
+        if (m_themeSubscription is null && m_interactions.TryGetModule(out EditorSettings? settings) && settings is not null)
+        {
+            ApplyTheme(settings);
+            m_themeSubscription = settings.ListenChanges(ApplyTheme);
+        }
         string projectDirectory = Path.TrimEndingDirectorySeparator(context.projectDirectory);
         string projectName = Path.GetFileName(projectDirectory);
         if (ProjectName.Text != projectName)
@@ -267,7 +274,7 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             action();
         }
-        if (m_projects.Advance(context.projectDirectory) is { } projectError)
+        if (m_projects.Advance(m_interactions, request => Execute(request)) is { } projectError)
         {
             Status.Text = projectError;
         }
@@ -364,27 +371,26 @@ internal sealed partial class EditorWorkbench : UserControl
         m_interactions.SetSelection(key);
     }
 
+    private void ApplyTheme(EditorSettings settings)
+    {
+        if (m_presentation.theme.available)
+        {
+            m_presentation.theme.isLight = settings.Get(LightThemeSetting.PATH).GetAsBoolean("value");
+            m_menuNeedsRefresh = true;
+        }
+    }
+
     private IReadOnlyList<EditorModuleInfo> DescribeModules(
         EditorContext context,
         bool runtime
     ) {
-        if (!runtime) return m_interactions.DescribeModules();
-        if (context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
+        string scope = runtime ? "edit" : "editor";
+        if (runtime && context.services.TryGet(out EditorPlayModeLoop? loop) && loop.sessionID != Guid.Empty)
         {
-            return loop.DescribeModules();
+            scope = loop.sessionID.ToString("D");
         }
-        return context.services.Get<Inno.Runtime.RuntimeSession>().DescribeModules().Select(row => new EditorModuleInfo(
-            row.id,
-            row.name,
-            row.typeName,
-            row.assembly,
-            row.source,
-            row.status,
-            row.owner,
-            row.position,
-            row.dependencies,
-            row.isModule
-        )).ToArray();
+        var request = new EditorQueryRequest("modules/list", argumentJson: $"\"{scope}\"", count: 1000);
+        return m_interactions.CaptureQuery(request).value as IReadOnlyList<EditorModuleInfo> ?? [];
     }
 
     private void UpdateSidePane(
@@ -655,7 +661,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private void OnOpenProject(
         object? sender,
         RoutedEventArgs args
-    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(AvaloniaOpenProjectAction.ID)));
+    ) => m_pending.Enqueue(() => Execute(new EditorActionRequest(PickProjectAction.ID)));
 
     private void OnSave(
         object? sender,

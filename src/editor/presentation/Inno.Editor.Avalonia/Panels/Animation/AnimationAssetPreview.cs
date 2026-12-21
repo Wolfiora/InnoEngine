@@ -17,7 +17,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
     private readonly Guid m_assetID;
     private readonly IEditorInteractionHost m_interactions;
     private readonly Func<DragEventArgs, Guid?> m_resolveDrag;
-    private readonly AnimationPreviewPlayback m_playback;
+    private readonly AnimationPreview m_playback;
     private readonly AnimationMotion? m_clip;
     private readonly List<TrackInspectorContent> m_tracks = [];
     private Button? m_transport;
@@ -37,7 +37,7 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         m_interactions = interactions;
         m_resolveDrag = resolveDrag;
         m_clip = asset.TryGetState(asset.defaultState, out _) ? null : asset.motions.FirstOrDefault();
-        m_playback = new AnimationPreviewPlayback(asset, m_clip);
+        m_playback = documents.CreatePreview(assetID, m_clip?.id ?? Guid.Empty);
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         m_documents.trackEditorsChanged += ReleaseTracks;
     }
@@ -57,10 +57,6 @@ internal sealed class AnimationAssetPreview : ContentControl, IDisposable
         if (simulating && m_playback.isPlaying)
         {
             m_playback.Stop();
-        }
-        else
-        {
-            m_playback.Advance();
         }
         m_simulating = simulating;
         if (m_transport is null)

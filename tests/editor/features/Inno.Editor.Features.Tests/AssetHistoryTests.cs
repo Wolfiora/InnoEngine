@@ -182,7 +182,13 @@ public sealed class AssetHistoryTests : IDisposable
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? initial));
         Assert.Equal(frontend.languageID.value, initial!.languageID);
         Assert.Equal(INITIAL, initial.text);
-        Assert.True(interactions.Execute(Assert.IsType<EditorActionRequest>(provider.CreateEdit(initial, DRAFT))).succeeded);
+        EditorActionRequest edit = Assert.IsType<EditorActionRequest>(provider.CreateEdit(initial, DRAFT));
+        Assert.Equal(EditorDocumentActionIDs.EDIT_TEXT, edit.action);
+        Assert.True(interactions.Execute(edit).succeeded);
+        var read = new EditorQueryRequest("documents/text", argumentJson: $"\"{document.documentID:D}\"");
+        Assert.Equal(DRAFT, Assert.IsType<EditorTextSnapshot>(interactions.CaptureQuery(read).value).text);
+        EditorActionRequest close = interactions.CreateRequest("documents/close", document.documentID);
+        Assert.Equal(EditorActionStatus.Conflict, interactions.Execute(close).status);
         Assert.Equal(INITIAL, File.ReadAllText(fullPath));
         Assert.True(interactions.history.Undo().succeeded);
         Assert.True(provider.TryRead(document, out EditorTextSnapshot? undone));
@@ -208,6 +214,7 @@ public sealed class AssetHistoryTests : IDisposable
         EditorActionRequest save = interactions.CreateRequest(EditorDocumentActionIDs.SAVE, document.documentID);
         Assert.True(interactions.Execute(save).succeeded);
         Assert.Equal(DRAFT, File.ReadAllText(fullPath));
+        Assert.True(interactions.Execute(close).succeeded);
     }
 
     [Fact]

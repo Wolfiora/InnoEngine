@@ -7,7 +7,7 @@ namespace Inno.Editor.Animation;
 /// <summary>
 /// Owns sampling-only controller playback for an Editor preview surface.
 /// </summary>
-public sealed class AnimationPreviewPlayback : IDisposable
+internal sealed class AnimationPreviewPlayback : IDisposable
 {
     private readonly AnimationAsset m_asset;
     private AnimationControllerPlayback? m_playback;
@@ -64,7 +64,7 @@ public sealed class AnimationPreviewPlayback : IDisposable
     /// </summary>
     public void Advance()
     {
-        if (m_playback is not null)
+        if (m_playback is not null && isPlaying)
         {
             long now = Stopwatch.GetTimestamp();
             float seconds = (float)Stopwatch.GetElapsedTime(m_timestamp, now).TotalSeconds;
@@ -91,19 +91,22 @@ public sealed class AnimationPreviewPlayback : IDisposable
     /// <param name="parameter">
     /// The authored identity and the preview value.
     /// </param>
-    public void SetParameter(AnimationParameter parameter)
+    /// <returns>
+    /// Whether the active controller accepted this parameter.
+    /// </returns>
+    public bool SetParameter(AnimationParameter parameter)
     {
         if (parameter.isFloat)
         {
-            _ = m_playback?.SetFloat(parameter.id, parameter.defaultFloat);
+            return m_playback?.SetFloat(parameter.id, parameter.defaultFloat) == true;
         }
         else if (parameter.isTrigger)
         {
-            _ = m_playback?.Trigger(parameter.id);
+            return m_playback?.Trigger(parameter.id) == true;
         }
         else
         {
-            _ = m_playback?.SetBool(parameter.id, parameter.defaultBool);
+            return m_playback?.SetBool(parameter.id, parameter.defaultBool) == true;
         }
     }
 
@@ -130,6 +133,33 @@ public sealed class AnimationPreviewPlayback : IDisposable
         AnimationBlendTree tree,
         float speed
     ) => new(CreatePreviewAsset(tree.id, speed, asset.motions, asset.parameters, [tree]));
+
+    /// <summary>
+    /// Gets the playback position in seconds.
+    /// </summary>
+    internal double seconds => m_playback?.motionSeconds ?? 0;
+
+    internal bool Pause()
+    {
+        if (!isPlaying) return false;
+        Advance();
+        m_timestamp = 0;
+        return true;
+    }
+
+    internal bool Resume()
+    {
+        if (isPlaying || m_playback is null) return false;
+        m_timestamp = Stopwatch.GetTimestamp();
+        return true;
+    }
+
+    internal bool Seek(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0 || m_playback?.Seek(seconds) != true) return false;
+        if (isPlaying) m_timestamp = Stopwatch.GetTimestamp();
+        return true;
+    }
 
     private static AnimationAsset CreatePreviewAsset(
         Guid motion,

@@ -72,5 +72,13 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Renders a detached authoring snapshot without ticking a simulation.
     /// </summary>
-    RenderDocument
+    RenderDocument,
+    /// <summary>
+    /// Reads the current Game output without advancing the world.
+    /// </summary>
+    CaptureGame,
+    /// <summary>
+    /// Reads the current Scene output without advancing the world.
+    /// </summary>
+    CaptureScene
 }

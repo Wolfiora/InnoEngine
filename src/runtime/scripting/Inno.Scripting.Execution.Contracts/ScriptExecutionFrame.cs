@@ -35,6 +35,8 @@ public sealed partial class ScriptExecutionFrame
     private const byte RENDER_PREVIEW = 28;
     private const byte AUDITION_AUDIO = 33;
     private const byte RENDER_DOCUMENT = 34;
+    private const byte CAPTURE_GAME = 35;
+    private const byte CAPTURE_SCENE = 36;
     private const int AUDIO_REPLY_LIMIT = 32 * 1024;
     private const int NAME_LIMIT = 1024;
     private const int RENDER_WIDTH_OFFSET = 1 + sizeof(long);
@@ -152,24 +154,41 @@ public sealed partial class ScriptExecutionFrame
     /// <returns>
     /// A fresh image or null when this world cannot produce output.
     /// </returns>
-    public async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
+    public ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
         (int width, int height) size,
         CancellationToken cancellationToken
-    ) {
-        await SendFrameAsync(channel, RENDER_PREVIEW, 0, size, default, cancellationToken).ConfigureAwait(false);
-        (
-            bool changed,
-            ScriptExecutionRenderedFrame? output,
-            ScriptExecutionTextInput? textInput
-        ) = await ReadOutputAsync(channel, identity, size, cancellationToken).ConfigureAwait(false);
-        if (changed || textInput is not null)
-        {
-            throw new InvalidDataException("Preview rendering cannot change world state or text input.");
-        }
-        return output;
-    }
+    ) => ReadImageAsync(channel, identity, RENDER_PREVIEW, size, cancellationToken);
+
+    /// <summary>
+    /// Reads a published viewport without advancing simulation or injecting input.
+    /// </summary>
+    /// <param name="channel">
+    /// The active worker channel.
+    /// </param>
+    /// <param name="identity">
+    /// The generation owning the output.
+    /// </param>
+    /// <param name="scene">
+    /// Selects Scene when true and Game otherwise.
+    /// </param>
+    /// <param name="size">
+    /// Expected pixel dimensions.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the exchange.
+    /// </param>
+    /// <returns>
+    /// The current image, or null when the target is unavailable.
+    /// </returns>
+    public ValueTask<ScriptExecutionRenderedFrame?> CaptureViewportAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionIdentity identity,
+        bool scene,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) => ReadImageAsync(channel, identity, scene ? CAPTURE_SCENE : CAPTURE_GAME, size, cancellationToken);
 
     /// <summary>
     /// Completes a frame request with the next ready image, if any.
@@ -625,8 +644,9 @@ public sealed partial class ScriptExecutionFrame
             };
             return (operation, 0, request.AsMemory(1), default);
         }
-        if (request.Length < REQUEST_SIZE || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT or RENDER_PREVIEW))
-        {
+        if (request.Length < REQUEST_SIZE
+            || request[0] is not (ADVANCE or ADVANCE_WITH_OUTPUT or RENDER_PREVIEW or CAPTURE_GAME or CAPTURE_SCENE)
+        ) {
             throw new InvalidDataException("The script execution worker expected a frame request.");
         }
         float deltaTime = BinaryPrimitives.ReadSingleLittleEndian(request.AsSpan(1));
@@ -638,11 +658,14 @@ public sealed partial class ScriptExecutionFrame
         {
             ADVANCE => ScriptExecutionWorldCommand.Advance,
             ADVANCE_WITH_OUTPUT => ScriptExecutionWorldCommand.AdvanceWithOutput,
+            CAPTURE_GAME => ScriptExecutionWorldCommand.CaptureGame,
+            CAPTURE_SCENE => ScriptExecutionWorldCommand.CaptureScene,
             _ => ScriptExecutionWorldCommand.RenderPreview
         };
-        if (command == ScriptExecutionWorldCommand.RenderPreview && (request.Length != REQUEST_SIZE || deltaTime != 0))
-        {
-            throw new InvalidDataException("Preview rendering cannot advance simulation or carry input.");
+        if (command is not (ScriptExecutionWorldCommand.Advance or ScriptExecutionWorldCommand.AdvanceWithOutput)
+            && (request.Length != REQUEST_SIZE || deltaTime != 0)
+        ) {
+            throw new InvalidDataException("Image requests cannot advance simulation or carry input.");
         }
         int width = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(WIDTH_OFFSET));
         int height = BinaryPrimitives.ReadInt32LittleEndian(request.AsSpan(HEIGHT_OFFSET));
@@ -784,6 +807,26 @@ public sealed partial class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         return ReplyWithOutputAsync(channel, null, null, changed, cancellationToken);
+    }
+
+    private async ValueTask<ScriptExecutionRenderedFrame?> ReadImageAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionIdentity identity,
+        byte command,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        await SendFrameAsync(channel, command, 0, size, default, cancellationToken).ConfigureAwait(false);
+        (
+            bool changed,
+            ScriptExecutionRenderedFrame? output,
+            ScriptExecutionTextInput? textInput
+        ) = await ReadOutputAsync(channel, identity, size, cancellationToken).ConfigureAwait(false);
+        if (changed || textInput is not null)
+        {
+            throw new InvalidDataException("Image requests cannot change world state or text input.");
+        }
+        return output;
     }
 
     private static ValueTask SendPreviewAsync(

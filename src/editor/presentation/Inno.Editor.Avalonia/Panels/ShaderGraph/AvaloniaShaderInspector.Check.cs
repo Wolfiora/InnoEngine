@@ -1,5 +1,6 @@
 using System;
 using Inno.Core.Collections;
+using Inno.Editor.Interactions;
 using Inno.Editor.Rendering;
 using Inno.Editor.Shaders;
 using Inno.Rendering;
@@ -10,21 +11,33 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaShaderInspector
 {
-    private readonly Guid m_checkOwner = Guid.NewGuid();
+    private EditorActionClient? m_checkClient;
+    private Guid m_checkOwner;
     private Guid m_checkedToken;
-    private AvaloniaShaderCompilation? m_checkedCompiler;
-    private GraphDocument? m_checkedDraft;
+    private ShaderChecks? m_checkedCompiler;
     private bool m_checkPending;
 
     private void BeginCheck()
     {
         if (m_snapshot is not { isAvailable: true } snapshot || ShaderGraphNodes.IsNodeGraph(snapshot.document)
             || m_checkedToken == snapshot.token && m_checkPending
-            || !m_interactions.TryGetModule(out AvaloniaShaderCompilation? compiler) || compiler is null
+            || !m_interactions.TryGetModule(out ShaderChecks? compiler) || compiler is null
         ) {
             return;
         }
         ClearCheck();
+        if (m_target is null) return;
+        m_checkClient = m_interactions.CreateClient();
+        EditorActionResult started = m_checkClient.Execute(m_interactions.CreateRequest("shader/check", m_target.selection.assetID));
+        if (!started.succeeded)
+        {
+            CheckResult.IsVisible = true;
+            m_checkClient.Dispose();
+            m_checkClient = null;
+            CheckStatus.Text = started.message;
+            return;
+        }
+        m_checkOwner = Guid.Parse(started.values["checkID"]);
         m_checkedToken = snapshot.token;
         m_checkedCompiler = compiler;
         m_checkPending = true;
@@ -32,34 +45,27 @@ internal sealed partial class AvaloniaShaderInspector
         CheckStatus.Text = "Checking draft…";
     }
 
-    private void AdvanceCheck(Guid shaderID)
+    private void AdvanceCheck()
     {
         ShaderGraphSnapshot? snapshot = m_snapshot;
         if (m_checkedCompiler is { } current && (m_checkedToken != snapshot?.token
-            || !m_interactions.TryGetModule(out AvaloniaShaderCompilation? available) || available != current)
+                                                 || !m_interactions.TryGetModule(out ShaderChecks? available) || available != current)
         ) {
             ClearCheck();
         }
         m_checkGraph.IsEnabled = snapshot?.isAvailable == true
                                  && !ShaderGraphNodes.IsNodeGraph(snapshot.document)
                                  && !m_checkPending
-                                 && m_interactions.TryGetModule(out AvaloniaShaderCompilation? _);
+                                 && m_interactions.TryGetModule(out ShaderChecks? _);
         if (!m_checkPending || snapshot is null || m_checkedCompiler is not { } compiler)
         {
             return;
         }
-        if (m_checkedDraft is null)
+        if (compiler.Read(m_checkOwner) is not { } result)
         {
-            try
-            {
-                m_checkedDraft = compiler.PrepareDraft(snapshot.document);
-            }
-            catch (Exception failure) when (IsPreviewFailure(failure))
-            {
-                m_checkedDraft = snapshot.document;
-            }
+            ClearCheck();
+            return;
         }
-        EditorShaderDraftCompilationSnapshot result = compiler.Check(m_checkOwner, m_checkedDraft, snapshot.revision);
         if (result.state == EditorShaderCompilationState.Compiling)
         {
             return;
@@ -95,16 +101,17 @@ internal sealed partial class AvaloniaShaderInspector
                     AddInspectorText(CheckDiagnostics, text, secondary: true);
                 }
             }
-            PreparePreview(compiler, artifact, shaderID);
+            PreparePreview();
         }
     }
 
     private void ClearCheck()
     {
         ClearPreview();
-        m_checkedCompiler?.Release(m_checkOwner);
+        m_checkClient?.Dispose();
+        m_checkClient = null;
+        m_checkOwner = Guid.Empty;
         m_checkedCompiler = null;
-        m_checkedDraft = null;
         m_checkedToken = Guid.Empty;
         m_checkPending = false;
         CheckResult.IsVisible = false;

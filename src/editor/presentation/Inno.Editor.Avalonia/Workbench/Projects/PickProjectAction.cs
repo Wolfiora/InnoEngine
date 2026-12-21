@@ -2,11 +2,11 @@ using Inno.Editor.Interactions;
 
 namespace Inno.Editor.Avalonia;
 
-[EditorAction(ID, description = "Opens another project in an independent Editor and keeps the current project open.")]
-[EditorMenu(ID, "editor/main-menu", "File/Open Project in New Window...", order: 21)]
-internal sealed class AvaloniaOpenProjectWindowAction(AvaloniaProjectPicker projects) : EditorAction
+[EditorAction(ID, description = "Displays the desktop project directory picker.")]
+[EditorMenu(ID, "editor/main-menu", "File/Open Project...", order: 20)]
+internal sealed class PickProjectAction(AvaloniaProjectPicker projects) : EditorAction
 {
-    internal const string ID = "editor/open-project-in-new-window";
+    internal const string ID = "view/pick-project";
 
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext context) => projects.availability;
@@ -15,7 +15,7 @@ internal sealed class AvaloniaOpenProjectWindowAction(AvaloniaProjectPicker proj
     protected override EditorActionResult Execute(EditorActionContext context)
     {
         context.cancellationToken.ThrowIfCancellationRequested();
-        projects.Pick(validateClose: null);
+        projects.Pick(newWindow: false);
         return EditorActionResult.Success();
     }
 }

@@ -29,6 +29,6 @@ internal sealed class PlayModeStateQuery(
             ? queries.GetScenes(count: 1000).Select(static scene => scene.reference).ToArray()
             : [],
             playMode.outputGeneration
-        );
+        ) { sessionID = playMode.world?.active?.sessionID ?? System.Guid.Empty };
     }
 }

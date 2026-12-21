@@ -11,12 +11,11 @@ internal sealed class CSharpSourceDocuments : AssetTextDocuments
 {
     internal const string PROVIDER_ID = "inno.csharp-source";
     internal const string HISTORY = "inno.csharp-source/draft";
-    internal const string EDIT = "scripting/edit-csharp-source";
     internal const string LANGUAGE_ID = "inno.csharp";
 
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
-        => StartDocuments(context, PROVIDER_ID, HISTORY, [".cs"], "C#", EDIT);
+        => StartDocuments(context, PROVIDER_ID, HISTORY, [".cs"], "C#");
 
     /// <inheritdoc/>
     protected override string ReadLanguage(AssetPath path) => LANGUAGE_ID;

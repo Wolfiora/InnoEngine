@@ -115,14 +115,17 @@ public sealed class EditorPlayModeLoop
     /// <param name="focus">
     /// Optional current Play selection to frame.
     /// </param>
-    public void NavigateScene(
+    /// <returns>
+    /// Whether the gesture was admitted by the live worker controller.
+    /// </returns>
+    public bool NavigateScene(
         float panX,
         float panY,
         float zoom,
         float anchorX = 0.5f,
         float anchorY = 0.5f,
         EditorObjectReference? focus = null
-    ) => m_owner?.NavigateScene(panX, panY, zoom, anchorX, anchorY, focus);
+    ) => m_owner?.NavigateScene(panX, panY, zoom, anchorX, anchorY, focus) == true;
 
     /// <summary>
     /// Pumps detached input and presentation receipts from the Play worker.

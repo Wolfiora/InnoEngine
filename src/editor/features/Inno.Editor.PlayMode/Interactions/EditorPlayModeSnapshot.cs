@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Inno.Editor.Interactions;
 
@@ -36,6 +37,11 @@ public sealed record EditorPlayModeSnapshot(
     IReadOnlyList<EditorObjectReference> scenes,
     ulong outputGeneration
 ) {
+    /// <summary>
+    /// Identifies the current Play worker for session-scoped queries, or empty outside Play.
+    /// </summary>
+    public Guid sessionID { get; init; }
+
     /// <summary>
     /// Gets the completed worker frame observed by this query. A paused receipt remains stable until a step or resume.
     /// </summary>

@@ -8,6 +8,7 @@ using Inno.Core.Events;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
+using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
@@ -106,7 +107,8 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
         {
             throw new ArgumentException("The workbench requires an Avalonia desktop presentation.", nameof(presentation));
         }
-        var projects = new AvaloniaProjectPicker(context.window, switchProject);
+        var projects = new AvaloniaProjectPicker(context.window, switchProject is not null);
+        var launcher = new EditorProjectLauncher(switchProject, context.window.RequestClose);
         EditorWorkbench? mounted = null;
         EditorInteractionRuntime? runtime = null;
         Func<EditorWorkbench> workbench = () => (
@@ -116,7 +118,7 @@ public sealed class AvaloniaEditorRuntime : EditorPresentationRuntime
         var previews = new AvaloniaPreviewControls(context, () => (
             runtime?.interactions ?? throw new InvalidOperationException("The Avalonia workbench is not constructed.")
         ));
-        runtime = createRuntime([projects, workbench, previews, context.theme]);
+        runtime = createRuntime([launcher, projects, workbench, previews, context.theme]);
         try
         {
             var editor = new AvaloniaEditorRuntime(runtime, context, projects);

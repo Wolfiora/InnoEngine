@@ -13,7 +13,6 @@ internal readonly record struct AvaloniaWorkbenchLayout(
     double viewport,
     double inspector,
     double bottomFraction,
-    bool lightTheme = false,
     string? dockLayout = null,
     WindowState windowState = WindowState.Normal,
     int zoomPercent = AvaloniaEditorZoom.DEFAULT_PERCENT
@@ -34,7 +33,6 @@ internal readonly record struct AvaloniaWorkbenchLayout(
         Viewport={viewport:R}
         Inspector={inspector:R}
         BottomFraction={bottomFraction:R}
-        LightTheme={lightTheme}
         DockLayout={dockLayout}
         WindowState={windowState}
         ZoomPercent={zoomPercent}
@@ -68,7 +66,6 @@ internal readonly record struct AvaloniaWorkbenchLayout(
             ReadWeight("Viewport"),
             ReadWeight("Inspector"),
             values.ContainsKey("BottomFraction") ? ReadFraction("BottomFraction") : 0.25,
-            values.ContainsKey("LightTheme") && ReadVisibility("LightTheme"),
             values.GetValueOrDefault("DockLayout"),
             values.GetValueOrDefault("WindowState") switch
             {

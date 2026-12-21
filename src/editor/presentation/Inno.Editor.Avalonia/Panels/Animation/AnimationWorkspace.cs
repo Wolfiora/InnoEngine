@@ -150,7 +150,6 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
             AdvanceClip();
             m_advanceStatePreview?.Invoke();
             m_advancePinnedPreview?.Invoke();
-            m_blendPreview?.Advance();
             AdvanceTrackContent();
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or KeyNotFoundException)

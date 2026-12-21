@@ -47,6 +47,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private Guid m_pendingWorld;
     private PersistentTextureHandle m_shared;
     private Output? m_output;
+    private RenderTexture? m_captureTarget;
     private long m_presentedFrame = -1;
     private RenderTextureDescriptor? m_readbackDescriptor;
     private PersistentTextureHandle m_readback;
@@ -142,12 +143,13 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             m_shared = output.binding.acquire?.Invoke() ?? default;
             return;
         }
-        if (m_color is null || m_readbackDescriptor is null)
+        if ((m_captureTarget ?? m_color) is not { } source)
         {
             throw new InvalidOperationException("Only capture sessions have an offscreen target.");
         }
-        int width = m_color.descriptor.width;
-        int height = m_color.descriptor.height;
+        int width = source.descriptor.width;
+        int height = source.descriptor.height;
+        m_readbackDescriptor ??= ReadbackDescriptor((width, height));
         bool resized = width != m_readbackDescriptor.width || height != m_readbackDescriptor.height;
         if (m_pending is { IsCompleted: true } pending)
         {
@@ -181,7 +183,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         {
             m_copiedFrame = null;
             if (m_pending is null
-                && m_renderer.targets.GetOutputStatus(m_color, copied) == RenderTargetArtifactStatus.Ready
+                && (m_captureTarget is not null || m_renderer.targets.GetOutputStatus(source, copied) == RenderTargetArtifactStatus.Ready)
             ) {
                 m_pending = m_renderer.resources.ReadTextureAsync(m_readback).AsTask();
                 m_pendingFrame = m_copiedFrameNumber;
@@ -195,7 +197,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         RenderGraphBuilder graph,
         ulong frameIndex
     ) {
-        RenderTexture? texture = m_output is { } output ? output.target : m_color;
+        RenderTexture? texture = m_output is { } output ? output.target : m_captureTarget ?? m_color;
         if (texture is null || m_pending is not null || m_output is not null && !m_shared.isValid
             || !m_renderer.targets.TryGetTexture(texture, out PersistentTextureHandle color)
         ) {
@@ -309,6 +311,46 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         m_ready = null;
         RenderFrame(world, null, size);
         return m_ready;
+    }
+
+    internal ScriptExecutionRenderedFrame? CaptureViewport(
+        bool scene,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        Output? output = scene ? m_scene : m_game;
+        if (output?.target is not { } target || output.size != size || output.publishedFrame < 0)
+        {
+            return null;
+        }
+
+        using IDisposable graphics = EnterExecutionScope();
+        m_captureTarget = target;
+        m_requestedWorld = Guid.NewGuid();
+        m_requestedFrame = output.publishedFrame;
+        m_ready = null;
+        m_copiedFrame = null;
+        try
+        {
+            // Pump only the copy and readback passes. Never submit another game frame.
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                m_renderer.RenderFrame(0f);
+                if (m_ready?.frameNumber == m_requestedFrame)
+                {
+                    return m_ready;
+                }
+            }
+            return null;
+        }
+        finally
+        {
+            m_captureTarget = null;
+            m_requestedWorld = Guid.Empty;
+            m_ready = null;
+            m_copiedFrame = null;
+        }
     }
 
     internal ScriptExecutionRenderedFrame? RenderPreview(
@@ -425,6 +467,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                            && m_renderer.targets.GetOutputStatus(target, frame) == RenderTargetArtifactStatus.Ready
                          : GraphicsSettings.frameStatistics is { viewCount: > 0 };
             (bool published, ulong epoch, ulong sequence) = rendered && ready ? output.binding.complete() : default;
+            output.publishedFrame = published ? m_presentedFrame : -1;
             if (published && output == m_scene)
             {
                 const int SAMPLE_LIMIT = 8;
@@ -556,6 +599,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     ) : IDisposable
     {
         internal (int width, int height) size;
+        internal long publishedFrame = -1;
 
         /// <inheritdoc/>
         public void Dispose() => binding.retire();

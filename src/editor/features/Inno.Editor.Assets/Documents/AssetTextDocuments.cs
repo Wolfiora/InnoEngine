@@ -22,7 +22,6 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     private static readonly UTF8Encoding UTF8 = new(false, true);
 
     private IEditorInteractionHost m_interactions = null!;
-    private string m_editAction = null!;
 
     /// <inheritdoc/>
     public string providerID { get; private set; } = null!;
@@ -90,7 +89,7 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
         {
             entries = [drafts.CaptureAssignment(document.assetID, text, snapshot.revision)]
         };
-        return m_interactions.CreateRequest(m_editAction, edit);
+        return m_interactions.CreateRequest(EditorDocumentActionIDs.EDIT_TEXT, edit);
     }
 
     /// <summary>
@@ -111,24 +110,17 @@ public abstract class AssetTextDocuments : EditorModule, IEditorTextDocumentProv
     /// <param name="label">
     /// The display name for the source kind.
     /// </param>
-    /// <param name="editAction">
-    /// The transactional Editor action registered by this feature.
-    /// </param>
     protected void StartDocuments(
         EditorContext context,
         string providerID,
         string historyKind,
         IReadOnlyList<string> extensions,
-        string label,
-        string editAction
+        string label
     ) {
-        ArgumentException.ThrowIfNullOrWhiteSpace(editAction);
-
         AssetPipeline assets = context.services.Get<AssetPipeline>();
         SerializationRegistry serialization = context.services.Get<SerializationRegistry>();
         IEditorInteractionHost interactions = context.services.Get<IEditorInteractionHost>();
         m_interactions = interactions;
-        m_editAction = editAction;
         this.providerID = providerID;
         drafts = new AssetDraftDocuments<string>(
             assets,

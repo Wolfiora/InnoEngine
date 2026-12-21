@@ -37,6 +37,31 @@ internal sealed class CSharpSemanticRevision(
         CancellationToken cancellationToken
     ) => workspace.RunAsync(token => ReadHoverAsync(offset, token), cancellationToken);
 
+    internal Task<IReadOnlyList<SourceDefinition>> FindDefinitionsAsync(
+        int offset,
+        CancellationToken cancellationToken
+    ) => workspace.RunAsync(token => ResolveAsync(offset, token), cancellationToken);
+
+    private async ValueTask<IReadOnlyList<SourceDefinition>> ResolveAsync(
+        int offset,
+        CancellationToken cancellationToken
+    ) {
+        SemanticModel model = (await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false))!;
+        SyntaxNode root = await model.SyntaxTree.GetRootAsync(cancellationToken).ConfigureAwait(false);
+        SyntaxNode? node = root.FindToken(offset).Parent;
+        ISymbol? symbol = node is null ? null : model.GetSymbolInfo(node, cancellationToken).Symbol
+                                                ?? model.GetDeclaredSymbol(node, cancellationToken);
+        if (symbol is IAliasSymbol alias) symbol = alias.Target;
+        if (symbol is null) return [];
+        return symbol.OriginalDefinition.Locations.Where(location => location.IsInSource)
+            .Select(location => new SourceDefinition(
+                location.SourceTree!.FilePath,
+                location.SourceSpan.Start,
+                location.SourceSpan.Length
+            ))
+            .ToArray();
+    }
+
     private async ValueTask<EditorTextAnalysis> AnalyzeDraftAsync(CancellationToken cancellationToken)
     {
         EditorTextAnalysis syntax = CSharpTextLanguage.AnalyzeSyntax(snapshot, cancellationToken);

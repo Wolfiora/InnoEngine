@@ -423,7 +423,7 @@ public sealed class EditorPlayModeController :
         }
     }
 
-    internal void NavigateScene(
+    internal bool NavigateScene(
         float panX,
         float panY,
         float zoom,
@@ -435,7 +435,7 @@ public sealed class EditorPlayModeController :
             || !float.IsFinite(panX) || !float.IsFinite(panY) || !float.IsFinite(zoom)
             || anchorX is not (>= 0f and <= 1f) || anchorY is not (>= 0f and <= 1f)
         ) {
-            return;
+            return false;
         }
         if (m_navigationIdentity != identity)
         {
@@ -452,6 +452,8 @@ public sealed class EditorPlayModeController :
             ? new ScriptExecutionSceneTarget(target.persistentID, target.runtimeIdentity.runtimeID)
             : m_sceneNavigation.focus
         );
+
+        return true;
 
         static float Bound(float value) => Math.Clamp(value, -ScriptExecutionSceneNavigation.LIMIT, ScriptExecutionSceneNavigation.LIMIT);
     }

@@ -65,7 +65,7 @@ internal sealed partial class AnimationWorkspace
         }
         AvaloniaGraphCanvas graph = m_blendGraph!;
         bool fromState = asset.TryGetState(m_treeState, out AnimationState state) && state.motionID == tree.id;
-        var preview = new BlendTreePreview(asset, tree, fromState ? state.speed : 1f);
+        var preview = new BlendTreePreview(m_documents!.CreatePreview(m_document!.assetID, tree.id, fromState ? state.speed : 1f), tree);
         m_blendPreview?.Dispose();
         m_blendPreview = preview;
         AnimationBlendChild[] children = tree.children;
@@ -453,16 +453,15 @@ internal sealed partial class AnimationWorkspace
     private sealed class BlendTreePreview : IDisposable
     {
         private readonly AnimationBlendTree m_tree;
-        private readonly AnimationPreviewPlayback m_playback;
+        private readonly AnimationPreview m_playback;
         private float m_value;
 
         internal BlendTreePreview(
-            AnimationAsset asset,
-            AnimationBlendTree tree,
-            float speed
+            AnimationPreview playback,
+            AnimationBlendTree tree
         ) {
             m_tree = tree;
-            m_playback = AnimationPreviewPlayback.ForBlendTree(asset, tree, speed);
+            m_playback = playback;
         }
 
         /// <inheritdoc/>
@@ -479,8 +478,6 @@ internal sealed partial class AnimationWorkspace
         }
 
         internal void Stop() => m_playback.Stop();
-
-        internal void Advance() => m_playback.Advance();
 
         internal void SetValue(float value)
         {

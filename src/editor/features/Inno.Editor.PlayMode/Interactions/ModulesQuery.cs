@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Inno.Editor.Interactions;
+using Inno.Runtime;
+
+namespace Inno.Editor.PlayMode;
+
+[EditorQuery("modules/list", description = "Lists modules for editor, edit, the active Play session ID or an explicit preview ID.")]
+internal sealed class ModulesQuery(
+    EditorContext editor,
+    EditorPreviewModule previews
+) : EditorQuery<string, IReadOnlyList<EditorModuleInfo>>
+{
+    /// <inheritdoc/>
+    protected override IReadOnlyList<EditorModuleInfo> Capture(EditorQueryContext<string> context)
+        => Read(context.argument).Skip(context.offset).Take(context.count).ToArray();
+
+    private IEnumerable<EditorModuleInfo> Read(string scope)
+    {
+        if (scope == "editor")
+        {
+            return editor.services.Get<IEditorInteractionHost>().DescribeModules();
+        }
+        RuntimeSession session;
+        if (scope == "edit")
+        {
+            session = editor.services.Get<RuntimeSession>();
+        }
+        else if (Guid.TryParse(scope, out Guid id) && id != Guid.Empty)
+        {
+            if (editor.services.TryGet(out EditorPlayModeLoop? play) && play.sessionID == id)
+            {
+                return play.DescribeModules();
+            }
+            session = previews.GetSession(id);
+        }
+        else
+        {
+            throw new ArgumentException("Specify editor, edit, a Play session ID or a preview ID.");
+        }
+        return session.DescribeModules().Select(row => new EditorModuleInfo(
+            row.id,
+            row.name,
+            row.typeName,
+            row.assembly,
+            row.source,
+            row.status,
+            row.owner,
+            row.position,
+            row.dependencies,
+            row.isModule
+        ));
+    }
+}

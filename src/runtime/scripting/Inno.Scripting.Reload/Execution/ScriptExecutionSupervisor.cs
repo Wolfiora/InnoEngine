@@ -837,6 +837,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return (reply.metadata, reply.output);
     }
 
+    internal async ValueTask<ScriptExecutionRenderedFrame?> CaptureViewportAsync(
+        ScriptExecutionIdentity identity,
+        bool scene,
+        (int width, int height) size,
+        CancellationToken cancellationToken
+    ) {
+        WorldReply reply = await ExchangeWorldAsync(
+            identity,
+            scene ? ScriptExecutionWorldCommand.CaptureScene : ScriptExecutionWorldCommand.CaptureGame,
+            size: size,
+            cancellationToken: cancellationToken
+        ).ConfigureAwait(false);
+        return reply.admitted ? reply.output : null;
+    }
+
     internal async ValueTask<ScriptExecutionRenderedFrame?> RenderPreviewAsync(
         ScriptExecutionIdentity identity,
         Guid previewID,
@@ -1116,6 +1131,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         using CancellationTokenSource exchange = command is ScriptExecutionWorldCommand.SceneEdit
                                                  or ScriptExecutionWorldCommand.ReadHierarchy
+                                                 or ScriptExecutionWorldCommand.CaptureGame
+                                                 or ScriptExecutionWorldCommand.CaptureScene
                                                  ? new CancellationTokenSource()
                                                  : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
@@ -1164,6 +1181,16 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.RenderDocument:
                     (metadata, output) = await m_frames.RenderDocumentAsync(active.channel!, identity, document!, exchange.Token)
                         .ConfigureAwait(false);
+                    break;
+                case ScriptExecutionWorldCommand.CaptureGame:
+                case ScriptExecutionWorldCommand.CaptureScene:
+                    output = await m_frames.CaptureViewportAsync(
+                        active.channel!,
+                        identity,
+                        command == ScriptExecutionWorldCommand.CaptureScene,
+                        size,
+                        exchange.Token
+                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderPreview:
                     output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);

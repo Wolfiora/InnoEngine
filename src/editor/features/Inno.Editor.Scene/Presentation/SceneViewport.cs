@@ -24,6 +24,10 @@ public sealed class SceneViewport : IDisposable
     private EditorDocumentView? m_frame;
     private ulong m_selection;
     private Guid? m_sceneID;
+    private SceneQueries? m_queries;
+    private Guid? m_pointerClient;
+    private EditorSceneViewSample m_sample;
+    private ContributorNavigation? m_navigation;
 
     /// <summary>
     /// Creates a controller for a single presentation surface.
@@ -99,8 +103,15 @@ public sealed class SceneViewport : IDisposable
             return;
         }
 
+        if (m_queries != queries)
+        {
+            m_queries?.DetachViewport(m_viewportID);
+            queries.AttachViewport(m_viewportID, this);
+            m_queries = queries;
+        }
         if (m_current is null || m_sceneID != content.activeContent || !m_session.hasMode)
         {
+            m_navigation = null;
             m_session.SetMode(null);
             m_projection.Clear();
             m_sceneID = content.activeContent;
@@ -151,13 +162,83 @@ public sealed class SceneViewport : IDisposable
         RefreshChoices();
     }
 
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        m_queries?.DetachViewport(m_viewportID);
+        m_queries = null;
+        m_session.Dispose();
+        m_projection.Clear();
+        m_views.Clear();
+        m_current = null;
+        m_frame = null;
+        m_tool = null;
+    }
+
+    /// <summary>
+    /// Submits a selection for the currently displayed scene through the interaction catalog.
+    /// </summary>
+    /// <param name="tool">
+    /// True for a tool, false for a mode.
+    /// </param>
+    /// <param name="id">
+    /// Displayed choice, or null to clear the tool.
+    /// </param>
+    /// <returns>
+    /// The selection result.
+    /// </returns>
+    public EditorActionResult Choose(
+        bool tool,
+        string? id
+    ) => m_host.Execute(
+        m_host.CreateRequest(tool ? "scene/set-tool" : "scene/set-mode", new SceneViewChoice
+        {
+            viewportID = m_viewportID,
+            sceneID = m_sceneID.GetValueOrDefault(),
+            id = id ?? string.Empty
+        })
+    );
+
+    /// <summary>
+    /// Updates the logical view extent used by picking and supplies the mode's current draw plan.
+    /// </summary>
+    /// <param name="sample">
+    /// Current logical and physical view dimensions and elapsed time.
+    /// </param>
+    /// <returns>
+    /// The active mode's plan, or null while not ready.
+    /// </returns>
+    public EditorSceneViewPlan? DescribeView(EditorSceneViewSample sample)
+    {
+        m_sample = sample;
+        return m_session.DescribeView(sample);
+    }
+
+    /// <summary>
+    /// Routes local input through the same capture checks used by remote tool requests.
+    /// </summary>
+    /// <param name="input">
+    /// Viewport-local logical coordinates and current modifiers.
+    /// </param>
+    /// <returns>
+    /// The mode or tool's capture and focus decisions.
+    /// </returns>
+    public EditorSceneInputResult HandleInput(EditorSceneInput input) => Dispatch(Guid.Empty, input);
+
+    internal EditorSceneViewSample sample => m_sample;
+    internal EditorViewportNavigationState camera => m_current!.camera;
+
+    internal Guid? sceneID => m_sceneID;
+    internal EditorDocumentView? frame => m_frame;
+    internal IEditorInteractionHost host => m_host;
+
     /// <summary>
     /// Selects a mode for the active scene and cancels any unfinished gesture.
     /// </summary>
     /// <param name="id">
     /// Identifier from the current mode choices.
     /// </param>
-    public void SelectMode(string id)
+    internal void SelectMode(string id)
     {
         if (m_current is null || id == modeID || !m_host.TryGetModule(out EditorRenderingModule? rendering) || rendering is null
             || !m_host.TryGetModule(out SceneQueries? queries) || queries is null
@@ -173,6 +254,7 @@ public sealed class SceneViewport : IDisposable
         }
         else if (m_host.SelectSceneMode(m_session, id))
         {
+            m_navigation = null;
             m_registered = id;
             m_current.mode = null;
             m_current.camera = new EditorViewportNavigationState();
@@ -191,7 +273,7 @@ public sealed class SceneViewport : IDisposable
     /// <param name="id">
     /// Tool identifier or null to clear the active tool.
     /// </param>
-    public void SelectTool(string? id)
+    internal void SelectTool(string? id)
     {
         if (m_current is null || id == m_current.tool || id is not null && !tools.Any(item => item.id == id))
         {
@@ -208,27 +290,45 @@ public sealed class SceneViewport : IDisposable
         m_current.tool = id;
     }
 
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        m_session.Dispose();
-        m_projection.Clear();
-        m_views.Clear();
-        m_current = null;
-        m_frame = null;
-        m_tool = null;
+    internal EditorSceneInputResult Dispatch(
+        Guid client,
+        EditorSceneInput input
+    ) {
+        if (m_session.capturedPointerID.HasValue && m_pointerClient != client)
+        {
+            return default;
+        }
+        EditorSceneInputResult result = m_session.HandleInput(input);
+        m_pointerClient = m_session.capturedPointerID.HasValue ? client : null;
+        return result;
     }
 
-    internal Guid? sceneID => m_sceneID;
-    internal EditorDocumentView? frame => m_frame;
-    internal IEditorInteractionHost host => m_host;
+    internal void ReleaseClient(Guid client)
+    {
+        if (m_pointerClient == client)
+        {
+            m_session.Cancel(EditorSceneCancelReason.CaptureLost);
+            m_pointerClient = null;
+        }
+    }
+
+    internal bool FrameSelection() => m_navigation?.FrameSelection() == true;
+
+    internal void SetCamera(EditorViewportNavigationState state)
+    {
+        m_session.Cancel(EditorSceneCancelReason.ModeChanged);
+        m_current!.camera = state;
+        m_host.TryGetModule(out EditorRenderingModule? rendering);
+        rendering!.BindSceneView(m_viewportID, m_current.mode, state);
+    }
 
     private void OpenContributor(
         EditorRenderingModule rendering,
         SceneQueries queries
     ) {
         m_registered = null;
-        m_session.SetMode(new ContributorNavigation(rendering, queries));
+        m_navigation = new ContributorNavigation(rendering, queries);
+        m_session.SetMode(m_navigation);
         m_tool = new SceneDocumentTool(this, queries);
         m_session.SetTool(m_tool);
         rendering.BindSceneView(m_viewportID, m_current!.mode, m_current.camera);

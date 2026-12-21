@@ -99,9 +99,9 @@ internal sealed partial class AnimationWorkspace
         }
         string? child = m_pinnedBlendChild ?? target.track;
         int index = Array.FindIndex(tree.children, item => BlendLeaf(item.threshold).value == child);
-        var preview = new BlendTreePreview(asset, tree, 1f);
+        var preview = new BlendTreePreview(m_documents!.CreatePreview(m_document!.assetID, tree.id), tree);
         m_pinnedPreview = preview;
-        m_advancePinnedPreview = preview.Advance;
+        m_advancePinnedPreview = null;
         var edits = new InspectionEdits();
         return CreateInspection(
             canEdit ? edits : null,

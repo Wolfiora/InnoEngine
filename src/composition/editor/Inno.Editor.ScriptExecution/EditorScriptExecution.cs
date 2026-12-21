@@ -811,6 +811,19 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         RenderDocument(request.input, request.size);
                         continue;
                     }
+                    if (request.command is ScriptExecutionWorldCommand.CaptureGame or ScriptExecutionWorldCommand.CaptureScene)
+                    {
+                        ScriptExecutionRenderedFrame? captured = rendering?.CaptureViewport(
+                            request.command == ScriptExecutionWorldCommand.CaptureScene,
+                            request.size,
+                            cancellationToken
+                        );
+                        m_frames.ReplyWithOutputAsync(channel, captured, null, changed: false, cancellationToken)
+                            .AsTask()
+                            .GetAwaiter()
+                            .GetResult();
+                        continue;
+                    }
                     if (request.command == ScriptExecutionWorldCommand.RenderPreview)
                     {
                         throw new InvalidDataException("Rendering a preview requires an addressed world.");

@@ -172,7 +172,7 @@ internal sealed partial class AvaloniaViewport
         int height,
         float deltaTime
     ) {
-        EditorSceneViewPlan? plan = sceneSession?.DescribeView(
+        EditorSceneViewPlan? plan = m_surface?.DescribeView(
             new EditorSceneViewSample(
                 new EngineVector2((float)Bounds.Width, (float)Bounds.Height),
                 width,
@@ -270,7 +270,7 @@ internal sealed partial class AvaloniaViewport
             wheel,
             modifiers: AvaloniaWindowInput.GetModifiers(args.KeyModifiers)
         );
-        EditorSceneInputResult result = sceneSession.HandleInput(input);
+        EditorSceneInputResult result = m_surface!.HandleInput(input);
         if (result.focus)
         {
             Focus();
@@ -352,7 +352,7 @@ internal sealed partial class AvaloniaViewport
         {
             _ = m_pressedSceneKeys.Remove(args.PhysicalKey);
         }
-        EditorSceneInputResult result = sceneSession.HandleInput(
+        EditorSceneInputResult result = m_surface!.HandleInput(
             new EditorSceneInput(
                 phase,
                 key: key,
@@ -581,11 +581,11 @@ internal sealed partial class AvaloniaViewport
     {
         if (selector.SelectedItem is ComboBoxItem { Tag: string id })
         {
-            m_surface?.SelectMode(id);
+            m_surface?.Choose(false, id);
         }
     }
 
-    private void SelectTool(ComboBox selector) => m_surface?.SelectTool((selector.SelectedItem as ComboBoxItem)?.Tag as string);
+    private void SelectTool(ComboBox selector) => m_surface?.Choose(true, (selector.SelectedItem as ComboBoxItem)?.Tag as string);
 
     private void SetCommands(IReadOnlyList<EditorSceneCommand> commands)
     {

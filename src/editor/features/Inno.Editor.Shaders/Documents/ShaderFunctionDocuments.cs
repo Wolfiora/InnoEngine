@@ -27,7 +27,7 @@ public sealed class ShaderFunctionDocuments : AssetTextDocuments
     protected override void OnStart(EditorContext context)
     {
         m_assets = context.services.Get<AssetPipeline>();
-        StartDocuments(context, PROVIDER_ID, HISTORY, [".ishadersource"], "ShaderSource", ShaderActionIDs.EDIT_SOURCE_TEXT);
+        StartDocuments(context, PROVIDER_ID, HISTORY, [".ishadersource"], "ShaderSource");
     }
 
     /// <inheritdoc/>

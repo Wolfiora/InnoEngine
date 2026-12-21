@@ -186,6 +186,7 @@ internal sealed class PluginExecutionWorker(
         if (m_controller is not null)
         {
             double previous = m_controller.controls["left"];
+            host.modules.generations.Wait(cancellationToken);
             using AssemblyReloadSession removal = host.modules.BeginReload([], sources.Select(source => source.moduleName).ToArray());
             removal.Activate();
             removal.Complete();

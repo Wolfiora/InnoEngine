@@ -709,7 +709,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
-    public void ShutdownReleasesScriptHistoryHandlersWhileHistoryIsStillReferenced()
+    public async Task ShutdownReleasesScriptHistoryHandlersWhileHistoryIsStillReferenced()
     {
         const string HISTORY_KIND = "tests/shutdown-history";
         m_fixture.Write("Editor/ShutdownHistoryHandler.editor.cs", $$"""
@@ -735,7 +735,20 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         IEditorHistory history = runtime.context.history;
         var change = new EditorHistoryChange(HISTORY_KIND, EditorHistoryPayload.FromBytes([1]));
         history.RecordApplied("Test history entry", change);
-        Assert.True(history.Undo().succeeded);
+        EditorActionResult undo = runtime.interactions.Execute(new EditorActionRequest("editor/undo"));
+        if (undo.completion is { } completion)
+        {
+            Assert.True(
+                SpinWait.SpinUntil(() =>
+                {
+                    runtime.Flush();
+                    return completion.IsCompleted;
+                }, 15_000)
+            );
+            undo = await completion;
+        }
+        Assert.True(undo.succeeded, undo.message);
+        Assert.True(history.canRedo);
 
         runtime.Dispose();
         reload.Dispose();
