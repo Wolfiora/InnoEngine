@@ -10,6 +10,11 @@ namespace Inno.UI;
 public interface IUIService
 {
     /// <summary>
+    /// Gets the session-owned heads-up display. The game output drives its input, size and rendering.
+    /// </summary>
+    UIContextHandle hud { get; }
+
+    /// <summary>
     /// Creates one independent UI context.
     /// </summary>
     /// <param name="options">

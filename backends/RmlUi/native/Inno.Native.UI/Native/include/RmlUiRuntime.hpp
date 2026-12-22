@@ -13,7 +13,8 @@ enum class Result : std::uint32_t
     InvalidHandle = 4,
     BackendError = 5,
     BufferTooSmall = 6,
-    NotFound = 7
+    NotFound = 7,
+    Consumed = 8
 };
 
 /// Identifies an input event emitted by a retained UI document.

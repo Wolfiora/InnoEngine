@@ -6,6 +6,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(EditorPlayModeState), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(IEditorPlayMode), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorPlayModeSnapshot), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorInputDeviceReading), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorInputMonitor), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorInputActionReading), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorRuntimeInput), ScriptingApiScope.Editor)]

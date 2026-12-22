@@ -170,7 +170,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             }
             var input = new FrameInputBackend();
             using RuntimeSession world = CreateWorld(RuntimeSessionKind.Play, input, sceneSet.randomSeed);
-            var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input)>();
+            using GameHud? hud = world.modules.TryGet(out UIModule? _) ? new GameHud(world) : null;
+            var previews = new Dictionary<Guid, (RuntimeSession session, FrameInputBackend input, GameHud? hud)>();
             using RuntimeScenePreparation preparation = world.BeginScenePreparation();
             Restore(sceneSet);
             EditorExecutionRendering? rendering = null;
@@ -211,14 +212,17 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 editing?.Dispose();
                 foreach (var preview in previews.Values)
                 {
-                    RetirePreview(preview.session);
+                    RetirePreview(preview.session, preview.hud);
                 }
                 UnloadScenes(world);
             }
 
-            void RetirePreview(RuntimeSession session)
-            {
+            void RetirePreview(
+                RuntimeSession session,
+                GameHud? overlay = null
+            ) {
                 using (session)
+                using (overlay)
                 {
                     UnloadScenes(session);
                 }
@@ -347,7 +351,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (!asset || layer is not null)
                     {
                         PrepareRendering(present: false, size);
-                        image = rendering!.RenderPreview(editing, documentID, size, document, layer, cancellationToken);
+                        image = rendering!.RenderPreview(editing, documentID, size, document, layer, null, cancellationToken);
                         if (image is null)
                         {
                             error = "No rendering-model contributor produced an image for the current document.";
@@ -401,7 +405,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     ScriptExecutionWorldState? state = ReadWorldState(candidate);
                     if (state is not null && state.sceneIDs.Count == 1)
                     {
-                        previews.Add(id, (candidate, backend));
+                        GameHud? overlay = candidate.modules.TryGet(out UIModule? _) ? new GameHud(candidate) : null;
+                        previews.Add(id, (candidate, backend, overlay));
                         return state;
                     }
                     return null;
@@ -449,7 +454,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         if (!interactive && createRendering is not null)
                         {
                             PrepareRendering(present: false, operation.size);
-                            image = rendering?.RenderPreview(preview.session, id, operation.size, null, null, cancellationToken);
+                            (int width, int height) size = operation.size;
+                            preview.hud?.Resize(new RenderViewport(0, 0, size.width, size.height));
+                            image = rendering?.RenderPreview(preview.session, id, size, null, null, preview.hud, cancellationToken);
                         }
                         m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken)
                             .AsTask()
@@ -504,7 +511,47 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         json = JsonSerializer.Serialize(session.DescribeModules().Skip(offset).Take(count).ToArray());
                     }
-                    else if (session.modules.TryGet(out IUIInspection? inspection)
+                    else if (page == ScriptExecutionPage.InputMonitor)
+                    {
+                        InputModule module = session.modules.Get<InputModule>();
+                        InputSnapshot raw = module.snapshot;
+                        InputActionFrame actions = module.actions;
+                        var readings = new Dictionary<string, EditorInputActionReading>(StringComparer.Ordinal);
+                        foreach ((string id, InputActionState state) in actions.actions)
+                        {
+                            readings.Add(
+                                id,
+                                new EditorInputActionReading(
+                                    state.kind,
+                                    state.value.x,
+                                    state.value.y,
+                                    state.pressed,
+                                    state.released
+                                )
+                            );
+                        }
+                        var devices = new EditorInputDeviceReading[raw.devices.Count];
+                        for (int index = 0; index < devices.Length; index++)
+                        {
+                            InputDeviceState state = raw.devices[index];
+                            devices[index] = new EditorInputDeviceReading(state.instance.runtimeID, state.typeID, state.controls);
+                        }
+                        json = JsonSerializer.Serialize(
+                            new EditorInputMonitor(
+                                raw.frameIndex,
+                                raw.keysPressed,
+                                raw.mouseButtonsPressed,
+                                raw.mousePosition.x,
+                                raw.mousePosition.y,
+                                devices,
+                                readings,
+                                actions.edges,
+                                actions.diagnostics
+                            )
+                        );
+                    }
+                    else if (page == ScriptExecutionPage.UIElements
+                             && session.modules.TryGet(out IUIInspection? inspection)
                              && inspection.ReadElements(offset, count) is { } elements
                     ) {
                         json = JsonSerializer.Serialize(elements);
@@ -578,6 +625,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         presentation.programs,
                         size,
                         renderOutput,
+                        hud,
                         () => presentationDelta,
                         presentation.openOutput
                     );
@@ -594,6 +642,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         programs,
                         size,
                         renderOutput,
+                        hud,
                         () => presentationDelta
                     );
                 }
@@ -705,6 +754,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ) {
                 input.retainHeld = retainHeld;
                 PrepareRendering(present: true);
+                hud?.Resize(requestedViewports.game is { } area ? new RenderViewport(0, 0, area.width, area.height) : null);
                 Tick(world, input, snapshot, world.options.fixedDeltaTime);
                 rendering?.NavigateScene(sceneNavigation);
                 presentedViewports = rendering?.Present(world, ReadFrame(), requestedViewports, presentedViewports) ?? default;
@@ -831,7 +881,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         {
                             throw new InvalidDataException("The preview has already retired.");
                         }
-                        RetirePreview(preview.session);
+                        RetirePreview(preview.session, preview.hud);
                         m_frames.AcknowledgeAsync(channel, changed: false, cancellationToken)
                             .AsTask()
                             .GetAwaiter()

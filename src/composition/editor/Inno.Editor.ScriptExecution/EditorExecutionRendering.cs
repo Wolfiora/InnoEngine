@@ -10,6 +10,7 @@ using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Identity;
 using Inno.Editor.Rendering;
+using Inno.Engine.Default;
 using Inno.Input;
 using Inno.Input.Runtime;
 using Inno.References;
@@ -37,8 +38,10 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     private readonly LifetimeScope m_resources = new();
     private readonly Func<float> m_presentationDelta;
     private readonly Renderer m_renderer;
+    private readonly GameHud? m_hud;
     private readonly EditorExecutionViewport m_viewport;
     private readonly Queue<SceneSample> m_samples = new();
+    private GameHud? m_attached;
     private ScriptExecutionSceneNavigation m_navigation;
     private RuntimeSession m_world;
     private long m_previewRequest;
@@ -66,9 +69,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         IRenderLayerCompositionProgramProvider programs,
         (int width, int height) size,
         RenderOutput renderOutput,
+        GameHud? hud,
         Func<float> presentationDelta,
         Func<string, ExecutionPresentationOutput?>? openOutput = null
     ) {
+        m_hud = hud;
         m_identity = identity;
         m_presentationDelta = presentationDelta;
         m_device = m_resources.Own(device);
@@ -131,7 +136,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
     }
 
     /// <inheritdoc/>
-    public void Dispose() => m_resources.Dispose();
+    public void Dispose()
+    {
+        m_attached?.Bind(null, null);
+        m_resources.Dispose();
+    }
 
     /// <inheritdoc/>
     public void PrepareFrame(ulong frameIndex)
@@ -317,10 +326,11 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         (int width, int height) size,
         EditorDocumentView? document,
         EditorViewportLayer? layer,
+        GameHud? overlay,
         CancellationToken cancellationToken
     ) {
         bool scene = document?.scene == true;
-        if (m_color is null || layer is null && !m_viewport.HasContributors(scene))
+        if (m_color is null || layer is null && !m_viewport.HasContributors(scene) && overlay is null)
         {
             return null;
         }
@@ -344,7 +354,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             for (int attempt = 0; attempt < SUBMISSION_LIMIT; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!RenderFrame(world, viewportID, size, acceptGameInput: document is null, document, layer))
+                if (!RenderFrame(world, viewportID, size, acceptGameInput: document is null, document, layer, overlay))
                 {
                     break;
                 }
@@ -449,12 +459,14 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
         (int width, int height) size,
         bool acceptGameInput = true,
         EditorDocumentView? document = null,
-        EditorViewportLayer? layer = null
+        EditorViewportLayer? layer = null,
+        GameHud? previewHud = null
     ) {
         using IDisposable scope = world.EnterExecutionScope();
         // View content can create UI documents after the simulation tick has released its bindings.
         using IDisposable? ui = world.modules.TryGet(out UIModule? module) ? module.EnterExecutionScope() : null;
         bool scene = viewportID == ScriptExecutionViewports.SCENE;
+        GameHud? overlay = scene || layer is not null || document is not null ? null : previewHud ?? m_hud;
         bool useViewport = viewportID is not null && m_viewport.HasContributors(scene);
         if (scene && !useViewport)
         {
@@ -517,9 +529,17 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 ),
                 document
             )) {
-                return false;
+                if (overlay is null || module?.hudSurface is null) return false;
+                useViewport = false;
+                m_renderer.SetPrimaryModelOutputEnabled(true);
             }
         }
+        if (!ReferenceEquals(overlay, m_attached))
+        {
+            m_attached?.Bind(null, null);
+            m_attached = overlay;
+        }
+        overlay?.Bind(m_renderer, useViewport ? viewportID : "primary");
         m_renderer.RenderFrame(m_presentationDelta(), source: world.modules.Get<RenderModule>().requests);
         return true;
     }

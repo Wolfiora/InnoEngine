@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Core.Input;
@@ -192,6 +193,7 @@ public sealed partial class EditorHostTests
         playOwner.Dispose();
         Assert.Empty(gameInput.connectedGamepads);
         StepPlay();
+        Assert.Empty(ReadInputMonitor(automation, automationSession).GetProperty("devices").EnumerateArray());
         AssertPlayInput(nameof(PlayCounterSystem.keyDown), false);
         AssertPlayInput(nameof(PlayCounterSystem.gamepadSouthDown), false);
         routing.ReportOutput(EditorViewportInputs.GAME_VIEW, RESIZED_PLAY_GENERATION, 640, 360);
@@ -313,13 +315,14 @@ public sealed partial class EditorHostTests
         EditorAutomationDispatcher automation,
         Guid session
     ) {
-        EditorAutomationResponse reply = automation.Dispatch(new EditorAutomationRequest
+        Task<EditorAutomationResponse> pending = automation.DispatchAsync(new EditorAutomationRequest
         {
             requestID = Guid.NewGuid(),
             sessionID = session,
             operation = "query",
             query = "input/monitor"
         });
+        EditorAutomationResponse reply = pending.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
         Assert.Equal("Succeeded", reply.status);
         return reply.data!.Value;
     }

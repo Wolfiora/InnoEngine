@@ -599,11 +599,10 @@ Result Runtime::ProcessMouseButton(
         return Result::InvalidHandle;
     if (button < 0 || button > 4)
         return Result::InvalidArgument;
-    if (down != 0)
-        state->context->ProcessMouseButtonDown(button, MapModifiers(modifiers));
-    else
-        state->context->ProcessMouseButtonUp(button, MapModifiers(modifiers));
-    return Result::Success;
+    const bool propagate = down != 0
+        ? state->context->ProcessMouseButtonDown(button, MapModifiers(modifiers))
+        : state->context->ProcessMouseButtonUp(button, MapModifiers(modifiers));
+    return propagate ? Result::Success : Result::Consumed;
 }
 
 Result Runtime::ProcessMouseWheel(
@@ -615,8 +614,7 @@ Result Runtime::ProcessMouseWheel(
     RmlUiRuntimeState::ContextState* state = GetRuntimeState(m_state) ? GetRuntimeState(m_state)->Find(context) : nullptr;
     if (!state)
         return Result::InvalidHandle;
-    state->context->ProcessMouseWheel({x, y}, MapModifiers(modifiers));
-    return Result::Success;
+    return state->context->ProcessMouseWheel({x, y}, MapModifiers(modifiers)) ? Result::Success : Result::Consumed;
 }
 
 Result Runtime::ProcessKey(
@@ -629,11 +627,10 @@ Result Runtime::ProcessKey(
     if (!state)
         return Result::InvalidHandle;
     const Rml::Input::KeyIdentifier identifier = MapKey(key);
-    if (down != 0)
-        state->context->ProcessKeyDown(identifier, MapModifiers(modifiers));
-    else
-        state->context->ProcessKeyUp(identifier, MapModifiers(modifiers));
-    return Result::Success;
+    const bool propagate = down != 0
+        ? state->context->ProcessKeyDown(identifier, MapModifiers(modifiers))
+        : state->context->ProcessKeyUp(identifier, MapModifiers(modifiers));
+    return propagate ? Result::Success : Result::Consumed;
 }
 
 Result Runtime::ProcessText(

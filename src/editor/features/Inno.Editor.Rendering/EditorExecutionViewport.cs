@@ -217,7 +217,9 @@ public sealed class EditorExecutionViewport : IDisposable
                 contribution.pipeline,
                 contribution.data,
                 selected.attribute.order
-            )
+            ),
+            replaceQueued: false,
+            outputID: viewportID
         );
         return true;
     }

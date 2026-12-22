@@ -393,6 +393,7 @@ public sealed class UIServiceTests : IDisposable
         backend.Update(context, EmptyInput());
         _ = backend.DrainEvents(context);
         var position = new Vector2(120f, 70f);
+        var consumed = new System.Collections.Generic.List<int>();
         backend.Update(
             context,
             new UIInputSnapshot(
@@ -408,8 +409,10 @@ public sealed class UIServiceTests : IDisposable
                     ]
                 ),
                 origin: new Vector2(100f, 50f)
-            )
+            ),
+            consumed.Add
         );
+        Assert.Equal([0, 1, 2, 3], consumed);
         Assert.Equal(2, backend.DrainEvents(context).Count(value => value.type == UIEventType.Click && value.targetID == "action"));
         backend.Update(
             context,

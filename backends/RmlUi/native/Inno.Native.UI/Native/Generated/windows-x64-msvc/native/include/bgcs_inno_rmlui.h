@@ -40,6 +40,7 @@ typedef uint32_t bgcs_inno_rmlui_Result_27eacae197510b4d;
 #define bgcs_inno_rmlui_Result_27eacae197510b4d_BackendError ((bgcs_inno_rmlui_Result_27eacae197510b4d)5ULL)
 #define bgcs_inno_rmlui_Result_27eacae197510b4d_BufferTooSmall ((bgcs_inno_rmlui_Result_27eacae197510b4d)6ULL)
 #define bgcs_inno_rmlui_Result_27eacae197510b4d_NotFound ((bgcs_inno_rmlui_Result_27eacae197510b4d)7ULL)
+#define bgcs_inno_rmlui_Result_27eacae197510b4d_Consumed ((bgcs_inno_rmlui_Result_27eacae197510b4d)8ULL)
 #if defined(_WIN32)
 #define BGCS_INNO_RMLUI_API_ALIGN(n) __declspec(align(n))
 #else

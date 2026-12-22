@@ -153,7 +153,7 @@ public sealed partial class Renderer
             {
                 rejection = $"stale version {overlay.version} after version {last.version}";
             }
-            else if (overlay.recordLayer is null
+            else if (overlay.recordLayer is null && overlay.draws is null
                      && !m_resourceService.TryBorrowTexture(overlay.textureID, overlay.version, out texture, out descriptor)
             ) {
                 rejection = $"texture '{overlay.textureID}' that is not live at revision {overlay.version}";

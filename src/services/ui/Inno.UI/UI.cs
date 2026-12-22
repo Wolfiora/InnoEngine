@@ -8,6 +8,15 @@ namespace Inno.UI;
 public static class UI
 {
     /// <summary>
+    /// Gets the session-owned overlay for Game View or Player. Load and show documents on this context.
+    /// </summary>
+    /// <remarks>
+    /// The engine updates it before gameplay actions and composites it after the scene.
+    /// Close individual documents when finished. The session retires the context.
+    /// </remarks>
+    public static UIContextHandle hud => UIExecutionContext.current.hud;
+
+    /// <summary>
     /// Creates one independent UI context.
     /// </summary>
     /// <param name="options">

@@ -924,5 +924,6 @@ namespace Inno.Native.UI
         BackendError = 5U,
         BufferTooSmall = 6U,
         NotFound = 7U,
+        Consumed = 8U,
     }
 }

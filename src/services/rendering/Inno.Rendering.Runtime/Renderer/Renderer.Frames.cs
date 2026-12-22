@@ -283,7 +283,11 @@ public sealed partial class Renderer
                 if (work.composition is CompositionRequest composition)
                 {
                     target = composition.target;
-                    _ = CollectOverlays(composition.outputID, composition.viewport);
+                    if (!CollectOverlays(composition.outputID, composition.viewport) && composition.layers.Length == 0)
+                    {
+                        PublishModelDiagnostic("No rendering model or overlay accepts the primary output content.");
+                        continue;
+                    }
                     built = BuildComposition(graph, composition, m_scratch.overlays, ref requestIndex);
                 }
                 else

@@ -16,11 +16,49 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
     private readonly Dictionary<UIContextHandle, Func<Vector2, Vector2?>> m_projections = [];
+    private UIRenderSurface? m_hud;
     private long m_revision;
     private IUIBackend m_backend = null!;
     private UIDocumentResources m_documents = null!;
     private InputSnapshot m_input = InputSnapshot.empty;
     private bool m_backendRetired;
+
+    /// <inheritdoc/>
+    public UIContextHandle hud
+    {
+        get
+        {
+            EnsureActive();
+            m_hud ??= new UIRenderSurface(this, new UIContextOptions("HUD", 1, 1));
+            return m_hud.context;
+        }
+    }
+
+    /// <summary>
+    /// Gets the allocated game overlay without creating a document context for games that use none.
+    /// </summary>
+    public UIRenderSurface? hudSurface => m_hud;
+
+    /// <summary>
+    /// Delivers ordered input to the game overlay before evaluating gameplay bindings.
+    /// </summary>
+    /// <param name="input">
+    /// The current frame mapped to the presentation viewport.
+    /// </param>
+    /// <param name="consume">
+    /// Marks one transition handled during this call.
+    /// </param>
+    public void UpdateHud(
+        UIInputSnapshot input,
+        Action<int> consume
+    ) {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(consume);
+        EnsureActive();
+        if (m_hud is null) return;
+        m_revision++;
+        m_backend.Update(m_hud.context, input, consume);
+    }
 
     /// <summary>
     /// Binds this runtime to the current asynchronous execution context.
@@ -57,6 +95,10 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     /// </param>
     public void DestroyContext(UIContextHandle context)
     {
+        if (m_hud?.context == context)
+        {
+            throw new InvalidOperationException("The session owns the HUD context.");
+        }
         m_projections.Remove(context);
         m_revision++;
         m_documents.DestroyContext(context);
@@ -475,6 +517,9 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     /// </param>
     protected override void OnStop(RuntimeContext context)
     {
+        UIRenderSurface? surface = m_hud;
+        m_hud = null;
+        surface?.Close();
         m_projections.Clear();
         m_documents?.Dispose();
         m_input = InputSnapshot.empty;

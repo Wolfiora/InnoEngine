@@ -283,9 +283,13 @@ public interface IUIBackend : IDisposable
     /// <param name="input">
     /// The input snapshot routed to this context.
     /// </param>
+    /// <param name="consume">
+    /// Optional callback for the index of each handled change. Valid only during this call.
+    /// </param>
     void Update(
         UIContextHandle context,
-        UIInputSnapshot input
+        UIInputSnapshot input,
+        Action<int>? consume = null
     );
 
     /// <summary>

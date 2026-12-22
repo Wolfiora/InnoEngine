@@ -351,7 +351,8 @@ public sealed partial class PlayerWithoutFileSystemTests
 
         public void Update(
             UIContextHandle context,
-            UIInputSnapshot input
+            UIInputSnapshot input,
+            Action<int>? consume = null
         ) => lastInput = input;
 
         public UIRenderFrame Render(UIContextHandle context) => UIRenderFrame.empty;
