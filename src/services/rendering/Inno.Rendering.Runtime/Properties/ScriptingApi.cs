@@ -22,6 +22,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(ViewContentItem), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(IViewDrawable), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(IViewPointerTarget), ScriptingApiScope.Runtime)]
+[assembly: ScriptingApiExport(typeof(IProjectedPointerTarget), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(IPreparedViewDrawable), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(IViewContentSink), ScriptingApiScope.Runtime)]
 [assembly: ScriptingApiExport(typeof(IViewContentSource), ScriptingApiScope.Runtime)]

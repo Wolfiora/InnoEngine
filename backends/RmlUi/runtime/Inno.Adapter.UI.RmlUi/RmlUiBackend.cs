@@ -449,10 +449,14 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend, IUIInspection
     /// <param name="texture">
     /// The texture consumed by register texture; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
+    /// <param name="document">
+    /// Optional owner of a relative image source. Omit to share the source across the context.
+    /// </param>
     public void RegisterTexture(
         UIContextHandle context,
         string source,
-        UITextureData texture
+        UITextureData texture,
+        UIDocumentHandle document = default
     ) {
         EnsureActive();
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
@@ -464,6 +468,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend, IUIInspection
             ThrowIfFailed(
                 InvokeRegisterTexture(
                     Require(context),
+                    document.isValid ? Require(document) : 0,
                     nativeSource.pointer,
                     texture.width,
                     texture.height,

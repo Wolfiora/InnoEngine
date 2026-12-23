@@ -251,10 +251,14 @@ public interface IUIBackend : IDisposable
     /// <param name="texture">
     /// Immutable RGBA texture data.
     /// </param>
+    /// <param name="document">
+    /// Optional owner of a relative image source. Omit to share the source across the context.
+    /// </param>
     void RegisterTexture(
         UIContextHandle context,
         string source,
-        UITextureData texture
+        UITextureData texture,
+        UIDocumentHandle document = default
     );
 
     /// <summary>

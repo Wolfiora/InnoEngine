@@ -253,11 +253,15 @@ public static class UI
     /// <param name="texture">
     /// The texture consumed by register texture; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
+    /// <param name="document">
+    /// Optional owner of a relative image source. Omit to share the source across the context.
+    /// </param>
     public static void RegisterTexture(
         UIContextHandle context,
         string source,
-        UITextureData texture
-    ) => UIExecutionContext.current.RegisterTexture(context, source, texture);
+        UITextureData texture,
+        UIDocumentHandle document = default
+    ) => UIExecutionContext.current.RegisterTexture(context, source, texture, document);
 
     /// <summary>
     /// Processes current-frame input and advances one context.
@@ -298,8 +302,14 @@ public static class UI
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
+    /// <param name="document">
+    /// When specified, consume only this document's events and leave other documents' events pending.
+    /// </param>
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    public static IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context) => UIExecutionContext.current.DrainEvents(context);
+    public static IReadOnlyList<UIEvent> DrainEvents(
+        UIContextHandle context,
+        UIDocumentHandle document = default
+    ) => UIExecutionContext.current.DrainEvents(context, document);
 }

@@ -185,6 +185,7 @@ public sealed unsafe partial class RmlUiBackend
 
     private Result InvokeRegisterTexture(
         ulong context,
+        ulong document,
         byte* source,
         int width,
         int height,
@@ -197,6 +198,7 @@ public sealed unsafe partial class RmlUiBackend
             m_module.raw.RegisterTexture(
                 m_runtime,
                 context,
+                document,
                 (sbyte*)source,
                 width,
                 height,

@@ -140,10 +140,8 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     /// <inheritdoc/>
     public void Release(string viewportID)
     {
-        if (m_documents.Remove(viewportID) && m_documents.Count == 0)
-        {
-            RetireDocuments();
-        }
+        // The owner loop can finish retiring the last document across multiple frames.
+        m_documents.Remove(viewportID);
     }
 
     private ScriptExecutionSession? PrepareDocuments()

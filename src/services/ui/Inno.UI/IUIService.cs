@@ -269,10 +269,14 @@ public interface IUIService
     /// <param name="texture">
     /// Immutable RGBA texture data.
     /// </param>
+    /// <param name="document">
+    /// Optional owner of a relative image source. Omit to share the source across the context.
+    /// </param>
     void RegisterTexture(
         UIContextHandle context,
         string source,
-        UITextureData texture
+        UITextureData texture,
+        UIDocumentHandle document = default
     );
 
     /// <summary>
@@ -331,8 +335,14 @@ public interface IUIService
     /// <param name="context">
     /// The context that owns the requested document or state.
     /// </param>
+    /// <param name="document">
+    /// When specified, consume only this document's events and leave other documents' events pending.
+    /// </param>
     /// <returns>
     /// Events emitted since the preceding drain, in dispatch order.
     /// </returns>
-    IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context);
+    IReadOnlyList<UIEvent> DrainEvents(
+        UIContextHandle context,
+        UIDocumentHandle document = default
+    );
 }

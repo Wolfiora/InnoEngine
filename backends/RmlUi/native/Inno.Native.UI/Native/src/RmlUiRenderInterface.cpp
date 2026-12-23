@@ -1,5 +1,7 @@
 #include "RmlUiRenderInterface.hpp"
 
+#include <RmlUi/Core/Core.h>
+
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
@@ -69,6 +71,7 @@ struct RmlUiRenderInterface::State
     std::vector<std::uint64_t> texture_updates;
     std::vector<std::uint64_t> released_textures;
     std::unordered_map<std::string, Texture> source_textures;
+    std::unordered_set<std::string> loaded_sources;
     std::unordered_set<Geometry*> geometries;
     std::uint64_t next_texture = 1;
     std::uint64_t next_mesh = 1;
@@ -193,21 +196,16 @@ void RmlUiRenderInterface::ReleaseGeometry(Rml::CompiledGeometryHandle handle)
 Rml::TextureHandle RmlUiRenderInterface::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source)
 {
     auto iterator = m_state->source_textures.find(source);
-    if (iterator == m_state->source_textures.end())
+    if (iterator == m_state->source_textures.end() && source.compare(0, 9, "inno-doc-") == 0)
     {
-        for (auto candidate = m_state->source_textures.begin(); candidate != m_state->source_textures.end(); ++candidate)
-        {
-            if (source.size() >= candidate->first.size() &&
-                source.compare(source.size() - candidate->first.size(), candidate->first.size(), candidate->first) == 0)
-            {
-                iterator = candidate;
-                break;
-            }
-        }
+        const auto slash = source.find('/');
+        if (slash != std::string::npos)
+            iterator = m_state->source_textures.find(source.substr(slash + 1));
     }
     if (iterator == m_state->source_textures.end())
         return 0;
 
+    m_state->loaded_sources.insert(source);
     State::Texture texture = iterator->second;
     texture.id = m_state->next_texture++;
     texture.revision = m_state->next_revision++;
@@ -241,7 +239,14 @@ void RmlUiRenderInterface::ReleaseTexture(Rml::TextureHandle handle)
 {
     const std::uint64_t id = static_cast<std::uint64_t>(handle);
     if (m_state->textures.erase(id) == 1)
-        m_state->released_textures.push_back(id);
+    {
+        auto& updates = m_state->texture_updates;
+        const auto pending = std::find(updates.begin(), updates.end(), id);
+        if (pending != updates.end())
+            updates.erase(pending);
+        else
+            m_state->released_textures.push_back(id);
+    }
 }
 
 void RmlUiRenderInterface::EnableScissorRegion(bool enable)
@@ -281,7 +286,36 @@ Result RmlUiRenderInterface::RegisterTexture(const char* source, int width, int 
         texture.pixels[index + 2] = static_cast<std::uint8_t>((texture.pixels[index + 2] * alpha + 127) / 255);
     }
     m_state->source_textures[source] = std::move(texture);
+    for (const auto& path : m_state->loaded_sources)
+    {
+        const auto slash = path.find('/');
+        if (path == source || (slash != std::string::npos && path.substr(slash + 1) == source && !m_state->source_textures.count(path)))
+            Rml::ReleaseTexture(path, this);
+    }
     return Result::Success;
+}
+
+void RmlUiRenderInterface::ReleaseDocumentTextures(const Rml::String& root)
+{
+    auto& loaded = m_state->loaded_sources;
+    for (auto it = loaded.begin(); it != loaded.end();)
+    {
+        if (it->compare(0, root.size(), root) == 0)
+        {
+            Rml::ReleaseTexture(*it, this);
+            it = loaded.erase(it);
+        }
+        else
+            ++it;
+    }
+    auto& sources = m_state->source_textures;
+    for (auto it = sources.begin(); it != sources.end();)
+    {
+        if (it->first.compare(0, root.size(), root) == 0)
+            it = sources.erase(it);
+        else
+            ++it;
+    }
 }
 
 void RmlUiRenderInterface::BeginRender()

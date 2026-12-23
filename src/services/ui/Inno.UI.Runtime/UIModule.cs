@@ -16,6 +16,7 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
 {
     private readonly UIExecutionContext m_uiExecutionContext = new();
     private readonly Dictionary<UIContextHandle, Func<Vector2, Vector2?>> m_projections = [];
+    private readonly Dictionary<UIContextHandle, List<UIEvent>> m_pendingEvents = [];
     private UIRenderSurface? m_hud;
     private long m_revision;
     private IUIBackend m_backend = null!;
@@ -58,6 +59,15 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
         if (m_hud is null) return;
         m_revision++;
         m_backend.Update(m_hud.context, input, consume);
+        // Pull one ordered batch for the surface, regardless of the number of displayed documents.
+        IReadOnlyList<UIEvent> incoming = m_backend.DrainEvents(m_hud.context);
+        if (incoming.Count == 0) return;
+        if (!m_pendingEvents.TryGetValue(m_hud.context, out List<UIEvent>? pending))
+        {
+            pending = [];
+            m_pendingEvents.Add(m_hud.context, pending);
+        }
+        pending.AddRange(incoming);
     }
 
     /// <summary>
@@ -99,6 +109,7 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
         {
             throw new InvalidOperationException("The session owns the HUD context.");
         }
+        m_pendingEvents.Remove(context);
         m_projections.Remove(context);
         m_revision++;
         m_documents.DestroyContext(context);
@@ -241,7 +252,13 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     public void CloseDocument(
         UIContextHandle context,
         UIDocumentHandle document
-    ) => m_documents.CloseDocument(context, document);
+    ) {
+        m_documents.CloseDocument(context, document);
+        if (m_pendingEvents.TryGetValue(context, out List<UIEvent>? pending))
+        {
+            pending.RemoveAll(item => item.document == document);
+        }
+    }
 
     /// <summary>
     /// Updates the text state and applies the resulting invariants.
@@ -376,13 +393,17 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     /// <param name="texture">
     /// The texture consumed by register texture; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
+    /// <param name="document">
+    /// Optional owner of a relative image source. Omit to share the source across the context.
+    /// </param>
     public void RegisterTexture(
         UIContextHandle context,
         string source,
-        UITextureData texture
+        UITextureData texture,
+        UIDocumentHandle document = default
     ) {
         EnsureActive();
-        m_backend.RegisterTexture(context, source, texture);
+        m_backend.RegisterTexture(context, source, texture, document);
     }
 
     /// <summary>
@@ -458,13 +479,35 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
     /// <param name="context">
     /// The context that supplies state and services for this operation.
     /// </param>
+    /// <param name="document">
+    /// When specified, consume only this document's events and leave other documents' events pending.
+    /// </param>
     /// <returns>
     /// An immutable snapshot of the values selected by the operation.
     /// </returns>
-    public IReadOnlyList<UIEvent> DrainEvents(UIContextHandle context)
-    {
+    public IReadOnlyList<UIEvent> DrainEvents(
+        UIContextHandle context,
+        UIDocumentHandle document = default
+    ) {
         EnsureActive();
-        return m_backend.DrainEvents(context);
+        IReadOnlyList<UIEvent> incoming = m_hud?.context == context ? [] : m_backend.DrainEvents(context);
+        if (!m_pendingEvents.TryGetValue(context, out List<UIEvent>? pending))
+        {
+            if (!document.isValid || incoming.Count == 0) return incoming;
+            pending = [];
+            m_pendingEvents.Add(context, pending);
+        }
+        if (incoming.Count != 0) pending.AddRange(incoming);
+        if (pending.Count == 0) return [];
+        if (!document.isValid)
+        {
+            m_pendingEvents.Remove(context);
+            return pending.AsReadOnly();
+        }
+
+        List<UIEvent> selected = pending.FindAll(item => item.document == document);
+        pending.RemoveAll(item => item.document == document);
+        return selected.AsReadOnly();
     }
 
     /// <inheritdoc/>
@@ -520,6 +563,7 @@ public sealed class UIModule : RuntimeModule, IUIService, IUIInspection
         UIRenderSurface? surface = m_hud;
         m_hud = null;
         surface?.Close();
+        m_pendingEvents.Clear();
         m_projections.Clear();
         m_documents?.Dispose();
         m_input = InputSnapshot.empty;

@@ -111,7 +111,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
                 contributors: [this],
                 targetArtifacts: artifacts,
                 contentScopeProvider: () => m_sceneContentSource.CreateScope(m_world.scenes),
-                inputSnapshotProvider: () => m_world.modules.Get<InputModule>().snapshot,
+                inputSnapshotProvider: () => m_world.modules.Get<InputModule>().viewSnapshot,
                 compositionProgramProvider: programs,
                 modelOutputTarget: m_game?.target ?? m_color
             );
@@ -492,7 +492,7 @@ internal sealed class EditorExecutionRendering : IRenderFrameGraphContributor, I
             RenderOutputInput input = RenderOutputInput.suspended;
             if (acceptGameInput && !scene)
             {
-                InputSnapshot snapshot = world.modules.Get<InputModule>().snapshot;
+                InputSnapshot snapshot = world.modules.Get<InputModule>().viewSnapshot;
                 bool inside = snapshot.mousePosition.x >= 0 && snapshot.mousePosition.x < size.width
                               && snapshot.mousePosition.y >= 0 && snapshot.mousePosition.y < size.height;
                 input = new RenderOutputInput(snapshot.mousePosition, inside, snapshot);

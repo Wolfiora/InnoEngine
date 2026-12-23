@@ -175,6 +175,7 @@ class Runtime final
     );
     Result RegisterTexture(
         std::uint64_t context,
+        std::uint64_t document,
         const char* source,
         std::int32_t width,
         std::int32_t height,

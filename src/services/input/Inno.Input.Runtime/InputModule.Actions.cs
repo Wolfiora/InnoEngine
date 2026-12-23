@@ -95,6 +95,7 @@ public sealed partial class InputModule
         {
             if (delivery is not null) m_routeActions!(delivery);
             delivery?.Close();
+            viewSnapshot = delivery?.ForViews(m_capturedButtons, m_capturedKeys) ?? snapshot;
             actions = m_actionEvaluator.Evaluate(snapshot, delivery);
         }
         catch
@@ -136,6 +137,8 @@ public sealed partial class InputModule
                 if (processorID is null)
                 {
                     input.m_routeActions = null;
+                    input.m_capturedButtons.Clear();
+                    input.m_capturedKeys.Clear();
                 }
                 else
                 {

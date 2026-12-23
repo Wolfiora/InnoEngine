@@ -73,6 +73,9 @@ public sealed partial class InputRuntimeTests
         Assert.True(Input.WasKeyReleased(KeyCode.Space));
         Assert.True(Input.WasMouseButtonPressed(MouseButton.Left));
         Assert.Same(Input.snapshot, observed!.raw);
+        Assert.False(runtime.viewSnapshot.WasMouseButtonPressed(MouseButton.Left));
+        Assert.False(runtime.viewSnapshot.IsMouseButtonDown(MouseButton.Left));
+        Assert.True(runtime.viewSnapshot.WasKeyReleased(KeyCode.Space));
         Assert.Throws<ObjectDisposedException>(() => observed.Consume(0));
         Assert.Equal([new InputActionEdge("jump", true), new InputActionEdge("jump", false)], previous.edges);
         Assert.Equal(new InputActionState(InputActionKind.Button, Vector2.ZERO, true, true), previous.actions["jump"]);

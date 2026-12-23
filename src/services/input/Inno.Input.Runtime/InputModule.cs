@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Inno.Core.Events;
 using Inno.Core.Identity;
+using Inno.Core.Input;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 
@@ -16,6 +17,8 @@ public sealed partial class InputModule : RuntimeModule, IInputActionService, II
 {
     private readonly InputExecutionContext m_inputExecutionContext = new();
 
+    private readonly HashSet<MouseButton> m_capturedButtons = [];
+    private readonly HashSet<KeyCode> m_capturedKeys = [];
     private IInputBackend m_backend = null!;
     private TextRequest? m_textRequest;
     private bool m_capturingBackend;
@@ -24,6 +27,11 @@ public sealed partial class InputModule : RuntimeModule, IInputActionService, II
     /// Gets the immutable input state captured at the beginning of the current frame.
     /// </summary>
     public InputSnapshot snapshot { get; private set; } = InputSnapshot.empty;
+
+    /// <summary>
+    /// Gets input available to world views after the session overlay has handled its transitions.
+    /// </summary>
+    public InputSnapshot viewSnapshot { get; private set; } = InputSnapshot.empty;
 
     /// <param name="context">
     /// The active module owner.
@@ -87,6 +95,9 @@ public sealed partial class InputModule : RuntimeModule, IInputActionService, II
         m_routeActions = null;
         m_actionEvaluator.Retire();
         snapshot = InputSnapshot.empty;
+        viewSnapshot = InputSnapshot.empty;
+        m_capturedButtons.Clear();
+        m_capturedKeys.Clear();
         actions = InputActionFrame.empty;
         List<Exception>? failures = null;
         try

@@ -375,6 +375,73 @@ public sealed class UIServiceTests : IDisposable
     }
 
     [Fact]
+    public void HudDocumentsKeepSeparateEventsAndImageSourcesWhenOneCloses()
+    {
+        using AssetLoader loader = CreateLoader();
+        using UIModule runtime = ModuleFixture.Start<UIModule>(
+            new RmlUiBackend(),
+            new Inno.Runtime.Contracts.RuntimeContent(new RetainingArtifactLookup(loader), () => Inno.References.ContentReadScope.empty)
+        );
+        UIContextHandle hud = runtime.hud;
+        runtime.SetViewport(hud, 320, 180);
+        UIDocumentHandle first = Open(20, [255, 0, 0, 255]);
+        UIDocumentHandle second = Open(160, [0, 255, 0, 255]);
+        runtime.UpdateHud(EmptyInput(), static _ => {});
+        UIRenderFrame frame = runtime.Render(hud);
+        UITextureHandle red = Assert.Single(frame.textureUpdates, entry => entry.width == 1 && entry.pixels.Span[0] == 255).texture;
+        Assert.Contains(frame.textureUpdates, entry => entry.width == 1 && entry.pixels.Span[1] == 255);
+
+        Click(40);
+        Click(180);
+        Assert.Contains(runtime.DrainEvents(hud, second), item => item.type == UIEventType.Click && item.document == second);
+        Assert.Contains(runtime.DrainEvents(hud, first), item => item.type == UIEventType.Click && item.document == first);
+        Assert.Empty(runtime.DrainEvents(hud));
+        runtime.CloseDocument(hud, first);
+        runtime.UpdateHud(EmptyInput(), static _ => {});
+        Assert.Contains(red, runtime.Render(hud).releasedTextures);
+        Click(180);
+        Assert.Contains(runtime.DrainEvents(hud, second), item => item.type == UIEventType.Click);
+
+        UIDocumentHandle Open(
+            int left,
+            byte[] pixels
+        ) {
+            UIDocumentHandle document = runtime.LoadDocument(
+                hud,
+                Rml($$"""
+                <rml><head><style>
+                body { margin: 0; }
+                button { position: absolute; left: {{left}}px; top: 10px; width: 80px; height: 60px; }
+                img { width: 10px; height: 10px; pointer-events: none; }
+                </style></head><body><button id="action"><img src="badge.png"/></button></body></rml>
+                """)
+            );
+            runtime.RegisterTexture(hud, "badge.png", new UITextureData(1, 1, pixels), document);
+            runtime.ShowDocument(hud, document);
+            return document;
+        }
+
+        void Click(int x)
+        {
+            var position = new Vector2(x, 30f);
+            runtime.UpdateHud(
+                new UIInputSnapshot(
+                    new InputSnapshot(
+                        1,
+                        mousePosition: position,
+                        changes:
+                        [
+                            new InputChange(InputChangeKind.ButtonPressed, button: MouseButton.Left, position: position),
+                            new InputChange(InputChangeKind.ButtonReleased, button: MouseButton.Left, position: position)
+                        ]
+                    )
+                ),
+                static _ => {}
+            );
+        }
+    }
+
+    [Fact]
     public void OrderedClicksAndFocusLossKeepTheirOriginalMeaning()
     {
         using var backend = new RmlUiBackend();
