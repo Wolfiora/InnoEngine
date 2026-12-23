@@ -21,6 +21,8 @@ public sealed class Transform : GameBehavior
     private readonly ReadOnlyCollection<Transform> m_readOnlyChildren;
     private ulong? m_serializationRevision = 0;
     private Transform? m_parent;
+    private int m_childIndex = -1;
+    private int m_indexedChildCount;
     private Vector3 m_localPosition = Vector3.ZERO;
     private Quaternion m_localRotation = Quaternion.identity;
     private Vector3? m_localEulerAngles;
@@ -254,17 +256,32 @@ public sealed class Transform : GameBehavior
 
     internal void SetParentDirect(Transform? parent) => m_parent = parent;
 
-    internal void AddChildDirect(Transform child)
+    internal void AddChildDirect(Transform child) => m_children.Add(child);
+
+    internal void RemoveChildDirect(Transform child)
     {
-        if (!m_children.Contains(child))
-        {
-            m_children.Add(child);
-        }
+        int index = IndexOfChild(child);
+        if (index < 0) return;
+
+        m_children.RemoveAt(index);
+        child.m_childIndex = -1;
+        m_indexedChildCount = Math.Min(m_indexedChildCount, index);
     }
 
-    internal void RemoveChildDirect(Transform child) => m_children.Remove(child);
+    internal int IndexOfChild(Transform child)
+    {
+        int index = child.m_childIndex;
+        if ((uint)index < (uint)m_indexedChildCount && ReferenceEquals(m_children[index], child)) return index;
 
-    internal int IndexOfChild(Transform child) => m_children.IndexOf(child);
+        // Rebuild the invalidated suffix on demand. Removing a subtree does not reindex every survivor per child.
+        while (m_indexedChildCount < m_children.Count)
+        {
+            Transform current = m_children[m_indexedChildCount];
+            current.m_childIndex = m_indexedChildCount++;
+            if (ReferenceEquals(current, child)) return current.m_childIndex;
+        }
+        return -1;
+    }
 
     internal void MoveChild(
         int currentIndex,
@@ -273,6 +290,7 @@ public sealed class Transform : GameBehavior
         Transform child = m_children[currentIndex];
         m_children.RemoveAt(currentIndex);
         m_children.Insert(targetIndex, child);
+        m_indexedChildCount = Math.Min(m_indexedChildCount, Math.Min(currentIndex, targetIndex));
     }
 
     internal void ApplyWorld(

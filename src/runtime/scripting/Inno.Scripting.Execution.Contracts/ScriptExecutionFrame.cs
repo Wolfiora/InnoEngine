@@ -13,11 +13,12 @@ namespace Inno.Scripting.Execution;
 /// </summary>
 public sealed partial class ScriptExecutionFrame
 {
+    private const byte SNAPSHOT_REJECTED = 2;
+    private const int REJECTION_LIMIT = 1024;
     private const byte ADVANCE = 5;
     private const byte ADVANCED = 6;
     private const byte CAPTURE = 7;
     private const byte CAPTURE_ACCEPTED = 8;
-    private const byte CAPTURE_REJECTED = 9;
     private const byte RESTORE_PREPARATION = 10;
     private const byte READ_STATE = 11;
     private const byte STATE = 12;
@@ -229,6 +230,35 @@ public sealed partial class ScriptExecutionFrame
     }
 
     /// <summary>
+    /// Declines a hierarchy or checkpoint before sending any payload, keeping the worker available.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection to the Editor.
+    /// </param>
+    /// <param name="reason">
+    /// A short diagnostic describing the exceeded limit or capture failure.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels delivery.
+    /// </param>
+    /// <returns>
+    /// Completion after sending the rejection.
+    /// </returns>
+    public ValueTask RejectSnapshotAsync(
+        ScriptExecutionChannel channel,
+        string reason,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+
+        var response = new byte[REJECTION_LIMIT];
+        response[0] = SNAPSHOT_REJECTED;
+        Encoding.UTF8.GetEncoder().Convert(reason, response.AsSpan(1), true, out _, out int length, out _);
+        return channel.WriteAsync(response.AsMemory(0, length + 1), cancellationToken);
+    }
+
+    /// <summary>
     /// Requests the current scene set between simulation frames.
     /// </summary>
     /// <param name="channel">
@@ -250,8 +280,9 @@ public sealed partial class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         await channel.WriteAsync(new byte[] { CAPTURE }, cancellationToken).ConfigureAwait(false);
-        byte[]? response = await channel.ReadAsync(1, cancellationToken).ConfigureAwait(false);
-        if (response is [CAPTURE_REJECTED])
+        byte[]? response = await channel.ReadAsync(REJECTION_LIMIT, cancellationToken).ConfigureAwait(false);
+        channel.snapshotRejection = ReadRejection(response);
+        if (channel.snapshotRejection is not null)
         {
             return null;
         }
@@ -783,14 +814,16 @@ public sealed partial class ScriptExecutionFrame
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        byte response = sceneSet is null ? CAPTURE_REJECTED : CAPTURE_ACCEPTED;
-        await channel.WriteAsync(new byte[] { response }, cancellationToken).ConfigureAwait(false);
-        if (sceneSet is not null)
+        if (sceneSet is null)
         {
-            Guid revision = await sceneSet.WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
-            await ReplyToStateAsync(channel, sceneSet.capturedState, cancellationToken).ConfigureAwait(false);
-            journal?.Commit(revision, sceneSet.scenes);
+            await RejectSnapshotAsync(channel, "The checkpoint is unavailable.", cancellationToken).ConfigureAwait(false);
+            return;
         }
+
+        await channel.WriteAsync(new byte[] { CAPTURE_ACCEPTED }, cancellationToken).ConfigureAwait(false);
+        Guid revision = await sceneSet.WriteAsync(channel, journal, cancellationToken).ConfigureAwait(false);
+        await ReplyToStateAsync(channel, sceneSet.capturedState, cancellationToken).ConfigureAwait(false);
+        journal?.Commit(revision, sceneSet.scenes);
     }
 
     /// <summary>
@@ -996,5 +1029,15 @@ public sealed partial class ScriptExecutionFrame
         {
             throw new InvalidDataException("The script execution world state is missing its active scene.");
         }
+    }
+
+    private static string? ReadRejection(ReadOnlySpan<byte> response)
+    {
+        if (response is not [SNAPSHOT_REJECTED, ..]) return null;
+        if (response.Length is 1 or > REJECTION_LIMIT)
+        {
+            throw new InvalidDataException("The worker sent an invalid snapshot rejection.");
+        }
+        return Encoding.UTF8.GetString(response[1..]);
     }
 }

@@ -94,6 +94,13 @@ public sealed class ScriptExecutionSession : IDisposable
     public string? recoveryReason { get; private set; }
 
     /// <summary>
+    /// Gets the current generation's nonfatal hierarchy and checkpoint rejections.
+    /// Each warning clears when its next exchange succeeds.
+    /// </summary>
+    public (string? hierarchy, string? checkpoint) snapshotWarnings
+        => m_active is { } identity ? m_supervisor.GetSnapshotWarnings(identity) : default;
+
+    /// <summary>
     /// Gets the published identity, or null before initial publication and after retirement.
     /// </summary>
     public ScriptExecutionIdentity? active => m_active;
@@ -1037,17 +1044,20 @@ public sealed class ScriptExecutionSession : IDisposable
     {
         CompleteCapture();
         ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
-        if (checkpoint is not null)
-        {
-            CommitCapture(checkpoint);
-        }
+        FinishCapture(checkpoint);
     }
 
-    private void CommitCapture(ScriptExecutionCheckpoint checkpoint)
+    private void FinishCapture(ScriptExecutionCheckpoint? checkpoint)
     {
+        // A declined snapshot consumes this request. Retry on the next edit, step or periodic checkpoint.
+        m_checkpointDirty = false;
+        if (checkpoint is null)
+        {
+            m_lastCaptureFrame = acknowledgedFrame;
+            return;
+        }
         m_committed = checkpoint.sceneSet;
         m_lastCaptureFrame = m_committed.capturedState!.frameCount;
-        m_checkpointDirty = false;
     }
 
     private void CompleteCapture()
@@ -1055,9 +1065,10 @@ public sealed class ScriptExecutionSession : IDisposable
         if (m_backgroundCapture is { } capture)
         {
             m_backgroundCapture = null;
-            if (capture.GetAwaiter().GetResult() is { } checkpoint && checkpoint.identity == m_active)
+            ScriptExecutionCheckpoint? checkpoint = capture.GetAwaiter().GetResult();
+            if (checkpoint is null || checkpoint.identity == m_active)
             {
-                CommitCapture(checkpoint);
+                FinishCapture(checkpoint);
             }
         }
     }
@@ -1231,7 +1242,9 @@ public sealed class ScriptExecutionSession : IDisposable
     // Superseding the candidate must not interrupt a framed exchange on the live connection.
     private async Task<ScriptExecutionCheckpoint> CaptureAsync(ScriptExecutionIdentity source)
         => await m_supervisor.CaptureCheckpointAsync(source).ConfigureAwait(false)
-           ?? throw new InvalidOperationException("The active world could not provide a live checkpoint.");
+           ?? throw new InvalidOperationException(
+               m_supervisor.GetSnapshotWarnings(source).checkpoint ?? "The active world could not provide a live checkpoint."
+           );
 
     private void ClearPreparation()
     {

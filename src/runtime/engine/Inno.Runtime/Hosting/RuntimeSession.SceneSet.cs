@@ -11,6 +11,7 @@ namespace Inno.Runtime;
 public sealed partial class RuntimeSession
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private SerializationSnapshot[] m_playSnapshots = [];
 
     /// <summary>
     /// Captures the loaded scene graphs on the session owner between simulation frames.
@@ -44,17 +45,37 @@ public sealed partial class RuntimeSession
         IReadOnlyList<GameScene> loaded = scenes.loadedScenes;
         if (loaded.Count > maximumScenes)
         {
-            throw new InvalidDataException("The runtime scene set exceeds its scene budget.");
+            throw new InvalidDataException($"Cannot capture {loaded.Count} scenes. The limit is {maximumScenes}.");
         }
+        // Only Play repeatedly checkpoints the same world. Core validates each value against its previous neutral node.
+        SerializationSnapshot[]? snapshots = options.kind == RuntimeSessionKind.Play ? new SerializationSnapshot[loaded.Count] : null;
         var captured = new ReadOnlyMemory<byte>[loaded.Count];
+        int remaining = maximumBytes;
         SerializationContext context = CreateSceneSetContext();
         for (int index = 0; index < loaded.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] bytes = m_host.serialization.CaptureSnapshot(loaded[index], context).ToArray(maximumBytes);
-            captured[index] = bytes;
-            maximumBytes -= bytes.Length;
+            SerializationSnapshot? previous = index < m_playSnapshots.Length ? m_playSnapshots[index] : null;
+            SerializationSnapshot snapshot = m_host.serialization.CaptureSnapshot(loaded[index], context, previous);
+            try
+            {
+                captured[index] = snapshot.ToArray(remaining);
+            }
+            catch (InvalidDataException exception)
+            {
+                throw new InvalidDataException(
+                    $"Cannot encode scene {index + 1} with {remaining} of {maximumBytes} checkpoint bytes remaining.",
+                    exception
+                );
+            }
+            remaining -= captured[index].Length;
+            if (snapshots is not null)
+            {
+                snapshots[index] = snapshot;
+            }
         }
+        cancellationToken.ThrowIfCancellationRequested();
+        m_playSnapshots = snapshots ?? [];
         return (scenes.activeScene?.identity.persistentID, captured);
     }
 

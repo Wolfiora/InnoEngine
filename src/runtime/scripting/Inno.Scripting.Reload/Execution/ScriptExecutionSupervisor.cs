@@ -629,7 +629,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             try
             {
                 return await m_frames.ReadHierarchyAsync(slot.channel!, candidate, baseline: null, read.Token).ConfigureAwait(false)
-                       ?? throw new InvalidDataException("The prepared generation could not project its hierarchy within the budget.");
+                       ?? throw new InvalidDataException(
+                           slot.channel!.snapshotRejection ?? "The prepared generation could not project its hierarchy."
+                       );
             }
             catch (Exception projectionFailure)
             {
@@ -934,6 +936,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return (reply.admitted, reply.changed, reply.output, reply.textInput);
     }
 
+    internal (string? hierarchy, string? checkpoint) GetSnapshotWarnings(ScriptExecutionIdentity identity)
+        => Volatile.Read(ref m_active) is { } active && active.identity == identity
+           ? (active.hierarchyWarning, active.checkpointWarning)
+           : default;
+
     internal string FailureReason(ScriptExecutionIdentity identity)
         => m_lastFailure is { } last && last.id == identity ? last.reason : "The execution worker exited.";
 
@@ -1220,6 +1227,10 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         previewID == Guid.Empty ? active.journal : null,
                         exchange.Token
                     ).ConfigureAwait(false);
+                    if (previewID == Guid.Empty)
+                    {
+                        active.checkpointWarning = active.channel!.snapshotRejection;
+                    }
                     break;
                 case ScriptExecutionWorldCommand.ReadState:
                     state = await m_frames.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
@@ -1237,6 +1248,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.ReadHierarchy:
                     hierarchy = await m_frames.ReadHierarchyAsync(active.channel!, identity, hierarchyBaseline, exchange.Token)
                         .ConfigureAwait(false);
+                    active.hierarchyWarning = active.channel!.snapshotRejection;
                     break;
                 case ScriptExecutionWorldCommand.PickScene:
                     picked = await m_frames.PickSceneAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
@@ -1402,6 +1414,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal long? sourceVersion { get; set; }
 
         internal ScriptExecutionChannel? channel { get; set; }
+
+        internal string? hierarchyWarning { get; set; }
+        internal string? checkpointWarning { get; set; }
 
         internal bool acceptsExchanges => !m_exchangesClosed && !m_faulted;
 

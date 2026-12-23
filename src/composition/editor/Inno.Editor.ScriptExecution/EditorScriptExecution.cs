@@ -489,8 +489,14 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     isPlay ? input : null,
                     playback,
                     isPlay && !running,
+                    out string? rejection,
                     cancellationToken
                 );
+                if (rejection is not null)
+                {
+                    m_frames.RejectSnapshotAsync(channel, rejection, cancellationToken).AsTask().GetAwaiter().GetResult();
+                    return;
+                }
                 m_frames.ReplyToCaptureAsync(
                     channel,
                     checkpoint,
@@ -937,7 +943,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (request.command == ScriptExecutionWorldCommand.ReadHierarchy)
                     {
                         long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
-                        ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
+                        ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy(out string? rejection);
+                        if (rejection is not null)
+                        {
+                            previousHierarchy = null;
+                            m_frames.RejectSnapshotAsync(channel, rejection, cancellationToken).AsTask().GetAwaiter().GetResult();
+                            continue;
+                        }
                         if (current is not null) current = current with { modules = ReadSchedule() };
                         m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
                             .AsTask()
@@ -1163,8 +1175,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         FrameInputBackend? input,
         IExecutionAnimationSnapshot checkpoints,
         bool clockStopped,
+        out string? rejection,
         CancellationToken cancellationToken
     ) {
+        rejection = null;
         try
         {
             (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = world.CaptureSceneSet(
@@ -1175,6 +1189,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ReadOnlyMemory<byte> playback = checkpoints.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT);
             if (playback.Length > ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT)
             {
+                rejection = $"Animation state exceeds the {ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT} byte checkpoint limit.";
                 return null;
             }
             return new ScriptExecutionSceneSet(activeSceneID, payloads)
@@ -1188,7 +1203,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         }
         catch (Exception failure) when (CanRejectSnapshot(failure))
         {
-            // Reject the capture before writing any bytes. The live world still owns the next frame.
+            rejection = $"Checkpoint capture failed. {failure.Message}";
             return null;
         }
     }

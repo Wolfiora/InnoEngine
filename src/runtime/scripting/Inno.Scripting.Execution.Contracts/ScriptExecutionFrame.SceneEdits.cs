@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,7 @@ public sealed partial class ScriptExecutionFrame
     private const byte READ_HIERARCHY = 30;
     private const byte READ_SCENE_INSPECTION = 31;
     private const byte HIERARCHY_DELTA = 1;
+    private const byte HIERARCHY_SEGMENTS = 3;
     private const int HIERARCHY_REQUEST_SIZE = 1 + sizeof(long);
     private const int INSPECTION_REQUEST_SIZE = 1 + 16 + sizeof(int);
     private const int SCENE_EDIT_HEADER_SIZE = 1 + ScriptExecutionControl.STAMP_SIZE;
@@ -141,14 +143,26 @@ public sealed partial class ScriptExecutionFrame
             request[0] = READ_HIERARCHY;
             BinaryPrimitives.WriteInt64LittleEndian(request.AsSpan(1), baseline?.sequence ?? 0);
             await channel.WriteAsync(request, cancellationToken).ConfigureAwait(false);
-            byte[] response = await channel.ReadAsync(ScriptExecutionHierarchy.BYTE_LIMIT, cancellationToken).ConfigureAwait(false)
+            byte[] response = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
                               ?? throw new EndOfStreamException("The execution worker closed before publishing the hierarchy.");
+            channel.snapshotRejection = ReadRejection(response);
+            if (channel.snapshotRejection is not null) return null;
+            if (response is [HIERARCHY_SEGMENTS, ..])
+            {
+                if (response.Length != 1 + sizeof(int))
+                {
+                    throw new InvalidDataException("The hierarchy segment header is malformed.");
+                }
+                int length = BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(1));
+                if (length is <= ScriptExecutionChannel.FRAME_LIMIT or > ScriptExecutionHierarchy.BYTE_LIMIT)
+                {
+                    throw new InvalidDataException($"The hierarchy length {length} is outside the segmented transfer budget.");
+                }
+                response = GC.AllocateUninitializedArray<byte>(length);
+                await channel.ReadPayloadAsync(response, cancellationToken).ConfigureAwait(false);
+            }
             if (response is not [HIERARCHY_DELTA, ..])
             {
-                if (response is [0])
-                {
-                    return null;
-                }
                 ScriptExecutionHierarchy snapshot = ScriptExecutionHierarchy.Decode(response, identity);
                 return snapshot.sequence > acceptedSequence
                        ? snapshot
@@ -205,7 +219,7 @@ public sealed partial class ScriptExecutionFrame
     /// <returns>
     /// Completion after delivery.
     /// </returns>
-    public ValueTask ReplyHierarchyAsync(
+    public async ValueTask ReplyHierarchyAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionHierarchy? hierarchy,
         ScriptExecutionHierarchy? previous,
@@ -213,23 +227,51 @@ public sealed partial class ScriptExecutionFrame
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        if (hierarchy is not null && previous is not null
-            && previous.identity == hierarchy.identity && previous.sequence == baseSequence && hierarchy.sequence - baseSequence == 1
-        ) {
-            byte[] delta = ScriptExecutionHierarchyDelta.Create(previous, hierarchy).Encode();
-            if (delta.Length < ScriptExecutionHierarchy.BYTE_LIMIT)
-            {
-                var response = new byte[delta.Length + 1];
-                response[0] = HIERARCHY_DELTA;
-                delta.CopyTo(response, 1);
-                return channel.WriteAsync(response, cancellationToken);
-            }
+        if (hierarchy is null)
+        {
+            await RejectSnapshotAsync(channel, "The hierarchy is unavailable.", cancellationToken).ConfigureAwait(false);
+            return;
         }
-        byte[]? bytes = hierarchy?.Encode();
-        return channel.WriteAsync(
-            bytes is not null && bytes.Length <= ScriptExecutionHierarchy.BYTE_LIMIT ? bytes : new byte[] { 0 },
-            cancellationToken
-        );
+
+        using var payload = new HierarchyPayload();
+        if (previous is not null && previous.identity == hierarchy.identity
+            && previous.sequence == baseSequence && hierarchy.sequence - baseSequence == 1
+        ) {
+            payload.WriteByte(HIERARCHY_DELTA);
+            JsonSerializer.Serialize(
+                payload,
+                ScriptExecutionHierarchyDelta.Create(previous, hierarchy),
+                SceneEditJsonContext.Default.ScriptExecutionHierarchyDelta
+            );
+        }
+        if (payload.Length == 0 || payload.exceeded)
+        {
+            payload.Reset();
+            JsonSerializer.Serialize(payload, hierarchy, SceneEditJsonContext.Default.ScriptExecutionHierarchy);
+        }
+        if (payload.exceeded)
+        {
+            await RejectSnapshotAsync(
+                channel,
+                $"The hierarchy exceeds the {ScriptExecutionHierarchy.BYTE_LIMIT} byte transfer limit.",
+                cancellationToken
+            ).ConfigureAwait(false);
+            return;
+        }
+
+        int length = (int)payload.Length;
+        ReadOnlyMemory<byte> bytes = payload.GetBuffer().AsMemory(0, length);
+        if (length <= ScriptExecutionChannel.FRAME_LIMIT)
+        {
+            await channel.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var header = new byte[1 + sizeof(int)];
+        header[0] = HIERARCHY_SEGMENTS;
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1), length);
+        await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+        await channel.WritePayloadAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -311,5 +353,31 @@ public sealed partial class ScriptExecutionFrame
             bytes is not null && bytes.Length <= ScriptExecutionInspection.BYTE_LIMIT ? bytes : new byte[] { 0 },
             cancellationToken
         );
+    }
+
+    // Keep the entire reply private until it fits. A rejected delta can still be replaced by a smaller baseline.
+    private sealed class HierarchyPayload : MemoryStream
+    {
+        /// <inheritdoc/>
+        public override void Write(
+            byte[] buffer,
+            int offset,
+            int count
+        ) {
+            if (exceeded || Length + count > ScriptExecutionHierarchy.BYTE_LIMIT)
+            {
+                exceeded = true;
+                return;
+            }
+            base.Write(buffer, offset, count);
+        }
+
+        internal bool exceeded { get; private set; }
+
+        internal void Reset()
+        {
+            SetLength(0);
+            exceeded = false;
+        }
     }
 }

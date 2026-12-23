@@ -27,12 +27,14 @@ internal sealed partial class WorkerSceneEdits(
     private long m_lastSequence;
     private long m_projectionSequence;
 
-    internal ScriptExecutionHierarchy? CaptureHierarchy()
+    internal ScriptExecutionHierarchy? CaptureHierarchy(out string? rejection)
     {
+        rejection = null;
         using IDisposable scope = owner.EnterExecutionScope();
         IReadOnlyList<GameScene> loaded = owner.scenes.loadedScenes;
         if (loaded.Count > ScriptExecutionSceneSet.SCENE_LIMIT)
         {
+            rejection = $"The hierarchy exceeds the limit of {ScriptExecutionSceneSet.SCENE_LIMIT} loaded scenes.";
             return null;
         }
         ImmutableArray<ScriptExecutionHierarchyScene>.Builder scenes = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyScene>(
@@ -45,12 +47,14 @@ internal sealed partial class WorkerSceneEdits(
             IReadOnlyList<GameObject> objects = scene.GetObjects();
             if (objects.Count > remaining)
             {
+                rejection = $"The hierarchy exceeds the limit of {ScriptExecutionHierarchy.OBJECT_LIMIT} objects.";
                 return null;
             }
             remaining -= objects.Count;
             ImmutableArray<ScriptExecutionHierarchyMember> systems = CaptureMembers(scene.GetSystems());
             if (systems.IsDefault)
             {
+                rejection = $"The hierarchy exceeds the limit of {ScriptExecutionHierarchy.MEMBER_LIMIT} members.";
                 return null;
             }
             ImmutableArray<ScriptExecutionHierarchyObject>.Builder entries = ImmutableArray.CreateBuilder<ScriptExecutionHierarchyObject>(
@@ -61,6 +65,7 @@ internal sealed partial class WorkerSceneEdits(
                 ImmutableArray<ScriptExecutionHierarchyMember> components = CaptureMembers(gameObject.GetComponents());
                 if (components.IsDefault)
                 {
+                    rejection = $"The hierarchy exceeds the limit of {ScriptExecutionHierarchy.MEMBER_LIMIT} members.";
                     return null;
                 }
                 entries.Add(

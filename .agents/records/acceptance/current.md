@@ -2,6 +2,33 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Large Play scene synchronization
+
+Windows x64, .NET SDK 10.0.402, Release. Two sequential runs of `Inno.Benchmark.Scripting scene-sync 10000 15` used one parent and 9,999 children, two warmups per phase and 15 observations per phase. The baseline was `64241d669` with the same benchmark sources. Its production tree matches the merge of #161 on master (`65447e279`). Both runs used the actual worker connection and a second compilation. The process exited with a projection budget error on the baseline at handoff, after completing the measurements. The new worker published generation 2 with all 10,000 objects at deterministic frame 10.
+
+| Median measurement | Baseline | Revised |
+| --- | ---: | ---: |
+| Read all child sibling indices | 54.1449 ms | 0.6932 ms |
+| Capture unchanged Play scene locally | 553.4501 ms | 15.1975 ms |
+| Allocated on capture thread | 125,782,192 bytes | 6,913,768 bytes |
+| Capture after renaming one child | 508.5541 ms | 11.7744 ms |
+| Checkpoint round trip to paused isolated worker | 501.8098 ms | 41.5104 ms |
+| Successful measured hierarchy requests | 0/15 | 15/15 |
+
+A rejected hierarchy has no successful latency to compare. After baseline acquisition the new repeated read took a median 30.7893 ms with no structural changes. The sparse phase ran later, so its timing cannot establish that mutation costs less than an unchanged capture. The measurements cover synchronization, not rendering, UI presentation, Play FPS or sustained churn. The revised checkpoint round trip can still exceed 16.67 ms.
+
+The child index is valid up to the first affected slot. Reads fill the invalidated suffix on demand. Play retains one set of neutral Core snapshots for validated reuse and still returns detached bytes. Snapshot failures cannot publish a partial set or advance the transport journal. The hierarchy now uses the same 256 KiB chunk transport as scene payloads above a single 4 MiB frame, with a 16 MiB aggregate hierarchy ceiling. Limits remain 16,384 objects, 32,768 members, 256 scenes and 64 MiB of encoded scene data. A rejection reports the reason without retiring the active worker. A refused periodic checkpoint is retried on the normal cadence or an explicit change. The existing candidate rollback and generation checks stay in place.
+
+### Local verification
+
+Windows x64 `validate run --base origin/master` completed with 60 passed checks, one reused instruction check and 57 marked not applicable. Architecture and compiled API checks passed. All 986 managed and 63 native-context test cases passed across 26 projects, including 13 Editor interactive cases. Two new regression cases exercise snapshot immutability after a budget failure and resynchronization on the same channel. Existing tests also cover reparenting and oversized replacement rollback.
+
+The 21 changed C# files passed style checks. The separate 4,210-file scan reported two existing findings in unchanged `AssetArtifactStore.cs` (O-01 and F-05). This run kept audit enabled and treated NU1900 and NU1903 as warnings in the command environment only. NuGet reported a pre-existing YamlDotNet 16.3.0 advisory (GHSA-r5w3-c3gf-w53h). No dependency or repository build policy changed.
+
+Other platforms, remote CI, checks outside the affected dependency closure and manual GUI frame-rate measurements were not run.
+
+Validation input tree `2c4a0918968418f9cc8c9a2740b998f7f395d5852d5c3d9afa2e37b46f857ad8`, plan `761403fb091cc7352e619106a0bfa9ecaa7874d7b5e0192244cc52d5234d4393`. Probe SHA-256 `895807968AD586DB59C042C29FAEA7563788984A95E53CC69F8BF01A0B4F3275`. Local evidence is under `artifacts/p1-sync/` in `review/results.json`, `before-matched.log` and `after-matched.log`.
+
 ## Follow-up on frame delivery and discovery
 
 A separate instrumented run tied 323.54 ms of a 325.19 ms Editor update to the one-minute artifact inventory. It starts relative to project initialization, so it can interrupt Play well before a minute of gameplay. In the matched baseline, one worker publication waited 120.99 ms on the pipe. The old consumer also waited a median 9.60 ms after receiving an offer before starting a transfer.

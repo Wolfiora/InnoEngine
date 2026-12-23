@@ -37,14 +37,12 @@ public sealed record ScriptExecutionHierarchy(
     /// </summary>
     public const int MEMBER_LIMIT = 32 * 1024;
 
-    internal const int BYTE_LIMIT = ScriptExecutionChannel.FRAME_LIMIT;
+    internal const int BYTE_LIMIT = 16 * 1024 * 1024;
 
     /// <summary>
     /// Gets the module schedule reported with the worker generation baseline.
     /// </summary>
     public ImmutableArray<ScriptExecutionModuleInfo> modules { get; init; } = [];
-
-    internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionHierarchy);
 
     internal static ScriptExecutionHierarchy Decode(
         ReadOnlySpan<byte> bytes,

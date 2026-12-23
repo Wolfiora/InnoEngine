@@ -443,6 +443,7 @@ public sealed partial class RuntimeSession : IDisposable
         {
             using IDisposable? scope = scenes is null ? null : EnterExecutionScope();
             using IDisposable snapshotAdmission = ExecutionBindingManager.instance.Suspend<SnapshotBindingKey, RuntimeSession>();
+            m_playSnapshots = [];
             m_scenePreparation?.Dispose();
             using (ExecutionBindingManager.instance.Suspend<CoroutineBindingKey, RuntimeSession>())
             {

@@ -693,7 +693,7 @@ public sealed class ScriptExecutionGenerationTests
 
             world.Prepare(Compile(3, exceedBudget: true));
             InvalidDataException projection = Assert.Throws<InvalidDataException>(() => SpinWaitForPublication());
-            Assert.Contains("project its hierarchy within the budget", projection.Message, StringComparison.Ordinal);
+            Assert.Contains("hierarchy exceeds the 16777216 byte transfer limit", projection.Message, StringComparison.Ordinal);
             Assert.Equal(first, world.active);
             Assert.Equal(frame, world.ReadState().frameCount);
             Assert.True(world.canSubmitSceneEdit);
@@ -813,7 +813,7 @@ public sealed class ScriptExecutionGenerationTests
                 bool exceedBudget = false
             ) {
                 string attemptPath = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(attempts, quote: true);
-                string oversizedName = exceedBudget ? "gameObject.name = new string('x', 5 * 1024 * 1024);" : string.Empty;
+                string oversizedName = exceedBudget ? "gameObject.name = new string('x', 17 * 1024 * 1024);" : string.Empty;
                 string restoreGuard = rejectCheckpoint
                     ? """
                         if (value == 1)

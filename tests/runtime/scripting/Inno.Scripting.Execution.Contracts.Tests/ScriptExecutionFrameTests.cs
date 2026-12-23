@@ -256,6 +256,33 @@ public sealed class ScriptExecutionFrameTests
     }
 
     [Fact]
+    public async Task SegmentedHierarchyResynchronizesAfterRejectionOnTheSameChannel()
+    {
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 1);
+        var scene = new ScriptExecutionSceneTarget(Guid.NewGuid(), 1);
+        var name = new string('x', 4 * 1024 * 1024);
+        var baseline = new ScriptExecutionHierarchy(
+            identity,
+            1,
+            scene.persistentID,
+            [new ScriptExecutionHierarchyScene(new ScriptExecutionSceneRevision(scene, 0), name, [], [], 0)]
+        );
+        using var replies = new MemoryStream();
+        var worker = new ScriptExecutionChannel(Stream.Null, replies);
+        await m_frames.RejectSnapshotAsync(worker, "The object limit was exceeded.", CancellationToken.None);
+        await m_frames.ReplyHierarchyAsync(worker, baseline, null, 0, CancellationToken.None);
+        replies.Position = 0;
+        var editor = new ScriptExecutionChannel(replies, Stream.Null);
+
+        Assert.Null(await m_frames.ReadHierarchyAsync(editor, identity, null, CancellationToken.None));
+        Assert.Equal("The object limit was exceeded.", editor.snapshotRejection);
+        ScriptExecutionHierarchy? recovered = await m_frames.ReadHierarchyAsync(editor, identity, null, CancellationToken.None);
+
+        Assert.Equal(name, Assert.Single(Assert.IsType<ScriptExecutionHierarchy>(recovered).scenes).name);
+        Assert.Null(editor.snapshotRejection);
+    }
+
+    [Fact]
     public async Task PropertyBatchRoundTripsAndEnforcesLimits()
     {
         var target = new ScriptExecutionSceneTarget(Guid.NewGuid(), 1);
