@@ -18,7 +18,6 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
     private const int COPY_RESOURCE_SLOT = 47;
     private const int FLUSH_SLOT = 111;
     private const int SIGNAL_SLOT = 147;
-    private const int WAIT_SLOT = 148;
     private const int CREATE_FENCE_HANDLE_SLOT = 7;
     private const int GET_COMPLETED_VALUE_SLOT = 8;
     private const int SET_EVENT_ON_COMPLETION_SLOT = 9;
@@ -100,11 +99,6 @@ internal sealed unsafe partial class WindowsX64D3D11Device : IDisposable
         nint fence,
         ulong value
     ) => FenceOperation(fence, value, SIGNAL_SLOT, "ID3D11DeviceContext4.Signal");
-
-    internal void Wait(
-        nint fence,
-        ulong value
-    ) => FenceOperation(fence, value, WAIT_SLOT, "ID3D11DeviceContext4.Wait");
 
     internal void Flush() => ((delegate* unmanaged[Stdcall]<nint, void>)Method(m_context, FLUSH_SLOT))(m_context);
 

@@ -91,6 +91,7 @@ public sealed class WindowsX64EditorComposition
             {
                 throw new PlatformNotSupportedException("The Windows Editor requires a Windows desktop.");
             }
+            using var timing = new WindowsX64FrameTiming();
             if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
             {
                 return AvaloniaEditorDesktop.Run(arguments, StartProjectAsync, showTemplateStatusIcon: false, cancellationToken);
@@ -278,6 +279,7 @@ public sealed class WindowsX64EditorComposition
     /// </summary>
     public sealed class ExecutionPresentation : IDisposable
     {
+        private readonly WindowsX64FrameTiming m_timing = new();
         private bool m_created;
         private bool m_disposed;
 
@@ -334,6 +336,10 @@ public sealed class WindowsX64EditorComposition
         }
 
         /// <inheritdoc/>
-        public void Dispose() => m_disposed = true;
+        public void Dispose()
+        {
+            m_timing.Dispose();
+            m_disposed = true;
+        }
     }
 }

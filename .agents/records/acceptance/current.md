@@ -2,6 +2,24 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Isolated Play frame pacing and Avalonia responsiveness
+
+- Compared master `1450e62c5026afc1d1e6c8a01f87051f70239dec` with the Play changes (validation tree `46508da36a001fb78ee4fc1c6daba3b06630e7dcc9a4e217f040528e1115d51d`). Windows x64 Debug, SDK 10.0.402, D3D11 shared images, Game 807×453, Hierarchy open, seed 7. Isolated FlappyBird copy from Samples `ffd49e5477c5c60b1b5d0bf6291d08ac41a116d3`, Rendering2D package SHA-256 `798B3E69902CD9E93D4FBE06D7F4C64F187C0EC2CD0650690B5678BC2DD5CD6E`.
+- Identical temporary timestamp probes on both builds. The measurement copy flapped on ready or descent below -0.4 and restarted after death to sustain object churn. This is a live workload, not a deterministic replay. Each run used 15 s warm-up from first advance and 40 s sampling. FPS is the reciprocal mean gap. The 1% low uses the mean of the slowest ceil(1%) gaps. Transfers count newly completed images observed by the Editor, not display scan-out.
+
+| Observed event | Mean FPS | 1% low FPS | p99 gap (ms) | Worst gap (ms) | Gaps >50 / >100 / >500 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Editor frame start | 45.86 → 59.58 | 2.68 → 27.74 | 331.32 → 18.82 | 425.51 → 159.11 | 27/25/0 → 1/1/0 |
+| Play worker advance | 43.81 → 59.72 | 5.17 → 33.13 | 35.12 → 18.63 | 316.22 → 155.57 | 13/13/0 → 1/1/0 |
+| Game view transfer observed by Editor | 29.68 → 54.63 | 1.90 → 18.62 | 360.78 → 39.70 | 688.17 → 173.06 | 44/29/6 → 7/1/0 |
+
+- Input-priority dispatcher delay p99 fell from 254.81 to 6.32 ms. Its count over 100 ms fell from 25 to zero. In a separate intermediate run, closing Hierarchy increased Editor throughput to 58.86 FPS and reopening it dropped throughput to 39.15 FPS. Rebuilding all rows on small changes amplified layout and styling work. Isolation was active throughout.
+- Limits: one 159.11 ms Editor gap and one 173.06 ms transfer gap remain. Warm-up still included a 434 ms Editor gap. Checkpoint capture averaged 18.52 ms in the candidate. This is a local comparison on one machine. No claim about physical input latency, GPU saturation, other platforms or longer runs.
+- With probes, paused and stepped ten frames (4108 → 4118), retained selection, closed and reopened Game, and restored the original controller during Play. Worker generation advanced from 1 to 2 and frames resumed. Removed probes and rebuilt the Debug Editor with zero warnings and errors. With the original controller, both FlappyBird Play tests passed. Virtual pointer input started a run and restarted after death. Reload Scripts replaced the script process with seven reused assemblies and zero compilations. Editor shutdown completed.
+- The first product workflow on tree `3416faab2ed382fddd8c47af318a1c0e4d0726b6c0d643594390dc6da32fe100` starved Inspector reads behind continuous Play samples. Admitting one bounded read through the existing serialized supervisor fixed the original unmodified workflow. The revised workflow passed directly and under validation. During Lifecycle, discovery encountered an unrelated stale session PID reused by Windows WMI. The system process exited on its own and discovery recovered. No session files were removed. First failures are retained locally under `artifacts/play-perf/accept` and `artifacts/play-perf/read-accept`.
+- On the revised tree, the matched sample used Editor 27724 and worker 11524. A separate user-resized run had incomplete transfer samples and was excluded. After the timed interval, closing and reopening Inspector and Hierarchy changed the viewport to 1032×581 and 1030×579 respectively and back to 807×453. Image transfers continued and recovered after reopening Game.
+- `dotnet build entry/InnoEngine.Editor -c Debug` and `verify . --source-only` were used alongside the planner. Build `validate plan --base origin/master` and `validate run --plan … --evidence …` completed on the revised tree (25 passed and 14 reused by input and output identity, 69 outside scope). The 39 required checks include architecture, managed and native compiled API, builds, 558 applicable test cases across 13 suites, and Editor smoke, Workflows and Lifecycle. One macOS Metal case was inapplicable on Windows. The clean validation builds reported 54 managed and one native warning in unchanged test files. No non-Windows product run. Final local evidence is in `artifacts/play-perf/accepted/results.json`.
+
 ## Nested asset references and offscreen interaction
 
 Base `e6ac4bd23a88426c46ed723eb8f540fc12c5f8bd`, Rendering2D `7aa77ad`, Samples `1e2ab06`. Windows x64 Debug Editor. The isolated test projects and logs are local under `artifacts`.

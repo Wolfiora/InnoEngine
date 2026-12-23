@@ -110,38 +110,20 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         }
     }
 
-    internal Image? Take(
+    internal Image[] Take(
         Guid sessionID,
         long generation,
         string viewport
     ) {
         lock (m_sync)
         {
-            foreach (var entry in m_images)
+            if (!m_images.TryGetValue((sessionID, generation, viewport), out Queue<Image>? queue) || queue.Count == 0)
             {
-                if (entry.Key.viewportID == viewport
-                    && (entry.Key.sessionID != sessionID || entry.Key.generation < generation)
-                ) {
-                    Release(entry.Value);
-                    m_images.Remove(entry.Key);
-                }
+                return [];
             }
-            return m_images.TryGetValue((sessionID, generation, viewport), out Queue<Image>? queue)
-                   && queue.TryDequeue(out Image? image) ? image : null;
-        }
-    }
-
-    internal void Drop(
-        Guid sessionID,
-        long generation,
-        string viewport
-    ) {
-        lock (m_sync)
-        {
-            if (m_images.Remove((sessionID, generation, viewport), out Queue<Image>? queue))
-            {
-                Release(queue);
-            }
+            Image[] images = queue.ToArray();
+            queue.Clear();
+            return images;
         }
     }
 
@@ -176,6 +158,20 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(49), offer.ready);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(57), offer.released);
         sendOffer(bytes);
+    }
+
+    private void Drop(
+        Guid sessionID,
+        long generation,
+        string viewport
+    ) {
+        lock (m_sync)
+        {
+            if (m_images.Remove((sessionID, generation, viewport), out Queue<Image>? queue))
+            {
+                Release(queue);
+            }
+        }
     }
 
     private static void Release(Queue<Image> queue)

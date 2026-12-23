@@ -279,14 +279,16 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
+        bool propertiesChanged = false;
         if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
         {
             ulong? hierarchy = sceneQueries!.playHierarchyVersion;
             ulong? properties = sceneQueries.playPropertyVersion;
-            if (hierarchy != m_playHierarchyVersion || properties != m_playPropertyVersion)
+            propertiesChanged = properties != m_playPropertyVersion;
+            m_playPropertyVersion = properties;
+            if (hierarchy != m_playHierarchyVersion)
             {
                 m_playHierarchyVersion = hierarchy;
-                m_playPropertyVersion = properties;
                 m_refreshPending = true;
             }
         }
@@ -307,9 +309,9 @@ internal sealed partial class EditorWorkbench : UserControl
             m_refreshPending = false;
             RefreshHierarchy();
         }
-        else if (m_hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
+        else if (m_hierarchy.IsEnabled && (propertiesChanged || m_selectionVersion != m_interactions.selection.version))
         {
-            SyncSelection();
+            SyncSelection(refreshLockedInspector: propertiesChanged);
         }
         AdvanceActionFeedback();
         AdvanceActionSelection(sceneQueries);

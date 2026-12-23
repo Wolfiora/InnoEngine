@@ -37,6 +37,8 @@ public abstract class Shell : IDisposable
     private bool m_frameActive;
     private Stopwatch? m_timer;
     private double m_previousTime;
+    private double m_scheduledDeadline;
+    private int m_scheduledRate;
     private int m_frameCount;
     private int? m_smokeFrameLimit;
     private bool? m_appliedVerticalSync;
@@ -476,8 +478,31 @@ public abstract class Shell : IDisposable
     private bool IsScheduledFrameDue()
     {
         int maximumRate = framePacing.maximumFrameRate;
-        return m_allowBlockingPacing || !hasCompletedFrame || maximumRate <= 0
-               || m_timer!.Elapsed.TotalSeconds >= m_previousTime + 1d / maximumRate;
+        if (m_allowBlockingPacing || maximumRate <= 0)
+        {
+            m_scheduledRate = 0;
+            return true;
+        }
+
+        // Compare against the schedule, not the last late callback. Otherwise a
+        // 60 Hz dispatcher with a 60 FPS limit can repeatedly skip alternate frames.
+        double now = m_timer!.Elapsed.TotalSeconds;
+        double period = 1d / maximumRate;
+        if (m_scheduledRate != maximumRate)
+        {
+            m_scheduledRate = maximumRate;
+            m_scheduledDeadline = hasCompletedFrame ? m_previousTime + period : now;
+        }
+        if (now < m_scheduledDeadline)
+        {
+            return false;
+        }
+        m_scheduledDeadline += period;
+        if (m_scheduledDeadline <= now)
+        {
+            m_scheduledDeadline = now + period;
+        }
+        return true;
     }
 
     private void PrepareRun(

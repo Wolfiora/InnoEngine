@@ -90,7 +90,8 @@ internal sealed class WindowsX64WorkerTexturePool(
         slot.image.Release(CONSUMER_KEY);
         m_writing = null;
         device.Flush();
-        WindowsX64D3D11Device.AwaitFence(slot.fence, ready);
+        // Publish the fence value, not a CPU barrier. TryBeginWrite keeps the slot
+        // unavailable until the receiver has signalled the matching release.
 
         ulong sequence = checked(++m_sequence);
         var frame = new PresentationFrame(
