@@ -613,7 +613,7 @@ BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAd
     catch (...) { return bgcs_capture_error(bgcs_error, "Native exception", 1); }
 }
 
-BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_abbcef7fc1e87569(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, const int8_t * arg1, int32_t arg2, int32_t arg3, uint8_t * arg4, uint64_t arg5, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error)
+BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_RegisterTexture_e8ca6c8dbe74f288(bgcs_inno_rmlui_Inno_UI_RmlUiAdapter_Runtime_object_4d0a956ea379df70 * bgcs_self, uint64_t arg0, uint64_t arg1, const int8_t * arg2, int32_t arg3, int32_t arg4, uint8_t * arg5, uint64_t arg6, bgcs_inno_rmlui_Result_27eacae197510b4d *bgcs_result, bgcs_inno_rmlui_error **bgcs_error)
 {
     if (bgcs_error != nullptr) *bgcs_error = nullptr;
     if (bgcs_result == nullptr) return bgcs_capture_error(bgcs_error, "Missing result storage", 2);
@@ -622,7 +622,7 @@ BGCS_INNO_RMLUI_API int32_t BGCS_INNO_RMLUI_CALL bgcs_inno_rmlui_Inno_UI_RmlUiAd
     try
     {
         auto* bgcs_instance = reinterpret_cast<::Inno::UI::RmlUiAdapter::Runtime*>(bgcs_self);
-        *bgcs_result = static_cast<bgcs_inno_rmlui_Result_27eacae197510b4d>(bgcs_instance->RegisterTexture(static_cast<unsigned long long>(arg0), reinterpret_cast<char const *>(arg1), static_cast<int>(arg2), static_cast<int>(arg3), reinterpret_cast<unsigned char *>(arg4), static_cast<unsigned long long>(arg5)));
+        *bgcs_result = static_cast<bgcs_inno_rmlui_Result_27eacae197510b4d>(bgcs_instance->RegisterTexture(static_cast<unsigned long long>(arg0), static_cast<unsigned long long>(arg1), reinterpret_cast<char const *>(arg2), static_cast<int>(arg3), static_cast<int>(arg4), reinterpret_cast<unsigned char *>(arg5), static_cast<unsigned long long>(arg6)));
         return 0;
     }
     catch (const std::exception& exception) { return bgcs_capture_error(bgcs_error, exception.what(), 1); }

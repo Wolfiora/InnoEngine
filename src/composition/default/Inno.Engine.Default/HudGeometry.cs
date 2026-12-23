@@ -24,29 +24,14 @@ internal sealed class HudGeometry : IUICompositionAdmission
     public void Submit(UICompositionSubmission submission)
     {
         UIRenderFrame frame = submission.frame;
-        foreach (UIMeshUpdate update in frame.meshUpdates)
-        {
-            m_meshes[update.mesh] = new Mesh(update);
-        }
-        foreach (UITextureUpdate update in frame.textureUpdates)
-        {
-            byte[] data = update.pixels.ToArray();
-            for (int offset = 0; offset < data.Length; offset += 4)
-            {
-                Span<byte> pixel = data.AsSpan(offset, 4);
-                BinaryPrimitives.WriteUInt32LittleEndian(pixel, Straight(BinaryPrimitives.ReadUInt32LittleEndian(pixel)));
-            }
-            m_images[update.texture] = new Image(update.width, update.height, data, ++m_revision);
-        }
+        frame.ApplyTo(m_meshes, m_images, static mesh => new Mesh(mesh), PrepareImage);
         foreach (UIMeshHandle mesh in frame.releasedMeshes)
         {
-            m_meshes.Remove(mesh);
             Release(new RenderPersistentResourceID($"{m_prefix}.vertices.{mesh.value}"));
             Release(new RenderPersistentResourceID($"{m_prefix}.indices.{mesh.value}"));
         }
         foreach (UITextureHandle texture in frame.releasedTextures)
         {
-            m_images.Remove(texture);
             Release(new RenderPersistentResourceID($"{m_prefix}.image.{texture.value}"));
         }
     }
@@ -113,6 +98,17 @@ internal sealed class HudGeometry : IUICompositionAdmission
             );
         }
         return draws;
+    }
+
+    private Image PrepareImage(UITextureUpdate update)
+    {
+        byte[] data = update.pixels.ToArray();
+        for (int offset = 0; offset < data.Length; offset += 4)
+        {
+            Span<byte> pixel = data.AsSpan(offset, 4);
+            BinaryPrimitives.WriteUInt32LittleEndian(pixel, Straight(BinaryPrimitives.ReadUInt32LittleEndian(pixel)));
+        }
+        return new Image(update.width, update.height, data, ++m_revision);
     }
 
     private void Release(RenderPersistentResourceID id)

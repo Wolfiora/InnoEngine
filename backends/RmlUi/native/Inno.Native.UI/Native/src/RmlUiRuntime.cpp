@@ -10,8 +10,11 @@
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <RmlUi/Core/Event.h>
+#include <RmlUi/Core/Factory.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
 #include <RmlUi/Core/Input.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -173,6 +176,7 @@ struct RmlUiRuntimeState
         std::unique_ptr<Inno::UI::RmlUiAdapter::RmlUiRenderInterface> renderer;
         std::unique_ptr<Inno::UI::RmlUiAdapter::RmlUiEventListener> listener;
         std::map<std::uint64_t, Rml::ElementDocument*> documents;
+        std::map<std::uint64_t, std::string> texture_roots;
         std::unordered_map<Rml::ElementDocument*, std::uint64_t> document_ids;
         std::vector<QueuedEvent> events;
 
@@ -321,9 +325,23 @@ Result Runtime::LoadDocument(
         return Result::InvalidHandle;
     if (!markup || !source_url)
         return Result::InvalidArgument;
-    Rml::ElementDocument* value = state->context->LoadDocumentFromMemory(markup, source_url);
+    // Rml caches images by resolved path. Reuse retired slots so reloads do not grow the path table.
+    std::size_t slot = 0;
+    std::string root;
+    do
+    {
+        root = "inno-doc-" + std::to_string(slot++) + "/";
+    } while (std::any_of(state->texture_roots.begin(), state->texture_roots.end(),
+                         [&root](const auto& item) { return item.second == root; }));
+    const std::string url(source_url);
+    Rml::ElementDocument* value = state->context->LoadDocumentFromMemory(markup, root + url.substr(url.find_last_of("/\\") + 1));
     if (!value)
         return Result::BackendError;
+    // A full-size document must leave uncovered siblings reachable. Authored selectors take precedence.
+    auto defaults = Rml::Factory::InstanceStyleSheetString("body { pointer-events: none; } body > * { pointer-events: auto; }");
+    if (const auto* sheet = value->GetStyleSheetContainer())
+        defaults = defaults->CombineStyleSheetContainer(*sheet);
+    value->SetStyleSheetContainer(std::move(defaults));
     const auto& style = value->GetComputedValues();
     if ((style.width().type == Rml::Style::Width::Auto && !value->SetProperty("width", "100%")) ||
         (style.height().type == Rml::Style::Height::Auto && !value->SetProperty("height", "100%")))
@@ -337,6 +355,7 @@ Result Runtime::LoadDocument(
         value->Close();
         return Result::BackendError;
     }
+    state->texture_roots.emplace(id, root);
     state->documents.emplace(id, value);
     state->document_ids.emplace(value, id);
     document = id;
@@ -378,6 +397,11 @@ Result Runtime::CloseDocument(
     state->document_ids.erase(value);
     state->documents.erase(document);
     value->Close();
+    state->renderer->ReleaseDocumentTextures(state->texture_roots.at(document));
+    state->texture_roots.erase(document);
+    state->events.erase(std::remove_if(state->events.begin(), state->events.end(),
+                                       [document](const auto& event) { return event.document == document; }),
+                        state->events.end());
     return Result::Success;
 }
 
@@ -445,6 +469,7 @@ Result Runtime::LoadFont(
 
 Result Runtime::RegisterTexture(
     std::uint64_t context,
+    std::uint64_t document,
     const char* source,
     int width,
     int height,
@@ -452,9 +477,37 @@ Result Runtime::RegisterTexture(
     std::uint64_t pixel_capacity
 ) {
     RmlUiRuntimeState::ContextState* state = GetRuntimeState(m_state) ? GetRuntimeState(m_state)->Find(context) : nullptr;
-    return state ? state->renderer->RegisterTexture(source, width, height, pixels,
-                                                    pixel_capacity)
-                 : Result::InvalidHandle;
+    if (!state || (document && !state->documents.count(document)))
+        return Result::InvalidHandle;
+    if (!source || !*source)
+        return Result::InvalidArgument;
+    std::string name(source);
+    if (document)
+    {
+        if (name.front() == '/' || name.front() == '?' || name.find(':') != std::string::npos ||
+            name.find('\\') != std::string::npos || name.find("../") != std::string::npos || name.find("./") != std::string::npos)
+            return Result::InvalidArgument;
+        name = state->texture_roots.at(document) + name;
+    }
+    const auto result = state->renderer->RegisterTexture(name.c_str(), width, height, pixels, pixel_capacity);
+    if (result != Result::Success)
+        return result;
+
+    // Rml may resolve an image during parsing, before its owner can register pixels.
+    // Reapply the matching source to invalidate both the lookup and intrinsic dimensions.
+    for (const auto& item : state->documents)
+    {
+        if (document && item.first != document)
+            continue;
+        Rml::ElementList images;
+        item.second->GetElementsByTagName(images, "img");
+        for (auto* image : images)
+        {
+            if (image->GetAttribute<Rml::String>("src", "") == source)
+                image->SetAttribute("src", Rml::String(source));
+        }
+    }
+    return Result::Success;
 }
 
 Result Runtime::ProcessMouseMove(
@@ -642,8 +695,7 @@ Result Runtime::ProcessText(
         return Result::InvalidHandle;
     if (!text)
         return Result::InvalidArgument;
-    state->context->ProcessTextInput(text);
-    return Result::Success;
+    return state->context->ProcessTextInput(text) ? Result::Success : Result::Consumed;
 }
 
 Result Runtime::Update(std::uint64_t context)

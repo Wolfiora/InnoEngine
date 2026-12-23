@@ -31,7 +31,8 @@ public sealed unsafe partial class RmlUiBackend
                 string operation,
                 bool pointerEvent = false
             ) {
-                if (result == Result.Consumed)
+                bool capturedRelease = change.kind == InputChangeKind.ButtonReleased && state.captured.Contains(change.button);
+                if (result == Result.Consumed || result == Result.Success && capturedRelease)
                 {
                     // A document body covers the canvas but does not claim a gameplay click.
                     if (consume is not null
@@ -97,7 +98,7 @@ public sealed unsafe partial class RmlUiBackend
                 case InputChangeKind.TextCommitted:
                     using (var text = new RmlUiUtf8String(change.text ?? string.Empty))
                     {
-                        ThrowIfFailed(InvokeProcessText(handle, text.pointer), "process ordered UI text commit");
+                        Deliver(InvokeProcessText(handle, text.pointer), "process ordered UI text commit");
                     }
                     break;
                 case InputChangeKind.FocusLost:

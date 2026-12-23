@@ -60,6 +60,55 @@ public sealed class UIRenderFrame
     public IReadOnlyList<UIDrawCommand> commands => m_commands;
 
     /// <summary>
+    /// Applies changed resources before retiring handles from the same frame.
+    /// </summary>
+    /// <typeparam name="TMesh">
+    /// Representation of a mesh in the consuming renderer.
+    /// </typeparam>
+    /// <typeparam name="TImage">
+    /// Representation of an image in the consuming renderer.
+    /// </typeparam>
+    /// <param name="meshes">
+    /// Retained mesh data for one surface.
+    /// </param>
+    /// <param name="textures">
+    /// Retained image data for the same surface.
+    /// </param>
+    /// <param name="prepareMesh">
+    /// Converts each changed mesh to its retained representation.
+    /// </param>
+    /// <param name="prepareImage">
+    /// Converts each changed texture to its retained representation.
+    /// </param>
+    public void ApplyTo<TMesh, TImage>(
+        IDictionary<UIMeshHandle, TMesh> meshes,
+        IDictionary<UITextureHandle, TImage> textures,
+        Func<UIMeshUpdate, TMesh> prepareMesh,
+        Func<UITextureUpdate, TImage> prepareImage
+    ) {
+        ArgumentNullException.ThrowIfNull(meshes);
+        ArgumentNullException.ThrowIfNull(textures);
+        ArgumentNullException.ThrowIfNull(prepareMesh);
+        ArgumentNullException.ThrowIfNull(prepareImage);
+        foreach (UIMeshUpdate update in meshUpdates)
+        {
+            meshes[update.mesh] = prepareMesh(update);
+        }
+        foreach (UITextureUpdate update in textureUpdates)
+        {
+            textures[update.texture] = prepareImage(update);
+        }
+        foreach (UIMeshHandle mesh in releasedMeshes)
+        {
+            meshes.Remove(mesh);
+        }
+        foreach (UITextureHandle texture in releasedTextures)
+        {
+            textures.Remove(texture);
+        }
+    }
+
+    /// <summary>
     /// Creates a command-free frame that deterministically retires plugin-owned resources.
     /// </summary>
     /// <param name="meshes">

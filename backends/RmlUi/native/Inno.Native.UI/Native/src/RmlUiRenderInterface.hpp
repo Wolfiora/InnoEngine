@@ -27,6 +27,7 @@ class RmlUiRenderInterface final : public Rml::RenderInterface
     void SetTransform(const Rml::Matrix4f* transform) override;
 
     Result RegisterTexture(const char* source, int width, int height, const std::uint8_t* pixels, std::uint64_t length);
+    void ReleaseDocumentTextures(const Rml::String& root);
     void BeginRender();
     void EndRender();
     void FinishFrame() noexcept;

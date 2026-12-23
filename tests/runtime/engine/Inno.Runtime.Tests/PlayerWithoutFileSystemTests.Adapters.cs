@@ -341,7 +341,8 @@ public sealed partial class PlayerWithoutFileSystemTests
         public void RegisterTexture(
             UIContextHandle context,
             string source,
-            UITextureData texture
+            UITextureData texture,
+            UIDocumentHandle document = default
         ) {}
 
         public bool HasElementAtPoint(

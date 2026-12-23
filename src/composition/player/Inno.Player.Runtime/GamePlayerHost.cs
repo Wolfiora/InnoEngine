@@ -362,7 +362,7 @@ internal sealed class GamePlayerHost : ShellHost
             ),
             contentScopeProvider: () => m_sceneContentSource.CreateScope(session.scenes),
             primaryPresentationViewportProvider: size => CreatePresentationViewport(m_presentation, size),
-            inputSnapshotProvider: () => inputRuntime.snapshot,
+            inputSnapshotProvider: () => inputRuntime.viewSnapshot,
             primaryInputSurfaceSizeProvider: () => (
                 primaryWindow.width > 0 && primaryWindow.height > 0
                 ? new RenderPresentationSize(primaryWindow.width, primaryWindow.height)
