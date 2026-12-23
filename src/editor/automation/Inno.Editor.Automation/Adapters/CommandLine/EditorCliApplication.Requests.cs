@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -32,7 +33,7 @@ public sealed partial class EditorCliApplication
         IReadOnlyList<EditorAutomationSession> sessions = m_editorAutomationSessions.Discover(options.discovery);
         // Probes run concurrently so stale endpoint records cost one probe timeout in total.
         Task<(EditorAutomationResponse? response, string? failure)>[] probes = sessions
-            .Select(session => ProbeSessionAsync(session, cancellationToken))
+            .Select(session => ProbeSessionAsync(options.discovery, session, cancellationToken))
             .ToArray();
         await Task.WhenAll(probes);
         for (int index = 0; index < sessions.Count; index++)
@@ -70,6 +71,34 @@ public sealed partial class EditorCliApplication
         await output.FlushAsync();
     }
 
+    private async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
+        string directory,
+        EditorAutomationSession session,
+        CancellationToken cancellationToken
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (m_editorAutomationSessions.RetireIfExited(directory, session))
+        {
+            return (null, $"Editor process {session.processID} is not running.");
+        }
+        using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        probe.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            var (client, handshake) = await EditorAutomationClient.ConnectWithHandshakeAsync(session, probe.Token);
+            using (client)
+            {
+                return (handshake, null);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or TimeoutException or UnauthorizedAccessException
+                                          || exception is Win32Exception or InvalidDataException or JsonException or ArgumentException
+                                          || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return (null, $"Session handshake: {exception.Message}");
+        }
+    }
+
     private static async Task<EditorAutomationResponse> ExchangeAsync(
         EditorAutomationRequest request,
         EditorAutomationClient client,
@@ -89,43 +118,5 @@ public sealed partial class EditorCliApplication
         using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         operation.CancelAfter(timeout);
         return await client.SendCancelableAsync(request, requestCancellation, operation.Token);
-    }
-
-    private static async Task<(EditorAutomationResponse? response, string? failure)> ProbeSessionAsync(
-        EditorAutomationSession session,
-        CancellationToken cancellationToken
-    ) {
-        if (!IsProcessRunning(session.processID))
-        {
-            return (null, $"Editor process {session.processID} is not running.");
-        }
-        using CancellationTokenSource probe = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        probe.CancelAfter(TimeSpan.FromSeconds(3));
-        try
-        {
-            var (client, handshake) = await EditorAutomationClient.ConnectWithHandshakeAsync(session, probe.Token);
-            using (client)
-            {
-                return (handshake, null);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or TimeoutException
-                                          || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            return (null, $"Session handshake: {exception.Message}");
-        }
-    }
-
-    private static bool IsProcessRunning(int processID)
-    {
-        try
-        {
-            using Process process = Process.GetProcessById(processID);
-            return !process.HasExited;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-        {
-            return false;
-        }
     }
 }

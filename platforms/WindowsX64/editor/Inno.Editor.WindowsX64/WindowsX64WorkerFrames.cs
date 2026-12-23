@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Inno.Adapter.Presentation;
 
@@ -34,6 +35,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             m_images.Clear();
         }
     }
+
+    internal event Action<string>? available;
 
     internal void Receive(
         Guid sessionID,
@@ -77,6 +80,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             height,
             new PresentationTransfer(adapter, features)
         );
+        bool notify;
         lock (m_sync)
         {
             if (m_disposed)
@@ -97,6 +101,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             {
                 throw new InvalidDataException("The Windows Play worker exceeded its output pool.");
             }
+            notify = queue.Count == 0;
             SafeFileHandle textureHandle = Duplicate(process.SafeHandle, texture);
             try
             {
@@ -108,40 +113,26 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
                 throw;
             }
         }
-    }
-
-    internal Image? Take(
-        Guid sessionID,
-        long generation,
-        string viewport
-    ) {
-        lock (m_sync)
+        if (notify)
         {
-            foreach (var entry in m_images)
-            {
-                if (entry.Key.viewportID == viewport
-                    && (entry.Key.sessionID != sessionID || entry.Key.generation < generation)
-                ) {
-                    Release(entry.Value);
-                    m_images.Remove(entry.Key);
-                }
-            }
-            return m_images.TryGetValue((sessionID, generation, viewport), out Queue<Image>? queue)
-                   && queue.TryDequeue(out Image? image) ? image : null;
+            available?.Invoke(viewport);
         }
     }
 
-    internal void Drop(
+    internal Image[] Take(
         Guid sessionID,
         long generation,
         string viewport
     ) {
         lock (m_sync)
         {
-            if (m_images.Remove((sessionID, generation, viewport), out Queue<Image>? queue))
+            if (!m_images.TryGetValue((sessionID, generation, viewport), out Queue<Image>? queue) || queue.Count == 0)
             {
-                Release(queue);
+                return [];
             }
+            Image[] images = queue.ToArray();
+            queue.Clear();
+            return images;
         }
     }
 
@@ -153,8 +144,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         Drop(sessionID, generation, SCENE_VIEW);
     }
 
-    internal static void Publish(
-        Action<ReadOnlyMemory<byte>> sendOffer,
+    internal static ValueTask Publish(
+        Func<ReadOnlyMemory<byte>, ValueTask> sendOffer,
         Offer offer
     ) {
         var bytes = new byte[OFFER_SIZE];
@@ -175,7 +166,21 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(41), offer.fenceHandle.DangerousGetHandle());
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(49), offer.ready);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(57), offer.released);
-        sendOffer(bytes);
+        return sendOffer(bytes);
+    }
+
+    private void Drop(
+        Guid sessionID,
+        long generation,
+        string viewport
+    ) {
+        lock (m_sync)
+        {
+            if (m_images.Remove((sessionID, generation, viewport), out Queue<Image>? queue))
+            {
+                Release(queue);
+            }
+        }
     }
 
     private static void Release(Queue<Image> queue)

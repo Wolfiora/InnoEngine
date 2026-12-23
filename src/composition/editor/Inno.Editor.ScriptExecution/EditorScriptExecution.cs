@@ -183,7 +183,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             var control = new ScriptExecutionControl(identity);
             var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
             ScriptExecutionHierarchy? previousHierarchy = null;
-            var clock = new Stopwatch();
+            var clock = new PlayClock(world.options.fixedDeltaTime);
             Stopwatch presentationClock = Stopwatch.StartNew();
             float presentationDelta = 0;
             bool running = false;
@@ -753,9 +753,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 ScriptExecutionSceneNavigation sceneNavigation = default
             ) {
                 input.retainHeld = retainHeld;
+                float deltaTime = running ? clock.Advance() : world.options.fixedDeltaTime;
+                bool creatingOutput = rendering is null && requestedViewports != default;
                 PrepareRendering(present: true);
+                if (running && creatingOutput)
+                {
+                    // Initial device and shader creation is not simulation time.
+                    clock.Resume();
+                }
                 hud?.Resize(requestedViewports.game is { } area ? new RenderViewport(0, 0, area.width, area.height) : null);
-                Tick(world, input, snapshot, world.options.fixedDeltaTime);
+                Tick(world, input, snapshot, deltaTime);
                 rendering?.NavigateScene(sceneNavigation);
                 presentedViewports = rendering?.Present(world, ReadFrame(), requestedViewports, presentedViewports) ?? default;
             }
@@ -774,11 +781,10 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 {
                     case ScriptExecutionOperation.Resume:
                         running = true;
-                        clock.Restart();
+                        clock.Resume();
                         break;
                     case ScriptExecutionOperation.Pause:
                         running = false;
-                        clock.Reset();
                         break;
                     case ScriptExecutionOperation.Present when !running:
                         requestedViewports = viewports;
@@ -803,12 +809,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     case ScriptExecutionOperation.Sample when running:
                         requestedViewports = viewports;
                         // Consume the sample once, at the next worker deadline. The Editor never waits for it in Tick.
-                        int delay = Remaining();
+                        int delay = clock.remainingMilliseconds;
                         if (delay > 0 && cancellationToken.WaitHandle.WaitOne(delay))
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                         }
-                        clock.Restart();
                         AdvancePlay(sample, sceneNavigation: sceneNavigation);
                         break;
                     default:
@@ -823,9 +828,6 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 );
                 control.ReplyAsync(channel, receipt, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
-
-            int Remaining()
-                => Math.Max(0, (int)Math.Ceiling((world.options.fixedDeltaTime - clock.Elapsed.TotalSeconds) * 1000));
 
             void ServeFrames()
             {
@@ -854,20 +856,18 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     )?> pending = m_frames.ReceiveAsync(channel, cancellationToken).AsTask();
                     while (running && !pending.IsCompleted)
                     {
-                        if (pending.Wait(Remaining(), cancellationToken))
+                        if (pending.Wait(clock.remainingMilliseconds, cancellationToken))
                         {
                             break;
                         }
-                        clock.Restart();
                         AdvancePlay(default);
                     }
                     if (pending.GetAwaiter().GetResult() is not { } request)
                     {
                         return;
                     }
-                    if (running && Remaining() == 0 && request.command != ScriptExecutionWorldCommand.Control)
+                    if (running && clock.remainingMilliseconds == 0 && request.command != ScriptExecutionWorldCommand.Control)
                     {
-                        clock.Restart();
                         AdvancePlay(default);
                     }
                     if (request.command == ScriptExecutionWorldCommand.OpenPreview)

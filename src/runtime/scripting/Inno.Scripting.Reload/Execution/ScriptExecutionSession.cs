@@ -386,7 +386,7 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     /// <summary>
-    /// Starts autonomous Play on the worker owner thread after publication.
+    /// Requests autonomous Play after publication. The next poll observes the worker acknowledgement.
     /// </summary>
     public void Resume()
     {
@@ -395,7 +395,7 @@ public sealed class ScriptExecutionSession : IDisposable
         m_controlled = true;
         if (!m_frozen)
         {
-            Accept(m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume).GetAwaiter().GetResult());
+            m_sample = m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume);
         }
         m_running = true;
     }
@@ -432,17 +432,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         CompleteCapture();
         CompleteSample();
-        if (!m_running || m_sceneAdmissionClosed)
-        {
-            return false;
-        }
-        if (!isPreparing && acknowledgedFrame - m_lastCaptureFrame >= 120)
-        {
-            m_lastCaptureFrame = acknowledgedFrame;
-            m_backgroundCapture = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
-            return false;
-        }
-        return true;
+        return m_running && !m_sceneAdmissionClosed;
     }
 
     /// <summary>
@@ -473,6 +463,13 @@ public sealed class ScriptExecutionSession : IDisposable
             viewports: viewports,
             sceneNavigation: sceneNavigation
         );
+        // The supervisor serializes exchanges. Queue a recovery snapshot behind
+        // accepted input instead of spending a separate Editor frame admitting it.
+        if (!isPreparing && m_backgroundCapture is null && acknowledgedFrame - m_lastCaptureFrame >= 120)
+        {
+            m_lastCaptureFrame = acknowledgedFrame;
+            m_backgroundCapture = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
+        }
     }
 
     /// <summary>
@@ -867,8 +864,10 @@ public sealed class ScriptExecutionSession : IDisposable
         ScriptExecutionSceneTarget target
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        // Play can submit a sample before every inspection pump. Queue one exact-target
+        // read behind it on the supervisor's serialized channel instead of waiting for an idle frame.
         if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange()
-            || m_hierarchyDirty || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+            || m_hierarchyDirty || m_backgroundCapture is { IsCompleted: false }
         ) {
             return null;
         }

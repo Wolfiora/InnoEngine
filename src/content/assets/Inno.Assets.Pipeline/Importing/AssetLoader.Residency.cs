@@ -26,40 +26,6 @@ namespace Inno.Assets.Pipeline;
 public sealed partial class AssetLoader
 {
     /// <summary>
-    /// Collects unreachable content-addressed artifacts.
-    /// </summary>
-    /// <param name="gracePeriod">
-    /// The minimum age of an unreachable bundle.
-    /// </param>
-    /// <param name="maximumSizeBytes">
-    /// The cache size limit, or zero for no limit.
-    /// </param>
-    /// <returns>
-    /// The number of removed artifact bundles.
-    /// </returns>
-    public int CollectArtifacts(
-        TimeSpan gracePeriod,
-        long maximumSizeBytes
-    ) => Execute(() =>
-    {
-        HashSet<string> reachable = [];
-        foreach (AssetArtifactKey retained in m_artifactRetention.GetRetainedKeys())
-        {
-            AddArtifactKey(reachable, retained.value);
-        }
-        foreach (AssetRecord record in m_recordsByID.Values)
-        {
-            if (record.meta.isTombstone)
-            {
-                continue;
-            }
-            AddArtifactKey(reachable, record.meta.artifactKey);
-            AddArtifactKey(reachable, record.meta.lastSuccessfulArtifactKey);
-        }
-        return m_artifacts.Collect(reachable, gracePeriod, maximumSizeBytes);
-    });
-
-    /// <summary>
     /// Tries to resolve a named output from the current artifact bundle.
     /// </summary>
     /// <param name="persistentID">
@@ -139,6 +105,49 @@ public sealed partial class AssetLoader
     /// The number of released canonical assets.
     /// </returns>
     public int UnloadUnusedAssets() => Execute(UnloadUnusedAssetsLocked);
+
+    /// <summary>
+    /// Collects unreachable content-addressed artifacts.
+    /// </summary>
+    /// <param name="gracePeriod">
+    /// The minimum age of an unreachable bundle.
+    /// </param>
+    /// <param name="maximumSizeBytes">
+    /// The cache size limit, or zero for no limit.
+    /// </param>
+    /// <returns>
+    /// The number of removed artifact bundles.
+    /// </returns>
+    public int CollectArtifacts(
+        TimeSpan gracePeriod,
+        long maximumSizeBytes
+    ) => CollectArtifacts(null, gracePeriod, maximumSizeBytes);
+
+    internal int CollectArtifacts(
+        AssetArtifactStore.ArtifactDirectory[]? inventory,
+        TimeSpan gracePeriod,
+        long maximumSizeBytes
+    ) => Execute(() =>
+    {
+        HashSet<string> reachable = [];
+        foreach (AssetArtifactKey retained in m_artifactRetention.GetRetainedKeys())
+        {
+            AddArtifactKey(reachable, retained.value);
+        }
+        foreach (AssetRecord record in m_recordsByID.Values)
+        {
+            if (record.meta.isTombstone)
+            {
+                continue;
+            }
+            AddArtifactKey(reachable, record.meta.artifactKey);
+            AddArtifactKey(reachable, record.meta.lastSuccessfulArtifactKey);
+        }
+        return m_artifacts.Collect(inventory ?? InventoryArtifacts(maximumSizeBytes > 0), reachable, gracePeriod, maximumSizeBytes);
+    });
+
+    internal AssetArtifactStore.ArtifactDirectory[] InventoryArtifacts(bool measureSize)
+        => m_artifacts.EnumerateBundles(measureSize);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int UnloadUnusedAssetsLocked()

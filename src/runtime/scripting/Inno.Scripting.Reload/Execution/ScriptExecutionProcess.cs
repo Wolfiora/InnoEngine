@@ -18,6 +18,7 @@ internal sealed class ScriptExecutionProcess
     private readonly NamedPipeServerStream m_pipe;
     private readonly byte[] m_secret;
     private Action? m_retirePresentation;
+    private bool m_retiring;
     private bool m_released;
 
     private ScriptExecutionProcess(
@@ -62,7 +63,7 @@ internal sealed class ScriptExecutionProcess
         {
             lock (m_exitSync)
             {
-                return m_released || m_process.exit.IsCompleted || m_process.process.HasExited;
+                return m_retiring || m_process.exit.IsCompleted || m_process.process.HasExited;
             }
         }
     }
@@ -82,7 +83,16 @@ internal sealed class ScriptExecutionProcess
             await new ScriptExecutionHandshake().InitiateAsync(channel, identity, m_secret, timeout.Token).ConfigureAwait(false);
             if (receivePresentation is not null)
             {
-                channel.ReceivePresentation(payload => receivePresentation(identity, m_process.process, payload));
+                channel.ReceivePresentation(payload =>
+                {
+                    lock (m_exitSync)
+                    {
+                        if (!m_retiring)
+                        {
+                            receivePresentation(identity, m_process.process, payload);
+                        }
+                    }
+                });
             }
             if (retirePresentation is not null)
             {
@@ -104,6 +114,9 @@ internal sealed class ScriptExecutionProcess
             {
                 return;
             }
+            // Stop handle duplication before closing the pipe. A failed retirement
+            // can be retried until Jobs has confirmed the worker exit.
+            m_retiring = true;
         }
         m_pipe.Dispose();
         CryptographicOperations.ZeroMemory(m_secret);

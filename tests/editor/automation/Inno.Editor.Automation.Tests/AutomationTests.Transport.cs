@@ -48,6 +48,30 @@ public sealed partial class AutomationTests
         EditorAutomationSession original = await first.ready.WaitAsync(budget.Token);
         EditorAutomationSession other = await second.ready.WaitAsync(budget.Token);
         Assert.NotEqual(original.sessionID, other.sessionID);
+        Guid missing = Guid.NewGuid();
+        string record = Path.Combine(discovery, missing.ToString("N") + ".json");
+        var stale = new EditorAutomationSession
+        {
+            sessionID = missing,
+            pipeName = "inno-" + missing.ToString("N"),
+            projectDirectory = m_project,
+            processID = int.MaxValue,
+            startedAt = DateTimeOffset.UtcNow
+        };
+        await File.WriteAllBytesAsync(record, JsonSerializer.SerializeToUtf8Bytes(stale), budget.Token);
+        using var listing = new StringWriter();
+        using var diagnostics = new StringWriter();
+        int result = await m_editorCliApplication.RunAsync(
+            ["sessions", "list", "--discovery", discovery],
+            TextReader.Null,
+            listing,
+            diagnostics,
+            budget.Token
+        );
+        Assert.True(result == 0, diagnostics.ToString());
+        Assert.Contains(original.sessionID.ToString("D"), listing.ToString(), StringComparison.Ordinal);
+        Assert.Contains(other.sessionID.ToString("D"), listing.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(record));
         await Task.WhenAll(QueryAsync(original), QueryAsync(other));
 
         async Task QueryAsync(EditorAutomationSession session)

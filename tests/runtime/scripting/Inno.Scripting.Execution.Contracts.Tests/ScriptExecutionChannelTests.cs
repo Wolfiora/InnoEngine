@@ -48,11 +48,11 @@ public sealed class ScriptExecutionChannelTests
         wire.Position = 0;
 
         var host = new ScriptExecutionChannel(wire, Stream.Null);
-        byte[]? received = null;
-        host.ReceivePresentation(payload => received = payload.ToArray());
+        var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.ReceivePresentation(payload => received.SetResult(payload.ToArray()));
 
+        Assert.Equal(new byte[] { 1, 2 }, await received.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(new byte[] { 3 }, await host.ReadAsync());
-        Assert.Equal(new byte[] { 1, 2 }, received);
     }
 
     [Fact]

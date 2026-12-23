@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Rendering.Composition;
+using Avalonia.Threading;
 using Inno.Adapter.Presentation;
 using Inno.Editor.Avalonia;
 
@@ -16,6 +17,7 @@ internal sealed class WindowsX64WorkerViewport(
     private WindowsX64WorkerImageStaging? m_staging;
     private (Guid sessionID, long generation) m_identity;
     private Task? m_transfer;
+    private bool m_active;
     private PresentationFrame m_pending;
     private PresentationFrame? m_presented;
     private string? m_error;
@@ -40,17 +42,20 @@ internal sealed class WindowsX64WorkerViewport(
         bool sameTarget = m_identity == identity && m_target == composition;
         if (m_transfer is { IsCompleted: false })
         {
+            if (!sameTarget)
+            {
+                Hide();
+            }
             return sameTarget && m_presented.HasValue && m_error is null;
         }
         ObserveTransfer();
         if (!sameTarget)
         {
-            if (m_identity != identity && m_identity.sessionID != Guid.Empty)
+            if (m_staging is { } previous)
             {
-                frames.Drop(m_identity.sessionID, m_identity.generation, viewport);
+                m_staging = null;
+                m_transfer = previous.DisposeAsync().AsTask();
             }
-            m_staging?.Dispose();
-            m_staging = null;
             m_identity = identity;
             m_target = composition;
             m_presented = null;
@@ -67,6 +72,11 @@ internal sealed class WindowsX64WorkerViewport(
         {
             return false;
         }
+        if (!m_active)
+        {
+            frames.available += OnAvailable;
+            m_active = true;
+        }
         if (m_transfer is not null || !target.interop.IsCompleted)
         {
             return m_presented.HasValue;
@@ -82,24 +92,21 @@ internal sealed class WindowsX64WorkerViewport(
                 }
             }
             WindowsX64WorkerImageStaging staging = m_staging;
-            if (frames.Take(m_identity.sessionID, m_identity.generation, viewport) is { } image)
+            WindowsX64WorkerFrames.Image[] images = frames.Take(m_identity.sessionID, m_identity.generation, viewport);
+            if (images.Length > 0)
             {
-                if (staging.GetUnavailableReason(image.frame.transfer) is { } reason)
-                {
-                    image.Dispose();
-                    m_error = reason;
-                    return false;
-                }
-                m_pending = image.frame;
+                m_pending = images[^1].frame;
                 try
                 {
-                    m_transfer = target.TransferAsync(surface => PresentAsync(staging, surface, image));
+                    m_transfer = target.TransferAsync(surface => PresentAsync(staging, surface, images));
                 }
                 catch
                 {
-                    image.Dispose();
+                    Release(images);
                     throw;
                 }
+                // An offer may have arrived while the previous surface update was in flight.
+                m_transfer.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(ScheduleRefresh);
             }
         }
         catch (Exception failure)
@@ -111,15 +118,22 @@ internal sealed class WindowsX64WorkerViewport(
     }
 
     /// <inheritdoc/>
-    public override void Hide() => ObserveTransfer();
+    public override void Hide()
+    {
+        if (m_active)
+        {
+            frames.available -= OnAvailable;
+            m_active = false;
+        }
+        ObserveTransfer();
+    }
 
     /// <inheritdoc/>
     public override void Detach()
     {
-        if (m_identity.sessionID != Guid.Empty)
-        {
-            frames.Drop(m_identity.sessionID, m_identity.generation, viewport);
-        }
+        // The same worker can reattach after a tab or window move. Its queued
+        // offers still own slots until consumed or the process retires.
+        Hide();
         m_target = null;
         m_identity = default;
         m_presented = null;
@@ -133,7 +147,7 @@ internal sealed class WindowsX64WorkerViewport(
             }
             else
             {
-                staging.Dispose();
+                m_transfer = staging.DisposeAsync().AsTask();
             }
         }
         ObserveTransfer();
@@ -154,10 +168,32 @@ internal sealed class WindowsX64WorkerViewport(
             }
         }
         Detach();
+        if (m_transfer is { } retirement)
+        {
+            await retirement;
+        }
     }
 
     /// <inheritdoc/>
     public override void Dispose() => Detach();
+
+    private void OnAvailable(string viewportID)
+    {
+        if (viewportID == viewport)
+        {
+            ScheduleRefresh();
+        }
+    }
+
+    private void ScheduleRefresh() => Dispatcher.UIThread.Post(RefreshIfActive, DispatcherPriority.Render);
+
+    private void RefreshIfActive()
+    {
+        if (m_active)
+        {
+            Refresh();
+        }
+    }
 
     private void ObserveTransfer()
     {
@@ -169,7 +205,7 @@ internal sealed class WindowsX64WorkerViewport(
         try
         {
             transfer.GetAwaiter().GetResult();
-            if (m_target is not null)
+            if (m_target is not null && m_staging is not null)
             {
                 m_presented = m_pending;
             }
@@ -193,25 +229,30 @@ internal sealed class WindowsX64WorkerViewport(
         }
         finally
         {
-            staging.Dispose();
+            await staging.DisposeAsync();
         }
     }
 
     private static async Task PresentAsync(
         WindowsX64WorkerImageStaging staging,
         CompositionDrawingSurface surface,
-        WindowsX64WorkerFrames.Image image
+        WindowsX64WorkerFrames.Image[] images
     ) {
-        using (image)
+        try
         {
-            await staging.PresentAsync(
-                surface,
-                image.frame,
-                image.texture.DangerousGetHandle(),
-                image.fence.DangerousGetHandle(),
-                image.ready,
-                image.released
-            );
+            await staging.PresentAsync(surface, images);
+        }
+        finally
+        {
+            Release(images);
+        }
+    }
+
+    private static void Release(WindowsX64WorkerFrames.Image[] images)
+    {
+        foreach (WindowsX64WorkerFrames.Image image in images)
+        {
+            image.Dispose();
         }
     }
 }

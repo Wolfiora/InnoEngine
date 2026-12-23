@@ -145,12 +145,12 @@ internal sealed class AssetArtifactStore
          : [];
 
     internal int Collect(
+        ArtifactDirectory[] bundles,
         IReadOnlySet<string> reachableKeys,
         TimeSpan gracePeriod,
         long maximumSizeBytes
     ) {
         DateTime cutoff = DateTime.UtcNow - (gracePeriod < TimeSpan.Zero ? TimeSpan.Zero : gracePeriod);
-        ArtifactDirectory[] bundles = EnumerateBundles();
         long totalSize = bundles.Sum(static bundle => bundle.size);
         int removed = 0;
         foreach (ArtifactDirectory bundle in bundles
@@ -164,6 +164,11 @@ internal sealed class AssetArtifactStore
             }
             try
             {
+                // A background inventory can precede a rebuild of the same content key.
+                if (Directory.GetLastWriteTimeUtc(bundle.path) != bundle.lastWriteUtc)
+                {
+                    continue;
+                }
                 Directory.Delete(bundle.path, recursive: true);
                 totalSize -= bundle.size;
                 removed++;
@@ -357,7 +362,7 @@ internal sealed class AssetArtifactStore
         }
     }
 
-    private ArtifactDirectory[] EnumerateBundles()
+    internal ArtifactDirectory[] EnumerateBundles(bool measureSize)
     {
         List<ArtifactDirectory> result = [];
         foreach (string firstLevel in Directory.EnumerateDirectories(m_root))
@@ -375,9 +380,12 @@ internal sealed class AssetArtifactStore
                     {
                         continue;
                     }
-                    long size = Directory.EnumerateFiles(bundlePath, "*", SearchOption.AllDirectories)
-                        .Sum(static path => new FileInfo(path).Length);
-                    result.Add(new ArtifactDirectory(key, bundlePath, Directory.GetLastWriteTimeUtc(bundlePath), size));
+                    var directory = new DirectoryInfo(bundlePath);
+                    DateTime lastWrite = directory.LastWriteTimeUtc;
+                    long size = measureSize
+                        ? directory.EnumerateFiles("*", SearchOption.AllDirectories).Sum(static file => file.Length)
+                        : 0;
+                    result.Add(new ArtifactDirectory(key, bundlePath, lastWrite, size));
                 }
             }
         }
@@ -475,7 +483,7 @@ internal sealed class AssetArtifactStore
         return true;
     }
 
-    private readonly record struct ArtifactDirectory(
+    internal readonly record struct ArtifactDirectory(
         string key,
         string path,
         DateTime lastWriteUtc,

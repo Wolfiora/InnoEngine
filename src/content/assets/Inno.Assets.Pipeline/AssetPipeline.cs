@@ -51,6 +51,7 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     private long m_revision;
     private AssetCacheOptions m_cacheOptions;
     private long m_lastArtifactCollectionTimestamp;
+    private Task<AssetArtifactStore.ArtifactDirectory[]>? m_artifactInventory;
     private AssetPipelineOptions m_options;
     private AssetSourceMountTransaction? m_sourceMountCandidate;
     private LifetimeScope? m_failedPreparation;

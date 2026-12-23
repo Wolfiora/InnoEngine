@@ -6,83 +6,91 @@ using System.Threading.Tasks;
 using Avalonia.Platform;
 using Avalonia.Rendering.Composition;
 using Inno.Adapter.Presentation;
+using Inno.Core.Jobs;
 using Inno.Rendering;
 
 namespace Inno.Editor.WindowsX64;
 
-internal sealed class WindowsX64WorkerImageStaging : IDisposable
+internal sealed class WindowsX64WorkerImageStaging : IAsyncDisposable
 {
     private const uint PRODUCER_KEY = 0;
     private const uint CONSUMER_KEY = 1;
     private const string GLOBAL_IMAGE = KnownPlatformGraphicsExternalImageHandleTypes.D3D11TextureGlobalSharedHandle;
     private const string NT_IMAGE = KnownPlatformGraphicsExternalImageHandleTypes.D3D11TextureNtHandle;
 
-    private readonly WindowsX64D3D11Device m_device;
+    private readonly ulong m_adapterID;
     private readonly ICompositionGpuInterop m_interop;
     private readonly bool m_useNtHandle;
+    private WindowsX64D3D11Device? m_device;
+    private WindowsX64EditorD3D11Texture? m_texture;
+    private ICompositionImportedGpuImage? m_import;
+    private (int width, int height) m_size;
 
     private WindowsX64WorkerImageStaging(
-        WindowsX64D3D11Device device,
+        ulong adapterID,
         ICompositionGpuInterop interop,
         bool useNtHandle
     ) {
-        m_device = device;
         m_interop = interop;
         m_useNtHandle = useNtHandle;
-        VerifySharedResources();
-        this.transfer = new PresentationTransfer(device.adapterID, PresentationTransferFeatures.SharedRgba8WithTimelineRelease);
+        m_adapterID = adapterID;
+        this.transfer = new PresentationTransfer(adapterID, PresentationTransferFeatures.SharedRgba8WithTimelineRelease);
     }
 
     /// <inheritdoc/>
-    public void Dispose() => m_device.Dispose();
-
-    internal PresentationTransfer transfer { get; }
-
-    internal string? GetUnavailableReason(PresentationTransfer offer)
-        => m_interop.IsLost
-           ? "Windows D3D11 presentation unavailable: the compositor lost its device."
-           : !transfer.Accepts(offer)
-             ? "Windows D3D11 presentation unavailable: the worker adapter or transfer profile does not match the compositor."
-             : null;
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await ReleaseImageAsync();
+        }
+        finally
+        {
+            m_device?.Dispose();
+        }
+    }
 
     internal async Task PresentAsync(
         CompositionDrawingSurface surface,
-        PresentationFrame frame,
-        nint textureHandle,
-        nint fenceHandle,
-        ulong ready,
-        ulong released
+        WindowsX64WorkerFrames.Image[] images
     ) {
+        PresentationFrame frame = images[^1].frame;
         if (GetUnavailableReason(frame.transfer) is { } reason)
         {
             throw new NotSupportedException(reason);
         }
-        if (ready == 0 || ready == ulong.MaxValue || released != ready + 1)
+        if (m_size != (frame.pixelWidth, frame.pixelHeight))
         {
-            throw new ArgumentException("The Play image has invalid fence values.", nameof(ready));
+            await ReleaseImageAsync();
+            RenderTextureDescriptor descriptor = Describe(frame.pixelWidth, frame.pixelHeight);
+            m_texture = await JobResourceManager.instance.RunAsync(() =>
+            {
+                if (m_device is null)
+                {
+                    m_device = WindowsX64D3D11Device.Create(m_adapterID);
+                    if (device.adapterID != m_adapterID)
+                    {
+                        throw new NotSupportedException("The receiver D3D11 device does not match the compositor adapter.");
+                    }
+                    VerifySharedResources();
+                }
+                return new WindowsX64EditorD3D11Texture(device.device, descriptor, m_useNtHandle);
+            });
+            m_import = m_texture.Import(m_interop, descriptor);
+            m_size = (frame.pixelWidth, frame.pixelHeight);
         }
 
-        RenderTextureDescriptor descriptor = Describe(frame.pixelWidth, frame.pixelHeight);
-        using var staging = new WindowsX64EditorD3D11Texture(m_device.device, descriptor, m_useNtHandle);
-        await using ICompositionImportedGpuImage imported = staging.Import(m_interop, descriptor);
-
-        // The Editor device copies into its own keyed-mutex image; Avalonia never owns the worker's fence or texture.
-        nint fence = CopyWorkerImage(staging, descriptor, textureHandle, fenceHandle, ready, released);
-        try
+        // One transfer per viewport owns this private D3D context. Neither the
+        // dispatcher nor the simulation thread waits on a driver or GPU fence.
+        await JobResourceManager.instance.RunAsync(() =>
         {
-            await surface.UpdateWithKeyedMutexAsync(imported, CONSUMER_KEY, PRODUCER_KEY);
-        }
-        finally
-        {
-            try
+            foreach (WindowsX64WorkerFrames.Image image in images)
             {
-                WindowsX64D3D11Device.AwaitFence(fence, released);
+                // Older offers still own producer slots. Return them without copying stale pixels.
+                Consume(image, ReferenceEquals(image, images[^1]) ? m_texture : null);
             }
-            finally
-            {
-                WindowsX64D3D11Device.Release(ref fence);
-            }
-        }
+        });
+        await surface.UpdateWithKeyedMutexAsync(m_import!, CONSUMER_KEY, PRODUCER_KEY);
     }
 
     internal static (WindowsX64WorkerImageStaging? staging, string? unavailableReason) Query(ICompositionGpuInterop? interop)
@@ -104,18 +112,48 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
         }
     }
 
+    private PresentationTransfer transfer { get; }
+
+    private WindowsX64D3D11Device device
+        => m_device ?? throw new InvalidOperationException("The viewport receiver has not been initialized.");
+
+    private string? GetUnavailableReason(PresentationTransfer offer)
+        => m_interop.IsLost
+           ? "Windows D3D11 presentation unavailable: the compositor lost its device."
+           : !transfer.Accepts(offer)
+             ? "Windows D3D11 presentation unavailable: the worker adapter or transfer profile does not match the compositor."
+             : null;
+
+    private async ValueTask ReleaseImageAsync()
+    {
+        try
+        {
+            if (m_import is not null)
+            {
+                await m_import.DisposeAsync();
+            }
+        }
+        finally
+        {
+            m_import = null;
+            m_texture?.Dispose();
+            m_texture = null;
+            m_size = default;
+        }
+    }
+
     private void VerifySharedResources()
     {
-        using var texture = new WindowsX64EditorD3D11Texture(m_device.device, Describe(1, 1), useNtHandle: true);
+        using var texture = new WindowsX64EditorD3D11Texture(device.device, Describe(1, 1), useNtHandle: true);
         nint imported = 0;
         nint fence = 0;
         nint openedFence = 0;
         try
         {
-            imported = m_device.OpenTexture(texture.sharedHandle);
-            fence = m_device.CreateFence();
+            imported = device.OpenTexture(texture.sharedHandle);
+            fence = device.CreateFence();
             using Microsoft.Win32.SafeHandles.SafeFileHandle handle = WindowsX64D3D11Device.ShareFence(fence);
-            openedFence = m_device.OpenFence(handle.DangerousGetHandle());
+            openedFence = device.OpenFence(handle.DangerousGetHandle());
         }
         finally
         {
@@ -125,73 +163,63 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
         }
     }
 
-    private nint CopyWorkerImage(
-        WindowsX64EditorD3D11Texture staging,
-        RenderTextureDescriptor descriptor,
-        nint textureHandle,
-        nint fenceHandle,
-        ulong ready,
-        ulong released
+    private void Consume(
+        WindowsX64WorkerFrames.Image image,
+        WindowsX64EditorD3D11Texture? destination
     ) {
         nint source = 0;
         nint mutex = 0;
         nint fence = 0;
-        bool sourceAcquired = false;
-        bool stagingAcquired = false;
         try
         {
-            source = m_device.OpenTexture(textureHandle);
-            WindowsX64EditorD3D11Texture.ValidateShared(source, descriptor.width, descriptor.height);
+            fence = device.OpenFence(image.fence.DangerousGetHandle());
+            WindowsX64D3D11Device.AwaitFence(fence, image.ready);
+            source = device.OpenTexture(image.texture.DangerousGetHandle());
+            WindowsX64EditorD3D11Texture.ValidateShared(source, image.frame.pixelWidth, image.frame.pixelHeight);
             mutex = WindowsX64EditorD3D11Texture.OpenMutex(source);
-            fence = m_device.OpenFence(fenceHandle);
-            ulong completed = WindowsX64D3D11Device.ReadFence(fence);
-            if (completed != ready || !(sourceAcquired = WindowsX64EditorD3D11Texture.TryAcquire(mutex, CONSUMER_KEY)))
-            {
-                throw new InvalidOperationException("The Play worker published a D3D11 texture before its copy completed.");
+            if (WindowsX64D3D11Device.ReadFence(fence) != image.ready
+                || !WindowsX64EditorD3D11Texture.TryAcquire(mutex, CONSUMER_KEY)
+            ) {
+                throw new InvalidOperationException("The Play worker shared image is not available at its declared fence.");
             }
-            stagingAcquired = staging.TryAcquire(PRODUCER_KEY);
-            if (!stagingAcquired)
-            {
-                throw new InvalidOperationException("The Editor staging image is already in use.");
-            }
-
-            m_device.Wait(fence, ready);
-            m_device.Copy(staging.texture, source);
-            m_device.Signal(fence, released);
-            WindowsX64EditorD3D11Texture.Release(mutex, PRODUCER_KEY);
-            sourceAcquired = false;
-            staging.Release(CONSUMER_KEY);
-            stagingAcquired = false;
-            m_device.Flush();
-            nint result = fence;
-            fence = 0;
-            return result;
-        }
-        finally
-        {
             try
             {
-                if (sourceAcquired)
+                if (destination is not null)
                 {
-                    WindowsX64EditorD3D11Texture.Release(mutex, PRODUCER_KEY);
+                    Copy(destination, source);
                 }
             }
             finally
             {
-                try
-                {
-                    if (stagingAcquired)
-                    {
-                        staging.Release(PRODUCER_KEY);
-                    }
-                }
-                finally
-                {
-                    WindowsX64D3D11Device.Release(ref fence);
-                    WindowsX64D3D11Device.Release(ref mutex);
-                    WindowsX64D3D11Device.Release(ref source);
-                }
+                WindowsX64EditorD3D11Texture.Release(mutex, PRODUCER_KEY);
             }
+            device.Signal(fence, image.released);
+            device.Flush();
+            WindowsX64D3D11Device.AwaitFence(fence, image.released);
+        }
+        finally
+        {
+            WindowsX64D3D11Device.Release(ref fence);
+            WindowsX64D3D11Device.Release(ref mutex);
+            WindowsX64D3D11Device.Release(ref source);
+        }
+    }
+
+    private void Copy(
+        WindowsX64EditorD3D11Texture destination,
+        nint source
+    ) {
+        if (!destination.TryAcquire(PRODUCER_KEY))
+        {
+            throw new InvalidOperationException("The Editor staging image is already in use.");
+        }
+        try
+        {
+            device.Copy(destination.texture, source);
+        }
+        finally
+        {
+            destination.Release(CONSUMER_KEY);
         }
     }
 
@@ -212,20 +240,7 @@ internal sealed class WindowsX64WorkerImageStaging : IDisposable
         {
             throw new NotSupportedException("The Windows compositor exposes an invalid graphics adapter LUID.");
         }
-        WindowsX64D3D11Device device = WindowsX64D3D11Device.Create(adapterID);
-        try
-        {
-            if (device.adapterID != adapterID)
-            {
-                throw new NotSupportedException("The receiver D3D11 device does not match the compositor adapter.");
-            }
-            return new WindowsX64WorkerImageStaging(device, interop, useNtHandle: !global);
-        }
-        catch
-        {
-            device.Dispose();
-            throw;
-        }
+        return new WindowsX64WorkerImageStaging(adapterID, interop, useNtHandle: !global);
 
         bool Supports(string image)
             => interop.SupportedImageHandleTypes.Contains(image, StringComparer.Ordinal)

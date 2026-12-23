@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Inno.Core.Jobs;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
@@ -11,7 +12,8 @@ internal sealed class EditorJobStatistics(ScriptWorkerBudget workers)
     private readonly List<EditorStatistic> m_snapshot = [];
     private float m_nextSample;
     private float m_nextProcessSample;
-    private JobProcessStatistics m_usage;
+    private Task<JobProcessStatistics>? m_pending;
+    private JobProcessStatistics? m_usage;
 
     internal void Publish(EditorContext context)
     {
@@ -22,16 +24,26 @@ internal sealed class EditorJobStatistics(ScriptWorkerBudget workers)
             m_snapshot.Clear();
             CaptureCompute(JobResourceManager.instance.GetComputeStatistics());
             CaptureWorkers(workers.GetStatistics());
-            if (time >= m_nextProcessSample)
+            if (m_pending is { IsCompleted: true } sample)
+            {
+                m_pending = null;
+                m_usage = sample.GetAwaiter().GetResult();
+            }
+            if (m_pending is null && time >= m_nextProcessSample)
             {
                 m_nextProcessSample = time + 1f;
-                m_usage = JobResourceManager.instance.GetProcessStatistics();
+                // Capture only the process owner. No editor or reload state crosses the thread boundary.
+                JobResourceManager jobs = JobResourceManager.instance;
+                m_pending = jobs.RunAsync(jobs.GetProcessStatistics);
             }
-            string counts = $"{m_usage.processes} processes · {m_usage.threads} threads · {m_usage.pending} starting";
-            string usage = $"{m_usage.residentBytes / 1048576d:F1} MiB · {m_usage.cpuTime.TotalSeconds:F1} s CPU";
-            if (m_usage.unavailable > 0) usage += $" · {m_usage.unavailable} unavailable";
-            Add("entry", "Editor and owned children", "Operating system", counts);
-            Add("entry", "Editor and owned children", "Live processes", usage);
+            if (m_usage is { } current)
+            {
+                string counts = $"{current.processes} processes · {current.threads} threads · {current.pending} starting";
+                string usage = $"{current.residentBytes / 1048576d:F1} MiB · {current.cpuTime.TotalSeconds:F1} s CPU";
+                if (current.unavailable > 0) usage += $" · {current.unavailable} unavailable";
+                Add("entry", "Editor and owned children", "Operating system", counts);
+                Add("entry", "Editor and owned children", "Live processes", usage);
+            }
         }
         context.statistics.Publish(m_snapshot);
     }

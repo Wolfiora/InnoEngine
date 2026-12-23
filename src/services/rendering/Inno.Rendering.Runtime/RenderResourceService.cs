@@ -139,7 +139,10 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         {
             throw new InvalidOperationException("No render target artifact provider is configured for this runtime.");
         }
-        _ = m_targetArtifacts.GetTextureArtifact(texture, out _);
+        if (!TryGetResidentTexture(texture, out _, out _))
+        {
+            _ = m_targetArtifacts.GetTextureArtifact(texture, out _);
+        }
     }
 
     /// <summary>
@@ -619,17 +622,11 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
             return false;
         }
 
-        var resourceID = new RenderPersistentResourceID($"asset:{texture.assetID:D}:texture:{texture.slot.id}");
-        bool sRgb = texture.slot.colorSpace == TextureColorSpace.Srgb;
-        if (m_textures.TryGetValue(resourceID, out TextureEntry? current)
-            && current.kind == TextureEntryKind.Ktx
-            && current.revision == texture.contentRevision
-            && current.sRgb == sRgb
-        ) {
-            current.lastUsedFrame = m_frameIndex;
-            resolvedTexture = current.handle;
+        if (TryGetResidentTexture(texture, out RenderPersistentResourceID resourceID, out resolvedTexture))
+        {
             return true;
         }
+        bool sRgb = texture.slot.colorSpace == TextureColorSpace.Srgb;
         try
         {
             ReadOnlyMemory<byte> artifact = ReadOnlyMemory<byte>.Empty;
@@ -968,6 +965,25 @@ internal sealed class RenderResourceService : RenderResourceProvider, IRenderRes
         string message,
         string? source
     ) => m_diagnostics.Publish(new Diagnostic(code, message, DiagnosticSeverity.Error, source));
+
+    private bool TryGetResidentTexture(
+        RenderTextureArtifactReference texture,
+        out RenderPersistentResourceID resourceID,
+        out PersistentTextureHandle handle
+    ) {
+        resourceID = new RenderPersistentResourceID($"asset:{texture.assetID:D}:texture:{texture.slot.id}");
+        if (m_textures.TryGetValue(resourceID, out TextureEntry? current)
+            && current.kind == TextureEntryKind.Ktx
+            && current.revision == texture.contentRevision
+            && current.sRgb == (texture.slot.colorSpace == TextureColorSpace.Srgb)
+        ) {
+            current.lastUsedFrame = m_frameIndex;
+            handle = current.handle;
+            return true;
+        }
+        handle = default;
+        return false;
+    }
 
     private void ThrowIfDisposed()
     {

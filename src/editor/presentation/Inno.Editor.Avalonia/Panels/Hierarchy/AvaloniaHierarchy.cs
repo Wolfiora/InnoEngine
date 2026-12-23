@@ -28,7 +28,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     private readonly Action<string?> m_reportStatus;
     private readonly AvaloniaItemActions m_itemActions;
     private readonly Dictionary<EditorObjectReference, TreeViewItem> m_items = [];
-    private readonly List<(Guid typeID, TextBlock label)> m_typeIcons = [];
+    private readonly Dictionary<TreeViewItem, (TextBlock glyph, TextBlock caption)> m_labels = [];
     private bool m_syncingSelection;
 
     internal AvaloniaHierarchy(
@@ -132,41 +132,81 @@ internal sealed partial class AvaloniaHierarchy : TreeView
 
     internal void Refresh()
     {
+        bool canRecycle = playState == EditorPlayModeState.Playing && !IsKeyboardFocusWithin && !IsPointerOver
+                          && m_hierarchyPress is null && m_hierarchyDrag is null && !m_hierarchyDropQueued;
         m_hierarchyPress = null;
         SetHierarchyDropTarget(null);
         m_syncingSelection = true;
         try
         {
-            var collapsed = new HashSet<EditorObjectReference>();
-            foreach ((EditorObjectReference reference, TreeViewItem item) in m_items)
-            {
-                if (!item.IsExpanded)
-                {
-                    collapsed.Add(reference);
-                }
-            }
-            m_items.Clear();
-            m_typeIcons.Clear();
-            Items.Clear();
-            _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
             List<SceneObjectSnapshot> scenes = m_panelQuery.Capture<SceneObjectSnapshot>("scene/scenes");
+            var snapshots = new Dictionary<EditorObjectReference, SceneObjectSnapshot>();
             foreach (SceneObjectSnapshot scene in scenes)
             {
-                TreeViewItem sceneItem = AddItem(scene, icons);
-                Items.Add(sceneItem);
-                List<SceneObjectSnapshot> objects = m_panelQuery.Capture<SceneObjectSnapshot>(
-                    "scene/objects",
-                    [scene.reference]
-                );
-                foreach (SceneObjectSnapshot obj in objects)
+                snapshots.Add(scene.reference, scene);
+                foreach (SceneObjectSnapshot obj in m_panelQuery.Capture<SceneObjectSnapshot>("scene/objects", [scene.reference]))
                 {
-                    _ = AddItem(obj, icons);
+                    snapshots.Add(obj.reference, obj);
                 }
             }
-            foreach (TreeViewItem item in m_items.Values.OrderBy(item => ((SceneObjectSnapshot)item.Tag!).siblingIndex))
+
+            var replacements = new Dictionary<EditorObjectReference, TreeViewItem>();
+            var retained = new HashSet<TreeViewItem>();
+            if (canRecycle)
             {
-                SceneObjectSnapshot snapshot = (SceneObjectSnapshot)item.Tag!;
-                item.IsExpanded = !collapsed.Contains(snapshot.reference);
+                FindReplacements(snapshots, replacements, retained);
+            }
+
+            // Disconnect old parent links first, including moves out of a removed subtree.
+            // An unchanged row keeps its visual tree, focus, expansion and rename gesture.
+            foreach ((EditorObjectReference reference, TreeViewItem item) in m_items)
+            {
+                SceneObjectSnapshot previous = (SceneObjectSnapshot)item.Tag!;
+                if (retained.Contains(item))
+                {
+                    continue;
+                }
+                if (snapshots.TryGetValue(reference, out SceneObjectSnapshot? next)
+                    && previous.parent == next.parent && previous.scene == next.scene
+                ) {
+                    continue;
+                }
+                if (previous.kind == SceneObjectKind.Scene)
+                {
+                    Items.Remove(item);
+                }
+                else if (m_items.TryGetValue(previous.parent ?? previous.scene, out TreeViewItem? owner))
+                {
+                    owner.Items.Remove(item);
+                }
+            }
+            foreach (EditorObjectReference reference in m_items.Keys.Where(key => !snapshots.ContainsKey(key)).ToArray())
+            {
+                TreeViewItem item = m_items[reference];
+                if (!retained.Contains(item))
+                {
+                    m_labels.Remove(item);
+                }
+                m_items.Remove(reference);
+            }
+            foreach ((EditorObjectReference reference, TreeViewItem item) in replacements)
+            {
+                item.IsExpanded = true;
+                m_items.Add(reference, item);
+            }
+
+            _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
+            foreach (SceneObjectSnapshot snapshot in snapshots.Values)
+            {
+                UpdateItem(snapshot, icons);
+            }
+            for (int index = 0; index < scenes.Count; index++)
+            {
+                Place(this, index, m_items[scenes[index].reference]);
+            }
+            var positions = new Dictionary<TreeViewItem, int>();
+            foreach (SceneObjectSnapshot snapshot in snapshots.Values.OrderBy(row => row.siblingIndex))
+            {
                 if (snapshot.kind == SceneObjectKind.Scene)
                 {
                     continue;
@@ -174,7 +214,9 @@ internal sealed partial class AvaloniaHierarchy : TreeView
                 TreeViewItem parent = snapshot.parent is { } reference && m_items.TryGetValue(reference, out TreeViewItem? found)
                                       ? found
                                       : m_items[snapshot.scene];
-                parent.Items.Add(item);
+                int index = positions.GetValueOrDefault(parent);
+                Place(parent, index, m_items[snapshot.reference]);
+                positions[parent] = index + 1;
             }
         }
         finally
@@ -185,20 +227,67 @@ internal sealed partial class AvaloniaHierarchy : TreeView
 
     internal void RefreshIcons(EditorTypeIcons icons)
     {
-        foreach ((Guid typeID, TextBlock label) in m_typeIcons)
+        foreach ((TreeViewItem item, var labels) in m_labels)
         {
-            EditorIcon.SetGlyph(label, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
+            Guid typeID = ((SceneObjectSnapshot)item.Tag!).typeID;
+            EditorIcon.SetGlyph(labels.glyph, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
         }
     }
 
-    private TreeViewItem AddItem(
+    private void FindReplacements(
+        Dictionary<EditorObjectReference, SceneObjectSnapshot> snapshots,
+        Dictionary<EditorObjectReference, TreeViewItem> replacements,
+        HashSet<TreeViewItem> retained
+    ) {
+        // A running world can replace entire subtrees in one tick. Keep the visual at the
+        // same position only when its old object disappeared and nobody is interacting with it.
+        foreach (SceneObjectSnapshot next in snapshots.Values)
+        {
+            EditorObjectReference parent = next.parent ?? next.scene;
+            if (next.siblingIndex is not int index || index < 0 || m_items.ContainsKey(next.reference))
+            {
+                continue;
+            }
+            TreeViewItem? owner = replacements.GetValueOrDefault(parent) ?? m_items.GetValueOrDefault(parent);
+            if (owner is null
+                || index >= owner.Items.Count
+                || owner.Items[index] is not TreeViewItem { IsSelected: false, Tag: SceneObjectSnapshot old } row
+                || old.scene != next.scene || old.kind != next.kind || snapshots.ContainsKey(old.reference)
+            ) {
+                continue;
+            }
+            if (retained.Add(row))
+            {
+                replacements.Add(next.reference, row);
+            }
+        }
+    }
+
+    private void UpdateItem(
         SceneObjectSnapshot snapshot,
         EditorTypeIcons? icons
     ) {
+        if (m_items.TryGetValue(snapshot.reference, out TreeViewItem? existing))
+        {
+            SceneObjectSnapshot previous = (SceneObjectSnapshot)existing.Tag!;
+            existing.Tag = snapshot;
+            if (previous.name != snapshot.name)
+            {
+                m_labels[existing].caption.Text = snapshot.name;
+                AutomationProperties.SetName(existing, snapshot.name);
+            }
+            if (previous.typeID != snapshot.typeID)
+            {
+                EditorIcon.SetGlyph(m_labels[existing].glyph, ResolveIcon());
+            }
+            return;
+        }
+
+        EditorIcon ResolveIcon()
+            => icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT);
+
         bool isScene = snapshot.kind == SceneObjectKind.Scene;
-        EditorIcon icon = icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT);
-        Grid header = EditorIcon.Label(icon, snapshot.name, out TextBlock glyph, out TextBlock caption);
-        m_typeIcons.Add((snapshot.typeID, glyph));
+        Grid header = EditorIcon.Label(ResolveIcon(), snapshot.name, out TextBlock glyph, out TextBlock caption);
         var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
         m_itemActions.BindRename(
             InlineEditableCaption.ReplaceLabel(header, caption),
@@ -210,7 +299,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         }
         AutomationProperties.SetName(item, snapshot.name);
         m_items.Add(snapshot.reference, item);
-        return item;
+        m_labels.Add(item, (glyph, caption));
     }
 
     private void OnHierarchySelectionChanged(
@@ -322,5 +411,18 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             selected.Length == 1 ? value => m_interactions.CreateRequest(SceneActionIDs.RENAME, value, [target.reference]) : null,
             delete
         );
+    }
+
+    private static void Place(
+        ItemsControl parent,
+        int index,
+        TreeViewItem item
+    ) {
+        if (index < parent.Items.Count && ReferenceEquals(parent.Items[index], item))
+        {
+            return;
+        }
+        parent.Items.Remove(item);
+        parent.Items.Insert(index, item);
     }
 }
