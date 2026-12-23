@@ -12,5 +12,9 @@ public enum ScriptExecutionPage : byte
     /// <summary>
     /// Modules registered in the addressed world.
     /// </summary>
-    Modules
+    Modules,
+    /// <summary>
+    /// The input snapshot and evaluated actions from the same simulation tick.
+    /// </summary>
+    InputMonitor
 }

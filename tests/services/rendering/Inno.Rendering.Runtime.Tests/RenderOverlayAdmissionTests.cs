@@ -9,6 +9,22 @@ namespace Inno.Rendering.Runtime.Tests;
 [Collection(nameof(RenderRuntimeFixture))]
 public sealed class RenderOverlayAdmissionTests : RenderRuntimeFixture
 {
+    [Fact]
+    public void PrimaryOverlayCanRenderWithoutAWorldModel()
+    {
+        using Renderer runtime = CreateRuntime(out TestDeviceProxy proxy, out TestDiagnosticSink diagnostics);
+        m_firstModel.enabled = false;
+        runtime.RegisterOverlaySource(new NeutralOverlaySource(runtime.resources));
+
+        RenderFrame(runtime);
+
+        AssertNoOverlayIssues(diagnostics);
+        List<string> passes = PassNames(proxy);
+        int clear = passes.FindIndex(name => name.Contains("/Background", StringComparison.Ordinal));
+        int overlay = passes.FindIndex(name => name.Contains("Overlay 1", StringComparison.Ordinal));
+        Assert.True(clear >= 0 && overlay > clear, string.Join("\n", passes));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

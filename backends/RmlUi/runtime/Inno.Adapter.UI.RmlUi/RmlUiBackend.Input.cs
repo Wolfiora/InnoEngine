@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Inno.Core.Input;
 using Inno.Core.Mathematics;
 using Inno.Input;
+using Inno.Native.UI;
 using Inno.UI;
 
 namespace Inno.Adapter.UI.RmlUi;
@@ -10,28 +11,55 @@ namespace Inno.Adapter.UI.RmlUi;
 public sealed unsafe partial class RmlUiBackend
 {
     private void ProcessInput(
-        ulong handle,
-        UIInputSnapshot input
+        UIContextHandle context,
+        UIInputSnapshot input,
+        Action<int>? consume
     ) {
+        ulong handle = Require(context);
         if (!m_inputStates.TryGetValue(handle, out InputState? state))
         {
             throw new InvalidOperationException("The UI context has been retired.");
         }
-        foreach (InputChange change in input.snapshot.changes)
+        Vector2 pointer = input.mousePosition;
+        for (int index = 0; index < input.snapshot.changes.Count; index++)
         {
+            InputChange change = input.snapshot.changes[index];
             int modifiers = (int)change.modifiers;
+
+            void Deliver(
+                Result result,
+                string operation,
+                bool pointerEvent = false
+            ) {
+                if (result == Result.Consumed)
+                {
+                    // A document body covers the canvas but does not claim a gameplay click.
+                    if (consume is not null
+                        && (!pointerEvent || HasElementAtPoint(context, pointer) || state.captured.Contains(change.button))
+                    ) {
+                        consume(index);
+                        if (change.kind == InputChangeKind.ButtonPressed) state.captured.Add(change.button);
+                    }
+                    return;
+                }
+                ThrowIfFailed(result, operation);
+            }
+
             switch (change.kind)
             {
                 case InputChangeKind.PointerMoved:
-                    ProcessPointer(handle, input.MapPointer(change.position), modifiers);
+                    pointer = input.MapPointer(change.position);
+                    ProcessPointer(handle, pointer, modifiers);
                     break;
                 case InputChangeKind.ButtonPressed:
                 case InputChangeKind.ButtonReleased:
-                    ProcessPointer(handle, input.MapPointer(change.position), modifiers);
+                    pointer = input.MapPointer(change.position);
+                    ProcessPointer(handle, pointer, modifiers);
                     bool pressed = change.kind == InputChangeKind.ButtonPressed;
-                    ThrowIfFailed(
+                    Deliver(
                         InvokeProcessMouseButton(handle, (int)change.button, pressed ? (byte)1 : (byte)0, modifiers),
-                        "process ordered UI pointer button"
+                        "process ordered UI pointer button",
+                        pointerEvent: true
                     );
                     if (pressed)
                     {
@@ -39,19 +67,21 @@ public sealed unsafe partial class RmlUiBackend
                     }
                     else
                     {
+                        state.captured.Remove(change.button);
                         state.buttons.Remove(change.button);
                     }
                     break;
                 case InputChangeKind.Scrolled:
-                    ThrowIfFailed(
+                    Deliver(
                         InvokeProcessMouseWheel(handle, change.position.x, change.position.y, modifiers),
-                        "process ordered UI wheel"
+                        "process ordered UI wheel",
+                        pointerEvent: true
                     );
                     break;
                 case InputChangeKind.KeyPressed:
                 case InputChangeKind.KeyReleased:
                     bool down = change.kind == InputChangeKind.KeyPressed;
-                    ThrowIfFailed(
+                    Deliver(
                         InvokeProcessKey(handle, (int)change.key, down ? (byte)1 : (byte)0, modifiers),
                         "process ordered UI key"
                     );
@@ -75,13 +105,16 @@ public sealed unsafe partial class RmlUiBackend
                     ProcessPointer(handle, new Vector2(-1f, -1f), 0);
                     foreach (MouseButton button in state.buttons)
                     {
-                        ThrowIfFailed(InvokeProcessMouseButton(handle, (int)button, 0, 0), "cancel UI pointer capture");
+                        Result result = InvokeProcessMouseButton(handle, (int)button, 0, 0);
+                        if (result != Result.Consumed) ThrowIfFailed(result, "cancel UI pointer capture");
                     }
                     foreach (KeyCode key in state.keys)
                     {
-                        ThrowIfFailed(InvokeProcessKey(handle, (int)key, 0, 0), "release UI key on focus loss");
+                        Result result = InvokeProcessKey(handle, (int)key, 0, 0);
+                        if (result != Result.Consumed) ThrowIfFailed(result, "release UI key on focus loss");
                     }
                     state.buttons.Clear();
+                    state.captured.Clear();
                     state.keys.Clear();
                     break;
             }
@@ -102,6 +135,7 @@ public sealed unsafe partial class RmlUiBackend
     private sealed class InputState
     {
         internal HashSet<KeyCode> keys { get; } = [];
+        internal HashSet<MouseButton> captured { get; } = [];
         internal HashSet<MouseButton> buttons { get; } = [];
     }
 }

@@ -47,6 +47,8 @@ internal sealed class GamePlayerHost : ShellHost
     private IRuntimeContentStore? m_content;
     private ProjectSettingsStore? m_settings;
     private RuntimeSession? m_session;
+    private GameHud? m_hud;
+    private GamePresentationSettings m_presentation = null!;
     private Renderer? m_rendering;
     private DiagnosticLogSink? m_diagnosticLogs;
     private DiagnosticReporter? m_renderDiagnostics;
@@ -88,6 +90,18 @@ internal sealed class GamePlayerHost : ShellHost
     /// </param>
     protected override void OnFrame(ShellFrame frame)
     {
+        if (renderDevice.primaryPresentationSize is { } size && primaryWindow.width > 0 && primaryWindow.height > 0)
+        {
+            m_hud!.Resize(
+                CreatePresentationViewport(m_presentation, size),
+                (float)size.width / primaryWindow.width,
+                (float)size.height / primaryWindow.height
+            );
+        }
+        else
+        {
+            m_hud!.Resize(null);
+        }
         using (rendering.EnterExecutionScope())
         {
             session.Tick(frame.deltaTime);
@@ -136,6 +150,8 @@ internal sealed class GamePlayerHost : ShellHost
         {
             Attempt(() => WithSceneServices(owner.scenes.UnloadAllScenes));
         }
+        Attempt(() => m_hud?.Dispose());
+        m_hud = null;
         Attempt(() => m_session?.Dispose());
         m_session = null;
         Attempt(() => m_rendering?.Dispose());
@@ -329,7 +345,7 @@ internal sealed class GamePlayerHost : ShellHost
                 );
             }
         });
-        GamePresentationSettings presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
+        m_presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
         InputModule inputRuntime = session.modules
             .Get<InputModule>();
         if (settings.Get<InputProjectSettings>(InputProjectSettings.settingID).profile is { } profile)
@@ -345,7 +361,7 @@ internal sealed class GamePlayerHost : ShellHost
                 m_assetSerializationContext.Create(session.assets)
             ),
             contentScopeProvider: () => m_sceneContentSource.CreateScope(session.scenes),
-            primaryPresentationViewportProvider: size => CreatePresentationViewport(presentation, size),
+            primaryPresentationViewportProvider: size => CreatePresentationViewport(m_presentation, size),
             inputSnapshotProvider: () => inputRuntime.snapshot,
             primaryInputSurfaceSizeProvider: () => (
                 primaryWindow.width > 0 && primaryWindow.height > 0
@@ -355,6 +371,8 @@ internal sealed class GamePlayerHost : ShellHost
             compositionProgramProvider: adapters.rendering.CreateCompositionProgramProvider(adapterSelection.rendering)
         );
         m_rendering = new Renderer(m_engine.types, rendererOptions, m_composition.rendering);
+        m_hud = new GameHud(session);
+        m_hud.Bind(m_rendering, "primary");
         WithSceneServices(() =>
         {
             SceneAsset startupAsset = session.assets.Load<SceneAsset>(AssetPath.Parse(manifest.startupScene));

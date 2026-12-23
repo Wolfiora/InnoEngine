@@ -40,7 +40,7 @@ public sealed record EditorInputMonitor(
     IReadOnlyCollection<MouseButton> buttonsPressed,
     float pointerX,
     float pointerY,
-    IReadOnlyList<InputDeviceState> devices,
+    IReadOnlyList<EditorInputDeviceReading> devices,
     IReadOnlyDictionary<string, EditorInputActionReading> actions,
     IReadOnlyList<InputActionEdge> edges,
     IReadOnlyList<string> diagnostics

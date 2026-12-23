@@ -24,15 +24,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         0f, 0f, 0f, 1f
     ];
 
-    private static readonly RenderVertexLayout VERTEX_LAYOUT = new(
-        [
-            new RenderVertexAttribute(RenderVertexSemantic.Position, RenderVertexFormat.Float2),
-            new RenderVertexAttribute(RenderVertexSemantic.TextureCoordinate0, RenderVertexFormat.Float2),
-            new RenderVertexAttribute(RenderVertexSemantic.Color0, RenderVertexFormat.UInt8Normalized4)
-        ]
-    );
-
-    private static readonly RenderBufferUploadDescriptor OVERLAY_VERTICES = new(20, RenderBufferUsage.Vertex, VERTEX_LAYOUT);
+    private static readonly RenderBufferUploadDescriptor OVERLAY_VERTICES = new(20, RenderBufferUsage.Vertex, vertexLayout);
 
     private readonly IRenderDevice m_device;
     private readonly IRenderLayerCompositionProgramProvider? m_programProvider;
@@ -96,7 +88,7 @@ internal sealed class RenderLayerCompositor : IDisposable
         ArgumentNullException.ThrowIfNull(graph);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(layers);
-        if (layers.Count == 0)
+        if (layers.Count == 0 && overlays is null)
         {
             throw new ArgumentException("Composition requires at least one layer.", nameof(layers));
         }
@@ -125,6 +117,26 @@ internal sealed class RenderLayerCompositor : IDisposable
                 )
             );
             compositionViewport = new RenderViewport(0, 0, viewport.width, viewport.height);
+        }
+        if (layers.Count == 0)
+        {
+            RasterPassBuilder background = graph.AddRasterPass(
+                $"{name}/Background",
+                PHASE,
+                0,
+                static (
+                    _,
+                    _
+                ) => {}
+            );
+            if (compositionTarget.isValid)
+            {
+                background.UseColorAttachment(compositionTarget, 0, RenderLoadAction.Clear, RenderStoreAction.Store, default);
+            }
+            else
+            {
+                background.ClearPresentationTarget(default).HasSideEffect();
+            }
         }
         for (int index = 0; index < layers.Count; index++)
         {
@@ -174,6 +186,8 @@ internal sealed class RenderLayerCompositor : IDisposable
         }
     }
 
+    private static RenderVertexLayout vertexLayout => RenderOverlayDraw.vertexLayout;
+
     private void AddOverlay(
         RenderGraphBuilder graph,
         string name,
@@ -184,8 +198,15 @@ internal sealed class RenderLayerCompositor : IDisposable
         using RenderGraphMutationScope mutation = graph.BeginMutationScope();
         try
         {
-            RenderTextureHandle source = AddOverlaySource(graph, name, layer, stage, target.format);
-            AddOverlayComposite(graph, name, layer.overlay, source, target, stage.uploads);
+            if (layer.overlay.draws is { } draws)
+            {
+                AddGeometry(graph, name, draws, layer.overlay.destination, target);
+            }
+            else
+            {
+                RenderTextureHandle source = AddOverlaySource(graph, name, layer, stage, target.format);
+                AddOverlayComposite(graph, name, layer.overlay, source, target, stage.uploads);
+            }
             RenderGraphValidationResult validation = graph.Validate();
             if (!validation.isValid)
             {
@@ -202,6 +223,48 @@ internal sealed class RenderLayerCompositor : IDisposable
         catch (Exception exception)
         {
             stage.reject(layer, $"a layer that failed to record: {exception.Message}");
+        }
+    }
+
+    private void AddGeometry(
+        RenderGraphBuilder graph,
+        string name,
+        IReadOnlyList<RenderOverlayDraw> draws,
+        RenderViewport destination,
+        OverlayTarget target
+    ) {
+        int x = target.viewport.x + destination.x;
+        int y = target.viewport.y + destination.y;
+        RasterPassBuilder pass = graph.AddRasterPass(
+            name,
+            OVERLAY_PHASE,
+            (pipeline: m_pipeline, draws, x, y, destination),
+            static (
+                value,
+                context
+            ) =>
+            {
+                foreach (RenderOverlayDraw draw in value.draws)
+                {
+                    RenderViewport clip = draw.clip;
+                    context.commands.SetViewport(value.x, value.y, value.destination.width, value.destination.height);
+                    context.commands.SetScissor(value.x + clip.x, value.y + clip.y, clip.width, clip.height);
+                    context.commands.BindGraphicsPipeline(value.pipeline);
+                    context.commands.BindVertexBuffer(draw.vertices);
+                    context.commands.BindIndexBuffer(draw.indices);
+                    context.commands.BindTexture(TEXTURE, draw.texture);
+                    context.commands.DrawIndexed(draw.indexCount);
+                }
+            }
+        );
+        pass.SetViewTransform(IDENTITY, IDENTITY);
+        if (target.texture.isValid)
+        {
+            pass.UseColorAttachment(target.texture, 0, RenderLoadAction.Load, RenderStoreAction.Store, default);
+        }
+        else
+        {
+            pass.HasSideEffect();
         }
     }
 
@@ -255,14 +318,14 @@ internal sealed class RenderLayerCompositor : IDisposable
         }
         IRenderLayerCompositionProgramProvider provider = m_programProvider
             ?? throw new InvalidOperationException("The rendering host has no layer composition program provider.");
-        GraphicsPipelineDescriptor descriptor = provider.CreateDescriptor(m_device.capabilities, VERTEX_LAYOUT);
+        GraphicsPipelineDescriptor descriptor = provider.CreateDescriptor(m_device.capabilities, vertexLayout);
         GraphicsPipelineHandle pipeline = m_device.CreateGraphicsPipeline(descriptor, "Render Model Composition");
         PersistentBufferHandle vertices = default;
         PersistentBufferHandle indices = default;
         try
         {
             vertices = m_device.CreateBuffer(
-                new PersistentBufferDescriptor(new RenderBufferDescriptor(4, 20, RenderBufferUsage.Vertex), VERTEX_LAYOUT),
+                new PersistentBufferDescriptor(new RenderBufferDescriptor(4, 20, RenderBufferUsage.Vertex), vertexLayout),
                 CreateVertices(m_device.capabilities.originBottomLeft, uint.MaxValue),
                 "Render Model Composition Vertices"
             );
@@ -303,7 +366,7 @@ internal sealed class RenderLayerCompositor : IDisposable
             ?? throw new InvalidOperationException("The rendering host has no layer composition program provider.");
         GraphicsPipelineDescriptor descriptor = provider.CreateOutputTransferDescriptor(
             m_device.capabilities,
-            VERTEX_LAYOUT
+            vertexLayout
         );
         m_outputTransferPipeline = m_device.CreateGraphicsPipeline(descriptor, "Render Model Output Transfer");
     }

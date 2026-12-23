@@ -110,6 +110,25 @@ public sealed partial class Renderer
                     );
                 }
             }
+            if (applicable.Count == 0 && m_frameOverlaySources.Length != 0
+                && m_requests.currentRequests.Count == 0 && m_requests.currentCompositions.Count == 0
+            ) {
+                var overlayOutput = new CompositionRequest(
+                    $"Output:{session.id}",
+                    target,
+                    session.viewport,
+                    target.texture?.descriptor.format ?? RenderTextureFormat.RGBA8Srgb,
+                    [],
+                    1000,
+                    session.id
+                );
+                lock (m_requests)
+                {
+                    m_requests.EnsureCapacity(1);
+                    m_requests.currentCompositions.Add(overlayOutput);
+                }
+                return;
+            }
             if (applicable.Count == 0)
             {
                 PublishModelDiagnostic("No rendering model accepts the primary output content.");

@@ -241,7 +241,8 @@ public sealed class UICompositionAdapterTests
 
         public void Update(
             UIContextHandle context,
-            UIInputSnapshot input
+            UIInputSnapshot input,
+            Action<int>? consume = null
         ) {}
 
         public UIRenderFrame Render(UIContextHandle context)

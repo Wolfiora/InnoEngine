@@ -509,15 +509,18 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend, IUIInspection
     /// <param name="input">
     /// The input consumed by update; ownership remains with the caller unless explicitly stated otherwise.
     /// </param>
+    /// <param name="consume">
+    /// Receives handled transition indices before the input frame closes.
+    /// </param>
     public void Update(
         UIContextHandle context,
-        UIInputSnapshot input
+        UIInputSnapshot input,
+        Action<int>? consume = null
     ) {
         EnsureActive();
         ArgumentNullException.ThrowIfNull(input);
-        ulong handle = Require(context);
-        ProcessInput(handle, input);
-        ThrowIfFailed(InvokeUpdate(handle), "update UI context");
+        ProcessInput(context, input, consume);
+        ThrowIfFailed(InvokeUpdate(Require(context)), "update UI context");
     }
 
     /// <summary>
