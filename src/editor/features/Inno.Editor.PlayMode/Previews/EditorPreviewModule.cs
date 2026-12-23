@@ -162,6 +162,8 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
 
     internal EditorViewportInputs? inputs => m_options.inputs;
 
+    internal bool hasExecution => m_execution is not null;
+
     /// <inheritdoc/>
     protected override void OnStart(EditorContext context)
     {
@@ -193,9 +195,17 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     protected override void OnUpdate(EditorContext context)
     {
         bool playing = IsPlaying();
-        if (playing)
+        if (playing || m_execution is not null && m_documents.Count == 0 && m_previews.Count == 0)
         {
-            RetireDocuments();
+            try
+            {
+                RetireDocuments();
+            }
+            catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
+            {
+                // Keep ownership until the outstanding document render drains, then retry next frame.
+                return;
+            }
         }
         if (m_waiting.Count != 0)
         {

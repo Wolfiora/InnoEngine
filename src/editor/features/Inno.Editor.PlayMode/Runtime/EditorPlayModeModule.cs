@@ -159,6 +159,13 @@ internal sealed partial class EditorPlayModeModule : EditorModule, IEditorPlayMo
     /// </param>
     protected override void OnUpdate(EditorContext context)
     {
+        // The preview and Play workers share the same publication slots.
+        if (state == EditorPlayModeState.Preparing
+            && m_interactions.TryGetModule(out EditorPreviewModule? previews)
+            && previews is { hasExecution: true }
+        ) {
+            return;
+        }
         m_controller.AdvanceTransition();
         PumpSimulations();
     }
