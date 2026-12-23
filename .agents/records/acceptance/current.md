@@ -2,6 +2,35 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Follow-up on frame delivery and discovery
+
+A separate instrumented run tied 323.54 ms of a 325.19 ms Editor update to the one-minute artifact inventory. It starts relative to project initialization, so it can interrupt Play well before a minute of gameplay. In the matched baseline, one worker publication waited 120.99 ms on the pipe. The old consumer also waited a median 9.60 ms after receiving an offer before starting a transfer.
+
+- Core Jobs inventories artifact directories outside the loader gate. The owner rechecks live retention, metadata and directory timestamps before pruning. Explicit collection remains synchronous. A failed traversal never supplies a partial deletion list.
+- The authenticated channel keeps one reader active between requests. It stops at the next reply header and leaves the size checks and payload to the operation. Each Windows viewport can have one publication in flight. Later writes join it in wire order. Backpressure can skip image production without discarding a simulation step. Retirement closes admission before the process handle is released.
+- The Windows viewport wakes on an available image and on transfer completion. The D3D11 copy still runs through Core Jobs and the Avalonia dispatcher owns the composition surface. A reused Hierarchy row needs the same scene and slot, a departed object and no active tree gesture or selection on the row. Existing objects keep their own identities.
+- Session discovery isolates failures per endpoint. Missing processes and proven PID reuse qualify for cleanup only if the file is still the canonical record. Denied access, a timeout and a failed handshake are insufficient evidence for deletion.
+
+### Matched FlappyBird measurements
+
+Windows x64 Debug, D3D11, Game 807×453, Hierarchy open, seed 7, 15 s warm-up and 75 s measured. The local copy of Samples `7b49e22` flapped and restarted automatically during timing. The baseline is the previous PR head `2c31ab27a`. The 1% low is 1000 divided by the mean of the slowest ceil(1%) intervals in ms. These are CPU timestamps, not monitor scan-out.
+
+| Event | FPS before → after | 1% low | p99 ms | Worst ms | Gaps >50 ms | Gaps >100 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Editor frame start | 59.76 → 60.00 | 33.20 → 48.08 | 18.48 → 18.48 | 125.69 → 28.71 | 2 → 0 | 1 → 0 |
+| Play advance | 59.89 → 60.00 | 42.24 → 48.52 | 18.46 → 18.54 | 124.44 → 31.57 | 1 → 0 | 1 → 0 |
+| Game image observed | 56.63 → 59.84 | 21.88 → 25.61 | 34.67 → 34.73 | 138.06 → 52.44 | 10 → 1 | 1 → 0 |
+| Composition transfer completed | 56.63 → 59.84 | 18.48 → 25.79 | 37.44 → 34.72 | 136.55 → 52.41 | 17 → 1 | 1 → 0 |
+
+The median receive-to-transfer delay fell to 0.06 ms. The number of transfers consuming multiple offers fell from 224 to 12. Game p99 still spans about two 60 Hz intervals. The longest observed gap lasted 52.44 ms, including 25 ms waiting for compositor completion. An earlier candidate reached 59.16 FPS with an 18.19 low and a 184 ms gap. A separate allocation trace found bursts around replacing obstacle subtrees. The final run includes the row reuse change. These short runs do not establish a worst-case bound on all machines.
+
+### Local acceptance
+
+- The timed Windows x64 run used Editor 6324 and worker 35124. Its 136.21 ms periodic inventory ran on a Core job. The baseline used Editor 6988 and worker 32604. Temporary timing probes, allocation tracing and the autoplay script are excluded from delivery. The timing build preceded a retirement retry guard and style cleanup. No macOS performance, physical input latency or scan-out claim is made.
+- On the intermediate worker, the Game tab stopped receiving images when closed and resumed after reopening. An explicit ten-step advanced frame 7252 to 7262. Restoring the stock script during Play replaced generation 1 with 2 while frames advanced. The row-reuse run selected the bird across continued obstacle turnover. On the uninstrumented Debug build, CLI pointer input started and restarted the stock game across 402×226 and 591×332. Both stock Play tests passed. The scoped session-list regression kept two authenticated projects and retired a dead record. The local session directory went from 36 stale records to zero after exit. The tests do not simulate a protected operating-system process.
+- The first validation tree `7c45f99973b1cf092b67540a38ef4c0e358f5305ea33add54ba2539793c8a848` failed seven ordering and formatting checks. After correction, `5f056a752fcb75def01ba36faaf6a5ca8652c713ae558f16933af7b06944f02e` passed 75 checks and reused two. The planner reconciled 1,344 required cases across 30 test projects. One platform contract and 52 checks were not applicable. Smoke, Workflows and Lifecycle passed. The compiler reported an extra System import in the transport test. Its removal is the only subsequent source edit.
+- The final validation tree `77dd5d4fa110e5bce8a1f5d59e426c3295da8751ddcbc67f104dfcbc27440aff` passed 50 checks and reused 27 by verified identity with no failures or blocked requirements. The same 1,344 required cases across 30 test projects were reconciled. 52 checks outside the selected closure and one Bgfx platform contract were not applicable. Editor smoke, Workflows and Lifecycle ran again and passed.
+
 ## Isolated Play frame pacing and Avalonia responsiveness
 
 - Compared master `1450e62c5026afc1d1e6c8a01f87051f70239dec` with the Play changes (validation tree `46508da36a001fb78ee4fc1c6daba3b06630e7dcc9a4e217f040528e1115d51d`). Windows x64 Debug, SDK 10.0.402, D3D11 shared images, Game 807×453, Hierarchy open, seed 7. Isolated FlappyBird copy from Samples `ffd49e5477c5c60b1b5d0bf6291d08ac41a116d3`, Rendering2D package SHA-256 `798B3E69902CD9E93D4FBE06D7F4C64F187C0EC2CD0650690B5678BC2DD5CD6E`.

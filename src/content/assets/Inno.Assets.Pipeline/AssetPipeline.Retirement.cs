@@ -43,6 +43,10 @@ public sealed partial class AssetPipeline
     private void ShutdownLocked()
     {
         m_generations.EnsureRetirementSafe();
+        if (m_artifactInventory is { } pending)
+        {
+            FinishArtifactInventory(pending);
+        }
         m_sampleImport?.Rollback();
         m_sourceMountCandidate?.Rollback();
         if (m_shutdown is null)

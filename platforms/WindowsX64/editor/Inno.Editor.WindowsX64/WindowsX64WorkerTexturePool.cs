@@ -12,7 +12,7 @@ internal sealed class WindowsX64WorkerTexturePool(
     BgfxDevice renderer,
     PresentationOutputAddress address,
     long generation,
-    Action<WindowsX64WorkerFrames.Offer> publish
+    Func<WindowsX64WorkerFrames.Offer, ValueTask> publish
 ) : IDisposable
 {
     private const int SLOT_COUNT = 3;
@@ -23,15 +23,23 @@ internal sealed class WindowsX64WorkerTexturePool(
     private WindowsX64D3D11Device? m_device;
     private RenderTextureDescriptor? m_descriptor;
     private Slot? m_writing;
+    private Task? m_publication;
     private ulong m_epoch;
     private ulong m_sequence;
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        RetireSlots();
-        m_device?.Dispose();
-        m_device = null;
+        try
+        {
+            FinishPublication();
+        }
+        finally
+        {
+            RetireSlots();
+            m_device?.Dispose();
+            m_device = null;
+        }
     }
 
     internal void Prepare(
@@ -42,6 +50,7 @@ internal sealed class WindowsX64WorkerTexturePool(
         {
             return;
         }
+        FinishPublication();
         RetireSlots();
         m_descriptor = new RenderTextureDescriptor(width, height, RenderTextureFormat.RGBA8Srgb, RenderTextureUsage.CopyDestination);
         m_epoch = checked(m_epoch + 1);
@@ -54,6 +63,12 @@ internal sealed class WindowsX64WorkerTexturePool(
             m_writing.image.Release(PRODUCER_KEY);
             m_writing = null;
         }
+        // Backpressure skips only image production, never a simulation step.
+        if (m_publication is { IsCompleted: false })
+        {
+            return default;
+        }
+        FinishPublication();
         m_device ??= new WindowsX64D3D11Device(renderer.BorrowNativeContext());
         foreach (Slot slot in m_slots)
         {
@@ -104,8 +119,16 @@ internal sealed class WindowsX64WorkerTexturePool(
             new PresentationTransfer(device.adapterID, PresentationTransferFeatures.SharedRgba8WithTimelineRelease)
         );
         slot.released = released;
-        publish(new WindowsX64WorkerFrames.Offer(frame, slot.image.sharedHandle, slot.fenceHandle, ready, released));
+        var offer = new WindowsX64WorkerFrames.Offer(frame, slot.image.sharedHandle, slot.fenceHandle, ready, released);
+        m_publication = publish(offer).AsTask();
         return (true, m_epoch, sequence);
+    }
+
+    private void FinishPublication()
+    {
+        Task? publication = m_publication;
+        m_publication = null;
+        publication?.GetAwaiter().GetResult();
     }
 
     private void RetireSlots()

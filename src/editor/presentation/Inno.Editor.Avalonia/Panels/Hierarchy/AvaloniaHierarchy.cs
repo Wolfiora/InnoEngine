@@ -132,6 +132,8 @@ internal sealed partial class AvaloniaHierarchy : TreeView
 
     internal void Refresh()
     {
+        bool canRecycle = playState == EditorPlayModeState.Playing && !IsKeyboardFocusWithin && !IsPointerOver
+                          && m_hierarchyPress is null && m_hierarchyDrag is null && !m_hierarchyDropQueued;
         m_hierarchyPress = null;
         SetHierarchyDropTarget(null);
         m_syncingSelection = true;
@@ -148,11 +150,22 @@ internal sealed partial class AvaloniaHierarchy : TreeView
                 }
             }
 
+            var replacements = new Dictionary<EditorObjectReference, TreeViewItem>();
+            var retained = new HashSet<TreeViewItem>();
+            if (canRecycle)
+            {
+                FindReplacements(snapshots, replacements, retained);
+            }
+
             // Disconnect old parent links first, including moves out of a removed subtree.
             // An unchanged row keeps its visual tree, focus, expansion and rename gesture.
             foreach ((EditorObjectReference reference, TreeViewItem item) in m_items)
             {
                 SceneObjectSnapshot previous = (SceneObjectSnapshot)item.Tag!;
+                if (retained.Contains(item))
+                {
+                    continue;
+                }
                 if (snapshots.TryGetValue(reference, out SceneObjectSnapshot? next)
                     && previous.parent == next.parent && previous.scene == next.scene
                 ) {
@@ -169,8 +182,17 @@ internal sealed partial class AvaloniaHierarchy : TreeView
             }
             foreach (EditorObjectReference reference in m_items.Keys.Where(key => !snapshots.ContainsKey(key)).ToArray())
             {
-                m_labels.Remove(m_items[reference]);
+                TreeViewItem item = m_items[reference];
+                if (!retained.Contains(item))
+                {
+                    m_labels.Remove(item);
+                }
                 m_items.Remove(reference);
+            }
+            foreach ((EditorObjectReference reference, TreeViewItem item) in replacements)
+            {
+                item.IsExpanded = true;
+                m_items.Add(reference, item);
             }
 
             _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
@@ -209,6 +231,35 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         {
             Guid typeID = ((SceneObjectSnapshot)item.Tag!).typeID;
             EditorIcon.SetGlyph(labels.glyph, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
+        }
+    }
+
+    private void FindReplacements(
+        Dictionary<EditorObjectReference, SceneObjectSnapshot> snapshots,
+        Dictionary<EditorObjectReference, TreeViewItem> replacements,
+        HashSet<TreeViewItem> retained
+    ) {
+        // A running world can replace entire subtrees in one tick. Keep the visual at the
+        // same position only when its old object disappeared and nobody is interacting with it.
+        foreach (SceneObjectSnapshot next in snapshots.Values)
+        {
+            EditorObjectReference parent = next.parent ?? next.scene;
+            if (next.siblingIndex is not int index || index < 0 || m_items.ContainsKey(next.reference))
+            {
+                continue;
+            }
+            TreeViewItem? owner = replacements.GetValueOrDefault(parent) ?? m_items.GetValueOrDefault(parent);
+            if (owner is null
+                || index >= owner.Items.Count
+                || owner.Items[index] is not TreeViewItem { IsSelected: false, Tag: SceneObjectSnapshot old } row
+                || old.scene != next.scene || old.kind != next.kind || snapshots.ContainsKey(old.reference)
+            ) {
+                continue;
+            }
+            if (retained.Add(row))
+            {
+                replacements.Add(next.reference, row);
+            }
         }
     }
 

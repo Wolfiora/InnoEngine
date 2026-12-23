@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Rendering.Composition;
+using Avalonia.Threading;
 using Inno.Adapter.Presentation;
 using Inno.Editor.Avalonia;
 
@@ -16,6 +17,7 @@ internal sealed class WindowsX64WorkerViewport(
     private WindowsX64WorkerImageStaging? m_staging;
     private (Guid sessionID, long generation) m_identity;
     private Task? m_transfer;
+    private bool m_active;
     private PresentationFrame m_pending;
     private PresentationFrame? m_presented;
     private string? m_error;
@@ -40,6 +42,10 @@ internal sealed class WindowsX64WorkerViewport(
         bool sameTarget = m_identity == identity && m_target == composition;
         if (m_transfer is { IsCompleted: false })
         {
+            if (!sameTarget)
+            {
+                Hide();
+            }
             return sameTarget && m_presented.HasValue && m_error is null;
         }
         ObserveTransfer();
@@ -65,6 +71,11 @@ internal sealed class WindowsX64WorkerViewport(
         if (m_target is not { } target || m_error is not null)
         {
             return false;
+        }
+        if (!m_active)
+        {
+            frames.available += OnAvailable;
+            m_active = true;
         }
         if (m_transfer is not null || !target.interop.IsCompleted)
         {
@@ -94,6 +105,8 @@ internal sealed class WindowsX64WorkerViewport(
                     Release(images);
                     throw;
                 }
+                // An offer may have arrived while the previous surface update was in flight.
+                m_transfer.ConfigureAwait(false).GetAwaiter().UnsafeOnCompleted(ScheduleRefresh);
             }
         }
         catch (Exception failure)
@@ -105,13 +118,22 @@ internal sealed class WindowsX64WorkerViewport(
     }
 
     /// <inheritdoc/>
-    public override void Hide() => ObserveTransfer();
+    public override void Hide()
+    {
+        if (m_active)
+        {
+            frames.available -= OnAvailable;
+            m_active = false;
+        }
+        ObserveTransfer();
+    }
 
     /// <inheritdoc/>
     public override void Detach()
     {
         // The same worker can reattach after a tab or window move. Its queued
         // offers still own slots until consumed or the process retires.
+        Hide();
         m_target = null;
         m_identity = default;
         m_presented = null;
@@ -154,6 +176,24 @@ internal sealed class WindowsX64WorkerViewport(
 
     /// <inheritdoc/>
     public override void Dispose() => Detach();
+
+    private void OnAvailable(string viewportID)
+    {
+        if (viewportID == viewport)
+        {
+            ScheduleRefresh();
+        }
+    }
+
+    private void ScheduleRefresh() => Dispatcher.UIThread.Post(RefreshIfActive, DispatcherPriority.Render);
+
+    private void RefreshIfActive()
+    {
+        if (m_active)
+        {
+            Refresh();
+        }
+    }
 
     private void ObserveTransfer()
     {

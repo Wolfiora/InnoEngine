@@ -246,12 +246,48 @@ public sealed partial class AssetPipeline
         {
             return;
         }
+        TimeSpan grace = m_cacheOptions.garbageCollectionGracePeriod;
+        long limit = m_cacheOptions.maximumSizeBytes;
+        if (m_artifactInventory is { } pending)
+        {
+            if (!force && !pending.IsCompleted)
+            {
+                return;
+            }
+            AssetArtifactStore.ArtifactDirectory[] inventory = FinishArtifactInventory(pending);
+            if (!force)
+            {
+                // Only the owner decides what can be removed, using live retention and metadata.
+                _ = loader.CollectArtifacts(inventory, grace, limit);
+                return;
+            }
+        }
         long now = Environment.TickCount64;
         if (!force && now - m_lastArtifactCollectionTimestamp < 60_000)
         {
             return;
         }
         m_lastArtifactCollectionTimestamp = now;
-        _ = loader.CollectArtifacts(m_cacheOptions.garbageCollectionGracePeriod, m_cacheOptions.maximumSizeBytes);
+        if (force)
+        {
+            _ = loader.CollectArtifacts(grace, limit);
+            return;
+        }
+        // Directory traversal must never hold the loader gate or block an interactive frame.
+        m_artifactInventory = JobResourceManager.instance.RunAsync(() => loader.InventoryArtifacts(limit > 0));
+    }
+
+    private AssetArtifactStore.ArtifactDirectory[] FinishArtifactInventory(Task<AssetArtifactStore.ArtifactDirectory[]> pending)
+    {
+        m_artifactInventory = null;
+        try
+        {
+            return pending.GetAwaiter().GetResult();
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // A concurrent import or removal can invalidate a traversal. Never prune from partial data.
+            return [];
+        }
     }
 }

@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Inno.Adapter.Presentation;
 
@@ -34,6 +35,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             m_images.Clear();
         }
     }
+
+    internal event Action<string>? available;
 
     internal void Receive(
         Guid sessionID,
@@ -77,6 +80,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             height,
             new PresentationTransfer(adapter, features)
         );
+        bool notify;
         lock (m_sync)
         {
             if (m_disposed)
@@ -97,6 +101,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
             {
                 throw new InvalidDataException("The Windows Play worker exceeded its output pool.");
             }
+            notify = queue.Count == 0;
             SafeFileHandle textureHandle = Duplicate(process.SafeHandle, texture);
             try
             {
@@ -107,6 +112,10 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
                 textureHandle.Dispose();
                 throw;
             }
+        }
+        if (notify)
+        {
+            available?.Invoke(viewport);
         }
     }
 
@@ -135,8 +144,8 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         Drop(sessionID, generation, SCENE_VIEW);
     }
 
-    internal static void Publish(
-        Action<ReadOnlyMemory<byte>> sendOffer,
+    internal static ValueTask Publish(
+        Func<ReadOnlyMemory<byte>, ValueTask> sendOffer,
         Offer offer
     ) {
         var bytes = new byte[OFFER_SIZE];
@@ -157,7 +166,7 @@ internal sealed partial class WindowsX64WorkerFrames : IDisposable
         BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(41), offer.fenceHandle.DangerousGetHandle());
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(49), offer.ready);
         BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(57), offer.released);
-        sendOffer(bytes);
+        return sendOffer(bytes);
     }
 
     private void Drop(

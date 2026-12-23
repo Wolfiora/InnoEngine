@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -56,6 +58,7 @@ public sealed class EditorAutomationSessions
                 if (session is not null
                     && session.protocolVersion == EditorAutomationProtocol.PROTOCOL_VERSION
                     && session.sessionID != Guid.Empty
+                    && session.processID > 0 && session.startedAt != default
                     && session.pipeName == PipeName(session.sessionID) && Path.IsPathFullyQualified(session.projectDirectory)
                     && Path.GetFileNameWithoutExtension(path) == session.sessionID.ToString("N")
                 ) {
@@ -68,6 +71,46 @@ public sealed class EditorAutomationSessions
             }
         }
         return Array.AsReadOnly(sessions.OrderBy(static session => session.sessionID).ToArray());
+    }
+
+    internal bool RetireIfExited(
+        string directory,
+        EditorAutomationSession session
+    ) {
+        try
+        {
+            using Process process = Process.GetProcessById(session.processID);
+            // The endpoint was published after startup. A newer process with this PID cannot own it.
+            if (!process.HasExited && process.StartTime.ToUniversalTime() <= session.startedAt.UtcDateTime)
+            {
+                return false;
+            }
+        }
+        catch (ArgumentException)
+        {
+            // No process currently has this PID.
+        }
+        catch (Exception failure) when (failure is Win32Exception or InvalidOperationException or NotSupportedException)
+        {
+            // Inaccessible process metadata is inconclusive. Still try the authenticated pipe.
+            return false;
+        }
+
+        string path = Path.Combine(directory, session.sessionID.ToString("N") + ".json");
+        try
+        {
+            byte[] expected = JsonSerializer.SerializeToUtf8Bytes(session, EditorAutomationJsonContext.Default.EditorAutomationSession);
+            var file = new FileInfo(path);
+            if (file.LinkTarget is null && file.Length == expected.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+            {
+                file.Delete();
+            }
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            // Another client may have retired this record. Cleanup must not affect other endpoints.
+        }
+        return true;
     }
 
     internal string Publish(

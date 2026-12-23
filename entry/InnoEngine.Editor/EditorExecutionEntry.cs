@@ -44,7 +44,7 @@ internal sealed class EditorExecutionEntry
                 identity.sessionID,
                 identity.generation,
                 size,
-                bytes => channel.WritePresentationAsync(bytes).AsTask().GetAwaiter().GetResult()
+                bytes => channel.WritePresentationAsync(bytes, cancellationToken)
             ),
 #else
             ) => presentation.Create(identity.sessionID, identity.generation, size),

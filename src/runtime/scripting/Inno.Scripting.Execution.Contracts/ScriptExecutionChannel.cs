@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,6 +21,9 @@ public sealed class ScriptExecutionChannel
     private readonly Stream m_input;
     private readonly Stream m_output;
     private Action<ReadOnlyMemory<byte>>? m_receivePresentation;
+    private Task<int>? m_nextHeader;
+    private ExceptionDispatchInfo? m_readFailure;
+    private Task? m_offerWrite;
 
     /// <summary>
     /// Wraps caller-owned streams for a connection with one reader and one writer.
@@ -89,14 +93,17 @@ public sealed class ScriptExecutionChannel
         CancellationToken cancellationToken = default
     ) {
         ValidateLength(payload.Length, PRESENTATION_LIMIT);
-        return WriteFrameAsync(-payload.Length, payload, cancellationToken);
+        // The single producer may advance while the transport finishes an offer.
+        // The next offer or control reply must join this write before using the stream.
+        m_offerWrite = WriteFrameAsync(-payload.Length, payload, cancellationToken).AsTask();
+        return new ValueTask(m_offerWrite);
     }
 
     /// <summary>
     /// Installs the host presentation consumer after authentication, before reading any worker replies.
     /// </summary>
     /// <param name="receive">
-    /// Consumes offer bytes on the existing reader before the following reply is delivered.
+    /// Consumes offer bytes independently of control requests, in wire order before the following reply.
     /// </param>
     public void ReceivePresentation(Action<ReadOnlyMemory<byte>> receive)
     {
@@ -106,6 +113,7 @@ public sealed class ScriptExecutionChannel
             throw new InvalidOperationException("The execution channel already has a presentation consumer.");
         }
         m_receivePresentation = receive;
+        BeginHeaderRead();
     }
 
     /// <summary>
@@ -141,6 +149,7 @@ public sealed class ScriptExecutionChannel
         ValidateLength(length, maximumLength);
         byte[] payload = GC.AllocateUninitializedArray<byte>(length);
         await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+        BeginHeaderRead();
         return payload;
     }
 
@@ -158,6 +167,7 @@ public sealed class ScriptExecutionChannel
             throw new InvalidDataException("The script execution frame length differs from its declared segment length.");
         }
         await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+        BeginHeaderRead();
     }
 
     private async ValueTask WriteFrameAsync(
@@ -165,6 +175,19 @@ public sealed class ScriptExecutionChannel
         ReadOnlyMemory<byte> payload,
         CancellationToken cancellationToken
     ) {
+        if (m_offerWrite is { } previous)
+        {
+            await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        if (length is >= -PRESENTATION_LIMIT and < 0)
+        {
+            var offer = new byte[sizeof(int) + payload.Length];
+            BinaryPrimitives.WriteInt32LittleEndian(offer, length);
+            payload.CopyTo(offer.AsMemory(sizeof(int)));
+            await m_output.WriteAsync(offer, cancellationToken).ConfigureAwait(false);
+            await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
         var header = new byte[sizeof(int)];
         BinaryPrimitives.WriteInt32LittleEndian(header, length);
         await m_output.WriteAsync(header, cancellationToken).ConfigureAwait(false);
@@ -172,7 +195,42 @@ public sealed class ScriptExecutionChannel
         await m_output.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    private void BeginHeaderRead()
+    {
+        // Keep exactly one reader. It drains offers and stops at the next reply header,
+        // leaving payload allocation and segment bounds to the requesting operation.
+        if (m_receivePresentation is not null)
+        {
+            m_nextHeader = ReadAheadAsync();
+        }
+    }
+
+    private async Task<int> ReadAheadAsync()
+    {
+        try
+        {
+            return await ReadHeaderAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception failure)
+        {
+            // Stream disposal can end a generation without a subsequent control request.
+            m_readFailure = ExceptionDispatchInfo.Capture(failure);
+            return 0;
+        }
+    }
+
     private async ValueTask<int> ReadFrameLengthAsync(CancellationToken cancellationToken)
+    {
+        if (m_nextHeader is not { } pending)
+        {
+            return await ReadHeaderAsync(cancellationToken).ConfigureAwait(false);
+        }
+        int length = await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
+        m_readFailure?.Throw();
+        return length;
+    }
+
+    private async ValueTask<int> ReadHeaderAsync(CancellationToken cancellationToken)
     {
         var header = new byte[sizeof(int)];
         while (true)
