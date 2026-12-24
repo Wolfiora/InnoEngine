@@ -11,6 +11,8 @@ namespace Inno.Runtime;
 public sealed partial class RuntimeSession
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
+    private SerializationSnapshot[] m_playSnapshots = [];
+    private SceneRecovery?[] m_playLayouts = [];
 
     /// <summary>
     /// Captures the loaded scene graphs on the session owner between simulation frames.
@@ -35,27 +37,79 @@ public sealed partial class RuntimeSession
         int maximumBytes,
         CancellationToken cancellationToken = default
     ) {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        RuntimeSceneSnapshot snapshot = CaptureSceneSnapshot(maximumScenes, cancellationToken: cancellationToken);
+        return (snapshot.activeSceneID, snapshot.Encode(maximumBytes, cancellationToken));
+    }
+
+    /// <summary>
+    /// Freezes the ordered scene graphs between frames on the session owner. Encoding may run off-thread.
+    /// </summary>
+    /// <param name="maximumScenes">
+    /// Maximum number of scenes to capture.
+    /// </param>
+    /// <param name="sameDeployment">
+    /// Preserve live prefab instance state for recovery with identical artifacts.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels between scenes.
+    /// </param>
+    /// <returns>
+    /// Immutable scene values independent of the session and its script generation.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The scene count exceeds the supplied limit.
+    /// </exception>
+    public RuntimeSceneSnapshot CaptureSceneSnapshot(
+        int maximumScenes,
+        bool sameDeployment = false,
+        CancellationToken cancellationToken = default
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumScenes);
-        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
         cancellationToken.ThrowIfCancellationRequested();
         using IDisposable admission = m_host.generations.AcquireRead("capture a runtime scene set");
         using IDisposable scope = EnterExecutionScope();
         IReadOnlyList<GameScene> loaded = scenes.loadedScenes;
         if (loaded.Count > maximumScenes)
         {
-            throw new InvalidDataException("The runtime scene set exceeds its scene budget.");
+            throw new InvalidDataException($"Cannot capture {loaded.Count} scenes. The limit is {maximumScenes}.");
         }
-        var captured = new ReadOnlyMemory<byte>[loaded.Count];
+        bool play = options.kind == RuntimeSessionKind.Play;
+        var frames = new SceneRecoveryFrame?[loaded.Count];
+        var layouts = new SceneRecovery?[loaded.Count];
+        var snapshots = new SerializationSnapshot[loaded.Count];
         SerializationContext context = CreateSceneSetContext();
+        if (sameDeployment)
+        {
+            context = SceneRecovery.PreserveInstanceState(context);
+        }
         for (int index = 0; index < loaded.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] bytes = m_host.serialization.CaptureSnapshot(loaded[index], context).ToArray(maximumBytes);
-            captured[index] = bytes;
-            maximumBytes -= bytes.Length;
+            SerializationSnapshot? previous = index < m_playSnapshots.Length ? m_playSnapshots[index] : null;
+            if (previous is not null && m_playLayouts[index] is { } layout
+                && layout.Capture(loaded[index], m_host.serialization, previous, sameDeployment) is { } frame
+            ) {
+                frames[index] = frame;
+                layouts[index] = layout;
+                snapshots[index] = previous;
+                continue;
+            }
+            if (play)
+            {
+                layouts[index] = SceneRecovery.Bind(loaded[index]);
+            }
+            snapshots[index] = m_host.serialization.CaptureSnapshot(loaded[index], context, previous);
         }
-        return (scenes.activeScene?.identity.persistentID, captured);
+        cancellationToken.ThrowIfCancellationRequested();
+        // These are hints for Core's next validated capture, never a committed recovery point.
+        if (play)
+        {
+            m_playSnapshots = snapshots;
+            m_playLayouts = layouts;
+        }
+        return new RuntimeSceneSnapshot(scenes.activeScene?.identity.persistentID, snapshots, frames);
     }
 
     /// <summary>
@@ -117,7 +171,8 @@ public sealed partial class RuntimeSession
         Guid? activeSceneID,
         SerializationContext? context,
         Action<GameScene>? initialize,
-        IReadOnlyList<(GameScene scene, ReadOnlyMemory<byte> payload)> previous
+        IReadOnlyList<(GameScene scene, ReadOnlyMemory<byte> payload)> previous,
+        bool sameDeployment = false
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentNullException.ThrowIfNull(payloads);
@@ -137,6 +192,10 @@ public sealed partial class RuntimeSession
         }
 
         context ??= CreateSceneSetContext();
+        if (sameDeployment)
+        {
+            context = SceneRecovery.PreserveInstanceState(context);
+        }
         using SerializationGeneration serialization = m_host.serialization.CaptureGeneration();
         try
         {

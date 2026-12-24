@@ -80,4 +80,21 @@ internal readonly struct PropertySnapshotBinaryFormat
         }
         return snapshots;
     }
+
+    internal static int MemberOffset(
+        int offset,
+        PropertyDataCapture state,
+        string name
+    ) {
+        // Property blocks preserve declaration order and prefix every value with its own binary header.
+        int position = checked(offset + BinarySerializationFormat.GetEncodedStringSize(MAGIC) + sizeof(int));
+        foreach ((string key, SerializationNode node) in state.members)
+        {
+            position = checked(position + BinarySerializationFormat.GetEncodedStringSize(key)
+                               + sizeof(int) + BinarySerializationFormat.headerSize);
+            if (key == name) return position;
+            position = checked(position + BinarySerializationFormat.GetEncodedSize(node));
+        }
+        throw new InvalidDataException($"Missing property '{name}'.");
+    }
 }

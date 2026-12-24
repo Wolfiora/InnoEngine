@@ -209,6 +209,42 @@ public sealed class RuntimeSessionTests : IDisposable
     }
 
     [Fact]
+    public void PlayCapturePreservesPreviousBytesAndRechecksMutationsAfterBudgetFailure()
+    {
+        using EngineHost host = CreateHost("Checkpoints");
+        using RuntimeSession session = host.CreateSession(CreateOptions("capture", RuntimeSessionKind.Play));
+        using IDisposable scope = session.EnterExecutionScope();
+        var scene = new GameScene("Order");
+        session.scenes.LoadSceneAdditive(scene);
+        GameObject parent = scene.CreateObject("Parent");
+        GameObject first = scene.CreateObject("First");
+        GameObject second = scene.CreateObject("Second");
+        first.transform.SetParent(parent.transform);
+        second.transform.SetParent(parent.transform);
+        ReadOnlyMemory<byte> before = session.CaptureSceneSet(1, int.MaxValue).payloads[0];
+        byte[] original = before.ToArray();
+        RuntimeSceneSnapshot frozen = session.CaptureSceneSnapshot(1);
+
+        second.transform.localPosition = new(1, 2, 3);
+        second.transform.localScale = new(3, 2, 1);
+        second.name = "Moved twice";
+        first.tag = "Edge";
+        RuntimeSceneSnapshot moving = session.CaptureSceneSnapshot(1);
+        byte[] expected = host.serialization.Serialize(scene, SerializationContext.empty);
+        second.transform.localPosition = new(4, 5, 6);
+        Assert.Equal(expected, moving.Encode(int.MaxValue)[0].ToArray());
+
+        second.transform.SetSiblingIndex(0);
+        first.name = "Renamed after the first checkpoint";
+        Assert.Throws<InvalidDataException>(() => session.CaptureSceneSet(1, original.Length));
+        ReadOnlyMemory<byte> after = session.CaptureSceneSet(1, int.MaxValue).payloads[0];
+
+        Assert.Equal(original, before.ToArray());
+        Assert.Equal(original, frozen.Encode(original.Length)[0].ToArray());
+        Assert.Equal(host.serialization.Serialize(scene, SerializationContext.empty), after.ToArray());
+    }
+
+    [Fact]
     public void DetachedSceneSetRestoresOrderAndActiveIdentityAfterPartialFailure()
     {
         using EngineHost sourceHost = CreateHost("Source");

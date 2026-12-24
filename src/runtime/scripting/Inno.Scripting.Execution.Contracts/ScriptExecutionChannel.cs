@@ -15,6 +15,7 @@ namespace Inno.Scripting.Execution;
 public sealed class ScriptExecutionChannel
 {
     internal const int FRAME_LIMIT = 4 * 1024 * 1024;
+    private const int CHUNK_SIZE = 256 * 1024;
     private const int PRESENTATION_LIMIT = 128;
     private const int FAILURE_LIMIT = 4096;
 
@@ -43,6 +44,12 @@ public sealed class ScriptExecutionChannel
         m_input = input;
         m_output = output;
     }
+
+    /// <summary>
+    /// Gets the worker's bounded diagnostic for the most recent hierarchy or checkpoint request on this connection.
+    /// A successful snapshot clears the diagnostic.
+    /// </summary>
+    public string? snapshotRejection { get; internal set; }
 
     /// <summary>
     /// Reads one complete frame after checking its declared length.
@@ -168,6 +175,30 @@ public sealed class ScriptExecutionChannel
         }
         await m_input.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
         BeginHeaderRead();
+    }
+
+    internal async ValueTask WritePayloadAsync(
+        ReadOnlyMemory<byte> pending,
+        CancellationToken cancellationToken
+    ) {
+        while (!pending.IsEmpty)
+        {
+            int length = Math.Min(pending.Length, CHUNK_SIZE);
+            await WriteAsync(pending[..length], cancellationToken).ConfigureAwait(false);
+            pending = pending[length..];
+        }
+    }
+
+    internal async ValueTask ReadPayloadAsync(
+        Memory<byte> pending,
+        CancellationToken cancellationToken
+    ) {
+        while (!pending.IsEmpty)
+        {
+            int length = Math.Min(pending.Length, CHUNK_SIZE);
+            await ReadFrameIntoAsync(pending[..length], cancellationToken).ConfigureAwait(false);
+            pending = pending[length..];
+        }
     }
 
     private async ValueTask WriteFrameAsync(

@@ -20,6 +20,11 @@ internal sealed class ScriptBenchmark : IDisposable
     /// <inheritdoc/>
     public void Dispose() => m_directory.Delete(recursive: true);
 
+    internal void MeasureScene(
+        int objects,
+        int iterations
+    ) => new SceneSyncProbe(objects, iterations).Run(m_directory.FullName);
+
     internal void Run(
         bool packages,
         int samples

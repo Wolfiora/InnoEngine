@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Inno.Editor.ScriptExecution;
 
@@ -9,8 +11,33 @@ internal sealed class PlayClock(float interval)
     private long m_previous;
     private double m_deadline;
 
-    internal int remainingMilliseconds
-        => (int)Math.Clamp(Math.Ceiling((m_deadline - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency), 0, int.MaxValue);
+    internal bool isDue => Stopwatch.GetTimestamp() >= m_deadline;
+
+    // A relative timeout can expire early. Only the monotonic clock can authorize a tick.
+    // A receive that completes at the deadline gets first use of that frame.
+    internal bool WaitForDeadline(
+        Task? pending,
+        CancellationToken cancellationToken
+    ) {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            double remaining = m_deadline - Stopwatch.GetTimestamp();
+            if (remaining <= 0)
+            {
+                return pending is null || !pending.IsCompleted;
+            }
+            int delay = (int)Math.Clamp(Math.Ceiling(remaining * 1000 / Stopwatch.Frequency), 1, int.MaxValue);
+            if (pending is null)
+            {
+                cancellationToken.WaitHandle.WaitOne(delay);
+            }
+            else if (pending.IsCompleted || pending.Wait(delay, cancellationToken))
+            {
+                return false;
+            }
+        }
+    }
 
     internal void Resume()
     {

@@ -256,6 +256,33 @@ public sealed class ScriptExecutionFrameTests
     }
 
     [Fact]
+    public async Task SegmentedHierarchyResynchronizesAfterRejectionOnTheSameChannel()
+    {
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 1);
+        var scene = new ScriptExecutionSceneTarget(Guid.NewGuid(), 1);
+        var name = new string('x', 4 * 1024 * 1024);
+        var baseline = new ScriptExecutionHierarchy(
+            identity,
+            1,
+            scene.persistentID,
+            [new ScriptExecutionHierarchyScene(new ScriptExecutionSceneRevision(scene, 0), name, [], [], 0)]
+        );
+        using var replies = new MemoryStream();
+        var worker = new ScriptExecutionChannel(Stream.Null, replies);
+        await m_frames.RejectSnapshotAsync(worker, "The object limit was exceeded.", CancellationToken.None);
+        await m_frames.ReplyHierarchyAsync(worker, baseline, null, 0, CancellationToken.None);
+        replies.Position = 0;
+        var editor = new ScriptExecutionChannel(replies, Stream.Null);
+
+        Assert.Null(await m_frames.ReadHierarchyAsync(editor, identity, null, CancellationToken.None));
+        Assert.Equal("The object limit was exceeded.", editor.snapshotRejection);
+        ScriptExecutionHierarchy? recovered = await m_frames.ReadHierarchyAsync(editor, identity, null, CancellationToken.None);
+
+        Assert.Equal(name, Assert.Single(Assert.IsType<ScriptExecutionHierarchy>(recovered).scenes).name);
+        Assert.Null(editor.snapshotRejection);
+    }
+
+    [Fact]
     public async Task PropertyBatchRoundTripsAndEnforcesLimits()
     {
         var target = new ScriptExecutionSceneTarget(Guid.NewGuid(), 1);
@@ -803,12 +830,12 @@ public sealed class ScriptExecutionFrameTests
         ScriptExecutionSceneSet mismatch = scenes with { capturedState = state with { sceneIDs = [active] } };
         await m_frames.ReplyToCaptureAsync(worker, mismatch, null, CancellationToken.None);
         response.Position = 0;
-        ScriptExecutionSceneSet? captured = await m_frames.CaptureAsync(editor, null, CancellationToken.None);
+        ScriptExecutionSceneSet? captured = await m_frames.CaptureAsync(editor, null, false, CancellationToken.None);
         Assert.NotNull(captured?.capturedState);
         Assert.Equal(82, captured.capturedState.frameCount);
         Assert.Equal(state.sceneIDs, captured.capturedState.sceneIDs);
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => m_frames.CaptureAsync(editor, null, CancellationToken.None).AsTask()
+            () => m_frames.CaptureAsync(editor, null, false, CancellationToken.None).AsTask()
         );
     }
 
@@ -822,7 +849,7 @@ public sealed class ScriptExecutionFrameTests
         await m_frames.ReplyToCaptureAsync(worker, null, null, CancellationToken.None);
         await m_frames.AcknowledgeAsync(worker, changed: false, CancellationToken.None);
         response.Position = 0;
-        Assert.Null(await m_frames.CaptureAsync(editor, null, CancellationToken.None));
+        Assert.Null(await m_frames.CaptureAsync(editor, null, false, CancellationToken.None));
         await m_frames.AdvanceAsync(editor, 0.125f, default, CancellationToken.None);
         request.Position = 0;
 

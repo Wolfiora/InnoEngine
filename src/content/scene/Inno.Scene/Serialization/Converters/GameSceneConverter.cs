@@ -79,7 +79,10 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         try
         {
             RestoreSceneGraph(scene, reader, preservePersistentIDs: !instantiateFromAsset);
-            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            if (instantiateFromAsset || !reader.context.TryGet(out SceneRecovery.ExactRestore? _))
+            {
+                m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            }
             return scene;
         }
         catch

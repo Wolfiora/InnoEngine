@@ -15,9 +15,12 @@ public sealed class SerializationSnapshot
 {
     private readonly BinarySerializationFormat m_binaryFormat = new();
 
-    internal SerializationSnapshot(SerializationNode root)
-    {
+    internal SerializationSnapshot(
+        SerializationNode root,
+        Guid converterIdentity
+    ) {
         this.root = root;
+        this.converterIdentity = converterIdentity;
     }
 
     /// <summary>
@@ -44,6 +47,36 @@ public sealed class SerializationSnapshot
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
         return m_binaryFormat.Encode(root, maximumBytes);
+    }
+
+    /// <summary>
+    /// Encodes a fixed-shape projection without changing this snapshot or its cached blocks.
+    /// </summary>
+    /// <param name="maximumBytes">
+    /// Maximum encoded payload size.
+    /// </param>
+    /// <param name="project">
+    /// Projects detached scalar values synchronously during encoding.
+    /// </param>
+    /// <returns>
+    /// A new caller-owned byte array.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The projection does not match the source shape or exceeds the byte budget.
+    /// </exception>
+    public byte[] ToArray(
+        int maximumBytes,
+        Action<SerializationSnapshotProjection> project
+    ) {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        ArgumentNullException.ThrowIfNull(project);
+        if (root is not ObjectSerializationNode source)
+        {
+            throw new InvalidDataException("A snapshot projection requires an object root.");
+        }
+        var projection = new SerializationSnapshotProjection(source);
+        project(projection);
+        return projection.Encode(maximumBytes);
     }
 
     /// <summary>
@@ -75,5 +108,6 @@ public sealed class SerializationSnapshot
         m_binaryFormat.WriteTo(destination, root);
     }
 
+    internal Guid converterIdentity { get; }
     internal SerializationNode root { get; }
 }

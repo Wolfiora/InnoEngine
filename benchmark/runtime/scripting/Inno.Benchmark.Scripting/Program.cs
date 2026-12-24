@@ -16,6 +16,12 @@ internal static class Program
             worker.RunAsync().GetAwaiter().GetResult();
             return 0;
         }
+        if (arguments is ["scene-sync", string objects, string iterations])
+        {
+            using var owner = new ScriptBenchmark();
+            owner.MeasureScene(int.Parse(objects, CultureInfo.InvariantCulture), int.Parse(iterations, CultureInfo.InvariantCulture));
+            return 0;
+        }
         if (arguments is [("plain" or "packages") and string fixture, string count])
         {
             int samples = int.Parse(count, CultureInfo.InvariantCulture);

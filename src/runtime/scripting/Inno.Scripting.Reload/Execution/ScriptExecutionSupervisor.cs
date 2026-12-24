@@ -603,6 +603,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
+    internal async Task<ScriptExecutionSceneSet?> CaptureRecoveryAsync(ScriptExecutionIdentity identity)
+        => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.CaptureRecovery).ConfigureAwait(false)).checkpoint?.sceneSet;
+
     internal ScriptExecutionArtifacts RetainDeployment(ScriptExecutionIdentity identity)
     {
         if (Volatile.Read(ref m_active) is not { } active || active.identity != identity
@@ -629,7 +632,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             try
             {
                 return await m_frames.ReadHierarchyAsync(slot.channel!, candidate, baseline: null, read.Token).ConfigureAwait(false)
-                       ?? throw new InvalidDataException("The prepared generation could not project its hierarchy within the budget.");
+                       ?? throw new InvalidDataException(
+                           slot.channel!.snapshotRejection ?? "The prepared generation could not project its hierarchy."
+                       );
             }
             catch (Exception projectionFailure)
             {
@@ -716,6 +721,37 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             sceneNavigation: sceneNavigation
         ).ConfigureAwait(false);
         return reply.receipt ?? throw new InvalidOperationException("The published generation rejected the Play barrier.");
+    }
+
+    internal async Task<ScriptExecutionSceneSet?> ReceiveRecoveryAsync(
+        ScriptExecutionIdentity identity,
+        Task<ScriptExecutionReceipt> sample
+    ) {
+        ScriptExecutionReceipt receipt = await sample.ConfigureAwait(false);
+        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity)
+        {
+            return null;
+        }
+        using var timeout = new CancellationTokenSource(FRAME_TIMEOUT);
+        ScriptExecutionChannel recovery = active.process.recovery;
+        try
+        {
+            ScriptExecutionSceneSet? snapshot = await m_frames.ReceiveCaptureAsync(recovery, active.recoveryJournal, true, timeout.Token)
+                .ConfigureAwait(false);
+            if (snapshot is not null && snapshot.capturedState?.frameCount != receipt.frame)
+            {
+                throw new InvalidDataException("Recovery does not match the sampled frame.");
+            }
+            active.checkpointWarning = recovery.snapshotRejection;
+            return snapshot;
+        }
+        catch (Exception failure)
+        {
+            // A broken stream cannot be reused. Retire only the generation that issued this sample.
+            m_lastFailure = (identity, $"Recovery transfer failed. {failure.Message}");
+            await RetireFailedAsync(active, failure).ConfigureAwait(false);
+            throw;
+        }
     }
 
     internal async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeSceneEditAsync(
@@ -933,6 +969,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ).ConfigureAwait(false);
         return (reply.admitted, reply.changed, reply.output, reply.textInput);
     }
+
+    internal (string? hierarchy, string? checkpoint) GetSnapshotWarnings(ScriptExecutionIdentity identity)
+        => Volatile.Read(ref m_active) is { } active && active.identity == identity
+           ? (active.hierarchyWarning, active.checkpointWarning)
+           : default;
 
     internal string FailureReason(ScriptExecutionIdentity identity)
         => m_lastFailure is { } last && last.id == identity ? last.reason : "The execution worker exited.";
@@ -1214,12 +1255,18 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         active.AcceptOutput(output.frameNumber);
                     }
                     break;
+                case ScriptExecutionWorldCommand.CaptureRecovery:
                 case ScriptExecutionWorldCommand.Capture:
                     captured = await m_frames.CaptureAsync(
                         active.channel!,
                         previewID == Guid.Empty ? active.journal : null,
+                        command == ScriptExecutionWorldCommand.CaptureRecovery,
                         exchange.Token
                     ).ConfigureAwait(false);
+                    if (previewID == Guid.Empty)
+                    {
+                        active.checkpointWarning = active.channel!.snapshotRejection;
+                    }
                     break;
                 case ScriptExecutionWorldCommand.ReadState:
                     state = await m_frames.ReadStateAsync(active.channel!, exchange.Token).ConfigureAwait(false);
@@ -1237,6 +1284,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 case ScriptExecutionWorldCommand.ReadHierarchy:
                     hierarchy = await m_frames.ReadHierarchyAsync(active.channel!, identity, hierarchyBaseline, exchange.Token)
                         .ConfigureAwait(false);
+                    active.hierarchyWarning = active.channel!.snapshotRejection;
                     break;
                 case ScriptExecutionWorldCommand.PickScene:
                     picked = await m_frames.PickSceneAsync(active.channel!, input, exchange.Token).ConfigureAwait(false);
@@ -1292,30 +1340,34 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                             : exchangeFailure.Message;
             m_lastFailure = (identity, $"{command} {operation}: {reason}");
             _ = active.EndExchange(failed: true, advanced: false);
-            try
-            {
-                await m_changes.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    if (m_active == active)
-                    {
-                        await RetireActiveAsync(active).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    m_changes.Release();
-                }
-            }
-            catch (Exception retirementFailure)
-            {
-                throw new AggregateException(exchangeFailure, retirementFailure);
-            }
+            await RetireFailedAsync(active, exchangeFailure).ConfigureAwait(false);
             if (command == ScriptExecutionWorldCommand.SceneEdit && exchangeFailure is OperationCanceledException)
             {
                 throw new IOException("The admitted scene edit did not finish before the exchange deadline.", exchangeFailure);
             }
             throw;
+        }
+    }
+
+    private async Task RetireFailedAsync(
+        ProcessSlot active,
+        Exception failure
+    ) {
+        await m_changes.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (m_active == active)
+            {
+                await RetireActiveAsync(active).ConfigureAwait(false);
+            }
+        }
+        catch (Exception retirementFailure)
+        {
+            throw new AggregateException(failure, retirementFailure);
+        }
+        finally
+        {
+            m_changes.Release();
         }
     }
 
@@ -1396,12 +1448,16 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal object captureSource { get; } = new();
 
         internal ScriptExecutionSceneJournal journal { get; set; } = new();
+        internal ScriptExecutionSceneJournal recoveryJournal { get; } = new();
 
         internal object? checkpointSource { get; set; }
 
         internal long? sourceVersion { get; set; }
 
         internal ScriptExecutionChannel? channel { get; set; }
+
+        internal string? hierarchyWarning { get; set; }
+        internal string? checkpointWarning { get; set; }
 
         internal bool acceptsExchanges => !m_exchangesClosed && !m_faulted;
 

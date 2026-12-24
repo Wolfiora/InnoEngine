@@ -92,6 +92,7 @@ internal sealed class GameBehaviorLifecycleRunner
         {
             return;
         }
+        if (DeferWhileSuspended()) return;
         EnsureIndexes();
         if ((phases & GameBehaviorLifecyclePhase.Activation) != 0)
         {
@@ -102,6 +103,7 @@ internal sealed class GameBehaviorLifecycleRunner
 
     internal void RefreshAll()
     {
+        if (DeferWhileSuspended()) return;
         EnsureIndexes();
         for (int index = 0; index < m_activationBehaviors.Length; index++)
         {
@@ -201,6 +203,15 @@ internal sealed class GameBehaviorLifecycleRunner
             behavior.lifecycleStartCalled = true;
             behavior.DispatchStart();
         }
+    }
+
+    private bool DeferWhileSuspended()
+    {
+        if (m_scene.canDispatch) return false;
+        // Loading and suspended edits can attach thousands of components before any callback is legal.
+        // Rebuild pending activation and Start eligibility once, from the final hierarchy, on dispatch.
+        m_indexedSceneRevision = -1;
+        return true;
     }
 
     private void EnsureIndexes()

@@ -11,6 +11,7 @@ internal sealed class SceneStructureSnapshot
 {
     private Dictionary<EngineObject, Guid>? m_sourceIDs;
     private IReadOnlyDictionary<EngineObject, Guid>? m_frozenSourceIDs;
+    private ulong? m_identityRevision = 0;
 
     internal SceneStructureSnapshot(IReadOnlyList<SceneObjectStructureSnapshot> objects)
     {
@@ -18,6 +19,12 @@ internal sealed class SceneStructureSnapshot
     }
 
     internal IReadOnlyList<SceneObjectStructureSnapshot> objects { get; }
+
+    internal ulong? CaptureIdentityRevision()
+    {
+        _ = CaptureObjectSourceIDs();
+        return m_identityRevision;
+    }
 
     internal IReadOnlyDictionary<EngineObject, Guid> CaptureObjectSourceIDs()
     {
@@ -43,10 +50,14 @@ internal sealed class SceneStructureSnapshot
         }
         // Replace the projection so an already borrowed graph write keeps its original identities.
         var frozen = new ReadOnlyDictionary<EngineObject, Guid>(sourceIDs);
+        AdvanceIdentityRevision();
         m_sourceIDs = sourceIDs;
         m_frozenSourceIDs = frozen;
         return frozen;
     }
+
+    private void AdvanceIdentityRevision()
+        => m_identityRevision = m_identityRevision is { } current && current < ulong.MaxValue ? current + 1 : null;
 
     private static bool HasCurrentIdentities(Dictionary<EngineObject, Guid> sourceIDs)
     {

@@ -16,6 +16,7 @@ internal sealed class ScriptExecutionProcess
     private readonly object m_exitSync = new();
     private readonly OwnedProcess m_process;
     private readonly NamedPipeServerStream m_pipe;
+    private readonly NamedPipeServerStream m_recoveryPipe;
     private readonly byte[] m_secret;
     private Action? m_retirePresentation;
     private bool m_retiring;
@@ -26,28 +27,23 @@ internal sealed class ScriptExecutionProcess
         object admissionGroup
     ) {
         string pipeName = Guid.NewGuid().ToString("N");
-        var pipe = new NamedPipeServerStream(
-            pipeName,
-            PipeDirection.InOut,
-            maxNumberOfServerInstances: 1,
-            PipeTransmissionMode.Byte,
-            ScriptExecutionWorker.PIPE_OPTIONS
-        );
-        byte[] secret = RandomNumberGenerator.GetBytes(HMACSHA256.HashSizeInBytes);
+        byte[] secret = RandomNumberGenerator.GetBytes(2 * HMACSHA256.HashSizeInBytes);
         try
         {
+            m_pipe = OpenPipe(pipeName);
+            m_recoveryPipe = OpenPipe(pipeName + ScriptExecutionWorker.RECOVERY_SUFFIX);
             launch.UseShellExecute = false;
             launch.ArgumentList.Add(ScriptExecutionWorker.ARGUMENT);
             launch.Environment[ScriptExecutionWorker.PIPE_VARIABLE] = pipeName;
             launch.Environment[ScriptExecutionWorker.SECRET_VARIABLE] = Convert.ToHexString(secret);
             m_process = JobResourceManager.instance.StartProcess(launch, admissionGroup);
-            m_pipe = pipe;
             m_secret = secret;
         }
         catch
         {
             CryptographicOperations.ZeroMemory(secret);
-            pipe.Dispose();
+            m_recoveryPipe?.Dispose();
+            m_pipe?.Dispose();
             throw;
         }
         finally
@@ -56,6 +52,8 @@ internal sealed class ScriptExecutionProcess
             launch.Environment.Remove(ScriptExecutionWorker.SECRET_VARIABLE);
         }
     }
+
+    internal ScriptExecutionChannel recovery { get; private set; } = null!;
 
     internal bool hasExited
     {
@@ -80,7 +78,12 @@ internal sealed class ScriptExecutionProcess
         {
             await m_pipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);
             var channel = new ScriptExecutionChannel(m_pipe, m_pipe);
-            await new ScriptExecutionHandshake().InitiateAsync(channel, identity, m_secret, timeout.Token).ConfigureAwait(false);
+            var handshake = new ScriptExecutionHandshake();
+            int size = HMACSHA256.HashSizeInBytes;
+            await handshake.InitiateAsync(channel, identity, m_secret.AsMemory(0, size), timeout.Token).ConfigureAwait(false);
+            await m_recoveryPipe.WaitForConnectionAsync(timeout.Token).ConfigureAwait(false);
+            recovery = new ScriptExecutionChannel(m_recoveryPipe, m_recoveryPipe);
+            await handshake.InitiateAsync(recovery, identity, m_secret.AsMemory(size), timeout.Token).ConfigureAwait(false);
             if (receivePresentation is not null)
             {
                 channel.ReceivePresentation(payload =>
@@ -118,6 +121,7 @@ internal sealed class ScriptExecutionProcess
             // can be retried until Jobs has confirmed the worker exit.
             m_retiring = true;
         }
+        m_recoveryPipe.Dispose();
         m_pipe.Dispose();
         CryptographicOperations.ZeroMemory(m_secret);
         try
@@ -143,4 +147,13 @@ internal sealed class ScriptExecutionProcess
         ProcessStartInfo launch,
         object admissionGroup
     ) => new(launch, admissionGroup);
+
+    private static NamedPipeServerStream OpenPipe(string name)
+        => new(
+            name,
+            PipeDirection.InOut,
+            maxNumberOfServerInstances: 1,
+            PipeTransmissionMode.Byte,
+            ScriptExecutionWorker.PIPE_OPTIONS
+        );
 }

@@ -33,6 +33,11 @@ public sealed class SceneFacadeTests : IDisposable
         before = scene.hierarchyRevision;
         second.SetSiblingIndex(0);
         Assert.Equal(before, scene.hierarchyRevision);
+
+        second.SetParent(null);
+        Assert.Equal(0, first.siblingIndex);
+        second.SetParent(parent);
+        Assert.Equal(1, second.siblingIndex);
     }
 
     public void Dispose()

@@ -69,6 +69,7 @@ public sealed class EditorPlayModeController :
     private bool m_startClock;
     private int? m_randomSeed;
     private string? m_lastFailure;
+    private (string? hierarchy, string? checkpoint) m_snapshotWarnings;
     private LogSessionID m_activeSessionID;
     private bool m_disposed;
 
@@ -210,6 +211,7 @@ public sealed class EditorPlayModeController :
         m_randomSeed = randomSeed ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(int.MinValue, int.MaxValue);
         m_retirement = null;
         m_lastFailure = null;
+        m_snapshotWarnings = default;
         m_activeSessionID = LogSessionID.none;
         m_compilationTicket = ready ? m_scripting.RequestCompilation() : null;
         SetState(EditorPlayModeState.Compiling);
@@ -559,6 +561,17 @@ public sealed class EditorPlayModeController :
     {
         m_frameCount = current.acknowledgedFrame;
         m_input!.Apply(current.textInput, current.active!.Value.generation);
+
+        (string? hierarchy, string? checkpoint) warnings = current.snapshotWarnings;
+        if (warnings.hierarchy is { } hierarchy && hierarchy != m_snapshotWarnings.hierarchy)
+        {
+            m_log.Write(LogLevel.Warn, "Play hierarchy unavailable. {0}", [hierarchy]);
+        }
+        if (warnings.checkpoint is { } checkpoint && checkpoint != m_snapshotWarnings.checkpoint)
+        {
+            m_log.Write(LogLevel.Warn, "Play recovery checkpoint unavailable. {0}", [checkpoint]);
+        }
+        m_snapshotWarnings = warnings;
     }
 
     private void Simulate(

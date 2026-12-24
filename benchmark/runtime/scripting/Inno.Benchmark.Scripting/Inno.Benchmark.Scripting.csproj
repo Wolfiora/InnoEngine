@@ -20,6 +20,7 @@
   <ItemGroup>
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.Application/Inno.Editor.Application.csproj" />
     <ProjectReference Include="../../../../src/composition/editor/Inno.Editor.ScriptExecution/Inno.Editor.ScriptExecution.csproj" />
+    <ProjectReference Include="../../../../platforms/WindowsX64/runtime/Inno.Platform.WindowsX64/Inno.Platform.WindowsX64.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.Audio/Inno.Editor.Audio.csproj" />
     <ProjectReference Include="../../../../src/editor/features/Inno.Editor.PlayMode/Inno.Editor.PlayMode.csproj" />
     <ProjectReference Include="../../../../src/editor/presentation/Inno.Editor.Avalonia/Inno.Editor.Avalonia.csproj" />

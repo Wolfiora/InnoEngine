@@ -51,6 +51,7 @@ internal sealed class PluginExecutionWorker(
     private void Serve(
         ScriptExecutionIdentity identity,
         ScriptExecutionChannel channel,
+        ScriptExecutionChannel recovery,
         CancellationToken cancellationToken
     ) {
         string trace = Path.Combine(project, $"plugin-{identity.generation}");
@@ -146,12 +147,13 @@ internal sealed class PluginExecutionWorker(
 
         while (m_frames.ReceiveAsync(channel, cancellationToken).AsTask().GetAwaiter().GetResult() is { } request)
         {
-            if (request.command == ScriptExecutionWorldCommand.Capture)
+            if (request.command is ScriptExecutionWorldCommand.Capture or ScriptExecutionWorldCommand.CaptureRecovery)
             {
                 using IDisposable scope = session.EnterExecutionScope();
                 Assert.Empty(session.scenes.loadedScenes);
                 var checkpoint = new ScriptExecutionSceneSet(null, [])
                 {
+                    isRecovery = request.command == ScriptExecutionWorldCommand.CaptureRecovery,
                     simulationState = session.CaptureSimulationState(),
                     capturedState = new ScriptExecutionWorldState(Time.frameCount, session.randomSeed, session.isPaused, null, [])
                 };

@@ -18,6 +18,7 @@ using Inno.Content;
 using Inno.Core.Diagnostics;
 using Inno.Core.Execution;
 using Inno.Core.Input;
+using Inno.Core.Jobs;
 using Inno.Core.Logging;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
@@ -111,6 +112,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         void Serve(
             ScriptExecutionIdentity identity,
             ScriptExecutionChannel channel,
+            ScriptExecutionChannel recovery,
             CancellationToken cancellationToken
         ) {
             using EngineHost host = createHost();
@@ -132,6 +134,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             );
             var preparationJournal = new ScriptExecutionSceneJournal();
             var captureJournal = new ScriptExecutionSceneJournal();
+            var recoveryJournal = new ScriptExecutionSceneJournal();
+            using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            Task pendingRecovery = Task.CompletedTask;
             ScriptExecutionSceneSet? sceneSet = ScriptExecutionSceneSet.ReceiveAsync(channel, preparationJournal, cancellationToken)
                 .AsTask()
                 .GetAwaiter()
@@ -196,7 +201,22 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             try
             {
                 AcknowledgePreparation();
-                ServeFrames();
+                try
+                {
+                    ServeFrames();
+                }
+                finally
+                {
+                    lifetime.Cancel();
+                    try
+                    {
+                        pendingRecovery.GetAwaiter().GetResult();
+                    }
+                    catch (OperationCanceledException) when (pendingRecovery.IsCanceled)
+                    {
+                        // An interrupted recovery transfer is never committed.
+                    }
+                }
             }
             catch (Exception failure) when (failure is not (IOException or OperationCanceledException))
             {
@@ -480,23 +500,22 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
 
             void ReplyCapture(
                 RuntimeSession session,
-                ScriptExecutionViewports viewports
+                ScriptExecutionViewports viewports,
+                bool sameDeployment = false
             ) {
                 bool isPlay = session == world;
-                ScriptExecutionSceneSet? checkpoint = Capture(
+                ReplyCaptureAsync(
                     session,
                     viewports,
                     isPlay ? input : null,
                     playback,
                     isPlay && !running,
-                    cancellationToken
-                );
-                m_frames.ReplyToCaptureAsync(
                     channel,
-                    checkpoint,
-                    session == world ? captureJournal : null,
+                    isPlay ? captureJournal : null,
+                    background: false,
+                    sameDeployment,
                     cancellationToken
-                ).AsTask().GetAwaiter().GetResult();
+                ).GetAwaiter().GetResult();
             }
 
             void ReplyPage(
@@ -677,7 +696,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     using IDisposable? ui = world.modules.TryGet(out UIModule? playUI)
                                             ? playUI.EnterExecutionScope()
                                             : null;
-                    preparation.Restore(snapshot.scenes, snapshot.activeSceneID);
+                    preparation.Restore(snapshot.scenes, snapshot.activeSceneID, snapshot.isRecovery);
                     if (!snapshot.simulationState.IsEmpty)
                     {
                         world.RestoreSimulationState(snapshot.simulationState.Span);
@@ -806,14 +825,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             AdvancePlay(index == 0 ? sample : default, retainHeld: index > 0);
                         }
                         break;
+                    case ScriptExecutionOperation.SampleAndCapture when running:
                     case ScriptExecutionOperation.Sample when running:
                         requestedViewports = viewports;
                         // Consume the sample once, at the next worker deadline. The Editor never waits for it in Tick.
-                        int delay = clock.remainingMilliseconds;
-                        if (delay > 0 && cancellationToken.WaitHandle.WaitOne(delay))
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                        }
+                        clock.WaitForDeadline(null, cancellationToken);
                         AdvancePlay(sample, sceneNavigation: sceneNavigation);
                         break;
                     default:
@@ -827,6 +843,23 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     presentationPending
                 );
                 control.ReplyAsync(channel, receipt, cancellationToken).AsTask().GetAwaiter().GetResult();
+                if (operation == ScriptExecutionOperation.SampleAndCapture)
+                {
+                    // A new request can only follow receipt of the previous recovery on this generation.
+                    pendingRecovery.GetAwaiter().GetResult();
+                    pendingRecovery = ReplyCaptureAsync(
+                        world,
+                        presentedViewports,
+                        input,
+                        playback,
+                        clockStopped: false,
+                        recovery,
+                        recoveryJournal,
+                        background: true,
+                        sameDeployment: true,
+                        lifetime.Token
+                    );
+                }
             }
 
             void ServeFrames()
@@ -854,19 +887,15 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         ReadOnlyMemory<byte> input,
                         (int width, int height) size
                     )?> pending = m_frames.ReceiveAsync(channel, cancellationToken).AsTask();
-                    while (running && !pending.IsCompleted)
+                    while (running && clock.WaitForDeadline(pending, cancellationToken))
                     {
-                        if (pending.Wait(clock.remainingMilliseconds, cancellationToken))
-                        {
-                            break;
-                        }
                         AdvancePlay(default);
                     }
                     if (pending.GetAwaiter().GetResult() is not { } request)
                     {
                         return;
                     }
-                    if (running && clock.remainingMilliseconds == 0 && request.command != ScriptExecutionWorldCommand.Control)
+                    if (running && clock.isDue && request.command != ScriptExecutionWorldCommand.Control)
                     {
                         AdvancePlay(default);
                     }
@@ -902,9 +931,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         throw new InvalidDataException("Rendering a preview requires an addressed world.");
                     }
-                    if (request.command == ScriptExecutionWorldCommand.Capture)
+                    if (request.command is ScriptExecutionWorldCommand.Capture or ScriptExecutionWorldCommand.CaptureRecovery)
                     {
-                        ReplyCapture(world, interactive && rendering is not null ? requestedViewports : default);
+                        ReplyCapture(
+                            world,
+                            interactive && rendering is not null ? requestedViewports : default,
+                            request.command == ScriptExecutionWorldCommand.CaptureRecovery
+                        );
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.ReadState)
@@ -937,7 +970,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     if (request.command == ScriptExecutionWorldCommand.ReadHierarchy)
                     {
                         long baseSequence = m_frames.DecodeHierarchySequence(request.input.Span);
-                        ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy();
+                        ScriptExecutionHierarchy? current = sceneEdits.CaptureHierarchy(out string? rejection);
+                        if (rejection is not null)
+                        {
+                            previousHierarchy = null;
+                            m_frames.RejectSnapshotAsync(channel, rejection, cancellationToken).AsTask().GetAwaiter().GetResult();
+                            continue;
+                        }
                         if (current is not null) current = current with { modules = ReadSchedule() };
                         m_frames.ReplyHierarchyAsync(channel, current, previousHierarchy, baseSequence, cancellationToken)
                             .AsTask()
@@ -1157,40 +1196,78 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
         return m_contentPackReader.Open(File.OpenRead(path), descriptor, serialization, cancellationToken: cancellationToken);
     }
 
-    private static ScriptExecutionSceneSet? Capture(
+    private async Task ReplyCaptureAsync(
         RuntimeSession world,
         ScriptExecutionViewports viewports,
         FrameInputBackend? input,
         IExecutionAnimationSnapshot checkpoints,
         bool clockStopped,
+        ScriptExecutionChannel destination,
+        ScriptExecutionSceneJournal? journal,
+        bool background,
+        bool sameDeployment,
         CancellationToken cancellationToken
     ) {
+        ScriptExecutionSceneSet checkpoint;
         try
         {
-            (Guid? activeSceneID, IReadOnlyList<ReadOnlyMemory<byte>> payloads) = world.CaptureSceneSet(
+            // All live reads finish together before the first await. Only immutable values enter Jobs.
+            RuntimeSceneSnapshot scenes = world.CaptureSceneSnapshot(
                 ScriptExecutionSceneSet.SCENE_LIMIT,
-                ScriptExecutionSceneSet.SCENE_BYTES_LIMIT,
+                sameDeployment,
                 cancellationToken
             );
             ReadOnlyMemory<byte> playback = checkpoints.Capture(world, ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT);
             if (playback.Length > ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT)
             {
-                return null;
+                throw new InvalidDataException(
+                    $"Animation state exceeds the {ScriptExecutionSceneSet.ANIMATION_BYTES_LIMIT} byte checkpoint limit."
+                );
             }
-            return new ScriptExecutionSceneSet(activeSceneID, payloads)
+            ScriptExecutionWorldState? state = ReadWorldState(world, clockStopped);
+            ReadOnlyMemory<byte> simulation = world.CaptureSimulationState();
+            ReadOnlyMemory<byte> held = input?.CaptureHeld() ?? default;
+            IReadOnlyList<ReadOnlyMemory<byte>> payloads = background
+                                                           ? await EncodeRecoveryAsync(scenes, cancellationToken).ConfigureAwait(false)
+                                                           : scenes.Encode(ScriptExecutionSceneSet.SCENE_BYTES_LIMIT, cancellationToken);
+            checkpoint = new ScriptExecutionSceneSet(scenes.activeSceneID, payloads)
             {
-                capturedState = ReadWorldState(world, clockStopped),
-                simulationState = world.CaptureSimulationState(),
+                isRecovery = sameDeployment,
+                capturedState = state,
+                simulationState = simulation,
                 animationState = playback,
-                inputState = input?.CaptureHeld() ?? default,
+                inputState = held,
                 viewports = viewports
             };
         }
         catch (Exception failure) when (CanRejectSnapshot(failure))
         {
-            // Reject the capture before writing any bytes. The live world still owns the next frame.
-            return null;
+            await m_frames.RejectSnapshotAsync(destination, $"Checkpoint capture failed. {failure.Message}", cancellationToken)
+                .ConfigureAwait(false);
+            return;
         }
+        await m_frames.ReplyToCaptureAsync(destination, checkpoint, journal, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<IReadOnlyList<ReadOnlyMemory<byte>>> EncodeRecoveryAsync(
+        RuntimeSceneSnapshot scenes,
+        CancellationToken cancellationToken
+    ) {
+        // A single-quota worker needs its pool available to complete control-pipe reads during encoding.
+        // The recovery barrier admits one encoding and joins its Jobs lease before publishing the payload.
+        var result = new TaskCompletionSource<IReadOnlyList<ReadOnlyMemory<byte>>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using DedicatedThreadLease worker = JobResourceManager.instance.StartThread("Inno.Play.Recovery", () =>
+        {
+            try
+            {
+                result.SetResult(scenes.Encode(ScriptExecutionSceneSet.SCENE_BYTES_LIMIT, cancellationToken));
+            }
+            catch (Exception failure)
+            {
+                result.SetException(failure);
+            }
+        });
+        return await result.Task.ConfigureAwait(false);
     }
 
     // Project accessors can throw domain exceptions before any reply has been written.

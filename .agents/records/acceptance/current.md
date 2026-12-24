@@ -2,6 +2,146 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Live Play scheduling
+
+Compared three sequential Windows x64 Release runs using SDK 10.0.402. Each cell reads **old headless → old with the Windows Editor timer request → revised**. The first two use the logic of `93c998341`. The middle control requests the same 1 ms process timing as the shipped Windows Editor worker. The revised benchmark worker uses the production timing class. All three are isolated simulation runs without graphics, Avalonia, display timing or physical devices. The old headless low does not measure the old desktop product.
+
+Each workload uses one parent and 10,000 objects. See the dynamic recovery workload descriptions below. After 8 seconds of warmup, count all starts over 25 seconds for FPS. Divide 1,000 by the mean duration in ms of the slowest 1% of complete adjacent tick intervals, rounding the sample count up, for 1% low. No intervals were trimmed from that window. Temporary probes measured the two blocking paths, motion and simulation work, input handoff, and recovery. No probes or large fixtures are shipped.
+
+| Workload | FPS | 1% low | Longest gap (ms) | >25 ms | >33.33 ms | >50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One moving transform | 59.57 → 60.01 → 60.00 | 32.26 → 54.32 → 54.50 | 35.32 → 18.67 → 18.60 | 151 → 0 → 0 | 3 → 0 → 0 | 0 → 0 → 0 |
+| 10,000 moving transforms | 59.62 → 60.01 → 59.98 | 30.23 → 52.37 → 54.16 | 36.81 → 26.49 → 19.43 | 222 → 1 → 0 | 6 → 0 → 0 | 0 → 0 → 0 |
+| 10,000 updating behaviors | 59.39 → 59.99 → 60.02 | 31.52 → 53.65 → 54.27 | 40.36 → 19.78 → 18.75 | 123 → 0 → 0 | 4 → 0 → 0 | 0 → 0 → 0 |
+| 100 prefab instances of 100 moving objects | 54.92 → 59.94 → 59.98 | 30.09 → 46.66 → 54.01 | 41.51 → 37.73 → 19.78 | 222 → 2 → 0 | 6 → 1 → 0 | 0 → 0 → 0 |
+
+| Workload | Frame p99 (ms) | Input p99 (ms) | Motion and tick p99 (ms) | Admitted samples | Consumed samples | Periodic captures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One moving transform | 29.60 → 18.24 → 18.22 | 29.56 → 17.02 → 16.93 | 0.43 → 0.42 → 0.35 | 1536 → 1876 → 1892 | 1536 → 1876 → 1892 | 12 → 12 → 12 |
+| 10,000 moving transforms | 31.53 → 18.30 → 18.18 | 29.63 → 16.99 → 17.25 | 3.38 → 2.89 → 8.41 | 1311 → 1693 → 1602 | 1311 → 1693 → 1602 | 12 → 12 → 12 |
+| 10,000 updating behaviors | 29.52 → 18.28 → 18.23 | 29.45 → 17.36 → 16.93 | 1.65 → 1.34 → 1.39 | 1392 → 1834 → 1835 | 1392 → 1834 → 1835 | 12 → 12 → 12 |
+| 100 prefab instances of 100 moving objects | 29.78 → 18.53 → 18.12 | 29.57 → 17.50 → 17.20 | 26.58 → 10.78 → 6.16 | 1004 → 1412 → 1412 | 1004 → 1412 → 1412 | 11 → 13 → 12 |
+
+Input p99 measures the time from calling Sample to the corresponding sampled tick, including the wait for that frame. Counts include warmup and the final drain. Input was empty. Counts agree across the connection but do not certify device latency. The existing functional input tests cover control semantics. The final runs restored 10,000 objects each after terminating and replacing the worker. Recovered frames in table order were 1815, 1820, 1817 and 1700. The sampled behavior value was 1817. These were the last confirmed checkpoints, which intentionally trail live state.
+
+### Cause and ownership
+
+- In the original headless movement run, all 222 intervals above 25 ms ended with input. In the worst 36.81 ms interval, motion and tick work took 2.75 ms, receiving took 12.01 ms and a requested 4 ms wait took 21.78 ms. A requested 12 ms idle receive timeout in the sparse run took 35.13 ms. The headless worker lacked the Windows timing scope already present in the desktop worker.
+- The desktop-timing control isolated a second defect. A 13 ms receive timeout returned after 3.48 ms, followed by 5.78 and 26.49 ms frame intervals. A similar prefab pair measured 4.98 and 27.54 ms. Treating a timeout as authority to advance allowed an early tick even with the platform timing request.
+- The Windows runtime platform project now owns the original timing scope. The desktop dispatcher, desktop execution process and headless test or benchmark execution process each request and release their own resolution. The platform project enables unsafe compilation for the existing LibraryImport generator. No handwritten unsafe code was added. No shared library selects a platform. A first design with an extra Windows timer in Core failed platform ownership and XML validation and was removed. The validator is unchanged.
+- PlayClock now checks one monotonic deadline after every interruptible wait. Completed input can use the due frame. Every timed wait requests at least 1 ms, with no spin stage. Pause, deterministic Step, long-stall rebasing, process isolation and recovery frequency are unchanged. The existing worker remains the only owner of live world updates. Other platforms use their existing host timing with the same deadline logic.
+- Most of the prior low in the benchmark came from the missing timing request. The separate control is essential to interpreting the smaller product change. Prefab work varied substantially across runs, so its full gain cannot be attributed to pacing. These short samples neither reproduce nor rule out the older >50 ms spikes. No GC, serialization, display or compositor tuning was attempted.
+
+### Verification
+
+Without instrumentation, `scene-sync 10000 15` handed 10,000 objects to generation 2 at deterministic frame 10. Median local capture was 3.18 ms with 5,949,280 allocated bytes. Median paused worker round trip was 5.32 ms, sparse capture 5.85 ms and hierarchy query 31.88 ms. An earlier diagnostic run overlapped the full format scan and measured 55.54 ms for paused round trips. The reported final benchmark ran separately.
+
+Ran `validate run --base origin/master` using `artifacts/p1-sync/dynamicfinal/results.json` as retained evidence. The final run in `artifacts/p1-sync/deadline` completed with 71 passes, 25 reused checks, 43 not applicable and zero failures. The 15 freshly tested projects produced 479 managed and 92 native-context passing results. One OS contract was not applicable. The runner reused evidence for 24 other test projects and the instruction check. Architecture, both compiled API checks, Windows Editor and Player builds, Editor smoke and workflows passed. Play pause and step, process retirement, input, recovery and hot replacement ran through the existing tests. No large regression fixture was added.
+
+The PR's 43 affected C# sources passed style checks. Across 4,215 files the only findings were existing O-01 and F-05 in unchanged `AssetArtifactStore.cs`. Command-local NU1900 and NU1903 warning allowances kept audit enabled. The restore reported feed access warnings and the existing YamlDotNet 16.3.0 advisory GHSA-r5w3-c3gf-w53h. No package or repository audit policy changed. Other operating systems, remote CI, visual FPS and checks outside the selected closure were not run.
+
+Base `65447e279ab6b5c17cfb406318423ed6d2759d01`. Validation tree `149a9f1708a04987bb24d5139028e4f92bf9039d68424fca23efd2e13741817c`, plan `45b7955184f5fa76424fb88b49bd435a8b27bb443ce6fd45658aa5fe897a48a9`, environment `5c130e9c69b829ca32f5aa49ab95bd20857950e1c0e0aa44ea56ab74d66f5681`. Only this acceptance record was added after validation. The dynamic recovery section below records the earlier implementation through `93c998341`.
+
+## Dynamic Play recovery
+
+Compared the previous #162 head `3d1e83d8c` with the final implementation in Windows x64 Release using .NET SDK 10.0.402. These are isolated simulation measurements, with no renderer, Avalonia, or display timing. Use the same worker, pump hierarchy, poll for input admission, send empty viewport input and sleep 1 ms between polls. Each run contains one parent and 10,000 test objects. The worker moves the last child, moves every child, runs 10,000 ordinary GameBehavior Update methods incrementing a serialized integer, or moves 100 linked prefab roots plus their 99 children each. Temporary timing and recovery probes remain outside the checked-in tests and benchmark.
+
+| Workload | FPS | 1% low FPS | Longest gap (ms) | >50 ms | Capture median (ms) | Capture max (ms) | Checkpoints |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| One moving transform | 59.02 → 60.00 | 21.69 → 31.69 | 66.41 → 31.63 | 8 → 0 | 53.63 → 4.00 | 65.95 → 4.70 | 12 → 12 |
+| 10,000 moving transforms | 49.30 → 59.96 | 2.91 → 31.79 | 623.75 → 32.01 | 10 → 0 | 410.75 → 4.69 | 619.92 → 5.55 | 10 → 12 |
+| 10,000 updating behaviors | 52.85 → 59.76 | 4.42 → 27.90 | 671.52 → 96.40 | 11 → 1 | 240.67 → 10.19 | 670.17 → 12.42 | 11 → 12 |
+| 100 prefab instances of 100 moving objects | 21.79 → 59.74 | 0.47 → 29.35 | 4281.42 → 74.41 | 20 → 1 | 2537.51 → 4.33 | 4237.45 → 5.76 | 5 → 12 |
+
+Measure tick starts over the entire 25 s interval following 8 s of warmup. Count all starts in the window for FPS so a stall at its end still reduces throughput. For 1% low, divide 1,000 by the mean duration in milliseconds of the slowest 1% of complete adjacent intervals rounded up. Count long frames over the same complete intervals. Measure synchronous periodic capture from entry after the sample receipt to return of the asynchronous capture call. Bytes, transport and restore happen separately. The original script fixture exceeded the normal 30 s preparation deadline. The baseline only extended preparation to 150 s for that case. The final code ran all four workloads with the ordinary deadlines. No production limit or sampling interval changed.
+
+The slowest intervals spanning synchronous capture in the final runs were 15.58, 30.71, 30.77 and 30.84 ms in table order. The longest input intervals spanning capture were 46.51, 31.65, 46.58 and 46.55 ms. One script interval and one prefab interval exceeded 50 ms outside that synchronous section. They began around 947 ms and 104 ms after the prior capture began. These runs cannot attribute those two gaps or rule out indirect background cost. A single matched series is evidence for the workloads above, not a frame-time guarantee.
+
+After measurement, drain outstanding work without a Pause capture, retire the active worker and recover the last committed frame into a fresh process. The four restored frames were 1,831, 1,837, 1,833 and 1,590. Checks covered the number of objects, the moving transforms, all 10,000 health values and the linked prefab roots and children. A checkpoint intentionally precedes the last live tick. No capture warnings occurred. The initial capture, ordinary deployment handoff and invalidated layouts can still cost more than periodic reuse.
+
+### Ownership and recovery
+
+- The session keeps an immutable neutral template and layout stamps. Scene owns attachment order, identity checks, object metadata, poses, and behavior and system values. Core owns scalar types, lengths, canonical member offsets, budgets and byte encoding. No frame-job or IPC code has been added to gameplay callbacks.
+- Recheck the structure, hierarchy, stable IDs and converter generation before projecting a frame. Freeze current ordinary fixed-width serialized scalar properties, including unversioned getters. Transform-only objects can retain unchanged values. A stationary scene avoids allocating a second array of per-object state. Missing types, unsuitable members or converters, and changed layouts use full capture. This is still a scan without a per-frame dirty-tracking requirement.
+- Preserve instance values and links for the same deployment. Request ordinary scene data when changing deployments so prefab overrides are recomputed against source assets. Validate the request and response scope. Suspended scene construction defers callback index reconstruction until lifecycle dispatch becomes legal.
+- Freeze simulation, animation, scene state and held input together. Only detached values enter background encoding. One periodic recovery at a time obtains a Core Jobs thread lease, releases it after completion, and transfers the checkpoint over a dedicated authenticated pipe and generation-specific delta journal. This keeps control-pipe completions schedulable in the single-quota child. Startup, Pause, Step and handoff still have explicit barriers. Cancellation drains the outstanding capture.
+- The running checkpoint is committed only after its receipt and captured frame agree. Keep the 120-frame trigger, deterministic stepping, bounded transfers and isolated owner. A retired process restores the last complete checkpoint, not necessarily its final tick.
+
+The uninstrumented Release benchmark `scene-sync 10000 15` restored all 10,000 objects into generation 2 at deterministic frame 10. Against the preceding 15-sample series, renaming one child per capture improved from 33.36 to 8.38 ms. Local static capture increased from 2.53 to 3.76 ms, with 5,949,280 bytes allocated per capture versus 5,949,664 before, and paused round trip increased from 4.92 to 7.68 ms. These are synchronous medians across separate runs. The workload includes encoding. No uniform improvement is claimed.
+
+### Verification against master
+
+Windows x64, SDK 10.0.402. Ran `validate run --base origin/master` with `artifacts/p1-sync/live/results.json` as retained evidence. The final run in `artifacts/p1-sync/dynamicfinal` exited 0. It recorded 92 passed checks, one reused instruction check, and 43 not applicable. Architecture, compiled API, Editor smoke and workflow checks passed. The runner recorded 1,484 managed and 92 native-context passing test results across 39 projects. Host reconciliation counted 1,575 required cases and one OS-specific contract marked not applicable. The existing small scene test compares bytes frozen before further changes to a full capture and verifies the budget refusal boundary. The isolated tests also cover paused input, a running checkpoint, deterministic stepping, reload and process retirement.
+
+The 41 C# files changed from master passed the style check. The previous repository-wide scan reported O-01 and F-05 in unchanged `AssetArtifactStore.cs`. The first validation was interrupted during managed clean to remove avoidable static-scene allocations. The replacement run used the final inputs. Command-local NU1900 and NU1903 warning allowances kept audit enabled. Restore reported feed access warnings and the existing YamlDotNet 16.3.0 advisory GHSA-r5w3-c3gf-w53h. No dependency, audit policy, production timeout, or project file changed in this follow-up. Other operating systems, remote CI, visual FPS and owners outside the affected scope were not checked.
+
+Base `65447e279ab6b5c17cfb406318423ed6d2759d01`. Validation tree `1609585ba67d71dc353e3b22e01f9bdebd1b851fadd5231c3b7de2c60e97a34f`, plan `2ae2900d7c168497d4b6b97d1483f68cdffa1957f5ffcf430dd309620828a08e`, environment `5c130e9c69b829ca32f5aa49ab95bd20857950e1c0e0aa44ea56ab74d66f5681`. Only the acceptance record was added after this run. The live timing below describes the earlier `3d1e83d8c` implementation.
+
+## Live Play checkpoint timing
+
+On Windows x64 with .NET SDK 10.0.402, compare `d5ce0ff99` and the revised worker in sequential Release runs. Use the same scene as the paused benchmark below with one parent and 9,999 children. Resume an isolated worker, pump hierarchy, poll, send empty input when admitted, and sleep 1 ms between polls. The worker advances on its own Play clock. Record monotonic timestamps in memory at simulation entry, input consumption and the synchronous part of periodic capture, then dump after sampling. Temporary timing probes were removed before validation. Each run had 8 seconds of warmup and 45 seconds of measurement. Both measured windows had 22 checkpoints. This measures simulation and input in an unchanged hierarchy without a renderer or Avalonia. It cannot establish display FPS or performance under sustained script mutations.
+
+| Measured quantity | Previous | Revised |
+| --- | ---: | ---: |
+| Worker simulation intervals | 2,659 | 2,675 |
+| Simulation FPS | 59.12 | 59.45 |
+| Simulation 1% low FPS | 26.16 | 29.57 |
+| Game-thread capture median | 15.15 ms | 1.65 ms |
+| Game-thread capture maximum | 67.93 ms | 2.31 ms |
+| Longest simulation interval spanning a checkpoint | 68.50 ms | 21.60 ms |
+| Intervals over 33.33 ms spanning a checkpoint | 6 | 0 |
+| All intervals over 33.33 ms | 10 | 12 |
+| All intervals over 50 ms | 5 | 0 |
+| Longest simulation interval | 68.50 ms | 43.54 ms |
+| Median interval between consumed input samples spanning a checkpoint | 40.76 ms | 21.55 ms |
+| Longest interval between consumed input samples spanning a checkpoint | 90.27 ms | 38.76 ms |
+| Return from Resume to first tick, before warmup | 189.33 ms | 635.36 ms |
+
+FPS is the reciprocal of mean interval duration. The 1% low uses the reciprocal of the mean of the slowest 1% of intervals rounded up. The prior capture's median live graph walk cost 11.55 ms and encoding cost 1.87 ms. Its first capture during warmup occupied 600.38 ms. The new generation pays for the initial capture before starting its clock. Including warmup, the longest post-start simulation interval went from 600.48 ms to 174.65 ms. The longest revised periodic capture after the clock started took 9.14 ms. No root cause was assigned to other long intervals. These are observations from one matched pair and do not imply a frame-time guarantee.
+
+The uninstrumented `scene-sync 10000 15` probe restored all 10,000 objects in generation 2 at frame 10. A paused round trip fell from 41.51 to 4.92 ms and local unchanged capture from 15.20 to 2.53 ms. Renaming one child on every local capture was slower in the short series, rising from 11.77 to 33.36 ms. The last 15 samples of a separate 60-sample run measured 12.80 ms. This local phase includes synchronous encoding. A change still requires per-object validation. No general incremental scene database or new sampling policy was introduced.
+
+### Capture and recovery
+
+- Validate the scene structure, persistent identities, hierarchy, systems, object metadata and transform revisions on the owning thread. Only reuse an unchanged root with a complete Core capture key. Missing scripts, prefabs and uncertified properties keep their ordinary serialization path.
+- Freeze one frame's neutral scene graph, simulation, animation and held input together. Use Core Jobs for encoding. A periodic sample sends the ordinary frame receipt first. Recovery uses a second authenticated pipe and an independent delta journal per generation, with at most one outstanding recovery. Normal input can continue while the transfer completes.
+- Commit only complete responses matching the sampled frame. Preserve the explicit Pause, Step and generation handoff barriers, existing capture limits and the 120-frame trigger. The first capture is queued before the new clock starts. On shutdown cancel and join the pending transfer. A declined capture does not publish a partial checkpoint.
+
+### Verification against master
+
+Windows x64 `validate run --base origin/master` completed with 67 passed checks, one reused instruction check and 55 not applicable. Architecture, compiled API, Editor smoke and workflow checks passed. The runner recorded 986 managed and 72 native-context passing test results across 27 projects. Host reconciliation counted 1,057 required cases and one OS-specific contract marked not applicable. Existing cases now cover encoding a frozen scene after mutation, recovering paused input and recovering the exact running checkpoint after a subsequent sample and process retirement.
+
+All 29 affected C# files passed the style check. The earlier repository-wide scan found O-01 and F-05 in unchanged `AssetArtifactStore.cs`. Validation kept audit enabled and treated NU1900 and NU1903 as warnings only in the command environment. NuGet reported the existing YamlDotNet 16.3.0 advisory GHSA-r5w3-c3gf-w53h. No package or build policy changed. Other operating systems, remote CI, manual GUI FPS and work outside the affected closure were not checked.
+
+Local input tree `9e9af1772b4dad777f2b5f6bba99232e40e11a58079ccd7b01e4484fd51c001b`, plan `19716004ce6f1c96166f5d6486b2c6ea570ae317981c4750d3c8cc6184386694`, before this acceptance record. Local evidence includes `artifacts/p1-sync/live/results.json`, `artifacts/p1-live/checkpoints.csv` and the `before` and `final` timestamp logs in `artifacts/p1-live`.
+
+## Large Play scene synchronization
+
+Windows x64, .NET SDK 10.0.402, Release. Two sequential runs of `Inno.Benchmark.Scripting scene-sync 10000 15` used one parent and 9,999 children, two warmups per phase and 15 observations per phase. The baseline was `64241d669` with the same benchmark sources. Its production tree matches the merge of #161 on master (`65447e279`). Both runs used the actual worker connection and a second compilation. The process exited with a projection budget error on the baseline at handoff, after completing the measurements. The new worker published generation 2 with all 10,000 objects at deterministic frame 10.
+
+| Median measurement | Baseline | Revised |
+| --- | ---: | ---: |
+| Read all child sibling indices | 54.1449 ms | 0.6932 ms |
+| Capture unchanged Play scene locally | 553.4501 ms | 15.1975 ms |
+| Allocated on capture thread | 125,782,192 bytes | 6,913,768 bytes |
+| Capture after renaming one child | 508.5541 ms | 11.7744 ms |
+| Checkpoint round trip to paused isolated worker | 501.8098 ms | 41.5104 ms |
+| Successful measured hierarchy requests | 0/15 | 15/15 |
+
+A rejected hierarchy has no successful latency to compare. After baseline acquisition the new repeated read took a median 30.7893 ms with no structural changes. The sparse phase ran later, so its timing cannot establish that mutation costs less than an unchanged capture. The measurements cover synchronization, not rendering, UI presentation, Play FPS or sustained churn. The revised checkpoint round trip can still exceed 16.67 ms.
+
+The child index is valid up to the first affected slot. Reads fill the invalidated suffix on demand. Play retains one set of neutral Core snapshots for validated reuse and still returns detached bytes. Snapshot failures cannot publish a partial set or advance the transport journal. The hierarchy now uses the same 256 KiB chunk transport as scene payloads above a single 4 MiB frame, with a 16 MiB aggregate hierarchy ceiling. Limits remain 16,384 objects, 32,768 members, 256 scenes and 64 MiB of encoded scene data. A rejection reports the reason without retiring the active worker. A refused periodic checkpoint is retried on the normal cadence or an explicit change. The existing candidate rollback and generation checks stay in place.
+
+### Local verification
+
+Windows x64 `validate run --base origin/master` completed with 60 passed checks, one reused instruction check and 57 marked not applicable. Architecture and compiled API checks passed. All 986 managed and 63 native-context test cases passed across 26 projects, including 13 Editor interactive cases. Two new regression cases exercise snapshot immutability after a budget failure and resynchronization on the same channel. Existing tests also cover reparenting and oversized replacement rollback.
+
+The 21 changed C# files passed style checks. The separate 4,210-file scan reported two existing findings in unchanged `AssetArtifactStore.cs` (O-01 and F-05). This run kept audit enabled and treated NU1900 and NU1903 as warnings in the command environment only. NuGet reported a pre-existing YamlDotNet 16.3.0 advisory (GHSA-r5w3-c3gf-w53h). No dependency or repository build policy changed.
+
+Other platforms, remote CI, checks outside the affected dependency closure and manual GUI frame-rate measurements were not run.
+
+Validation input tree `2c4a0918968418f9cc8c9a2740b998f7f395d5852d5c3d9afa2e37b46f857ad8`, plan `761403fb091cc7352e619106a0bfa9ecaa7874d7b5e0192244cc52d5234d4393`. Probe SHA-256 `895807968AD586DB59C042C29FAEA7563788984A95E53CC69F8BF01A0B4F3275`. Local evidence is under `artifacts/p1-sync/` in `review/results.json`, `before-matched.log` and `after-matched.log`.
+
 ## Follow-up on frame delivery and discovery
 
 A separate instrumented run tied 323.54 ms of a 325.19 ms Editor update to the one-minute artifact inventory. It starts relative to project initialization, so it can interrupt Play well before a minute of gameplay. In the matched baseline, one worker publication waited 120.99 ms on the pipe. The old consumer also waited a median 9.60 ms after receiving an offer before starting a transfer.

@@ -16,8 +16,6 @@ internal sealed record ScriptExecutionHierarchyDelta(
     ImmutableArray<Guid> sceneOrder,
     ImmutableArray<ScriptExecutionHierarchyDelta.SceneChange> scenes
 ) {
-    internal byte[] Encode() => JsonSerializer.SerializeToUtf8Bytes(this, SceneEditJsonContext.Default.ScriptExecutionHierarchyDelta);
-
     internal static ScriptExecutionHierarchyDelta Create(
         ScriptExecutionHierarchy baseline,
         ScriptExecutionHierarchy current
