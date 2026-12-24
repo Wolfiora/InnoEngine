@@ -684,7 +684,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             m_fixture,
             runtime,
             () => scripting.state == EditorScriptCompilationState.Ready && scripting.lastCompilation is not null,
-            () => scripting.progress.status
+            () => scripting.progress.status,
+            timeoutMilliseconds: 60_000,
+            progress: () => scripting.progress.fraction
         );
         ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         Assert.True(initial.success, FormatDiagnostics(initial));
