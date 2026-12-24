@@ -805,18 +805,29 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     case ScriptExecutionOperation.Pause:
                         running = false;
                         break;
+                    case ScriptExecutionOperation.PreviewProperties when !running:
                     case ScriptExecutionOperation.Present when !running:
                         requestedViewports = viewports;
                         PrepareRendering(present: true);
                         rendering?.NavigateScene(sceneNavigation);
-                        presentedViewports = rendering?.RefreshPaused(
-                            world,
-                            ReadFrame(),
-                            requestedViewports,
-                            presentedViewports,
-                            out presentationPending
-                        ) ?? default;
+                        if (operation == ScriptExecutionOperation.PreviewProperties)
+                        {
+                            sceneEdits.PreviewProperties(sample.Span, Present);
+                        }
+                        else
+                        {
+                            Present();
+                        }
                         break;
+
+                        void Present()
+                            => presentedViewports = rendering?.RefreshPaused(
+                                world,
+                                ReadFrame(),
+                                requestedViewports,
+                                presentedViewports,
+                                out presentationPending
+                            ) ?? default;
                     case ScriptExecutionOperation.Step when !running:
                         requestedViewports = viewports;
                         for (int index = 0; index < frames; index++)

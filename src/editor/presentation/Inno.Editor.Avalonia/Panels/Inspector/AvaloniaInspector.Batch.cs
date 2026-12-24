@@ -3,10 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Controls;
 using Inno.Editor.Annotations;
-using Inno.Editor.Core;
 using Inno.Editor.Inspection;
-using Inno.Editor.Interactions;
-using Inno.Editor.PlayMode;
 using Inno.Editor.Scene;
 
 using SceneTransform = Inno.Scene.Components.Transform;
@@ -30,7 +27,7 @@ internal sealed partial class AvaloniaInspector
             return;
         }
 
-        AddBatchPropertyRows(header, selection, isTransform: false);
+        AddPropertyRows(header, selection, isTransform: false);
         if (selection[0].kind != SceneObjectKind.Object)
         {
             return;
@@ -52,64 +49,15 @@ internal sealed partial class AvaloniaInspector
             }
             var section = new StackPanel { Classes = { "inspector-fields" } };
             bool isTransform = peers[0].typeName == typeof(SceneTransform).FullName;
-            AddBatchPropertyRows(section, peers, isTransform);
-            if (section.Children.Count != 0)
+            bool collapsed = m_collapsedInspectorSections.Contains(peers[0].reference);
+            if (!collapsed)
+            {
+                AddPropertyRows(section, peers, isTransform);
+            }
+            if (collapsed || section.Children.Count != 0)
             {
                 m_inspectorProperties.Children.Add(CreateInspectorSection(peers[0], section));
             }
-        }
-    }
-
-    private void AddBatchPropertyRows(
-        StackPanel rows,
-        SceneObjectSnapshot[] selection,
-        bool isTransform
-    ) {
-        EditorObjectReference[] targets = selection.Select(item => item.reference).ToArray();
-        var properties = new List<Dictionary<string, ScenePropertySnapshot>>(targets.Length);
-        foreach (EditorObjectReference target in targets)
-        {
-            properties.Add(
-                CaptureInspectorProperties(target)
-                    .Where(property => property.inspection.isVisible)
-                    .ToDictionary(property => property.inspection.name, StringComparer.Ordinal)
-            );
-        }
-        bool editable = selection.All(item => item.isEditable);
-        IEnumerable<ScenePropertySnapshot> common = properties[0].Values;
-        if (isTransform)
-        {
-            common = common.OrderBy(property => TransformOrder(property.inspection.name));
-        }
-        Type? ownerType = ResolveSceneInspectorType(targets[0]);
-        foreach (ScenePropertySnapshot property in common)
-        {
-            string name = property.inspection.name;
-            if ((selection[0].kind is SceneObjectKind.Scene or SceneObjectKind.Object
-                 && name.Equals("name", StringComparison.OrdinalIgnoreCase))
-                || properties.Skip(1).Any(set => !set.ContainsKey(name))
-            ) {
-                continue;
-            }
-            ScenePropertySnapshot[] peers = properties.Skip(1).Select(set => set[name]).ToArray();
-            string? contract = property.contracts.FirstOrDefault()?.contract;
-            if (contract is not null
-                && peers.Any(peer => peer.contracts.Count != 0 && peer.contracts[0].contract != contract)
-            ) {
-                continue;
-            }
-            bool rotation = isTransform && name == "localRotation";
-            string title = InspectorPropertyTitle(property, ownerType, isTransform, batch: true);
-            Control field = CreatePropertyField(
-                targets,
-                property,
-                title,
-                rotation,
-                (property.requiresPausedPlay ? m_context.modules.Get<IEditorPlayMode>().isPaused : editable)
-                && peers.All(peer => !peer.inspection.isReadOnly && peer.requiresPausedPlay == property.requiresPausedPlay),
-                peers
-            );
-            rows.Children.Add(CreateInspectorPropertyRow(property, title, field));
         }
     }
 

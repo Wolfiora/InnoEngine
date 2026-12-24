@@ -117,6 +117,30 @@ public class EditorActionContext
     public CancellationToken cancellationToken { get; }
 
     /// <summary>
+    /// Stages the current continuous action for replay as a single independent request on commit.
+    /// </summary>
+    /// <param name="key">
+    /// Stable identity of the property set within this action and its ordered targets.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Canceled on commit, rollback or retirement. Use only to scope temporary presentation.
+    /// </param>
+    /// <returns>
+    /// False outside the executing gesture, after a mutation, or if its preview identity has changed.
+    /// </returns>
+    /// <remarks>
+    /// Call during execution only. Preview updates must leave the authoritative state unchanged.
+    /// The last successful request runs again with an empty operation identity and normal history admission.
+    /// </remarks>
+    public bool TryStagePreview(
+        string key,
+        out CancellationToken cancellationToken
+    ) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return interactions.TryStagePreview(operationID, key, out cancellationToken);
+    }
+
+    /// <summary>
     /// Gets the optional action argument.
     /// </summary>
     internal object? argument { get; }

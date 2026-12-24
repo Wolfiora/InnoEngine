@@ -144,18 +144,6 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
     }
 
-    internal void UpdatePropertyProjection(SceneQueries? queries)
-    {
-        if (queries?.playPropertyVersion is null || !IsInspectorVisible() || m_propertyProjectionTargets.Count == 0)
-        {
-            m_propertyProjection?.Dispose();
-            m_propertyProjection = null;
-            return;
-        }
-        m_propertyProjection ??= queries.TrackPropertyProjection();
-        m_propertyProjection.SetTargets(m_propertyProjectionTargets);
-    }
-
     internal void ResetSelectionLock()
     {
         m_selectionLock.Unlock();
@@ -210,7 +198,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     ) {
         if (TryRefreshShader(selected, count))
         {
-            m_propertyProjectionTargets.Clear();
+            ClearPropertyProjectionTargets();
             return;
         }
         if (m_inspectorProperties.Children.Contains(m_shaderInspector))
@@ -220,21 +208,21 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (TryRefreshAnimation(selected) || TryRefreshAnimationAsset(selected, count))
         {
-            m_propertyProjectionTargets.Clear();
+            ClearPropertyProjectionTargets();
             return;
         }
         if (TryRefreshModule(selected) || TryRefreshAssetChild(selected, count)
             || TryRefreshDataAsset(selected, count) || TryRefreshAssetSelection(selected, count)
         ) {
-            m_propertyProjectionTargets.Clear();
+            ClearPropertyProjectionTargets();
             return;
         }
         if (count == 1 && sceneSelection.Length == 0 && selected is not null
             && m_interactions.TryGetModule(out AssetFallbackInspection? fallback)
             && fallback is not null
         ) {
-            m_propertyProjectionTargets.Clear();
-            FinishInspectorEdit();
+            ClearPropertyProjectionTargets();
+            FinishInspectorEdit(cancel: true);
             ClearPropertyDrawers();
             m_inspectorSelection = [];
             m_typeIcons.Clear();
@@ -257,9 +245,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             return;
         }
-        m_propertyProjectionTargets.Clear();
+        ClearPropertyProjectionTargets();
         m_colorFlyout?.Hide();
-        FinishInspectorEdit();
+        FinishInspectorEdit(cancel: !sameSelection || m_inspectorGeneration != generation);
         ClearPropertyDrawers();
 
         (EditorObjectReference target, string property, string axis)? focus = null;
@@ -333,7 +321,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             return;
         }
         var rows = new StackPanel { Classes = { "inspector-fields" } };
-        AddPropertyRows(rows, target, isTransform: false);
+        AddPropertyRows(rows, [target], isTransform: false);
         AddAuthoringCommands(rows, target);
         if (rows.Children.Count != 0)
         {
@@ -498,21 +486,25 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         foreach (SceneObjectSnapshot item in sections)
         {
             var rows = new StackPanel { Classes = { "inspector-fields" } };
+            if (m_collapsedInspectorSections.Contains(item.reference))
+            {
+                m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
+                continue;
+            }
             if (item.isMissing)
             {
                 rows.Children.Add(new TextBlock { Text = "Missing type", TextWrapping = TextWrapping.Wrap });
             }
             else
             {
-                bool expanded = !m_collapsedInspectorSections.Contains(item.reference);
                 bool isTransform = item.typeName == typeof(SceneTransform).FullName;
-                if (expanded && CreateSceneInspector(item, isTransform) is { } custom)
+                if (CreateSceneInspector(item, isTransform) is { } custom)
                 {
                     rows.Children.Add(custom);
                 }
                 else
                 {
-                    AddPropertyRows(rows, item, isTransform, allowDrawers: expanded);
+                    AddPropertyRows(rows, [item], isTransform);
                 }
             }
             if (!rows.Children.Any(static child => child is AvaloniaAssetEditor))
@@ -713,94 +705,27 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         };
     }
 
-    private void AddPropertyRows(
-        StackPanel rows,
-        SceneObjectSnapshot target,
-        bool isTransform,
-        bool allowDrawers = true
-    ) {
-        IEnumerable<ScenePropertySnapshot> properties = CaptureInspectorProperties(target.reference);
-        if (m_interactions.TryGetModule(out SceneQueries? queries))
-        {
-            string? status = queries!.GetPropertyProjectionState(target.reference) switch
-            {
-                ScenePropertyProjectionState.Pending or ScenePropertyProjectionState.NotRequested => "Waiting for Play properties…",
-                ScenePropertyProjectionState.Unavailable => "Play properties unavailable.",
-                ScenePropertyProjectionState.Retired => "This Play target has retired.",
-                _ => null
-            };
-            if (status is not null)
-            {
-                rows.Children.Add(new TextBlock { Text = status });
-            }
-        }
-        Type? ownerType = ResolveSceneInspectorType(target);
-        if (isTransform)
-        {
-            properties = properties.OrderBy(property => TransformOrder(property.inspection.name));
-        }
-        StackPanel group = rows;
-        foreach (ScenePropertySnapshot property in properties)
-        {
-            string name = property.inspection.name;
-            if (!IsInspectorPropertyVisible(target, property))
-            {
-                continue;
-            }
-
-            string title = InspectorPropertyTitle(property, ownerType, isTransform);
-            if (ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member)
-            {
-                foreach (HeaderAttribute header in m_inspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
-                {
-                    var body = new StackPanel { Classes = { "inspector-group-fields" } };
-                    (EditorObjectReference, string, string) key = (target.reference, name, header.title);
-                    rows.Children.Add(
-                        AvaloniaInspectorControls.CreateInspectorSection(
-                            header.title,
-                            body,
-                            header.description,
-                            !m_collapsedPropertyGroups.Contains(key),
-                            expanded =>
-                            {
-                                if (expanded)
-                                {
-                                    _ = m_collapsedPropertyGroups.Remove(key);
-                                }
-                                else
-                                {
-                                    _ = m_collapsedPropertyGroups.Add(key);
-                                }
-                            },
-                            fullWidth: false
-                        )
-                    );
-                    group = body;
-                }
-            }
-            group.Children.Add(CreateScenePropertyRow(target, property, title, isTransform, allowDrawers ? ownerType : null));
-        }
-    }
-
     private Control CreateScenePropertyRow(
         SceneObjectSnapshot target,
         ScenePropertySnapshot property,
         string title,
         bool isTransform,
-        Type? drawerType
+        Type? drawerType,
+        PropertyField? binding = null
     ) {
         bool CanEdit() => property.requiresPausedPlay ? m_context.modules.Get<IEditorPlayMode>().isPaused : target.isEditable;
         if (drawerType is not null && CreateInspectorDrawer(target, property, title, drawerType, CanEdit) is { } drawer)
         {
             return drawer;
         }
-        bool canEdit = CanEdit();
+        bool canEdit = CanEdit() && (binding?.editable ?? true);
         Control field = CreatePropertyField(
-            [target.reference],
+            binding?.targets ?? [target.reference],
             property,
             title,
             isTransform && property.inspection.name == "localRotation",
-            canEdit
+            canEdit,
+            binding
         );
         if (property.requiresPausedPlay && property.json is not null)
         {
@@ -831,24 +756,35 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Type drawerType,
         Func<bool> canSubmit
     ) {
-        if (!canSubmit() || property.inspection.isReadOnly || m_inspectorGeneration == Guid.Empty
-            || property.json is not { } json
-        ) {
+        if (m_inspectorGeneration == Guid.Empty || property.json is not { } json)
+        {
             return null;
         }
         var inspectorTarget = new EditorInspectorTarget(reference: target.reference);
         Func<bool> targetIsCurrent = TrackInspectorTarget(inspectorTarget);
-        bool IsCurrent() => IsInspectorVisible() && targetIsCurrent() && canSubmit();
-        return CreateRegisteredField(
+        bool IsCurrent() => IsInspectorVisible() && targetIsCurrent();
+        bool CanWrite() => !property.inspection.isReadOnly && canSubmit() && IsCurrent();
+        Control? drawer = CreateRegisteredField(
             drawerType,
             inspectorTarget,
             property.inspection.name,
             json,
-            value => _ = ApplyPropertyEdit(null, [target.reference], property, value, isCurrent: IsCurrent),
+            value =>
+            {
+                if (CanWrite())
+                {
+                    ApplyPropertyEdit(null, [target.reference], property, value, isCurrent: CanWrite);
+                }
+            },
             title,
             property.inspection.tooltip,
             IsCurrent
         );
+        if (drawer is not null)
+        {
+            drawer.IsEnabled = CanWrite();
+        }
+        return drawer;
     }
 
     private bool IsInspectorVisible()

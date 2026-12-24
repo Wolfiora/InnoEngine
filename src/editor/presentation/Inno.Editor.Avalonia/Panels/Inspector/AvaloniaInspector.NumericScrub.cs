@@ -16,6 +16,8 @@ internal sealed partial class AvaloniaInspector
         /// <inheritdoc/>
         protected override Type StyleKeyOverride => typeof(TextBox);
 
+        internal bool isScrubbing { get; private set; }
+
         internal Action<bool>? finishScrub { get; set; }
 
         internal void ConfigureLabel(TextBlock label)
@@ -48,10 +50,15 @@ internal sealed partial class AvaloniaInspector
                     string? next = value == initial ? initialText : value.ToString("G29", CultureInfo.InvariantCulture);
                     if (!string.Equals(Text, next, StringComparison.Ordinal))
                     {
+                        isScrubbing = true;
                         Text = next;
                     }
                 },
-                cancel => finishScrub?.Invoke(cancel)
+                cancel =>
+                {
+                    finishScrub?.Invoke(cancel);
+                    isScrubbing = false;
+                }
             );
         }
     }

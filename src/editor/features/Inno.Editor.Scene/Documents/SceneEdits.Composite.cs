@@ -114,8 +114,9 @@ public sealed partial class SceneEdits
 
     internal SceneEditResult? CheckPropertyAssignmentSet(
         IReadOnlyList<SceneObjectSnapshot> targets,
-        IReadOnlyList<ScenePropertyAssignment>? assignments
-    ) => PreparePropertyAssignmentSet(targets, assignments, out _, out _);
+        IReadOnlyList<ScenePropertyAssignment>? assignments,
+        bool preview = false
+    ) => PreparePropertyAssignmentSet(targets, assignments, out _, out _, preview);
 
     internal ValueTask<SceneEditResult> SetPropertiesAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
@@ -316,7 +317,8 @@ public sealed partial class SceneEdits
         IReadOnlyList<SceneObjectSnapshot> targets,
         IReadOnlyList<ScenePropertyAssignment>? assignments,
         out PlaySceneHierarchy? remote,
-        out ImmutableArray<ScriptExecutionScenePropertyEdit> properties
+        out ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
+        bool preview = false
     ) {
         remote = null;
         properties = default;
@@ -335,7 +337,8 @@ public sealed partial class SceneEdits
         remote = PlayOwnerFor(targets[0].reference);
         if (remote is not null)
         {
-            return PreparePlayProperties(remote, targets.Select(static target => target.reference).ToArray(), assignments, out properties);
+            EditorObjectReference[] references = targets.Select(static target => target.reference).ToArray();
+            return PreparePlayProperties(remote, references, assignments, out properties, preview);
         }
         if (assignments.Any(static item => item.targetID.HasValue))
         {

@@ -17,7 +17,13 @@ internal sealed class SetScenePropertyAction(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, ScenePropertyAssignment> context)
         => context.targets.All(static target => target is EditorObjectReference)
-           ? Availability(edits.CheckPropertyAssignments(context.targets.Cast<EditorObjectReference>().ToArray(), context.argument))
+           ? Availability(
+               edits.CheckPropertyAssignments(
+                   context.targets.Cast<EditorObjectReference>().ToArray(),
+                   context.argument,
+                   context.operationID != Guid.Empty
+               )
+           )
            : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "A property target has retired.");
 
     /// <inheritdoc/>
@@ -29,6 +35,7 @@ internal sealed class SetScenePropertyAction(
         }
         string? mergeKey = context.operationID == Guid.Empty ? null : "gesture:" + context.operationID.ToString("N");
         EditorObjectReference[] targets = context.targets.Cast<EditorObjectReference>().ToArray();
-        return Complete(edits.SetPropertyAsync(targets, context.argument, mergeKey, context.cancellationToken), targets);
+        return edits.PreviewProperties(context, targets, [context.argument])
+               ?? Complete(edits.SetPropertyAsync(targets, context.argument, mergeKey, context.cancellationToken), targets);
     }
 }

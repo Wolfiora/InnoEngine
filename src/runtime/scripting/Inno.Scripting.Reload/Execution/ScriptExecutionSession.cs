@@ -32,6 +32,8 @@ public sealed class ScriptExecutionSession : IDisposable
     private bool m_disposed;
     private bool m_running;
     private Task<ScriptExecutionReceipt>? m_sample;
+    private bool m_presenting;
+    private (byte[] payload, CancellationToken lifetime)? m_preview;
     private (ScriptExecutionIdentity identity, long frame, ulong editVersion, ScriptExecutionViewports viewports)? m_pausedPresentation;
     private int m_refreshes;
     private bool m_frozen;
@@ -42,7 +44,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private ScriptExecutionArtifacts? m_deployment;
     private Task<ScriptExecutionSceneSet?>? m_backgroundCapture;
     private bool m_initialCapture;
-    private (Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> completion, bool mutation)? m_sceneEdit;
+    private (Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> completion, bool mutation, bool properties)? m_sceneEdit;
     private Task<ScriptExecutionHierarchy?>? m_hierarchyRead;
     private Task? m_sceneRead;
     private ScriptExecutionHierarchy? m_hierarchy;
@@ -122,7 +124,7 @@ public sealed class ScriptExecutionSession : IDisposable
            && !m_running
            && !m_sceneAdmissionClosed
            && m_sceneEdit is null
-           && m_sample is not { IsCompleted: false }
+           && (m_presenting || m_sample is not { IsCompleted: false })
            && m_backgroundCapture is not { IsCompleted: false };
 
     /// <summary>
@@ -406,6 +408,7 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             StartClock();
         }
+        ClearPreview();
         m_running = true;
     }
 
@@ -481,6 +484,42 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     /// <summary>
+    /// Replaces the pending property preview for the paused worker. Only the latest sample reaches the next presentation.
+    /// </summary>
+    /// <param name="identity">
+    /// The generation that owns the projected targets.
+    /// </param>
+    /// <param name="request">
+    /// Bounded property replacements with their observed values.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// The editing operation's lifetime. Cancellation restores normal presentation.
+    /// </param>
+    /// <returns>
+    /// Whether the active generation accepted the sample for presentation.
+    /// </returns>
+    public bool TryPreviewProperties(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneEdit request,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(request);
+        if (m_active != identity || !canSubmitSceneEdit || cancellationToken.IsCancellationRequested || !cancellationToken.CanBeCanceled
+            || request.operation != ScriptExecutionSceneEditOperation.SetProperties || !request.revisions.IsEmpty
+        ) {
+            return false;
+        }
+        byte[] payload = request.Encode();
+        if (payload.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT)
+        {
+            return false;
+        }
+        m_preview = (payload, cancellationToken);
+        m_pausedPresentation = null;
+        return true;
+    }
+
+    /// <summary>
     /// Polls the paused presentation and submits a render only when its inputs change.
     /// </summary>
     /// <param name="viewports">
@@ -497,7 +536,7 @@ public sealed class ScriptExecutionSession : IDisposable
         ScriptExecutionSceneNavigation sceneNavigation = default
     ) {
         if (m_running || m_frozen || m_sceneAdmissionClosed || m_active is not { } identity
-            || HasPendingSceneExchange() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
+            || HasPendingSceneMutationOrHierarchy() || m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false }
         ) {
             return false;
         }
@@ -513,6 +552,10 @@ public sealed class ScriptExecutionSession : IDisposable
             sceneEditVersion,
             viewports
         );
+        if (m_preview is { lifetime.IsCancellationRequested: true })
+        {
+            ClearPreview();
+        }
         if (m_pausedPresentation == state && sceneNavigation == default)
         {
             return false;
@@ -522,9 +565,11 @@ public sealed class ScriptExecutionSession : IDisposable
             return false;
         }
         m_pausedPresentation = state;
+        m_presenting = true;
         m_sample = m_supervisor.ControlAsync(
             identity,
-            ScriptExecutionOperation.Present,
+            m_preview is null ? ScriptExecutionOperation.Present : ScriptExecutionOperation.PreviewProperties,
+            input: m_preview?.payload ?? Array.Empty<byte>(),
             viewports: viewports,
             sceneNavigation: sceneNavigation
         );
@@ -556,6 +601,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         DrainSceneExchanges();
         CompleteSample();
+        ClearPreview();
         long expected = checked(acknowledgedFrame + frames);
         ScriptExecutionReceipt receipt = m_supervisor.ControlAsync(
             RequireActive(),
@@ -600,6 +646,7 @@ public sealed class ScriptExecutionSession : IDisposable
         ) {
             return false;
         }
+        ClearPreview();
         m_sample = m_supervisor.ControlAsync(identity, ScriptExecutionOperation.Step, frames, input(), viewports);
         m_checkpointDirty = true;
         return true;
@@ -766,7 +813,7 @@ public sealed class ScriptExecutionSession : IDisposable
         if (cancellationToken.IsCancellationRequested
             || HasPendingSceneMutationOrHierarchy()
             || m_sceneAdmissionClosed
-            || m_sample is { IsCompleted: false }
+            || !m_presenting && m_sample is { IsCompleted: false }
             || m_backgroundCapture is { IsCompleted: false }
             || !lookup && !canSubmitSceneEdit
         ) {
@@ -783,7 +830,7 @@ public sealed class ScriptExecutionSession : IDisposable
             request,
             cancellationToken
         ).AsTask();
-        m_sceneEdit = (admitted, !lookup);
+        m_sceneEdit = (admitted, !lookup, request.operation == ScriptExecutionSceneEditOperation.SetProperties);
         return ReadReceiptAsync(admitted);
 
         static async ValueTask<ScriptExecutionSceneEditReceipt> ReadReceiptAsync(
@@ -875,6 +922,7 @@ public sealed class ScriptExecutionSession : IDisposable
         // Play can submit a sample before every inspection pump. Queue one exact-target
         // read behind it on the supervisor's serialized channel instead of waiting for an idle frame.
         if (m_active != identity || m_sceneAdmissionClosed || HasPendingSceneExchange()
+            || m_preview is { lifetime.IsCancellationRequested: false }
             || m_hierarchyDirty || m_backgroundCapture is { IsCompleted: false }
         ) {
             return null;
@@ -990,6 +1038,7 @@ public sealed class ScriptExecutionSession : IDisposable
         m_deployment?.Dispose();
         m_deployment = null;
         m_committed = null;
+        ClearPreview();
         m_active = null;
         ResetHierarchy();
         m_disposed = true;
@@ -1159,6 +1208,7 @@ public sealed class ScriptExecutionSession : IDisposable
 
     private void ResetHierarchy(ScriptExecutionHierarchy? baseline = null)
     {
+        ClearPreview();
         m_hierarchyRead = null;
         m_sceneRead = null;
         m_hierarchy = baseline;
@@ -1177,7 +1227,18 @@ public sealed class ScriptExecutionSession : IDisposable
             sceneEditVersion++;
             m_committed = null;
             m_checkpointDirty = true;
-            m_hierarchyDirty = true;
+            // A successful property receipt guarantees that the worker's scene presentation revisions did not change.
+            m_hierarchyDirty |= !edit.properties || !edit.completion.IsCompletedSuccessfully
+                                || edit.completion.Result.receipt.state != ScriptExecutionSceneEditState.Applied;
+        }
+    }
+
+    private void ClearPreview()
+    {
+        if (m_preview is not null)
+        {
+            m_preview = null;
+            m_pausedPresentation = null;
         }
     }
 
@@ -1186,6 +1247,7 @@ public sealed class ScriptExecutionSession : IDisposable
         if (m_sample is { } sample)
         {
             m_sample = null;
+            m_presenting = false;
             Accept(sample.GetAwaiter().GetResult());
         }
     }

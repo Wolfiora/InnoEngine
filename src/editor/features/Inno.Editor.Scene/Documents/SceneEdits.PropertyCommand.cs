@@ -77,7 +77,8 @@ public sealed partial class SceneEdits
 
     internal SceneEditResult? CheckPropertyAssignments(
         IReadOnlyList<EditorObjectReference> targets,
-        ScenePropertyAssignment assignment
+        ScenePropertyAssignment assignment,
+        bool preview = false
     ) {
         if (targets.Count == 0 || targets.Distinct().Count() != targets.Count)
         {
@@ -86,7 +87,7 @@ public sealed partial class SceneEdits
         EditorObjectReference first = targets[0];
         if (PlayOwnerFor(first) is { } remote)
         {
-            return PreparePlayProperties(remote, targets, [assignment], out _);
+            return PreparePlayProperties(remote, targets, [assignment], out _, preview);
         }
         foreach (EditorObjectReference target in targets)
         {
@@ -100,6 +101,37 @@ public sealed partial class SceneEdits
             }
         }
         return null;
+    }
+
+    internal EditorActionResult? PreviewProperties(
+        EditorActionContext context,
+        EditorObjectReference[] targets,
+        IReadOnlyList<ScenePropertyAssignment> assignments
+    ) {
+        if (context.operationID == Guid.Empty || targets.Length == 0 || PlayOwnerFor(targets[0]) is not { } remote)
+        {
+            return null;
+        }
+        if (PreparePlayProperties(remote, targets, assignments, out var properties, preview: true) is { } failure)
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, failure.message ?? "The property changed.");
+        }
+        string key = string.Concat(properties.Select(static entry => $"{entry.change.name.Length}:{entry.change.name}"));
+        if (remote.session.active is not { } identity || !context.TryStagePreview(key, out CancellationToken lifetime))
+        {
+            return EditorActionResult.Failure(EditorActionStatus.Conflict, "Use one property set per paused gesture.");
+        }
+        var request = new ScriptExecutionSceneEdit(
+            ScriptExecutionSceneEdit.CreateRequestID(1),
+            1,
+            ScriptExecutionSceneEditOperation.SetProperties,
+            [],
+            [],
+            properties: properties
+        );
+        return remote.session.TryPreviewProperties(identity, request, lifetime)
+               ? EditorActionResult.Success(targets)
+               : EditorActionResult.Failure(EditorActionStatus.Unavailable, "The worker cannot preview these properties.");
     }
 
     internal ValueTask<SceneEditResult> SetPropertyAsync(
@@ -143,7 +175,8 @@ public sealed partial class SceneEdits
 
     private SceneEditResult? CheckPropertyAssignment(
         EditorObjectReference reference,
-        ScenePropertyAssignment assignment
+        ScenePropertyAssignment assignment,
+        bool preview = false
     ) {
         if (PlayOwnerFor(reference) is { } remote)
         {
@@ -169,7 +202,7 @@ public sealed partial class SceneEdits
             ) {
                 return new(SceneEditStatus.Rejected, "Play requires a bounded JSON replacement for the whole property.");
             }
-            return CheckOwnerAdmission(reference);
+            return preview && remote.session.canSubmitSceneEdit ? null : CheckOwnerAdmission(reference);
         }
 
         if (assignment.targetID.HasValue)
@@ -214,7 +247,8 @@ public sealed partial class SceneEdits
         PlaySceneHierarchy remote,
         IReadOnlyList<EditorObjectReference> targets,
         IReadOnlyList<ScenePropertyAssignment> assignments,
-        out ImmutableArray<ScriptExecutionScenePropertyEdit> properties
+        out ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
+        bool preview = false
     ) {
         properties = default;
         bool paired = assignments.Any(static item => item.targetID.HasValue);
@@ -253,7 +287,7 @@ public sealed partial class SceneEdits
                 {
                     continue;
                 }
-                if (CheckPropertyAssignment(target, assignment) is { } failure)
+                if (CheckPropertyAssignment(target, assignment, preview) is { } failure)
                 {
                     return failure;
                 }

@@ -705,7 +705,20 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(current.json, world.ReadProperty(target, "count"));
             Assert.Equal("0", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount, actions.GetHistory().undoCount);
-            FinishEdit(PropertyBatch("500", "20"));
+            PumpUntil(() => world.canSubmitSceneEdit);
+            using (var canceled = new EditorEditGesture(actions, "Preview counter"))
+            {
+                Assert.True(canceled.Execute(PropertyEdit(current, "400")).succeeded);
+                Assert.True(canceled.Cancel().succeeded);
+            }
+            Assert.Equal(current.json, world.ReadProperty(target, "count"));
+            using (var gesture = new EditorEditGesture(actions, "Adjust counter"))
+            {
+                Assert.True(gesture.Execute(PropertyBatch("450", "5")).succeeded);
+                Assert.True(gesture.Execute(PropertyBatch("500", "20")).succeeded);
+                Assert.Equal(current.json, world.ReadProperty(target, "count"));
+                Assert.True(Finish(gesture.Commit()).succeeded);
+            }
             Assert.Equal("500", world.ReadProperty(target, "count"));
             Assert.Equal("8", world.ReadProperty(target, "limit"));
             Assert.Equal(undoCount + 1, actions.GetHistory().undoCount);

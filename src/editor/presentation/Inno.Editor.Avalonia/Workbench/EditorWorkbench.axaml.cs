@@ -58,7 +58,6 @@ internal sealed partial class EditorWorkbench : UserControl
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
     private ulong? m_playHierarchyVersion;
-    private ulong? m_playPropertyVersion;
     private PendingActionFeedback? m_pendingActionFeedback;
     private PendingActionSelection? m_pendingActionSelection;
     private (long registrations, long catalog, long assets)? m_typeIconRevision;
@@ -219,7 +218,7 @@ internal sealed partial class EditorWorkbench : UserControl
 
     internal void Disconnect()
     {
-        m_inspector.FinishInspectorEdit();
+        m_inspector.FinishInspectorEdit(cancel: true);
         m_inspector.ClearPropertyDrawers();
         m_inspector.UpdatePropertyProjection(null);
         m_inspector.ResetSelectionLock();
@@ -279,13 +278,9 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
-        bool propertiesChanged = false;
         if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
         {
             ulong? hierarchy = sceneQueries!.playHierarchyVersion;
-            ulong? properties = sceneQueries.playPropertyVersion;
-            propertiesChanged = properties != m_playPropertyVersion;
-            m_playPropertyVersion = properties;
             if (hierarchy != m_playHierarchyVersion)
             {
                 m_playHierarchyVersion = hierarchy;
@@ -309,13 +304,13 @@ internal sealed partial class EditorWorkbench : UserControl
             m_refreshPending = false;
             RefreshHierarchy();
         }
-        else if (m_hierarchy.IsEnabled && (propertiesChanged || m_selectionVersion != m_interactions.selection.version))
+        else if (m_hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
         {
-            SyncSelection(refreshLockedInspector: propertiesChanged);
+            SyncSelection();
         }
         AdvanceActionFeedback();
         AdvanceActionSelection(sceneQueries);
-        m_inspector.UpdatePropertyProjection(sceneQueries);
+        m_inspector.UpdatePropertyProjection(sceneQueries, m_hierarchy.IsEnabled);
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
@@ -442,7 +437,13 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         if (evnt is EditorActionCompletedEvent completed)
         {
-            if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
+            bool propertyEdit = completed.action is SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES;
+            if (propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
+            {
+                // Play publishes hierarchy and property revisions separately. A local gesture refreshes on completion.
+                RefreshHistoryButtons();
+            }
+            else if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
             {
                 m_refreshPending = true;
             }
@@ -461,6 +462,11 @@ internal sealed partial class EditorWorkbench : UserControl
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
         m_inspector.RefreshSelection(m_hierarchy.SyncSelection(), m_hierarchy.FindSceneSelection, refreshLockedInspector);
+        RefreshHistoryButtons();
+    }
+
+    private void RefreshHistoryButtons()
+    {
         UndoButton.IsEnabled = m_inspector.isEditing || m_interactions.Query(new EditorActionRequest(AvaloniaInspector.UNDO)).canExecute;
         RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.REDO)).canExecute;
     }

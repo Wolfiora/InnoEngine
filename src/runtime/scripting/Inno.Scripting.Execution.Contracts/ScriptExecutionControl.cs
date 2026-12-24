@@ -109,7 +109,8 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
         bool presentationPending = (flags & PRESENTATION_PENDING) != 0;
         long frame = BinaryPrimitives.ReadInt64LittleEndian(response.AsSpan(8));
         if (frame < 0 || (flags & ~(CHANGED | PRESENTATION_PENDING)) != 0
-            || presentationPending && (operation != ScriptExecutionOperation.Present || viewports == default)
+            || presentationPending && (operation is not (ScriptExecutionOperation.Present or ScriptExecutionOperation.PreviewProperties)
+                                       || viewports == default)
         ) {
             throw new InvalidDataException("The worker acknowledged an invalid frame or surface.");
         }
@@ -221,9 +222,11 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
             || sceneNavigation != default && (viewports.scene is null
                                               || operation is not (ScriptExecutionOperation.Sample
                                                                    or ScriptExecutionOperation.SampleAndCapture
-                                                                   or ScriptExecutionOperation.Present))
+                                                                   or ScriptExecutionOperation.Present
+                                                                   or ScriptExecutionOperation.PreviewProperties))
             || operation is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause && (length != 0 || viewports != default)
             || operation == ScriptExecutionOperation.Present && length != 0
+            || operation == ScriptExecutionOperation.PreviewProperties && length == 0
         ) {
             throw new InvalidDataException("Invalid Play barrier request.");
         }
@@ -258,5 +261,9 @@ public enum ScriptExecutionOperation : byte
     /// <summary>
     /// Samples a running frame and requests its recovery snapshot on the generation's independent connection.
     /// </summary>
-    SampleAndCapture
+    SampleAndCapture,
+    /// <summary>
+    /// Presents a bounded set of property replacements without advancing or committing the paused world.
+    /// </summary>
+    PreviewProperties
 }

@@ -316,6 +316,7 @@ public sealed class AvaloniaInspectorControls
         Action<decimal, double> update,
         Action<bool> finish
     ) {
+        label.Focusable = true;
         label.Cursor = new Cursor(StandardCursorType.SizeWestEast);
         IPointer? pointer = null;
         double startX = 0;
@@ -335,6 +336,7 @@ public sealed class AvaloniaInspectorControls
             startX = args.GetPosition(label).X;
             distance = 0;
             pointer = args.Pointer;
+            label.Focus();
             pointer.Capture(label);
             args.Handled = true;
         };
@@ -363,6 +365,17 @@ public sealed class AvaloniaInspectorControls
                 pointer = null;
                 args.Pointer.Capture(null);
                 finish(false);
+                args.Handled = true;
+            }
+        };
+        label.KeyDown += (
+            _,
+            args
+        ) =>
+        {
+            if (args.Key == Key.Escape && pointer is not null)
+            {
+                pointer.Capture(null);
                 args.Handled = true;
             }
         };

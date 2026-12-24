@@ -20,7 +20,7 @@ internal sealed class SetScenePropertiesAction(
     /// <inheritdoc/>
     protected override EditorActionAvailability Query(EditorActionContext<EditorObjectReference, ScenePropertyAssignments> context)
         => FindTargets(context.targets) is { } targets
-           ? Availability(edits.CheckPropertyAssignmentSet(targets, context.argument.assignments))
+           ? Availability(edits.CheckPropertyAssignmentSet(targets, context.argument.assignments, context.operationID != Guid.Empty))
            : EditorActionAvailability.Refused(EditorActionStatus.TargetUnavailable, "Choose current scene targets.");
 
     /// <inheritdoc/>
@@ -31,9 +31,11 @@ internal sealed class SetScenePropertiesAction(
             return EditorActionResult.Failure(EditorActionStatus.TargetUnavailable, "Choose current scene targets.");
         }
         string? mergeKey = context.operationID == Guid.Empty ? null : "gesture:" + context.operationID.ToString("N");
-        return Complete(
-            edits.SetPropertiesAsync(targets, context.argument.assignments, mergeKey, context.cancellationToken),
-            targets.Select(static target => target.reference).ToArray()
-        );
+        EditorObjectReference[] references = targets.Select(static target => target.reference).ToArray();
+        return edits.PreviewProperties(context, references, context.argument.assignments)
+               ?? Complete(
+                   edits.SetPropertiesAsync(targets, context.argument.assignments, mergeKey, context.cancellationToken),
+                   references
+               );
     }
 }

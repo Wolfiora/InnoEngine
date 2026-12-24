@@ -118,7 +118,7 @@ internal sealed class EditorAutomationOperations
                 dispatcher,
                 request,
                 _
-            ) => Immediate(dispatcher.DispatchCommit(request))
+            ) => dispatcher.DispatchCommit(request)
         ),
         new EditorAutomationOperationDescriptor(
             "cancel",

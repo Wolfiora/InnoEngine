@@ -106,7 +106,7 @@ internal sealed partial class PlaySceneHierarchy
             ScriptExecutionInspection? result = pending.read.IsCompletedSuccessfully ? pending.read.Result : null;
             _ = pending.read.Exception;
             if (m_inspections.TryGetValue(pending.reference, out InspectionInterest? interest)
-                && ReferenceEquals(interest, pending.interest)
+                && ReferenceEquals(interest, pending.interest) && interest.editVersion == execution.sceneEditVersion
             ) {
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {

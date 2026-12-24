@@ -76,8 +76,31 @@ internal sealed partial class WorkerSceneEdits
         }
     }
 
-    private ScriptExecutionSceneEditReceipt SetProperties(ScriptExecutionSceneEdit edit)
-    {
+    internal void PreviewProperties(
+        ReadOnlySpan<byte> payload,
+        Action present
+    ) {
+        ScriptExecutionSceneEdit edit = ScriptExecutionSceneEdit.Decode(payload);
+        if (edit.operation != ScriptExecutionSceneEditOperation.SetProperties || !edit.revisions.IsEmpty)
+        {
+            throw new System.IO.InvalidDataException("A preview requires property replacements only.");
+        }
+        using IDisposable scope = owner.EnterExecutionScope();
+        ScriptExecutionSceneEditReceipt result = SetProperties(edit, present);
+        if (result.state == ScriptExecutionSceneEditState.OutcomeUnknown)
+        {
+            throw new InvalidOperationException("The worker could not restore the paused property preview.");
+        }
+        if (result.state != ScriptExecutionSceneEditState.Applied)
+        {
+            present();
+        }
+    }
+
+    private ScriptExecutionSceneEditReceipt SetProperties(
+        ScriptExecutionSceneEdit edit,
+        Action? preview = null
+    ) {
         SceneWorld world = owner.scenes;
         GameScene? activeScene = world.activeScene;
         (GameScene scene, ulong presentationRevision)[]? sceneRevisions = world.loadedScenes
@@ -211,28 +234,43 @@ internal sealed partial class WorkerSceneEdits
             {
                 return Reply(ScriptExecutionSceneEditState.NoChange);
             }
-            var receipt = new ScriptExecutionSceneEditReceipt(
-                edit.requestID,
-                ScriptExecutionSceneEditState.Applied,
-                [],
-                properties: changes.ToImmutable()
-            );
-            // Swapping the before and after values does not change the encoded length.
-            ScriptExecutionSceneEdit replay = edit with
+            if (preview is null)
             {
-                sequence = long.MaxValue,
-                properties = receipt.properties,
-                requireExactProperties = true
-            };
-            return receipt.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
-                   && replay.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
-                   ? receipt
-                   : RollBack(ScriptExecutionSceneEditState.Fault);
+                var receipt = new ScriptExecutionSceneEditReceipt(
+                    edit.requestID,
+                    ScriptExecutionSceneEditState.Applied,
+                    [],
+                    properties: changes.ToImmutable()
+                );
+                // Swapping the before and after values does not change the encoded length.
+                ScriptExecutionSceneEdit replay = edit with
+                {
+                    sequence = long.MaxValue,
+                    properties = receipt.properties,
+                    requireExactProperties = true
+                };
+                return receipt.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
+                       && replay.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
+                       ? receipt
+                       : RollBack(ScriptExecutionSceneEditState.Fault);
+            }
         }
         catch (Exception failure) when (CanRejectProperty(failure))
         {
             return RollBack(ScriptExecutionSceneEditState.Fault);
         }
+
+        // No inspection, checkpoint or simulation step can interleave with a paused presentation.
+        ScriptExecutionSceneEditReceipt restored;
+        try
+        {
+            preview();
+        }
+        finally
+        {
+            restored = RollBack(ScriptExecutionSceneEditState.Applied);
+        }
+        return restored;
 
         ScriptExecutionSceneEditReceipt RollBack(ScriptExecutionSceneEditState state)
         {
