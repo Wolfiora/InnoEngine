@@ -17,6 +17,38 @@ internal sealed class ManagedValidationFixture
 
     internal static Task<ValidationRepository> CreateAsync() => new ManagedValidationFixture().PrepareAsync();
 
+    internal static void WriteProbeManager(
+        ValidationRepository repository,
+        string testType
+    ) => repository.Write(
+        "src/services/input/Inno.Input/ProbeManager.cs",
+        $$"""
+            namespace Inno.Input;
+
+            /// <summary>
+            /// Owns the active probe for this process.
+            /// </summary>
+            /// <remarks>
+            /// <lifetime scope="process" tests="Inno.Input.Tests.{{testType}}"/>
+            /// </remarks>
+            public sealed class ProbeManager
+            {
+                private ProbeManager() {}
+
+                /// <summary>
+                /// Gets the registered probe.
+                /// </summary>
+                public static ProbeManager instance { get; } = new();
+
+                /// <summary>
+                /// Gets the process that registered the probe.
+                /// </summary>
+                public int processID { get; } = System.Environment.ProcessId;
+            }
+
+            """
+    );
+
     private async Task<ValidationRepository> PrepareAsync()
     {
         var repository = new ValidationRepository(initialize: Initialize);

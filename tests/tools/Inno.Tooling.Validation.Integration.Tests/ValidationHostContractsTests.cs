@@ -24,26 +24,7 @@ public sealed class ValidationHostContractsTests
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
         string currentHost = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux";
         string otherHost = currentHost == "linux" ? "windows" : "linux";
-        repository.Write("src/services/input/Inno.Input/ProbeManager.cs", """
-            namespace Inno.Input;
-
-            /// <summary>
-            /// Owns the active probe for this process.
-            /// </summary>
-            /// <remarks>
-            /// <lifetime scope="process" tests="Inno.Input.Tests.HostContractProbe"/>
-            /// </remarks>
-            public sealed class ProbeManager
-            {
-                private ProbeManager() {}
-
-                /// <summary>
-                /// Gets the registered probe.
-                /// </summary>
-                public static ProbeManager instance { get; } = new();
-            }
-
-            """);
+        ManagedValidationFixture.WriteProbeManager(repository, "HostContractProbe");
         string source = $$"""
             using System;
             using System.Runtime.Versioning;
@@ -59,7 +40,7 @@ public sealed class ValidationHostContractsTests
 
                 [Fact]
                 [SupportedOSPlatform("{{currentHost}}")]
-                public void RequiredHost() => Assert.NotNull(Inno.Input.ProbeManager.instance);
+                public void RequiredHost() => Assert.Equal(System.Environment.ProcessId, Inno.Input.ProbeManager.instance.processID);
 
                 [Fact]
                 public void ExistingGuard()

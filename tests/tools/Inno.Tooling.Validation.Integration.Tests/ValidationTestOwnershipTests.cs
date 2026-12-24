@@ -14,26 +14,7 @@ public sealed class ValidationTestOwnershipTests
     public async Task ManagerLifetimeRequiresPassingExecutionOfTheDeclaredContract()
     {
         using ValidationRepository repository = await ManagedValidationFixture.CreateAsync();
-        repository.Write("src/services/input/Inno.Input/ProbeManager.cs", """
-            namespace Inno.Input;
-
-            /// <summary>
-            /// Owns the active probe for this process.
-            /// </summary>
-            /// <remarks>
-            /// <lifetime scope="process" tests="Inno.Input.Tests.LifecycleTests"/>
-            /// </remarks>
-            public sealed class ProbeManager
-            {
-                private ProbeManager() {}
-
-                /// <summary>
-                /// Gets the registered probe.
-                /// </summary>
-                public static ProbeManager instance { get; } = new();
-            }
-
-            """);
+        ManagedValidationFixture.WriteProbeManager(repository, "LifecycleTests");
         const string TEST = "tests/services/input/Inno.Input.Tests/LifecycleTests.cs";
         const string CASES = """
             using Xunit;
@@ -43,7 +24,7 @@ public sealed class ValidationTestOwnershipTests
             public sealed class LifecycleTests
             {
                 [Fact]
-                public void Registered() => Assert.NotNull(ProbeManager.instance);
+                public void Registered() => Assert.Equal(System.Environment.ProcessId, ProbeManager.instance.processID);
 
                 [Fact]
                 public void RegisteredOnce() => Assert.Same(ProbeManager.instance, ProbeManager.instance);
