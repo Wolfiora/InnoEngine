@@ -10,6 +10,7 @@ using Inno.Adapter.Serialization.DotNet;
 using Inno.Audio.Runtime;
 using Inno.Editor.ScriptExecution;
 using Inno.Extensibility.Modules;
+using Inno.Platform.WindowsX64;
 using Inno.Runtime;
 using Inno.Scripting.Execution;
 
@@ -79,6 +80,7 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         {
             try
             {
+                using WindowsX64FrameTiming? timing = OperatingSystem.IsWindows() ? new WindowsX64FrameTiming() : null;
                 RunClosure(project, arguments[0] == "--audition");
                 return 0;
             }

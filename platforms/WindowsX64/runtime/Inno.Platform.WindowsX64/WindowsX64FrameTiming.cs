@@ -1,11 +1,17 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace Inno.Editor.WindowsX64;
+namespace Inno.Platform.WindowsX64;
 
-// Both the dispatcher and the execution worker use interruptible millisecond
-// waits. Each process owns its own request and releases it with its frame loop.
-internal sealed partial class WindowsX64FrameTiming : IDisposable
+/// <summary>
+/// Requests millisecond timer resolution for a Windows frame loop.
+/// </summary>
+/// <remarks>
+/// The dispatcher and isolated workers each own a request in their own process.
+/// Resolution is advisory. Callers must still check elapsed time after waking.
+/// Dispose on the owning thread when the loop exits.
+/// </remarks>
+public sealed partial class WindowsX64FrameTiming : IDisposable
 {
     private bool m_active = BeginPeriod(1) == 0;
 

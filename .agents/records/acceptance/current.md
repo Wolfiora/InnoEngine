@@ -2,6 +2,46 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Live Play scheduling
+
+Compared three sequential Windows x64 Release runs using SDK 10.0.402. Each cell reads **old headless → old with the Windows Editor timer request → revised**. The first two use the logic of `93c998341`. The middle control requests the same 1 ms process timing as the shipped Windows Editor worker. The revised benchmark worker uses the production timing class. All three are isolated simulation runs without graphics, Avalonia, display timing or physical devices. The old headless low does not measure the old desktop product.
+
+Each workload uses one parent and 10,000 objects. See the dynamic recovery workload descriptions below. After 8 seconds of warmup, count all starts over 25 seconds for FPS. Divide 1,000 by the mean duration in ms of the slowest 1% of complete adjacent tick intervals, rounding the sample count up, for 1% low. No intervals were trimmed from that window. Temporary probes measured the two blocking paths, motion and simulation work, input handoff, and recovery. No probes or large fixtures are shipped.
+
+| Workload | FPS | 1% low | Longest gap (ms) | >25 ms | >33.33 ms | >50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One moving transform | 59.57 → 60.01 → 60.00 | 32.26 → 54.32 → 54.50 | 35.32 → 18.67 → 18.60 | 151 → 0 → 0 | 3 → 0 → 0 | 0 → 0 → 0 |
+| 10,000 moving transforms | 59.62 → 60.01 → 59.98 | 30.23 → 52.37 → 54.16 | 36.81 → 26.49 → 19.43 | 222 → 1 → 0 | 6 → 0 → 0 | 0 → 0 → 0 |
+| 10,000 updating behaviors | 59.39 → 59.99 → 60.02 | 31.52 → 53.65 → 54.27 | 40.36 → 19.78 → 18.75 | 123 → 0 → 0 | 4 → 0 → 0 | 0 → 0 → 0 |
+| 100 prefab instances of 100 moving objects | 54.92 → 59.94 → 59.98 | 30.09 → 46.66 → 54.01 | 41.51 → 37.73 → 19.78 | 222 → 2 → 0 | 6 → 1 → 0 | 0 → 0 → 0 |
+
+| Workload | Frame p99 (ms) | Input p99 (ms) | Motion and tick p99 (ms) | Admitted samples | Consumed samples | Periodic captures |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One moving transform | 29.60 → 18.24 → 18.22 | 29.56 → 17.02 → 16.93 | 0.43 → 0.42 → 0.35 | 1536 → 1876 → 1892 | 1536 → 1876 → 1892 | 12 → 12 → 12 |
+| 10,000 moving transforms | 31.53 → 18.30 → 18.18 | 29.63 → 16.99 → 17.25 | 3.38 → 2.89 → 8.41 | 1311 → 1693 → 1602 | 1311 → 1693 → 1602 | 12 → 12 → 12 |
+| 10,000 updating behaviors | 29.52 → 18.28 → 18.23 | 29.45 → 17.36 → 16.93 | 1.65 → 1.34 → 1.39 | 1392 → 1834 → 1835 | 1392 → 1834 → 1835 | 12 → 12 → 12 |
+| 100 prefab instances of 100 moving objects | 29.78 → 18.53 → 18.12 | 29.57 → 17.50 → 17.20 | 26.58 → 10.78 → 6.16 | 1004 → 1412 → 1412 | 1004 → 1412 → 1412 | 11 → 13 → 12 |
+
+Input p99 measures the time from calling Sample to the corresponding sampled tick, including the wait for that frame. Counts include warmup and the final drain. Input was empty. Counts agree across the connection but do not certify device latency. The existing functional input tests cover control semantics. The final runs restored 10,000 objects each after terminating and replacing the worker. Recovered frames in table order were 1815, 1820, 1817 and 1700. The sampled behavior value was 1817. These were the last confirmed checkpoints, which intentionally trail live state.
+
+### Cause and ownership
+
+- In the original headless movement run, all 222 intervals above 25 ms ended with input. In the worst 36.81 ms interval, motion and tick work took 2.75 ms, receiving took 12.01 ms and a requested 4 ms wait took 21.78 ms. A requested 12 ms idle receive timeout in the sparse run took 35.13 ms. The headless worker lacked the Windows timing scope already present in the desktop worker.
+- The desktop-timing control isolated a second defect. A 13 ms receive timeout returned after 3.48 ms, followed by 5.78 and 26.49 ms frame intervals. A similar prefab pair measured 4.98 and 27.54 ms. Treating a timeout as authority to advance allowed an early tick even with the platform timing request.
+- The Windows runtime platform project now owns the original timing scope. The desktop dispatcher, desktop execution process and headless test or benchmark execution process each request and release their own resolution. The platform project enables unsafe compilation for the existing LibraryImport generator. No handwritten unsafe code was added. No shared library selects a platform. A first design with an extra Windows timer in Core failed platform ownership and XML validation and was removed. The validator is unchanged.
+- PlayClock now checks one monotonic deadline after every interruptible wait. Completed input can use the due frame. Every timed wait requests at least 1 ms, with no spin stage. Pause, deterministic Step, long-stall rebasing, process isolation and recovery frequency are unchanged. The existing worker remains the only owner of live world updates. Other platforms use their existing host timing with the same deadline logic.
+- Most of the prior low in the benchmark came from the missing timing request. The separate control is essential to interpreting the smaller product change. Prefab work varied substantially across runs, so its full gain cannot be attributed to pacing. These short samples neither reproduce nor rule out the older >50 ms spikes. No GC, serialization, display or compositor tuning was attempted.
+
+### Verification
+
+Without instrumentation, `scene-sync 10000 15` handed 10,000 objects to generation 2 at deterministic frame 10. Median local capture was 3.18 ms with 5,949,280 allocated bytes. Median paused worker round trip was 5.32 ms, sparse capture 5.85 ms and hierarchy query 31.88 ms. An earlier diagnostic run overlapped the full format scan and measured 55.54 ms for paused round trips. The reported final benchmark ran separately.
+
+Ran `validate run --base origin/master` using `artifacts/p1-sync/dynamicfinal/results.json` as retained evidence. The final run in `artifacts/p1-sync/deadline` completed with 71 passes, 25 reused checks, 43 not applicable and zero failures. The 15 freshly tested projects produced 479 managed and 92 native-context passing results. One OS contract was not applicable. The runner reused evidence for 24 other test projects and the instruction check. Architecture, both compiled API checks, Windows Editor and Player builds, Editor smoke and workflows passed. Play pause and step, process retirement, input, recovery and hot replacement ran through the existing tests. No large regression fixture was added.
+
+The PR's 43 affected C# sources passed style checks. Across 4,215 files the only findings were existing O-01 and F-05 in unchanged `AssetArtifactStore.cs`. Command-local NU1900 and NU1903 warning allowances kept audit enabled. The restore reported feed access warnings and the existing YamlDotNet 16.3.0 advisory GHSA-r5w3-c3gf-w53h. No package or repository audit policy changed. Other operating systems, remote CI, visual FPS and checks outside the selected closure were not run.
+
+Base `65447e279ab6b5c17cfb406318423ed6d2759d01`. Validation tree `149a9f1708a04987bb24d5139028e4f92bf9039d68424fca23efd2e13741817c`, plan `45b7955184f5fa76424fb88b49bd435a8b27bb443ce6fd45658aa5fe897a48a9`, environment `5c130e9c69b829ca32f5aa49ab95bd20857950e1c0e0aa44ea56ab74d66f5681`. Only this acceptance record was added after validation. The dynamic recovery section below records the earlier implementation through `93c998341`.
+
 ## Dynamic Play recovery
 
 Compared the previous #162 head `3d1e83d8c` with the final implementation in Windows x64 Release using .NET SDK 10.0.402. These are isolated simulation measurements, with no renderer, Avalonia, or display timing. Use the same worker, pump hierarchy, poll for input admission, send empty viewport input and sleep 1 ms between polls. Each run contains one parent and 10,000 test objects. The worker moves the last child, moves every child, runs 10,000 ordinary GameBehavior Update methods incrementing a serialized integer, or moves 100 linked prefab roots plus their 99 children each. Temporary timing and recovery probes remain outside the checked-in tests and benchmark.

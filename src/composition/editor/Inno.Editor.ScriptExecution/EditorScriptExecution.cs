@@ -829,11 +829,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     case ScriptExecutionOperation.Sample when running:
                         requestedViewports = viewports;
                         // Consume the sample once, at the next worker deadline. The Editor never waits for it in Tick.
-                        int delay = clock.remainingMilliseconds;
-                        if (delay > 0 && cancellationToken.WaitHandle.WaitOne(delay))
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                        }
+                        clock.WaitForDeadline(null, cancellationToken);
                         AdvancePlay(sample, sceneNavigation: sceneNavigation);
                         break;
                     default:
@@ -891,19 +887,15 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         ReadOnlyMemory<byte> input,
                         (int width, int height) size
                     )?> pending = m_frames.ReceiveAsync(channel, cancellationToken).AsTask();
-                    while (running && !pending.IsCompleted)
+                    while (running && clock.WaitForDeadline(pending, cancellationToken))
                     {
-                        if (pending.Wait(clock.remainingMilliseconds, cancellationToken))
-                        {
-                            break;
-                        }
                         AdvancePlay(default);
                     }
                     if (pending.GetAwaiter().GetResult() is not { } request)
                     {
                         return;
                     }
-                    if (running && clock.remainingMilliseconds == 0 && request.command != ScriptExecutionWorldCommand.Control)
+                    if (running && clock.isDue && request.command != ScriptExecutionWorldCommand.Control)
                     {
                         AdvancePlay(default);
                     }
