@@ -851,7 +851,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         else if (m_checkpointDirty && !isPreparing)
         {
-            m_backgroundCapture = CaptureSceneSetAsync(identity);
+            m_backgroundCapture = m_supervisor.CaptureRecoveryAsync(identity);
         }
     }
 
@@ -1049,19 +1049,15 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             // The first capture builds the generation's neutral scene graph. Queue it before Resume
             // so cold serialization cannot consume a running frame or advance the simulation clock.
-            m_backgroundCapture = CaptureSceneSetAsync(identity);
+            m_backgroundCapture = m_supervisor.CaptureRecoveryAsync(identity);
         }
         m_sample = m_supervisor.ControlAsync(identity, ScriptExecutionOperation.Resume);
     }
 
-    private async Task<ScriptExecutionSceneSet?> CaptureSceneSetAsync(ScriptExecutionIdentity identity)
-        => (await m_supervisor.CaptureCheckpointAsync(identity).ConfigureAwait(false))?.sceneSet;
-
     private void CommitSnapshot()
     {
         CompleteCapture();
-        ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
-        FinishCapture(checkpoint?.sceneSet);
+        FinishCapture(m_supervisor.CaptureRecoveryAsync(RequireActive()).GetAwaiter().GetResult());
     }
 
     private void FinishCapture(ScriptExecutionSceneSet? checkpoint)

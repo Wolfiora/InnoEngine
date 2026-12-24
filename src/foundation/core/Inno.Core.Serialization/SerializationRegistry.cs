@@ -76,6 +76,31 @@ public sealed class SerializationRegistry : IDisposable
     }
 
     /// <summary>
+    /// Verifies that persistent members use only default scalar or pure field serialization.
+    /// Unresolved converters decline projection until an authoritative capture has established their behavior.
+    /// </summary>
+    /// <param name="snapshot">
+    /// Snapshot produced by the same converter generation.
+    /// </param>
+    /// <param name="type">
+    /// The property owner type in this registry.
+    /// </param>
+    /// <returns>
+    /// Whether a fixed-shape value projection is available for this type.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public bool CanProjectProperties(
+        SerializationSnapshot snapshot,
+        Type type
+    ) {
+        EnsureInitialized();
+        ArgumentNullException.ThrowIfNull(type);
+        using ConverterRegistryLease converters = m_converters.Capture();
+        return snapshot.converterIdentity == converters.captureIdentity
+               && converters.CanReuseRevision(m_metadata.GetMetadata(type), m_metadata);
+    }
+
+    /// <summary>
     /// Reads the current provider's declaration metadata for domain operations such as prefab overrides.
     /// </summary>
     /// <param name="type">
@@ -540,7 +565,7 @@ public sealed class SerializationRegistry : IDisposable
         try
         {
             SerializationNode root = m_values.WriteRoot(value, typeof(T), operation, previous?.root);
-            return ReferenceEquals(root, previous?.root) ? previous! : new SerializationSnapshot(root);
+            return ReferenceEquals(root, previous?.root) ? previous! : new SerializationSnapshot(root, converters.captureIdentity);
         }
         finally
         {

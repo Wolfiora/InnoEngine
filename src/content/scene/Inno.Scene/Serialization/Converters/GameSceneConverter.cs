@@ -5,7 +5,6 @@ using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Core.Serialization.Converters;
 using Inno.Scene;
-using Inno.Scene.Components;
 
 namespace Inno.Scene;
 
@@ -80,7 +79,10 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
         try
         {
             RestoreSceneGraph(scene, reader, preservePersistentIDs: !instantiateFromAsset);
-            m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            if (instantiateFromAsset || !reader.context.TryGet(out SceneRecovery.ExactRestore? _))
+            {
+                m_sceneGraphSerialization.ReconcilePrefabConnections(scene, reader.context);
+            }
             return scene;
         }
         catch
@@ -146,46 +148,6 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
             }
             throw;
         }
-    }
-
-    /// <inheritdoc/>
-    protected override bool TryCaptureKey(
-        GameScene value,
-        SerializationCaptureKeyBuilder key
-    ) {
-        if (value.isDestroyed) return false;
-
-        // The root guard binds these local counters to one live scene. Membership and hierarchy
-        // cover attachment order and parentage. A registry rebind can still change persistent IDs.
-        SceneStructureSnapshot structure = value.CaptureStructure();
-        key.AddValue(value.identity.persistentID);
-        key.AddText(value.name);
-        key.AddValue(unchecked((ulong)value.structureRevision));
-        key.AddValue(value.hierarchyRevision);
-        foreach (GameSystem system in value.GetSystems())
-        {
-            if (system is MissingGameSystem || !key.TryAddProperties(system)) return false;
-            key.AddValue(system.identity.persistentID);
-        }
-
-        // Every object owns the same sealed Transform type. Establish the metadata and converter
-        // guard once, then check each instance's own complete revision, including the first.
-        if (structure.objects.Count > 0 && !key.TryAddProperties(structure.objects[0].gameObject.transform))
-        {
-            return false;
-        }
-        if (structure.CaptureBuiltInRevision() is not { } revision) return false;
-        key.AddValue(revision);
-        foreach (SceneObjectStructureSnapshot entry in structure.objects)
-        {
-            for (int index = 0; index < entry.components.Count; index++)
-            {
-                GameBehavior component = entry.components[index];
-                if (component is Transform) continue;
-                if (component is MissingGameBehavior || !key.TryAddProperties(component)) return false;
-            }
-        }
-        return true;
     }
 
     private static void RestoreSceneGraph(

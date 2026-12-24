@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using Inno.Core.Serialization;
+using Inno.Scene;
 
 namespace Inno.Runtime;
 
@@ -12,13 +13,16 @@ namespace Inno.Runtime;
 public sealed class RuntimeSceneSnapshot
 {
     private readonly SerializationSnapshot[] m_scenes;
+    private readonly SceneRecoveryFrame?[] m_frames;
 
     internal RuntimeSceneSnapshot(
         Guid? activeSceneID,
-        SerializationSnapshot[] scenes
+        SerializationSnapshot[] scenes,
+        SceneRecoveryFrame?[] frames
     ) {
         this.activeSceneID = activeSceneID;
         m_scenes = scenes;
+        m_frames = frames;
     }
 
     /// <summary>
@@ -53,7 +57,9 @@ public sealed class RuntimeSceneSnapshot
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                payloads[index] = m_scenes[index].ToArray(remaining);
+                payloads[index] = m_frames[index] is { } frame
+                                  ? m_scenes[index].ToArray(remaining, frame.Write)
+                                  : m_scenes[index].ToArray(remaining);
             }
             catch (InvalidDataException exception)
             {

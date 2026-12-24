@@ -830,12 +830,12 @@ public sealed class ScriptExecutionFrameTests
         ScriptExecutionSceneSet mismatch = scenes with { capturedState = state with { sceneIDs = [active] } };
         await m_frames.ReplyToCaptureAsync(worker, mismatch, null, CancellationToken.None);
         response.Position = 0;
-        ScriptExecutionSceneSet? captured = await m_frames.CaptureAsync(editor, null, CancellationToken.None);
+        ScriptExecutionSceneSet? captured = await m_frames.CaptureAsync(editor, null, false, CancellationToken.None);
         Assert.NotNull(captured?.capturedState);
         Assert.Equal(82, captured.capturedState.frameCount);
         Assert.Equal(state.sceneIDs, captured.capturedState.sceneIDs);
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => m_frames.CaptureAsync(editor, null, CancellationToken.None).AsTask()
+            () => m_frames.CaptureAsync(editor, null, false, CancellationToken.None).AsTask()
         );
     }
 
@@ -849,7 +849,7 @@ public sealed class ScriptExecutionFrameTests
         await m_frames.ReplyToCaptureAsync(worker, null, null, CancellationToken.None);
         await m_frames.AcknowledgeAsync(worker, changed: false, CancellationToken.None);
         response.Position = 0;
-        Assert.Null(await m_frames.CaptureAsync(editor, null, CancellationToken.None));
+        Assert.Null(await m_frames.CaptureAsync(editor, null, false, CancellationToken.None));
         await m_frames.AdvanceAsync(editor, 0.125f, default, CancellationToken.None);
         request.Position = 0;
 

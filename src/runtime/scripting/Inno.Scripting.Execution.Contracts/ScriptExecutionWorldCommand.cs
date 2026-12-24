@@ -76,5 +76,9 @@ public enum ScriptExecutionWorldCommand
     /// <summary>
     /// Renders a detached authoring snapshot without ticking a simulation.
     /// </summary>
-    RenderDocument
+    RenderDocument,
+    /// <summary>
+    /// Captures live instance values for recovery with identical artifacts.
+    /// </summary>
+    CaptureRecovery
 }

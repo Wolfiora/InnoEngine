@@ -29,15 +29,19 @@ public sealed class RuntimeScenePreparation : IDisposable
     /// <param name="activeSceneID">
     /// The active scene in this checkpoint, or null to activate the first scene when present.
     /// </param>
+    /// <param name="sameDeployment">
+    /// Restore the exact running instances from a matching deployment.
+    /// </param>
     /// <remarks>
     /// Call on the session owner. A failed restore requires discarding this candidate session.
     /// </remarks>
     public void Restore(
         IReadOnlyList<ReadOnlyMemory<byte>> payloads,
-        Guid? activeSceneID
+        Guid? activeSceneID,
+        bool sameDeployment = false
     ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        m_session.RestoreSceneSetCore(payloads, activeSceneID, null, null, m_previous);
+        m_session.RestoreSceneSetCore(payloads, activeSceneID, null, null, m_previous, sameDeployment);
         IReadOnlyList<GameScene> loaded = m_session.scenes.loadedScenes;
         m_previous.Clear();
         for (int index = 0; index < payloads.Count; index++)

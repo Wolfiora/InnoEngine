@@ -8,7 +8,7 @@ namespace Inno.Core.Serialization;
 
 internal readonly partial struct BinarySerializationFormat
 {
-    private static int GetEncodedSize(SerializationNode node)
+    internal static int GetEncodedSize(SerializationNode node)
     {
         if (node is ObjectSerializationNode { encodedCapture: { } encoded })
         {
@@ -27,6 +27,13 @@ internal readonly partial struct BinarySerializationFormat
         return checked(sizeof(byte) + payload);
     }
 
+    internal static int GetEncodedStringSize(string value)
+    {
+        int bytes = Encoding.UTF8.GetByteCount(value);
+        int prefix = 1 + BitOperations.Log2((uint)bytes) / 7;
+        return checked(prefix + bytes);
+    }
+
     private static int GetScalarSize(object value)
         => value switch
     {
@@ -38,13 +45,6 @@ internal readonly partial struct BinarySerializationFormat
         string text => GetEncodedStringSize(text),
         _ => throw new InvalidDataException($"Unsupported scalar runtime type '{value.GetType().FullName}'.")
     };
-
-    private static int GetEncodedStringSize(string value)
-    {
-        int bytes = Encoding.UTF8.GetByteCount(value);
-        int prefix = 1 + BitOperations.Log2((uint)bytes) / 7;
-        return checked(prefix + bytes);
-    }
 
     private static int GetObjectSize(ObjectSerializationNode node)
     {

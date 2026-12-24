@@ -116,12 +116,16 @@ internal sealed class SceneGraphSerialization
                             ?? throw new InvalidOperationException(
                                 $"Prefab instance root '{gameObject.identity.persistentID}' has no connection mapping."
                             );
-                        capturedOverrides = m_prefabOverrideProcessor.Capture(
-                            connection,
-                            gameObject.scene,
-                            objectWriter.context,
-                            SceneReferenceScope.current
-                        );
+                        // An exact recovery already carries the live component values and attachment graph.
+                        // Only authoring and deployment changes need a new diff against the source asset.
+                        capturedOverrides = objectWriter.context.TryGet(out SceneRecovery.ExactRestore? _)
+                                            ? connection.overrides
+                                            : m_prefabOverrideProcessor.Capture(
+                                                connection,
+                                                gameObject.scene,
+                                                objectWriter.context,
+                                                SceneReferenceScope.current
+                                            );
                         WritePrefabConnection(objectWriter, connection, capturedOverrides, sourceIDs, gameObject.scene);
                     }
                     objectWriter.Write(PREFAB_OVERRIDE_COUNT_KEY, capturedOverrides?.count ?? prefab.overrideCount);

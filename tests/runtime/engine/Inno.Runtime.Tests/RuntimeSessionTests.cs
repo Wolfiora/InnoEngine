@@ -225,6 +225,15 @@ public sealed class RuntimeSessionTests : IDisposable
         byte[] original = before.ToArray();
         RuntimeSceneSnapshot frozen = session.CaptureSceneSnapshot(1);
 
+        second.transform.localPosition = new(1, 2, 3);
+        second.transform.localScale = new(3, 2, 1);
+        second.name = "Moved twice";
+        first.tag = "Edge";
+        RuntimeSceneSnapshot moving = session.CaptureSceneSnapshot(1);
+        byte[] expected = host.serialization.Serialize(scene, SerializationContext.empty);
+        second.transform.localPosition = new(4, 5, 6);
+        Assert.Equal(expected, moving.Encode(int.MaxValue)[0].ToArray());
+
         second.transform.SetSiblingIndex(0);
         first.name = "Renamed after the first checkpoint";
         Assert.Throws<InvalidDataException>(() => session.CaptureSceneSet(1, original.Length));

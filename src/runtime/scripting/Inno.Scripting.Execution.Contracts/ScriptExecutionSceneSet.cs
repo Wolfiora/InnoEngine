@@ -24,6 +24,7 @@ public sealed record ScriptExecutionSceneSet(
     private const byte SCENES_RESTORED = 4;
     private const byte SEEDED = 1;
     private const byte AUDIO_ONLY = 2;
+    private const byte RECOVERY = 3;
     private const int ID_SIZE = 16;
     private const int STATE_LENGTH_OFFSET = 1 + ID_SIZE + sizeof(int);
     private const int MODE_OFFSET = STATE_LENGTH_OFFSET + sizeof(int);
@@ -65,6 +66,11 @@ public sealed record ScriptExecutionSceneSet(
     /// Prepares an audio-only worker without restoring or advancing gameplay scenes.
     /// </summary>
     public bool audioOnly { get; init; }
+
+    /// <summary>
+    /// Indicates a periodic checkpoint for the same deployment, including live prefab instance values.
+    /// </summary>
+    public bool isRecovery { get; init; }
 
     /// <summary>
     /// Gets the bounded simulation state carried by a live checkpoint. Authored scene sets carry no simulation state.
@@ -186,7 +192,8 @@ public sealed record ScriptExecutionSceneSet(
             || basis != Guid.Empty && (revision == Guid.Empty || revision == basis)
             || revision != Guid.Empty && journal is null
             || count == 0 && active != Guid.Empty
-            || mode > AUDIO_ONLY || !hasSeed && seed != 0 || hasSeed && stateLength != 0
+            || mode > RECOVERY || mode == RECOVERY && stateLength == 0
+            || !hasSeed && seed != 0 || hasSeed && stateLength != 0
             || audioOnly && (count != 0 || stateLength != 0 || viewports != default || revision != Guid.Empty)
         ) {
             throw new InvalidDataException("The script execution scene set has an invalid header.");
@@ -252,6 +259,7 @@ public sealed record ScriptExecutionSceneSet(
             randomSeed = hasSeed ? seed : null,
             viewports = viewports,
             audioOnly = audioOnly,
+            isRecovery = mode == RECOVERY,
             simulationState = header.AsMemory(dataEnd, stateLength),
             animationState = header.AsMemory(dataEnd + stateLength, animationLength),
             inputState = header.AsMemory(dataEnd + stateLength + animationLength, inputLength)
@@ -289,6 +297,7 @@ public sealed record ScriptExecutionSceneSet(
             || animationState.Length > ANIMATION_BYTES_LIMIT || inputState.Length > ScriptExecutionFrame.INPUT_BYTES_LIMIT
             || simulationState.IsEmpty && (!animationState.IsEmpty || !inputState.IsEmpty)
             || activeSceneID == Guid.Empty || scenes.Count == 0 && activeSceneID is not null
+            || isRecovery && simulationState.IsEmpty
             || randomSeed.HasValue && !simulationState.IsEmpty
             || audioOnly && (scenes.Count != 0 || randomSeed.HasValue || !simulationState.IsEmpty
                              || viewports != default || journal is not null)
@@ -322,6 +331,10 @@ public sealed record ScriptExecutionSceneSet(
         {
             header[MODE_OFFSET] = SEEDED;
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SEED_OFFSET), seed);
+        }
+        if (isRecovery)
+        {
+            header[MODE_OFFSET] = RECOVERY;
         }
         if (audioOnly)
         {

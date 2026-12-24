@@ -603,6 +603,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
+    internal async Task<ScriptExecutionSceneSet?> CaptureRecoveryAsync(ScriptExecutionIdentity identity)
+        => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.CaptureRecovery).ConfigureAwait(false)).checkpoint?.sceneSet;
+
     internal ScriptExecutionArtifacts RetainDeployment(ScriptExecutionIdentity identity)
     {
         if (Volatile.Read(ref m_active) is not { } active || active.identity != identity
@@ -733,7 +736,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionChannel recovery = active.process.recovery;
         try
         {
-            ScriptExecutionSceneSet? snapshot = await m_frames.ReceiveCaptureAsync(recovery, active.recoveryJournal, timeout.Token)
+            ScriptExecutionSceneSet? snapshot = await m_frames.ReceiveCaptureAsync(recovery, active.recoveryJournal, true, timeout.Token)
                 .ConfigureAwait(false);
             if (snapshot is not null && snapshot.capturedState?.frameCount != receipt.frame)
             {
@@ -1252,10 +1255,12 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                         active.AcceptOutput(output.frameNumber);
                     }
                     break;
+                case ScriptExecutionWorldCommand.CaptureRecovery:
                 case ScriptExecutionWorldCommand.Capture:
                     captured = await m_frames.CaptureAsync(
                         active.channel!,
                         previewID == Guid.Empty ? active.journal : null,
+                        command == ScriptExecutionWorldCommand.CaptureRecovery,
                         exchange.Token
                     ).ConfigureAwait(false);
                     if (previewID == Guid.Empty)

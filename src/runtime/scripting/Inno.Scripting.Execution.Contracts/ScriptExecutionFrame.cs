@@ -18,6 +18,7 @@ public sealed partial class ScriptExecutionFrame
     private const byte ADVANCE = 5;
     private const byte ADVANCED = 6;
     private const byte CAPTURE = 7;
+    private const byte CAPTURE_RECOVERY = 36;
     private const byte CAPTURE_ACCEPTED = 8;
     private const byte RESTORE_PREPARATION = 10;
     private const byte READ_STATE = 11;
@@ -267,6 +268,9 @@ public sealed partial class ScriptExecutionFrame
     /// <param name="journal">
     /// Matching receiver state for live checkpoints. Standalone previews omit it.
     /// </param>
+    /// <param name="recovery">
+    /// Request exact recovery for the same deployment only.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the exchange. A canceled exchange cannot be retried on the same channel.
     /// </param>
@@ -276,11 +280,12 @@ public sealed partial class ScriptExecutionFrame
     public async ValueTask<ScriptExecutionSceneSet?> CaptureAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneJournal? journal,
+        bool recovery,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        await channel.WriteAsync(new byte[] { CAPTURE }, cancellationToken).ConfigureAwait(false);
-        return await ReceiveCaptureAsync(channel, journal, cancellationToken).ConfigureAwait(false);
+        await channel.WriteAsync(new byte[] { recovery ? CAPTURE_RECOVERY : CAPTURE }, cancellationToken).ConfigureAwait(false);
+        return await ReceiveCaptureAsync(channel, journal, recovery, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -292,6 +297,9 @@ public sealed partial class ScriptExecutionFrame
     /// <param name="journal">
     /// The baseline owned by this connection and direction, or null for full transfers.
     /// </param>
+    /// <param name="recovery">
+    /// Whether this request is restricted to the original deployment.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the read and invalidates the connection.
     /// </param>
@@ -301,6 +309,7 @@ public sealed partial class ScriptExecutionFrame
     public async ValueTask<ScriptExecutionSceneSet?> ReceiveCaptureAsync(
         ScriptExecutionChannel channel,
         ScriptExecutionSceneJournal? journal,
+        bool recovery,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
@@ -320,6 +329,10 @@ public sealed partial class ScriptExecutionFrame
         if (scenes is null)
         {
             throw new EndOfStreamException("The script execution worker closed during scene capture.");
+        }
+        if (scenes.isRecovery != recovery)
+        {
+            throw new InvalidDataException("The captured scene set does not match the requested deployment scope.");
         }
         ScriptExecutionWorldState? state = await ReceiveStateAsync(channel, cancellationToken).ConfigureAwait(false);
         if (state is null || state.sceneIDs.Count != scenes.scenes.Count || state.activeSceneID != scenes.activeSceneID)
@@ -695,6 +708,10 @@ public sealed partial class ScriptExecutionFrame
         if (request is [AUDITION_AUDIO, ..] && request.Length == 18)
         {
             return (ScriptExecutionWorldCommand.AuditionAudio, 0, request.AsMemory(1), default);
+        }
+        if (request is [CAPTURE_RECOVERY])
+        {
+            return (ScriptExecutionWorldCommand.CaptureRecovery, 0, default, default);
         }
         if (request is [CAPTURE])
         {
