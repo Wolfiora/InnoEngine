@@ -2,6 +2,46 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Paused Inspector commits and recovery
+
+Windows x64 Debug with SDK 10.0.402. The comparison uses the prior PR head `4b348ab91` and the revised working tree. The master base is `6f069f3d0`. Local logs are under `artifacts/live-release`. The workspace uses disposable copies of Samples FlappyBird `7b49e22`, seed 7, with Red bird selected. The second project creates 10,000 additional empty root objects at startup. It does not simulate 10,000 moving sprites.
+
+Temporary binary probes counted Editor updates, Play clock advances, Windows Game and Scene deliveries, plus selected method boundaries. Both viewport widths were 434 pixels. Each run measured eight seconds of Play before pausing. Each gesture sent 240 property replacements at a target of 60 per second through the attached Editor CLI. Each sample awaited its response. No pointer automation or screen capture was used. Release intervals include complete Editor intervals from 15 ms before the commit request until 140 ms after acknowledgement. Acknowledgement includes the history write. A readback query checked the resulting value. The 1% low uses the reciprocal of the mean of the slowest 1% of complete intervals rounded up. Delivery rates do not measure monitor scanout.
+
+### Editor timing
+
+| Project and run | First drag peak (ms) | First release peak (ms) | First ack / readback (ms) | Repeat drag FPS / 1% low | Repeat release peak (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FlappyBird control | 98.07 | 65.20 | 162.36 / 171.23 | 59.99 / 54.29 | 18.36 |
+| FlappyBird revised | 21.96 | 21.57 | 165.86 / 176.32 | 59.99 / 53.92 | 18.20 |
+| 10k control | 116.28 | 69.19 | 168.54 / 178.99 | 60.03 / 52.76 | 17.10 |
+| 10k revised | 4582.02 | 21.83 | 182.80 / 190.17 | 60.03 / 54.91 | 18.08 |
+| 10k revised repeat | 24.65 | 22.54 | 183.34 / 190.57 | 59.99 / 54.35 | 17.80 |
+
+The controls (`controlS`, `controlL`) repeat the baseline with GC timing enabled. The initial baseline runs (`small0`, `large1`) had first-release peaks of 129.79 and 108.26 ms with 101.49 and 85.73 ms in history encoding. Background load varied. The paired measurements use the later controls to avoid overstating the gain. In `finalS` and `finalL`, owner-thread completion took 6.14 and 8.85 ms, down from 61.02 and 66.17 ms. The detached encoding still took 57.15 and 74.08 ms on Jobs. First preview submission took 6.77 and 6.75 ms, down from 82.07 and 98.00 ms. Total acknowledgement time did not improve in the paired runs.
+
+### FPS / 1% low
+
+| Run | Editor during Play | Play clock | Game during Play | Scene during Play | Game during repeat drag | Scene during repeat drag |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FlappyBird control | 60.08 / 54.42 | 60.08 / 54.16 | 59.96 / 50.98 | 59.96 / 50.41 | 55.99 / 28.97 | 55.99 / 28.60 |
+| FlappyBird revised | 59.96 / 54.21 | 60.08 / 54.78 | 59.96 / 51.54 | 59.96 / 52.81 | 57.80 / 28.71 | 57.80 / 28.66 |
+| 10k control | 60.01 / 54.15 | 42.92 / 15.79 | 42.79 / 15.32 | 42.92 / 15.51 | 29.90 / 25.62 | 29.66 / 25.73 |
+| 10k revised | 60.02 / 48.99 | 42.43 / 15.08 | 42.43 / 14.84 | 42.43 / 14.79 | 29.77 / 27.56 | 29.77 / 26.73 |
+| 10k revised repeat | 60.06 / 54.80 | 43.08 / 15.03 | 43.08 / 14.63 | 43.08 / 14.32 | 29.76 / 25.31 | 29.76 / 25.63 |
+
+The large run recorded three Play intervals over 50 ms in each build. In `finalL`, a 4,582.02 ms first-drag interval included 4,576.19 ms of additional CLR GC pause time and a generation 2 collection. First-drag Editor FPS / low fell to 28.98 / 0.65. A separate 1,713.13 ms interval before that drag contained only 41.72 ms of GC pause. An earlier run also stalled for 4,415.54 ms in a repeat gesture. The allocation source and the other gap remain unconfirmed. The hierarchy keeps one expanded tree item per object. This is a candidate for a separate memory investigation. An independent repeat (`repeatL`) of the same binary had no long drag intervals and kept the clock at frame 2112. All final repeat gestures and first releases had no Editor intervals above 50 ms. Pausing itself took a long frame in both controls and both revised runs.
+
+Two commits, cancellation, Undo, Redo and two more Undo operations restored the exact initial value. The paused frame numbers in `finalS` and `finalL` remained 758 and 2471. No warnings were returned by the Editor log queries. Direct Avalonia pointer gestures and physical display latency were not tested. No benchmark project, telemetry or timing thresholds were added to the repository.
+
+### Validation
+
+The earlier default-environment reload failure below occurred in initial compilation. The test now watches monotonic compiler progress during initial setup with a 15-second inactivity deadline and a 60-second total limit. The two process-replacement checks retain their original limits and assertions. The isolated default-runtime run took 23.43 seconds. Three subsequent validation runs took 14.74, 15.60 and 15.81 seconds for the same case. No .NET processor count or tiered compilation overrides were used.
+
+The initial architecture check flagged member order, operator layout and static ownership. An explicit binding step in the full hierarchy exchange prepares both edit contracts. The next managed and native restores rejected YamlDotNet 16.3.0 with NU1903. The documentation tool and its cache identity now use 18.1.2. No warning was disabled. Integration tests exposed an absent property array on placement, animation and element receipts. The portable history check now handles absent properties. Validation also exposed two static-only probe fixtures and an unavailable Python launcher. Both tests now check the process of one shared fixture implementation. Python 3.12 was added to the verification process path. The seven affected cases passed in the focused run.
+
+`validate plan --base origin/master` selected 73 required checks. `checks5` passed architecture with 37 changed C# sources checked for style and XML. One nested Editor Journey build failed with CS2012 on the temporary Inno.Extensibility.Catalogs output. The same plan completed in `checks6` with 53 checks passed and 20 reused by input identity. The verifier reconciled 360 executed and 952 reused required cases across 23 test projects. The Editor Journey protocol, native build, compiled API checks and Editor product workflows are covered. CS1591, xUnit1031 and xUnit2020 warnings were observed. Remote CI and other operating systems were not run.
+
 ## Live Inspector fields and paused editing
 
 Windows x64 Debug, .NET SDK 10.0.402. A disposable copy of the FlappyBird project from Samples `7b49e22` used seed 7 with Red bird selected on the title screen. Temporary binary probes counted EditorHost frame starts, Play clock advances, Windows viewport deliveries, Inspector refreshes and field construction. No probe, test project copy or timing threshold ships. Each playback window was 18 seconds with the first two seconds excluded. FPS counts events over the window. The 1% low is 1000 divided by the mean of the slowest 1% of complete adjacent intervals in milliseconds, rounding the sample count up.
