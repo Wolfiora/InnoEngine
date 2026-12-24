@@ -92,6 +92,45 @@ internal sealed partial class PlaySceneHierarchy
         };
     }
 
+    internal void PublishPropertyValues(ImmutableArray<ScriptExecutionScenePropertyEdit> changes)
+    {
+        if (changes.IsDefaultOrEmpty)
+        {
+            return;
+        }
+        foreach (var group in changes.GroupBy(entry => Reference(entry.target)))
+        {
+            if (!m_inspections.TryGetValue(group.Key, out InspectionInterest? interest) || interest.snapshot is null)
+            {
+                continue;
+            }
+            // Keep the authoritative value visible while the next inspection resolves conditions and permissions.
+            ScenePropertySnapshot[] rows = interest.snapshot.ToArray();
+            foreach (ScriptExecutionScenePropertyEdit entry in group)
+            {
+                int index = Array.FindIndex(rows, row => row.inspection.name == entry.change.name);
+                if (index < 0)
+                {
+                    continue;
+                }
+                ScenePropertySnapshot row = rows[index];
+                rows[index] = new ScenePropertySnapshot(
+                    row.target,
+                    row.inspection,
+                    row.contracts,
+                    entry.change.json,
+                    row.unavailableReason,
+                    readOnlyReason: row.readOnlyReason,
+                    requiresPausedPlay: true
+                );
+            }
+            interest.snapshot = Array.AsReadOnly(rows);
+            interest.fingerprint = null;
+            interest.sampled = 0;
+            inspectionVersion++;
+        }
+    }
+
     internal void PumpInspection()
     {
         Refresh();
@@ -106,7 +145,8 @@ internal sealed partial class PlaySceneHierarchy
             ScriptExecutionInspection? result = pending.read.IsCompletedSuccessfully ? pending.read.Result : null;
             _ = pending.read.Exception;
             if (m_inspections.TryGetValue(pending.reference, out InspectionInterest? interest)
-                && ReferenceEquals(interest, pending.interest) && interest.editVersion == execution.sceneEditVersion
+                && ReferenceEquals(interest, pending.interest) && interest.sampled != 0
+                && interest.editVersion == execution.sceneEditVersion
             ) {
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {

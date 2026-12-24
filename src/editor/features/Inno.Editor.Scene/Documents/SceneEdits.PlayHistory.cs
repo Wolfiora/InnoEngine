@@ -432,6 +432,7 @@ public sealed partial class SceneEdits
             if (receipt.state == ScriptExecutionSceneEditState.Applied
                 && ReferenceEquals(m_workspace.playHierarchy, pending.remote) && pending.remote.session.active == pending.identity
             ) {
+                pending.remote.PublishPropertyValues(receipt.properties);
                 PlaySceneHistoryData data = PlaySceneHistoryData.Capture(pending.identity, pending.valueTarget, receipt, pending.bindings);
                 m_interactions.history.RecordApplied(
                     pending.historyName,

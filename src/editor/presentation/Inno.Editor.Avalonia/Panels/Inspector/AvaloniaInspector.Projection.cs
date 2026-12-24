@@ -17,6 +17,8 @@ internal sealed partial class AvaloniaInspector
     private ulong? m_playPropertyVersion;
     private bool m_playPaused;
 
+    internal bool hasPlayProjection => m_propertyProjection is not null && m_playSections.Count != 0;
+
     internal void UpdatePropertyProjection(
         SceneQueries? queries,
         bool selectionIsCurrent = false
@@ -347,6 +349,8 @@ internal sealed partial class AvaloniaInspector
                && property.readOnlyReason == other.property.readOnlyReason
                && property.unavailableReason == other.property.unavailableReason
                && property.inspection.isReadOnly == other.property.inspection.isReadOnly
+               && property.inspection.minimum == other.property.inspection.minimum
+               && property.inspection.maximum == other.property.inspection.maximum
                && editable == other.editable;
 
         internal bool TryUpdate(PropertyField next)

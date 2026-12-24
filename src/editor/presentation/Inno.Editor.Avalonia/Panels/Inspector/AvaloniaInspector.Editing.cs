@@ -32,6 +32,7 @@ internal sealed partial class AvaloniaInspector
     private readonly Dictionary<(EditorObjectReference target, string property, string axis), TextBox> m_inspectorInputs = [];
     private EditorEditGesture? m_inspectorGesture;
     private bool m_previewingProperty;
+    private bool m_syncingInput;
     private EditorActionResult? m_propertyCommit;
     private TextBox? m_inspectorEditInput;
 
@@ -108,7 +109,14 @@ internal sealed partial class AvaloniaInspector
         bool Submit(
             TextBox? input,
             string replacement
-        ) => ApplyPropertyEdit(input, targets, property, replacement, isCurrent: isDraftCurrent, peers: peers);
+        ) => ApplyPropertyEdit(
+            input,
+            targets,
+            binding?.property ?? property,
+            replacement,
+            isCurrent: isDraftCurrent,
+            peers: binding?.peers
+        );
 
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
@@ -259,6 +267,14 @@ internal sealed partial class AvaloniaInspector
                 {
                     BindReadOnlyInput(numberInput, binding);
                     return numberInput;
+                }
+                if (binding is not null)
+                {
+                    binding.update = (
+                        next,
+                        different,
+                        _
+                    ) => SetProjectedText(numberInput, next.GetRawText(), different);
                 }
                 numberInput.finishScrub = ConnectInspectorInput(
                     numberInput,
@@ -424,7 +440,8 @@ internal sealed partial class AvaloniaInspector
         {
             return null;
         }
-        if (!canEdit && binding is not null)
+        string originalJson = value.GetRawText();
+        if (binding is not null)
         {
             binding.update = (
                 next,
@@ -434,14 +451,14 @@ internal sealed partial class AvaloniaInspector
             {
                 if (ReadAxes(next, others))
                 {
+                    originalJson = next.GetRawText();
                     foreach ((string axis, TextBox input) in inputs)
                     {
-                        SetReadOnlyText(input, current[axis], mixedAxes.Contains(axis));
+                        SetProjectedText(input, current[axis], mixedAxes.Contains(axis));
                     }
                 }
             };
         }
-        string originalJson = value.GetRawText();
         for (int i = 0; i < editable.Count; i++)
         {
             (string name, EditorActionValueKind kind) = editable[i];
@@ -467,10 +484,10 @@ internal sealed partial class AvaloniaInspector
                 AddInspectorCell(fields, axis, 0);
                 AddInspectorCell(fields, input, 1);
             }
+            inputs.Add(name, input);
             if (!canEdit)
             {
                 input.IsReadOnly = true;
-                inputs.Add(name, input);
                 continue;
             }
             input.finishScrub = ConnectInspectorInput(input, $"Change {label}", text =>
@@ -525,7 +542,17 @@ internal sealed partial class AvaloniaInspector
                     result["w"] = rotationValue.w;
                     return result.ToJsonString();
                 }
-                if (ApplyPropertyEdit(input, targets, property, replacement.ToJsonString(), memberName, isDraftCurrent, peers, ReplacePeer))
+                bool applied = ApplyPropertyEdit(
+                    input,
+                    targets,
+                    binding?.property ?? property,
+                    replacement.ToJsonString(),
+                    memberName,
+                    isDraftCurrent,
+                    binding?.peers,
+                    ReplacePeer
+                );
+                if (applied)
                 {
                     current[name] = number;
                     mixedAxes.Remove(name);
@@ -615,6 +642,12 @@ internal sealed partial class AvaloniaInspector
             _
         ) =>
         {
+            if (m_syncingInput)
+            {
+                original = input.Text ?? string.Empty;
+                mixed = input.PlaceholderText == MIXED_VALUE;
+                return;
+            }
             if (!input.IsReadOnly)
             {
                 string value = input.Text ?? string.Empty;
@@ -938,7 +971,7 @@ internal sealed partial class AvaloniaInspector
         return true;
     }
 
-    private static void BindReadOnlyInput(
+    private void BindReadOnlyInput(
         TextBox input,
         PropertyField? binding
     ) {
@@ -949,21 +982,30 @@ internal sealed partial class AvaloniaInspector
                 next,
                 mixed,
                 _
-            ) => SetReadOnlyText(input, InspectorValueText(next) ?? string.Empty, mixed);
+            ) => SetProjectedText(input, InspectorValueText(next) ?? string.Empty, mixed);
         }
     }
 
-    private static void SetReadOnlyText(
+    private void SetProjectedText(
         TextBox input,
         string text,
         bool mixed
     ) {
         string display = mixed ? string.Empty : text;
-        if (input.Text != display)
+        input.PlaceholderText = mixed ? MIXED_VALUE : null;
+        if (input.Text == display)
+        {
+            return;
+        }
+        m_syncingInput = true;
+        try
         {
             input.Text = display;
         }
-        input.PlaceholderText = mixed ? MIXED_VALUE : null;
+        finally
+        {
+            m_syncingInput = false;
+        }
     }
 
     private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);

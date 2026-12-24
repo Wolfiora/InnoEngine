@@ -438,7 +438,8 @@ internal sealed partial class EditorWorkbench : UserControl
         if (evnt is EditorActionCompletedEvent completed)
         {
             bool propertyEdit = completed.action is SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES;
-            if (propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
+            bool projectedHistory = m_inspector.hasPlayProjection && completed.action is AvaloniaInspector.UNDO or AvaloniaInspector.REDO;
+            if (projectedHistory || propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
             {
                 // Play publishes hierarchy and property revisions separately. A local gesture refreshes on completion.
                 RefreshHistoryButtons();

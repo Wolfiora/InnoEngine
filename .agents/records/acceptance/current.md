@@ -2,6 +2,32 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Live Inspector fields and paused editing
+
+Windows x64 Debug, .NET SDK 10.0.402. A disposable copy of the FlappyBird project from Samples `7b49e22` used seed 7 with Red bird selected on the title screen. Temporary binary probes counted EditorHost frame starts, Play clock advances, Windows viewport deliveries, Inspector refreshes and field construction. No probe, test project copy or timing threshold ships. Each playback window was 18 seconds with the first two seconds excluded. FPS counts events over the window. The 1% low is 1000 divided by the mean of the slowest 1% of complete adjacent intervals in milliseconds, rounding the sample count up.
+
+| Build and Game output | Stream | FPS | 1% low | Longest interval (ms) | Over 50 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `6f069f3d0`, 815 × 458 | Editor | 24.24 | 4.48 | 262.61 | 99 |
+| Same | Play | 59.28 | 24.81 | 145.88 | 1 |
+| Same | Game | 18.43 | 2.70 | 459.07 | 85 |
+| `2521f211e`, 815 × 458 | Editor | 59.96 | 55.01 | 19.03 | 0 |
+| Same | Play | 60.02 | 52.26 | 26.09 | 0 |
+| Same | Game | 59.90 | 28.81 | 47.26 | 0 |
+| Final, 869 × 488 | Editor | 59.95 | 52.90 | 19.33 | 0 |
+| Same | Play | 60.02 | 54.09 | 18.55 | 0 |
+| Same | Game | 59.95 | 44.53 | 23.69 | 0 |
+
+The baseline recorded 99 complete Inspector refreshes. 98 of its 99 long Editor intervals included a refresh. Both revised playback windows recorded zero full refreshes. Field probes recorded three axes for each of Position, Rotation and Scale and two for Size and Pivot. A layout change between runs accounts for the wider final viewport. Background validation also varied. Use the same-size pair for direct comparisons.
+
+The Editor CLI exercised the shared gesture path with 360 property replacements per drag. The original paused UI only submitted on release. Replaying that submission policy produced no intermediate Game deliveries and took 1113.2 ms through query readback. In the final split layout, the two full six-second drags each delivered 358 Game and 358 Scene frames. Editor / Game / Scene FPS were 60.01 / 59.67 / 59.67 and 60.01 / 59.68 / 59.68. Their respective 1% lows were 55.19 / 34.77 / 39.15 and 53.56 / 32.82 / 38.69. No interval exceeded 50 ms during either drag. Earlier single-Scene and split runs each had an isolated gap between Editor updates (201.54 and 222.05 ms) without a full Inspector refresh. The cause remains unconfirmed.
+
+The first final release took 183.96 ms to acknowledge and 193.58 ms through readback, with an 85.65 ms Editor interval. Repeat release took 47.71 ms and 68.74 ms respectively, with a 17.45 ms maximum. The Game-only repeat took 47.38 ms and 67.43 ms. Cancellation preserved the original value. Each Undo, Redo and Undo sequence restored the expected values without rebuilding the visible rows. Play remained at frame 419 through both split gestures. The later single step advanced frame 1561 to 1562 and stayed paused. These results cover the action path and viewport delivery. Physical mouse input, display scanout, other operating systems and low-end hardware were not measured.
+
+Build `validate plan --base origin/master` and `validate run` covered the full source difference against `6f069f3d0`. The first revision passed all 50 applicable checks. After the history refresh change the final run passed 45 checks, reused four by input identity and failed one. Architecture, managed and native builds, compiled API checks and Editor product checks passed. The build emitted NU1903, xUnit1031 and xUnit2020 warnings.
+
+Of 706 required cases, 646 passed in the final run and 59 were reused. `ReloadScriptsReplacesTheProcessAndReusesArtifacts` hit the existing 15-second initial compilation deadline before the first reload. The first failure reported “Staging authoring worker” in `checks5/managed-trx/isolated-4792f37243bf4b0c8a6d7305ece8544f.trx` under the local live-inspector artifacts. Normal priority and removal of concurrent validation did not resolve it. The same assembly and unmodified test passed separately with `DOTNET_PROCESSOR_COUNT=4` and `DOTNET_TieredPGO=0` scoped to that invocation. This establishes the reload behavior under those conditions only. The default run remains failed and the specific source of the startup delay is unresolved. No timeout or shipping runtime settings changed.
+
 ## Live Play scheduling
 
 Compared three sequential Windows x64 Release runs using SDK 10.0.402. Each cell reads **old headless → old with the Windows Editor timer request → revised**. The first two use the logic of `93c998341`. The middle control requests the same 1 ms process timing as the shipped Windows Editor worker. The revised benchmark worker uses the production timing class. All three are isolated simulation runs without graphics, Avalonia, display timing or physical devices. The old headless low does not measure the old desktop product.
