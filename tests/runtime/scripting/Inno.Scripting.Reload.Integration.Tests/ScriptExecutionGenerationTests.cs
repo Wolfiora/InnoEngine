@@ -761,10 +761,43 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("true", world.ReadProperty(probe, "gamepadSouthDown"));
             Assert.Equal("2", world.ReadProperty(probe, "gamepadPresses"));
             world.retirement.GetAwaiter().GetResult();
+
+            long stepped = world.acknowledgedFrame;
             Assert.True(supervisor.RetireSessionAsync(second.sessionID).AsTask().GetAwaiter().GetResult());
             Assert.True(world.RecoverIfFailed());
+            Assert.Equal(stepped, world.acknowledgedFrame);
+            Assert.Equal("2", world.ReadProperty(probe, "gamepadPresses"));
+            ScriptExecutionIdentity running = Assert.IsType<ScriptExecutionIdentity>(world.active);
+
+            // Recover from a running sample without a Pause or Step replacing its checkpoint.
+            world.Resume();
+            ReadOnlyMemory<byte> empty = codec.Encode(InputSnapshot.empty);
+            Assert.True(SpinWait.SpinUntil(ReachCheckpoint, TimeSpan.FromSeconds(10)));
+
+            bool ReachCheckpoint()
+            {
+                if (!world.Poll()) return false;
+                if (world.acknowledgedFrame - stepped >= 120) return true;
+                world.Sample(empty, default);
+                return false;
+            }
+
+            long boundary = world.acknowledgedFrame;
+            world.Sample(empty, default);
+            Assert.True(SpinWait.SpinUntil(world.Poll, TimeSpan.FromSeconds(5)));
+            long captured = world.acknowledgedFrame;
+            Assert.True(captured > boundary);
+            world.Sample(empty, default);
+            Assert.True(SpinWait.SpinUntil(world.Poll, TimeSpan.FromSeconds(5)));
+            Assert.True(world.acknowledgedFrame > captured);
+            bool Received() => world.ReadHierarchyAsync(running).GetAwaiter().GetResult() is not null;
+
+            Assert.True(SpinWait.SpinUntil(Received, TimeSpan.FromSeconds(5)));
+            Assert.True(supervisor.RetireSessionAsync(running.sessionID).AsTask().GetAwaiter().GetResult());
+            Assert.True(world.RecoverIfFailed());
+            Assert.Equal(captured, world.acknowledgedFrame);
             ScriptExecutionIdentity recovered = Assert.IsType<ScriptExecutionIdentity>(world.active);
-            Assert.True(recovered.generation > second.generation);
+            Assert.True(recovered.generation > running.generation);
             Assert.False(world.PreservesCheckpoint(second.sessionID, second.generation));
             ScriptExecutionHierarchy restored = Assert.IsType<ScriptExecutionHierarchy>(world.hierarchy);
             Assert.Equal(recovered, restored.identity);

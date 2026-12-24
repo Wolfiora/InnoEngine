@@ -720,6 +720,37 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         return reply.receipt ?? throw new InvalidOperationException("The published generation rejected the Play barrier.");
     }
 
+    internal async Task<ScriptExecutionSceneSet?> ReceiveRecoveryAsync(
+        ScriptExecutionIdentity identity,
+        Task<ScriptExecutionReceipt> sample
+    ) {
+        ScriptExecutionReceipt receipt = await sample.ConfigureAwait(false);
+        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity)
+        {
+            return null;
+        }
+        using var timeout = new CancellationTokenSource(FRAME_TIMEOUT);
+        ScriptExecutionChannel recovery = active.process.recovery;
+        try
+        {
+            ScriptExecutionSceneSet? snapshot = await m_frames.ReceiveCaptureAsync(recovery, active.recoveryJournal, timeout.Token)
+                .ConfigureAwait(false);
+            if (snapshot is not null && snapshot.capturedState?.frameCount != receipt.frame)
+            {
+                throw new InvalidDataException("Recovery does not match the sampled frame.");
+            }
+            active.checkpointWarning = recovery.snapshotRejection;
+            return snapshot;
+        }
+        catch (Exception failure)
+        {
+            // A broken stream cannot be reused. Retire only the generation that issued this sample.
+            m_lastFailure = (identity, $"Recovery transfer failed. {failure.Message}");
+            await RetireFailedAsync(active, failure).ConfigureAwait(false);
+            throw;
+        }
+    }
+
     internal async ValueTask<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeSceneEditAsync(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneEdit request,
@@ -1304,30 +1335,34 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                             : exchangeFailure.Message;
             m_lastFailure = (identity, $"{command} {operation}: {reason}");
             _ = active.EndExchange(failed: true, advanced: false);
-            try
-            {
-                await m_changes.WaitAsync().ConfigureAwait(false);
-                try
-                {
-                    if (m_active == active)
-                    {
-                        await RetireActiveAsync(active).ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    m_changes.Release();
-                }
-            }
-            catch (Exception retirementFailure)
-            {
-                throw new AggregateException(exchangeFailure, retirementFailure);
-            }
+            await RetireFailedAsync(active, exchangeFailure).ConfigureAwait(false);
             if (command == ScriptExecutionWorldCommand.SceneEdit && exchangeFailure is OperationCanceledException)
             {
                 throw new IOException("The admitted scene edit did not finish before the exchange deadline.", exchangeFailure);
             }
             throw;
+        }
+    }
+
+    private async Task RetireFailedAsync(
+        ProcessSlot active,
+        Exception failure
+    ) {
+        await m_changes.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (m_active == active)
+            {
+                await RetireActiveAsync(active).ConfigureAwait(false);
+            }
+        }
+        catch (Exception retirementFailure)
+        {
+            throw new AggregateException(failure, retirementFailure);
+        }
+        finally
+        {
+            m_changes.Release();
         }
     }
 
@@ -1408,6 +1443,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         internal object captureSource { get; } = new();
 
         internal ScriptExecutionSceneJournal journal { get; set; } = new();
+        internal ScriptExecutionSceneJournal recoveryJournal { get; } = new();
 
         internal object? checkpointSource { get; set; }
 

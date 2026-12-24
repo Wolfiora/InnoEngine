@@ -36,9 +36,32 @@ public sealed partial class RuntimeSession
         int maximumBytes,
         CancellationToken cancellationToken = default
     ) {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
+        RuntimeSceneSnapshot snapshot = CaptureSceneSnapshot(maximumScenes, cancellationToken);
+        return (snapshot.activeSceneID, snapshot.Encode(maximumBytes, cancellationToken));
+    }
+
+    /// <summary>
+    /// Freezes the ordered scene graphs between frames on the session owner. Encoding may run off-thread.
+    /// </summary>
+    /// <param name="maximumScenes">
+    /// Maximum number of scenes to capture.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels between scenes.
+    /// </param>
+    /// <returns>
+    /// Immutable scene values independent of the session and its script generation.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The scene count exceeds the supplied limit.
+    /// </exception>
+    public RuntimeSceneSnapshot CaptureSceneSnapshot(
+        int maximumScenes,
+        CancellationToken cancellationToken = default
+    ) {
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(maximumScenes);
-        ArgumentOutOfRangeException.ThrowIfNegative(maximumBytes);
         cancellationToken.ThrowIfCancellationRequested();
         using IDisposable admission = m_host.generations.AcquireRead("capture a runtime scene set");
         using IDisposable scope = EnterExecutionScope();
@@ -47,36 +70,21 @@ public sealed partial class RuntimeSession
         {
             throw new InvalidDataException($"Cannot capture {loaded.Count} scenes. The limit is {maximumScenes}.");
         }
-        // Only Play repeatedly checkpoints the same world. Core validates each value against its previous neutral node.
-        SerializationSnapshot[]? snapshots = options.kind == RuntimeSessionKind.Play ? new SerializationSnapshot[loaded.Count] : null;
-        var captured = new ReadOnlyMemory<byte>[loaded.Count];
-        int remaining = maximumBytes;
+        var snapshots = new SerializationSnapshot[loaded.Count];
         SerializationContext context = CreateSceneSetContext();
         for (int index = 0; index < loaded.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             SerializationSnapshot? previous = index < m_playSnapshots.Length ? m_playSnapshots[index] : null;
-            SerializationSnapshot snapshot = m_host.serialization.CaptureSnapshot(loaded[index], context, previous);
-            try
-            {
-                captured[index] = snapshot.ToArray(remaining);
-            }
-            catch (InvalidDataException exception)
-            {
-                throw new InvalidDataException(
-                    $"Cannot encode scene {index + 1} with {remaining} of {maximumBytes} checkpoint bytes remaining.",
-                    exception
-                );
-            }
-            remaining -= captured[index].Length;
-            if (snapshots is not null)
-            {
-                snapshots[index] = snapshot;
-            }
+            snapshots[index] = m_host.serialization.CaptureSnapshot(loaded[index], context, previous);
         }
         cancellationToken.ThrowIfCancellationRequested();
-        m_playSnapshots = snapshots ?? [];
-        return (scenes.activeScene?.identity.persistentID, captured);
+        // These are hints for Core's next validated capture, never a committed recovery point.
+        if (options.kind == RuntimeSessionKind.Play)
+        {
+            m_playSnapshots = snapshots;
+        }
+        return new RuntimeSceneSnapshot(scenes.activeScene?.identity.persistentID, snapshots);
     }
 
     /// <summary>

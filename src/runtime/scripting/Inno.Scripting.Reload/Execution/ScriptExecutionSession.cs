@@ -40,7 +40,8 @@ public sealed class ScriptExecutionSession : IDisposable
     private ScriptExecutionHierarchy? m_pendingHierarchy;
     private ScriptExecutionSceneSet? m_committed;
     private ScriptExecutionArtifacts? m_deployment;
-    private Task<ScriptExecutionCheckpoint?>? m_backgroundCapture;
+    private Task<ScriptExecutionSceneSet?>? m_backgroundCapture;
+    private bool m_initialCapture;
     private (Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> completion, bool mutation)? m_sceneEdit;
     private Task<ScriptExecutionHierarchy?>? m_hierarchyRead;
     private Task? m_sceneRead;
@@ -366,6 +367,7 @@ public sealed class ScriptExecutionSession : IDisposable
             ScriptExecutionArtifacts? previous = m_deployment;
             m_deployment = m_supervisor.RetainDeployment(next);
             m_committed = m_pendingSnapshot;
+            m_initialCapture = true;
             if (m_committed?.capturedState is { } inherited)
             {
                 acknowledgedFrame = inherited.frameCount;
@@ -381,7 +383,7 @@ public sealed class ScriptExecutionSession : IDisposable
             if (m_running)
             {
                 // The worker has already acknowledged its first surface. Poll observes the clock receipt.
-                m_sample = m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume);
+                StartClock();
             }
             return true;
         }
@@ -402,7 +404,7 @@ public sealed class ScriptExecutionSession : IDisposable
         m_controlled = true;
         if (!m_frozen)
         {
-            m_sample = m_supervisor.ControlAsync(RequireActive(), ScriptExecutionOperation.Resume);
+            StartClock();
         }
         m_running = true;
     }
@@ -433,11 +435,10 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return false;
         }
-        if (m_backgroundCapture is { IsCompleted: false })
+        if (m_backgroundCapture is { IsCompleted: true })
         {
-            return false;
+            CompleteCapture();
         }
-        CompleteCapture();
         CompleteSample();
         return m_running && !m_sceneAdmissionClosed;
     }
@@ -463,19 +464,19 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             throw new InvalidOperationException("Play is paused or a sample is still outstanding.");
         }
+        ScriptExecutionIdentity identity = RequireActive();
+        bool capture = !isPreparing && m_backgroundCapture is null && acknowledgedFrame - m_lastCaptureFrame >= 120;
         m_sample = m_supervisor.ControlAsync(
-            RequireActive(),
-            ScriptExecutionOperation.Sample,
+            identity,
+            capture ? ScriptExecutionOperation.SampleAndCapture : ScriptExecutionOperation.Sample,
             input: input,
             viewports: viewports,
             sceneNavigation: sceneNavigation
         );
-        // The supervisor serializes exchanges. Queue a recovery snapshot behind
-        // accepted input instead of spending a separate Editor frame admitting it.
-        if (!isPreparing && m_backgroundCapture is null && acknowledgedFrame - m_lastCaptureFrame >= 120)
+        if (capture)
         {
             m_lastCaptureFrame = acknowledgedFrame;
-            m_backgroundCapture = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask();
+            m_backgroundCapture = m_supervisor.ReceiveRecoveryAsync(identity, m_sample);
         }
     }
 
@@ -850,7 +851,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         else if (m_checkpointDirty && !isPreparing)
         {
-            m_backgroundCapture = m_supervisor.CaptureCheckpointAsync(identity).AsTask();
+            m_backgroundCapture = CaptureSceneSetAsync(identity);
         }
     }
 
@@ -959,6 +960,7 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         m_continuityStart = candidate.generation;
         m_active = candidate;
+        m_initialCapture = true;
         ResetHierarchy(baseline);
         m_checkpointDirty = false;
         Accept(m_supervisor.ControlAsync(candidate, ScriptExecutionOperation.Pause).GetAwaiter().GetResult());
@@ -1040,14 +1042,29 @@ public sealed class ScriptExecutionSession : IDisposable
         return !staged || await m_supervisor.RetireInactiveAsync().ConfigureAwait(false);
     }
 
+    private void StartClock()
+    {
+        ScriptExecutionIdentity identity = RequireActive();
+        if (m_initialCapture && m_backgroundCapture is null)
+        {
+            // The first capture builds the generation's neutral scene graph. Queue it before Resume
+            // so cold serialization cannot consume a running frame or advance the simulation clock.
+            m_backgroundCapture = CaptureSceneSetAsync(identity);
+        }
+        m_sample = m_supervisor.ControlAsync(identity, ScriptExecutionOperation.Resume);
+    }
+
+    private async Task<ScriptExecutionSceneSet?> CaptureSceneSetAsync(ScriptExecutionIdentity identity)
+        => (await m_supervisor.CaptureCheckpointAsync(identity).ConfigureAwait(false))?.sceneSet;
+
     private void CommitSnapshot()
     {
         CompleteCapture();
         ScriptExecutionCheckpoint? checkpoint = m_supervisor.CaptureCheckpointAsync(RequireActive()).AsTask().GetAwaiter().GetResult();
-        FinishCapture(checkpoint);
+        FinishCapture(checkpoint?.sceneSet);
     }
 
-    private void FinishCapture(ScriptExecutionCheckpoint? checkpoint)
+    private void FinishCapture(ScriptExecutionSceneSet? checkpoint)
     {
         // A declined snapshot consumes this request. Retry on the next edit, step or periodic checkpoint.
         m_checkpointDirty = false;
@@ -1056,7 +1073,8 @@ public sealed class ScriptExecutionSession : IDisposable
             m_lastCaptureFrame = acknowledgedFrame;
             return;
         }
-        m_committed = checkpoint.sceneSet;
+        m_initialCapture = false;
+        m_committed = checkpoint;
         m_lastCaptureFrame = m_committed.capturedState!.frameCount;
     }
 
@@ -1065,11 +1083,7 @@ public sealed class ScriptExecutionSession : IDisposable
         if (m_backgroundCapture is { } capture)
         {
             m_backgroundCapture = null;
-            ScriptExecutionCheckpoint? checkpoint = capture.GetAwaiter().GetResult();
-            if (checkpoint is null || checkpoint.identity == m_active)
-            {
-                FinishCapture(checkpoint);
-            }
+            FinishCapture(capture.GetAwaiter().GetResult());
         }
     }
 

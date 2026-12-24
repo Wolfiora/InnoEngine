@@ -95,6 +95,7 @@ internal sealed class ScriptExecutionTestHost(string[] arguments)
         void Serve(
             ScriptExecutionIdentity identity,
             ScriptExecutionChannel channel,
+            ScriptExecutionChannel recovery,
             CancellationToken cancellationToken
         ) {
             var ready = new byte[sizeof(int) + sizeof(long)];

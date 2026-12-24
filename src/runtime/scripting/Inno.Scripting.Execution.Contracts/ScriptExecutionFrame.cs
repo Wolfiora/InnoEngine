@@ -280,6 +280,31 @@ public sealed partial class ScriptExecutionFrame
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         await channel.WriteAsync(new byte[] { CAPTURE }, cancellationToken).ConfigureAwait(false);
+        return await ReceiveCaptureAsync(channel, journal, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Receives a complete, bounded capture after a capture request or a recovery-bearing sample.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated connection carrying the response.
+    /// </param>
+    /// <param name="journal">
+    /// The baseline owned by this connection and direction, or null for full transfers.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the read and invalidates the connection.
+    /// </param>
+    /// <returns>
+    /// The detached scene set, or null if the worker declined the request.
+    /// </returns>
+    public async ValueTask<ScriptExecutionSceneSet?> ReceiveCaptureAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionSceneJournal? journal,
+        CancellationToken cancellationToken
+    ) {
+        ArgumentNullException.ThrowIfNull(channel);
+
         byte[]? response = await channel.ReadAsync(REJECTION_LIMIT, cancellationToken).ConfigureAwait(false);
         channel.snapshotRejection = ReadRejection(response);
         if (channel.snapshotRejection is not null)

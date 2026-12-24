@@ -223,6 +223,7 @@ public sealed class RuntimeSessionTests : IDisposable
         second.transform.SetParent(parent.transform);
         ReadOnlyMemory<byte> before = session.CaptureSceneSet(1, int.MaxValue).payloads[0];
         byte[] original = before.ToArray();
+        RuntimeSceneSnapshot frozen = session.CaptureSceneSnapshot(1);
 
         second.transform.SetSiblingIndex(0);
         first.name = "Renamed after the first checkpoint";
@@ -230,6 +231,7 @@ public sealed class RuntimeSessionTests : IDisposable
         ReadOnlyMemory<byte> after = session.CaptureSceneSet(1, int.MaxValue).payloads[0];
 
         Assert.Equal(original, before.ToArray());
+        Assert.Equal(original, frozen.Encode(original.Length)[0].ToArray());
         Assert.Equal(host.serialization.Serialize(scene, SerializationContext.empty), after.ToArray());
     }
 

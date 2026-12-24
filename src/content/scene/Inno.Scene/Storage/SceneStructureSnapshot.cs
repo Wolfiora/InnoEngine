@@ -11,6 +11,8 @@ internal sealed class SceneStructureSnapshot
 {
     private Dictionary<EngineObject, Guid>? m_sourceIDs;
     private IReadOnlyDictionary<EngineObject, Guid>? m_frozenSourceIDs;
+    private (ulong metadata, ulong transform)[]? m_revisions;
+    private ulong? m_captureRevision = 0;
 
     internal SceneStructureSnapshot(IReadOnlyList<SceneObjectStructureSnapshot> objects)
     {
@@ -18,6 +20,29 @@ internal sealed class SceneStructureSnapshot
     }
 
     internal IReadOnlyList<SceneObjectStructureSnapshot> objects { get; }
+
+    // Compare exact owner revisions in attachment order. A single changed object must not rebuild
+    // a scene-sized Core key. Script properties and hierarchy order have separate guards.
+    internal ulong? CaptureBuiltInRevision()
+    {
+        _ = CaptureObjectSourceIDs();
+        m_revisions ??= new (ulong, ulong)[objects.Count];
+        for (int index = 0; index < objects.Count; index++)
+        {
+            GameObject owner = objects[index].gameObject;
+            if (owner.prefabInstance is not null || owner.captureRevision is not { } metadata
+                || owner.transform.captureRevision is not { } transform
+            ) {
+                return null;
+            }
+            if (m_revisions[index] != (metadata, transform))
+            {
+                m_revisions[index] = (metadata, transform);
+                AdvanceCaptureRevision();
+            }
+        }
+        return m_captureRevision;
+    }
 
     internal IReadOnlyDictionary<EngineObject, Guid> CaptureObjectSourceIDs()
     {
@@ -43,10 +68,14 @@ internal sealed class SceneStructureSnapshot
         }
         // Replace the projection so an already borrowed graph write keeps its original identities.
         var frozen = new ReadOnlyDictionary<EngineObject, Guid>(sourceIDs);
+        AdvanceCaptureRevision();
         m_sourceIDs = sourceIDs;
         m_frozenSourceIDs = frozen;
         return frozen;
     }
+
+    private void AdvanceCaptureRevision()
+        => m_captureRevision = m_captureRevision is { } current && current < ulong.MaxValue ? current + 1 : null;
 
     private static bool HasCurrentIdentities(Dictionary<EngineObject, Guid> sourceIDs)
     {

@@ -219,7 +219,9 @@ public sealed class ScriptExecutionControl(ScriptExecutionIdentity identity)
             || !viewports.isValid
             || !sceneNavigation.isValid
             || sceneNavigation != default && (viewports.scene is null
-                                              || operation is not (ScriptExecutionOperation.Sample or ScriptExecutionOperation.Present))
+                                              || operation is not (ScriptExecutionOperation.Sample
+                                                                   or ScriptExecutionOperation.SampleAndCapture
+                                                                   or ScriptExecutionOperation.Present))
             || operation is ScriptExecutionOperation.Resume or ScriptExecutionOperation.Pause && (length != 0 || viewports != default)
             || operation == ScriptExecutionOperation.Present && length != 0
         ) {
@@ -252,5 +254,9 @@ public enum ScriptExecutionOperation : byte
     /// <summary>
     /// Renders the visible viewports without advancing the paused world.
     /// </summary>
-    Present
+    Present,
+    /// <summary>
+    /// Samples a running frame and requests its recovery snapshot on the generation's independent connection.
+    /// </summary>
+    SampleAndCapture
 }

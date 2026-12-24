@@ -229,6 +229,8 @@ public sealed class Transform : GameBehavior
     /// </returns>
     public Vector3 InverseTransformPoint(Vector3 point) => Vector3.Transform(point, worldToLocalMatrix);
 
+    internal ulong? captureRevision => m_serializationRevision;
+
     /// <summary>
     /// Restores this instance to its initial reusable state.
     /// </summary>

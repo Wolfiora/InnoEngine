@@ -2,6 +2,44 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Live Play checkpoint timing
+
+On Windows x64 with .NET SDK 10.0.402, compare `d5ce0ff99` and the revised worker in sequential Release runs. Use the same scene as the paused benchmark below with one parent and 9,999 children. Resume an isolated worker, pump hierarchy, poll, send empty input when admitted, and sleep 1 ms between polls. The worker advances on its own Play clock. Record monotonic timestamps in memory at simulation entry, input consumption and the synchronous part of periodic capture, then dump after sampling. Temporary timing probes were removed before validation. Each run had 8 seconds of warmup and 45 seconds of measurement. Both measured windows had 22 checkpoints. This measures simulation and input in an unchanged hierarchy without a renderer or Avalonia. It cannot establish display FPS or performance under sustained script mutations.
+
+| Measured quantity | Previous | Revised |
+| --- | ---: | ---: |
+| Worker simulation intervals | 2,659 | 2,675 |
+| Simulation FPS | 59.12 | 59.45 |
+| Simulation 1% low FPS | 26.16 | 29.57 |
+| Game-thread capture median | 15.15 ms | 1.65 ms |
+| Game-thread capture maximum | 67.93 ms | 2.31 ms |
+| Longest simulation interval spanning a checkpoint | 68.50 ms | 21.60 ms |
+| Intervals over 33.33 ms spanning a checkpoint | 6 | 0 |
+| All intervals over 33.33 ms | 10 | 12 |
+| All intervals over 50 ms | 5 | 0 |
+| Longest simulation interval | 68.50 ms | 43.54 ms |
+| Median interval between consumed input samples spanning a checkpoint | 40.76 ms | 21.55 ms |
+| Longest interval between consumed input samples spanning a checkpoint | 90.27 ms | 38.76 ms |
+| Return from Resume to first tick, before warmup | 189.33 ms | 635.36 ms |
+
+FPS is the reciprocal of mean interval duration. The 1% low uses the reciprocal of the mean of the slowest 1% of intervals rounded up. The prior capture's median live graph walk cost 11.55 ms and encoding cost 1.87 ms. Its first capture during warmup occupied 600.38 ms. The new generation pays for the initial capture before starting its clock. Including warmup, the longest post-start simulation interval went from 600.48 ms to 174.65 ms. The longest revised periodic capture after the clock started took 9.14 ms. No root cause was assigned to other long intervals. These are observations from one matched pair and do not imply a frame-time guarantee.
+
+The uninstrumented `scene-sync 10000 15` probe restored all 10,000 objects in generation 2 at frame 10. A paused round trip fell from 41.51 to 4.92 ms and local unchanged capture from 15.20 to 2.53 ms. Renaming one child on every local capture was slower in the short series, rising from 11.77 to 33.36 ms. The last 15 samples of a separate 60-sample run measured 12.80 ms. This local phase includes synchronous encoding. A change still requires per-object validation. No general incremental scene database or new sampling policy was introduced.
+
+### Capture and recovery
+
+- Validate the scene structure, persistent identities, hierarchy, systems, object metadata and transform revisions on the owning thread. Only reuse an unchanged root with a complete Core capture key. Missing scripts, prefabs and uncertified properties keep their ordinary serialization path.
+- Freeze one frame's neutral scene graph, simulation, animation and held input together. Use Core Jobs for encoding. A periodic sample sends the ordinary frame receipt first. Recovery uses a second authenticated pipe and an independent delta journal per generation, with at most one outstanding recovery. Normal input can continue while the transfer completes.
+- Commit only complete responses matching the sampled frame. Preserve the explicit Pause, Step and generation handoff barriers, existing capture limits and the 120-frame trigger. The first capture is queued before the new clock starts. On shutdown cancel and join the pending transfer. A declined capture does not publish a partial checkpoint.
+
+### Verification against master
+
+Windows x64 `validate run --base origin/master` completed with 67 passed checks, one reused instruction check and 55 not applicable. Architecture, compiled API, Editor smoke and workflow checks passed. The runner recorded 986 managed and 72 native-context passing test results across 27 projects. Host reconciliation counted 1,057 required cases and one OS-specific contract marked not applicable. Existing cases now cover encoding a frozen scene after mutation, recovering paused input and recovering the exact running checkpoint after a subsequent sample and process retirement.
+
+All 29 affected C# files passed the style check. The earlier repository-wide scan found O-01 and F-05 in unchanged `AssetArtifactStore.cs`. Validation kept audit enabled and treated NU1900 and NU1903 as warnings only in the command environment. NuGet reported the existing YamlDotNet 16.3.0 advisory GHSA-r5w3-c3gf-w53h. No package or build policy changed. Other operating systems, remote CI, manual GUI FPS and work outside the affected closure were not checked.
+
+Local input tree `9e9af1772b4dad777f2b5f6bba99232e40e11a58079ccd7b01e4484fd51c001b`, plan `19716004ce6f1c96166f5d6486b2c6ea570ae317981c4750d3c8cc6184386694`, before this acceptance record. Local evidence includes `artifacts/p1-sync/live/results.json`, `artifacts/p1-live/checkpoints.csv` and the `before` and `final` timestamp logs in `artifacts/p1-live`.
+
 ## Large Play scene synchronization
 
 Windows x64, .NET SDK 10.0.402, Release. Two sequential runs of `Inno.Benchmark.Scripting scene-sync 10000 15` used one parent and 9,999 children, two warmups per phase and 15 observations per phase. The baseline was `64241d669` with the same benchmark sources. Its production tree matches the merge of #161 on master (`65447e279`). Both runs used the actual worker connection and a second compilation. The process exited with a projection budget error on the baseline at handoff, after completing the measurements. The new worker published generation 2 with all 10,000 objects at deterministic frame 10.

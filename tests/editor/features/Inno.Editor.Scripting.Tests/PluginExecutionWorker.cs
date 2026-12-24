@@ -51,6 +51,7 @@ internal sealed class PluginExecutionWorker(
     private void Serve(
         ScriptExecutionIdentity identity,
         ScriptExecutionChannel channel,
+        ScriptExecutionChannel recovery,
         CancellationToken cancellationToken
     ) {
         string trace = Path.Combine(project, $"plugin-{identity.generation}");
