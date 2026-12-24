@@ -40,7 +40,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly AvaloniaPanelQuery m_panelQuery;
     private readonly EditorContext m_context;
     private readonly Action<Action> m_enqueue;
-    private readonly Action<EditorActionRequest, string?> m_execute;
+    private readonly Func<EditorActionRequest, string?, EditorActionResult> m_execute;
     private readonly Action m_requestRefresh;
     private readonly Func<string?> m_readStatus;
     private readonly Action<string?> m_reportStatus;
@@ -70,7 +70,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         IEditorInteractionHost interactions,
         AvaloniaPresentationContext presentation,
         Action<Action> enqueue,
-        Action<EditorActionRequest, string?> execute,
+        Func<EditorActionRequest, string?, EditorActionResult> execute,
         Action requestRefresh,
         Func<string?> readStatus,
         Action<string?> reportStatus,

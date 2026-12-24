@@ -472,7 +472,7 @@ internal sealed partial class EditorWorkbench : UserControl
         RedoButton.IsEnabled = m_interactions.Query(new EditorActionRequest(AvaloniaInspector.REDO)).canExecute;
     }
 
-    private void Execute(
+    private EditorActionResult Execute(
         EditorActionRequest request,
         string? confirmation = null,
         bool selectResult = false
@@ -492,10 +492,11 @@ internal sealed partial class EditorWorkbench : UserControl
                 selectResult ? m_interactions.selection.version : null,
                 completion
             );
-            return;
+            return result;
         }
         m_pendingActionFeedback = null;
         PresentActionResult(request.action, result, confirmation, selectResult);
+        return result;
     }
 
     private void AdvanceActionFeedback()

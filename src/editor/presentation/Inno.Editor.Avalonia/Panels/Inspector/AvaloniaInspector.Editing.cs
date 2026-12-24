@@ -811,7 +811,7 @@ internal sealed partial class AvaloniaInspector
         (string action, object value) = PropertyChange(targets, property, json, componentName, peers, replacePeer);
         if (input is null || property.requiresPausedPlay && !m_previewingProperty)
         {
-            QueueInspectorAction(action, value, targets, isCurrent);
+            QueueInspectorAction(action, value, targets, isCurrent, property);
             return true;
         }
         if (isCurrent is not null && !isCurrent())
@@ -879,7 +879,8 @@ internal sealed partial class AvaloniaInspector
         string action,
         object value,
         EditorObjectReference[] targets,
-        Func<bool>? isCurrent = null
+        Func<bool>? isCurrent = null,
+        ScenePropertySnapshot? property = null
     ) {
         Guid generation = m_inspectorGeneration;
         m_enqueue(() =>
@@ -897,10 +898,14 @@ internal sealed partial class AvaloniaInspector
             }
             try
             {
-                m_execute(m_interactions.CreateRequest(action, value, targets), null);
-                if (!InvalidatePlayProperty(action))
+                EditorActionResult result = m_execute(m_interactions.CreateRequest(action, value, targets), null);
+                if (property is not { requiresPausedPlay: true } || !InvalidatePlayProperty(property))
                 {
                     m_requestRefresh();
+                }
+                else if (result.completion is not null)
+                {
+                    m_propertyCommit = result;
                 }
             }
             catch (ArgumentException exception)

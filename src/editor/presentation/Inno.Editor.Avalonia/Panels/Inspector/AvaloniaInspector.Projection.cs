@@ -88,14 +88,23 @@ internal sealed partial class AvaloniaInspector
         return false;
     }
 
-    private bool InvalidatePlayProperty(string action)
+    private bool InvalidatePlayProperty(ScenePropertySnapshot property)
     {
-        if (m_playSections.Count == 0 || action is not (SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES))
+        // A control can already display a proposed value even if the worker rejects it or reports no change.
+        bool found = false;
+        foreach (PropertySection section in m_playSections)
         {
-            return false;
+            foreach (PropertyField field in section.fields)
+            {
+                if (field.property.target == property.target && field.property.inspection.name == property.inspection.name)
+                {
+                    field.reset = true;
+                    m_playPropertyVersion = null;
+                    found = true;
+                }
+            }
         }
-        m_playPropertyVersion = null;
-        return true;
+        return found;
     }
 
     private void ClearPropertyProjectionTargets()

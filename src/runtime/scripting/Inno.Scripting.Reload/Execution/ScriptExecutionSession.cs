@@ -124,8 +124,7 @@ public sealed class ScriptExecutionSession : IDisposable
            && !m_running
            && !m_sceneAdmissionClosed
            && m_sceneEdit is null
-           && (m_presenting || m_sample is not { IsCompleted: false })
-           && m_backgroundCapture is not { IsCompleted: false };
+           && (m_presenting || m_sample is not { IsCompleted: false });
 
     /// <summary>
     /// Gets whether the owner must revisit a staged compilation at a frame boundary.
@@ -814,7 +813,6 @@ public sealed class ScriptExecutionSession : IDisposable
             || HasPendingSceneMutationOrHierarchy()
             || m_sceneAdmissionClosed
             || !m_presenting && m_sample is { IsCompleted: false }
-            || m_backgroundCapture is { IsCompleted: false }
             || !lookup && !canSubmitSceneEdit
         ) {
             ScriptExecutionSceneEditState state = cancellationToken.IsCancellationRequested
@@ -824,14 +822,19 @@ public sealed class ScriptExecutionSession : IDisposable
                                                     : ScriptExecutionSceneEditState.Rejected;
             return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(request.requestID, state, []));
         }
-        CompleteCapture();
-        Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = m_supervisor.ExchangeSceneEditAsync(
-            identity,
-            request,
-            cancellationToken
-        ).AsTask();
+        // Admit one mutation behind an in-flight checkpoint. Its receipt cannot overtake the captured world.
+        Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = ExchangeAsync(m_backgroundCapture);
         m_sceneEdit = (admitted, !lookup, request.operation == ScriptExecutionSceneEditOperation.SetProperties);
         return ReadReceiptAsync(admitted);
+
+        async Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeAsync(Task? checkpoint)
+        {
+            if (checkpoint is not null)
+            {
+                await checkpoint.ConfigureAwait(false);
+            }
+            return await m_supervisor.ExchangeSceneEditAsync(identity, request, cancellationToken).ConfigureAwait(false);
+        }
 
         static async ValueTask<ScriptExecutionSceneEditReceipt> ReadReceiptAsync(
             Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> exchange
@@ -883,6 +886,7 @@ public sealed class ScriptExecutionSession : IDisposable
     public void PumpHierarchy()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        ulong previousEdit = sceneEditVersion;
         ObserveSceneEdit();
         ObserveHierarchy();
         if (m_active is not { } identity || m_sceneAdmissionClosed
@@ -896,8 +900,9 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             _ = ReadHierarchyAsync(identity);
         }
-        else if (m_checkpointDirty && !isPreparing)
+        else if (m_checkpointDirty && !isPreparing && (m_running || previousEdit == sceneEditVersion))
         {
+            // Give paused presentation the first turn after a mutation, including when no viewport is attached.
             m_backgroundCapture = m_supervisor.CaptureRecoveryAsync(identity);
         }
     }
@@ -1222,6 +1227,12 @@ public sealed class ScriptExecutionSession : IDisposable
             return;
         }
         m_sceneEdit = null;
+        if (m_backgroundCapture is { IsCompletedSuccessfully: false })
+        {
+            // The checkpoint failed before the edit could be sent. Its owner handles recovery or retirement.
+            return;
+        }
+        CompleteCapture();
         if (edit.mutation && (!edit.completion.IsCompletedSuccessfully || edit.completion.Result.mayHaveChanged))
         {
             sceneEditVersion++;

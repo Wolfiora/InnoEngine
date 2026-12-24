@@ -4,8 +4,10 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Identity;
+using Inno.Core.Jobs;
 using Inno.Editor.Interactions;
 using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
 
 using EditOwner = Inno.Editor.Scene.PlaySceneHistoryData.PropertyBinding;
 
@@ -391,18 +393,19 @@ public sealed partial class SceneEdits
         try
         {
             ImmutableDictionary<(Guid, string), EditOwner> bindings = CapturePropertyBindings(remote, request);
-            Task<ScriptExecutionSceneEditReceipt> exchange = remote.session
-                .ExchangeSceneEditAsync(identity, request, cancellationToken)
-                .AsTask();
+            bool hasValueTarget = request.operation is ScriptExecutionSceneEditOperation.SetAnimationParameter
+                                  or ScriptExecutionSceneEditOperation.SetEnabled;
+            Task<(ScriptExecutionSceneEditReceipt receipt, byte[]? history)> exchange = PreparePlayEditAsync(
+                remote.session.ExchangeSceneEditAsync(identity, request, cancellationToken),
+                identity,
+                hasValueTarget ? request.targets[0] : null,
+                bindings
+            );
             var completion = new TaskCompletionSource<SceneEditResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             var pending = new PendingPlayEdit(
                 remote,
                 identity,
                 remote.domain,
-                request.operation is ScriptExecutionSceneEditOperation.SetAnimationParameter or ScriptExecutionSceneEditOperation.SetEnabled
-                ? request.targets[0]
-                : null,
-                bindings,
                 historyName,
                 lease,
                 exchange,
@@ -428,16 +431,24 @@ public sealed partial class SceneEdits
         pending.historyLease.Dispose();
         try
         {
-            ScriptExecutionSceneEditReceipt receipt = pending.exchange.GetAwaiter().GetResult();
-            if (receipt.state == ScriptExecutionSceneEditState.Applied
-                && ReferenceEquals(m_workspace.playHierarchy, pending.remote) && pending.remote.session.active == pending.identity
-            ) {
-                pending.remote.PublishPropertyValues(receipt.properties);
-                PlaySceneHistoryData data = PlaySceneHistoryData.Capture(pending.identity, pending.valueTarget, receipt, pending.bindings);
-                m_interactions.history.RecordApplied(
-                    pending.historyName,
-                    new EditorHistoryChange(PlaySceneHistoryHandler.KIND, EditorHistoryPayload.FromBytes(data.Encode()))
-                );
+            (ScriptExecutionSceneEditReceipt receipt, byte[]? history) = pending.exchange.GetAwaiter().GetResult();
+            if (history is not null && ReferenceEquals(m_workspace.playHierarchy, pending.remote))
+            {
+                ScriptExecutionSession session = pending.remote.session;
+                bool sameGeneration = session.active == pending.identity;
+                if (sameGeneration)
+                {
+                    pending.remote.PublishPropertyValues(receipt.properties);
+                }
+                bool portable = !receipt.properties.IsDefaultOrEmpty
+                                && session.PreservesCheckpoint(pending.identity.sessionID, pending.identity.generation);
+                if (sameGeneration || portable)
+                {
+                    m_interactions.history.RecordApplied(
+                        pending.historyName,
+                        new EditorHistoryChange(PlaySceneHistoryHandler.KIND, EditorHistoryPayload.FromBytes(history))
+                    );
+                }
             }
             pending.completion.SetResult(ToPlayEditResult(pending, receipt));
         }
@@ -447,11 +458,30 @@ public sealed partial class SceneEdits
         }
     }
 
+    private static async Task<(ScriptExecutionSceneEditReceipt receipt, byte[]? history)> PreparePlayEditAsync(
+        ValueTask<ScriptExecutionSceneEditReceipt> exchange,
+        ScriptExecutionIdentity identity,
+        ScriptExecutionSceneTarget? valueTarget,
+        ImmutableDictionary<(Guid persistentID, string name), EditOwner> bindings
+    ) {
+        ScriptExecutionSceneEditReceipt receipt = await exchange.ConfigureAwait(false);
+        if (receipt.state != ScriptExecutionSceneEditState.Applied)
+        {
+            return (receipt, null);
+        }
+
+        // Only detached data crosses this boundary. After the worker commits, caller cancellation cannot discard history.
+        byte[] history = await JobResourceManager.instance.RunAsync(
+            () => PlaySceneHistoryData.Capture(identity, valueTarget, receipt, bindings).Encode()
+        ).ConfigureAwait(false);
+        return (receipt, history);
+    }
+
     private static async Task CompleteRetiredEditAsync(PendingPlayEdit pending)
     {
         try
         {
-            pending.completion.SetResult(ToPlayEditResult(pending, await pending.exchange.ConfigureAwait(false)));
+            pending.completion.SetResult(ToPlayEditResult(pending, (await pending.exchange.ConfigureAwait(false)).receipt));
         }
         catch (Exception exception)
         {
@@ -507,11 +537,9 @@ public sealed partial class SceneEdits
         PlaySceneHierarchy remote,
         ScriptExecutionIdentity identity,
         IdentityDomainID domain,
-        ScriptExecutionSceneTarget? valueTarget,
-        ImmutableDictionary<(Guid persistentID, string name), EditOwner> bindings,
         string historyName,
         IDisposable historyLease,
-        Task<ScriptExecutionSceneEditReceipt> exchange,
+        Task<(ScriptExecutionSceneEditReceipt receipt, byte[]? history)> exchange,
         TaskCompletionSource<SceneEditResult> completion
     );
 }
