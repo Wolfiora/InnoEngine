@@ -19,7 +19,7 @@ namespace Inno.Tooling.Documentation.Indexing;
 internal sealed class DocumentationMarkdown
 {
     // Changes to parsing, tokenization or cached contracts must change this schema identity.
-    internal const string SCHEMA = "inno-doc/6;markdig/1.5.1;yaml/16.3.0;tokens/1";
+    internal const string SCHEMA = "inno-doc/6;markdig/1.5.1;yaml/18.1.2;tokens/1";
 
     private readonly MarkdownPipeline m_pipeline = new MarkdownPipelineBuilder()
         .UseYamlFrontMatter()
