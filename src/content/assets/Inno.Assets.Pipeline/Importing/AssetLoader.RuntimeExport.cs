@@ -68,7 +68,7 @@ public sealed partial class AssetLoader
     public AssetRuntimeContentInfo ExportRuntimeArtifacts(
         string destinationLibraryRoot,
         CancellationToken cancellationToken
-    ) => Execute(() => ExportRuntimeArtifactsLocked(destinationLibraryRoot, cancellationToken: cancellationToken).content!);
+    ) => Execute(() => WriteRuntimeArtifacts(destinationLibraryRoot, cancellationToken: cancellationToken).content!);
 
     internal AssetRuntimeContentInfo ExportRuntimeArtifacts(
         string destinationLibraryRoot,
@@ -76,9 +76,7 @@ public sealed partial class AssetLoader
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(serialization);
-        return Execute(
-            () => ExportRuntimeArtifactsLocked(destinationLibraryRoot, serialization, cancellationToken: cancellationToken).content!
-        );
+        return WriteRuntimeArtifacts(destinationLibraryRoot, serialization, cancellationToken: cancellationToken).content!;
     }
 
     internal string ExportRuntimeArtifactsIfChanged(
@@ -86,15 +84,15 @@ public sealed partial class AssetLoader
         string? existingIdentity,
         SerializationGeneration serialization,
         CancellationToken cancellationToken
-    ) => Execute(() => ExportRuntimeArtifactsLocked(
+    ) => WriteRuntimeArtifacts(
         destinationLibraryRoot,
         serialization,
         identify: true,
         existingIdentity: existingIdentity,
         cancellationToken: cancellationToken
-    ).identity!);
+    ).identity!;
 
-    private (AssetRuntimeContentInfo? content, string? identity) ExportRuntimeArtifactsLocked(
+    private (AssetRuntimeContentInfo? content, string? identity) WriteRuntimeArtifacts(
         string destinationLibraryRoot,
         SerializationGeneration? serialization = null,
         bool identify = false,
@@ -108,6 +106,74 @@ public sealed partial class AssetLoader
         {
             throw new IOException("Runtime asset content destination must be empty.");
         }
+        using var pins = new LifetimeScope();
+        // Snapshot catalog values and retain immutable bundles before releasing the loader gate.
+        (byte[][] metadata, string[] keys) = Execute(() => CaptureRuntimeExportLocked(pins, serialization, cancellationToken));
+        string? identity = identify ? IdentifyRuntimeContent(metadata, cancellationToken) : null;
+        if (identity is not null && string.Equals(existingIdentity, identity, StringComparison.Ordinal))
+        {
+            return (null, identity);
+        }
+
+        Directory.CreateDirectory(destination);
+        AssetCatalogStore catalog = serialization is null
+                                    ? new AssetCatalogStore(destination, m_serialization)
+                                    : new AssetCatalogStore(destination, serialization);
+        var destinationArtifacts = new AssetArtifactStore(destination, m_serialization);
+        var projectedKeys = new Dictionary<string, AssetArtifactKey>(StringComparer.Ordinal);
+        foreach (string key in keys)
+        {
+            projectedKeys.Add(
+                key,
+                m_artifacts.ExportRuntime(new AssetArtifactKey(key), destinationArtifacts, serialization, cancellationToken)
+            );
+        }
+        List<AssetMeta> deployed = [];
+        var entries = new List<AssetRuntimeEntry>(metadata.Length);
+        foreach (byte[] bytes in metadata)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AssetMeta meta = serialization is null
+                             ? m_serialization.Deserialize<AssetMeta>(bytes)
+                             : serialization.Deserialize<AssetMeta>(bytes);
+            var entry = new AssetRuntimeEntry(
+                AssetPath.Parse(meta.relativePath),
+                meta.persistentId,
+                meta.stableAssetTypeId,
+                new AssetArtifactKey(meta.artifactKey)
+            );
+            entries.Add(entry);
+            meta.artifactKey = projectedKeys[meta.artifactKey].value;
+            meta.lastSuccessfulArtifactKey = meta.artifactKey;
+            meta.importDependencies = [];
+            deployed.Add(meta);
+        }
+        catalog.Commit(deployed.ToArray());
+        long totalBytes = Directory
+            .EnumerateFiles(Path.Combine(destination, "AssetDatabase"), "*", SearchOption.AllDirectories)
+            .Sum(static path => new FileInfo(path).Length);
+        totalBytes += Directory.EnumerateFiles(destinationArtifacts.root, "*", SearchOption.AllDirectories)
+            .Sum(static path => new FileInfo(path).Length);
+
+        AssetSourceID[] sources = entries
+            .Select(static entry => entry.path.source)
+            .Append(AssetSourceID.project)
+            .Distinct()
+            .OrderBy(static source => source.value, StringComparer.Ordinal)
+            .ToArray();
+        foreach (AssetSourceID source in sources)
+        {
+            Directory.CreateDirectory(Path.Combine(destination, "Sources", source.value));
+        }
+        var content = new AssetRuntimeContentInfo(sources, entries.ToArray(), keys.Length, totalBytes);
+        return (content, identity);
+    }
+
+    private (byte[][] metadata, string[] keys) CaptureRuntimeExportLocked(
+        LifetimeScope pins,
+        SerializationGeneration? serialization,
+        CancellationToken cancellationToken
+    ) {
         AssetRecord[] imported = m_recordsByID.Values
             .Where(record => (
                 !record.meta.isDirectory
@@ -140,21 +206,23 @@ public sealed partial class AssetLoader
         {
             ValidateExportInputsLocked(record, record.relativePath, validated, cancellationToken);
         }
-        string[] keys = exported
-            .Select(static record => record.meta.artifactKey)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToArray();
+        var keys = new SortedSet<string>(StringComparer.Ordinal);
         foreach (AssetRecord record in exported)
         {
+            if (!keys.Add(record.meta.artifactKey))
+            {
+                continue;
+            }
             var key = new AssetArtifactKey(record.meta.artifactKey);
             if (!m_artifacts.TryGet(key, "asset-state", serialization, out _)
-                || !m_artifacts.TryGet(key, "runtime", serialization, out _)
+                || !m_artifacts.TryResolveOutput(key, "runtime", serialization, out AssetArtifactInfo? artifact, out string? path)
+                || artifact is null || path is null
             ) {
                 throw new InvalidOperationException(
                     $"Asset '{record.relativePath}' has no complete runtime artifact bundle '{key}'."
                 );
             }
+            pins.Own(m_artifactRetention.Retain(artifact, AssetArtifactStore.CreateReadFactory(artifact, path)));
         }
         HashSet<Guid> exportedIDs = exported
             .Select(static record => record.persistentID)
@@ -172,66 +240,14 @@ public sealed partial class AssetLoader
             }
         }
 
-        string? identity = identify ? IdentifyRuntimeContent(exported, serialization!, cancellationToken) : null;
-        if (identity is not null && string.Equals(existingIdentity, identity, StringComparison.Ordinal))
+        var metadata = new byte[exported.Length][];
+        for (int i = 0; i < exported.Length; i++)
         {
-            return (null, identity);
+            cancellationToken.ThrowIfCancellationRequested();
+            AssetMeta meta = exported[i].meta;
+            metadata[i] = serialization is null ? m_serialization.Serialize(meta) : serialization.Serialize(meta);
         }
-
-        Directory.CreateDirectory(destination);
-        AssetCatalogStore catalog = serialization is null
-                                    ? new AssetCatalogStore(destination, m_serialization)
-                                    : new AssetCatalogStore(destination, serialization);
-        var destinationArtifacts = new AssetArtifactStore(destination, m_serialization);
-        var projectedKeys = new Dictionary<string, AssetArtifactKey>(StringComparer.Ordinal);
-        foreach (string key in keys)
-        {
-            projectedKeys.Add(
-                key,
-                m_artifacts.ExportRuntime(new AssetArtifactKey(key), destinationArtifacts, serialization, cancellationToken)
-            );
-        }
-        List<AssetMeta> deployed = [];
-        foreach (AssetRecord record in exported)
-        {
-            byte[] bytes = serialization is null ? m_serialization.Serialize(record.meta) : serialization.Serialize(record.meta);
-            AssetMeta meta = serialization is null
-                             ? m_serialization.Deserialize<AssetMeta>(bytes)
-                             : serialization.Deserialize<AssetMeta>(bytes);
-            meta.artifactKey = projectedKeys[record.meta.artifactKey].value;
-            meta.lastSuccessfulArtifactKey = meta.artifactKey;
-            meta.importDependencies = [];
-            deployed.Add(meta);
-        }
-        catalog.Commit(deployed.ToArray());
-        long totalBytes = Directory
-            .EnumerateFiles(Path.Combine(destination, "AssetDatabase"), "*", SearchOption.AllDirectories)
-            .Sum(static path => new FileInfo(path).Length);
-        totalBytes += Directory.EnumerateFiles(destinationArtifacts.root, "*", SearchOption.AllDirectories)
-            .Sum(static path => new FileInfo(path).Length);
-
-        AssetSourceID[] sources = exported
-            .Select(static record => AssetPath.Parse(record.relativePath).source)
-            .Append(AssetSourceID.project)
-            .Distinct()
-            .OrderBy(static source => source.value, StringComparer.Ordinal)
-            .ToArray();
-        foreach (AssetSourceID source in sources)
-        {
-            Directory.CreateDirectory(Path.Combine(destination, "Sources", source.value));
-        }
-        var content = new AssetRuntimeContentInfo(
-            sources,
-            exported.Select(static record => new AssetRuntimeEntry(
-                AssetPath.Parse(record.relativePath),
-                record.persistentID,
-                record.meta.stableAssetTypeId,
-                new AssetArtifactKey(record.meta.artifactKey)
-            )).ToArray(),
-            keys.Length,
-            totalBytes
-        );
-        return (content, identity);
+        return (metadata, keys.ToArray());
     }
 
     private void ValidateExportInputsLocked(
@@ -350,16 +366,14 @@ public sealed partial class AssetLoader
     }
 
     private static string IdentifyRuntimeContent(
-        AssetRecord[] exported,
-        SerializationGeneration serialization,
+        byte[][] metadata,
         CancellationToken cancellationToken
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> length = stackalloc byte[sizeof(int)];
-        foreach (AssetRecord record in exported)
+        foreach (byte[] bytes in metadata)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            byte[] bytes = serialization.Serialize(record.meta);
             BinaryPrimitives.WriteInt32LittleEndian(length, bytes.Length);
             hash.AppendData(length);
             hash.AppendData(bytes);

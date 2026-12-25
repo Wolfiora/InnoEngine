@@ -26,6 +26,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private ScriptCompilationResult? m_pendingCompilation;
     private Task<bool>? m_preparation;
     private Task<bool>? m_discard;
+    private Task<bool>? m_sessionExit;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
     private bool m_checkpointDirty;
@@ -1026,27 +1027,22 @@ public sealed class ScriptExecutionSession : IDisposable
     /// </summary>
     public void Discard() => _ = Discard(wait: true);
 
+    /// <summary>
+    /// Begins or continues retirement at an owner-thread frame boundary without waiting for worker exit.
+    /// Once started, only retry retirement or dispose the session.
+    /// </summary>
+    /// <returns>
+    /// True after all exchanges, worker processes and deployment leases have been released.
+    /// </returns>
+    public bool TryRetire() => Retire(wait: false);
+
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (m_disposed)
-        {
-            return;
-        }
-        DrainOutstanding();
-        m_running = false;
-        Discard();
-        if (!m_supervisor.RetireSessionAsync(m_sessionID).AsTask().GetAwaiter().GetResult())
+        if (!Retire(wait: true))
         {
             throw new RetirementPendingException("The execution world is still retiring.");
         }
-        m_deployment?.Dispose();
-        m_deployment = null;
-        m_committed = null;
-        ClearPreview();
-        m_active = null;
-        ResetHierarchy();
-        m_disposed = true;
     }
 
     internal string projectDirectory => m_project.projectDirectory;
@@ -1074,6 +1070,50 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     private ScriptExecutionIdentity next => new(m_supervisor.productBuildID, m_sessionID, m_generation);
+
+    private bool Retire(bool wait)
+    {
+        if (m_disposed)
+        {
+            return true;
+        }
+        if (!wait && (HasPendingSceneExchange()
+                      || m_sample is { IsCompleted: false }
+                      || m_backgroundCapture is { IsCompleted: false })
+        ) {
+            return false;
+        }
+        DrainOutstanding();
+        m_running = false;
+        if (!Discard(wait))
+        {
+            return false;
+        }
+        m_sessionExit ??= m_supervisor.RetireSessionAsync(m_sessionID).AsTask();
+        if (!wait && !m_sessionExit.IsCompleted)
+        {
+            return false;
+        }
+        try
+        {
+            if (!m_sessionExit.GetAwaiter().GetResult())
+            {
+                return false;
+            }
+        }
+        finally
+        {
+            m_sessionExit = null;
+        }
+        m_deployment?.Dispose();
+        m_deployment = null;
+        m_committed = null;
+        ClearPreview();
+        m_active = null;
+        ResetHierarchy();
+        m_disposed = true;
+        return true;
+    }
 
     private async Task<bool> DiscardAsync(Task<bool> preparation)
     {

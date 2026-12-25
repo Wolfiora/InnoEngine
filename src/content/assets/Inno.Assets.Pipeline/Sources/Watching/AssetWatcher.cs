@@ -71,17 +71,6 @@ internal sealed class AssetWatcher : IDisposable
 
     internal bool isWatching => m_watcher.EnableRaisingEvents;
 
-    internal bool hasPendingChanges
-    {
-        get
-        {
-            lock (m_sync)
-            {
-                return m_pending.Count != 0 || m_requiresFullRescan;
-            }
-        }
-    }
-
     internal void Start()
     {
         ThrowIfDisposed();

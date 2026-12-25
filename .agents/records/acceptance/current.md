@@ -2,6 +2,35 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Play admission, asset export and parallel builds
+
+- The default parallel Editor Journey build reproduced CS2012 on Inno.Extensibility.Catalogs.dll. The fixture disabled Directory.Build.targets, so an SDK transitive edge lacked the bootstrap owner carried by the Jobs edge. Two Csc tasks started 27 ms apart against the same output. The fixture now declares its existing test support role and inherits the repository's reference propagation. A fresh output root with the same build command took 13.66 s, with one Catalogs compiler invocation, no warnings and no errors. No serialization switch, build retry or extra output directory was added to the build.
+- Earlier Editor traces showed the frame thread waiting for AssetLoader.RefreshRegistries while a Jobs export copied files. Unchanged registry versions can now be checked without taking the loader gate. The export captures validated catalog bytes and pins the corresponding artifact bundles under the gate. File projection runs outside it. Generation and serialization leases remain live through completion or cancellation. The pack producer rejects superseded asset revisions.
+- Async export consumes delivered watcher events at admission. Explicit idle waits and cache maintenance keep their own contracts. A published compilation feeds IDE generation through Jobs while the owner continues pumping frames. Tests can discover the published types during projection. Failed compilations still use owner-thread discovery. Document retirement keeps the slot until the old worker has exited. Queued previews recheck generation admission before creating a session. Synchronous test scopes still wait for preparation.
+
+### Windows x64 Debug measurements
+
+Compared 72a8b8f24 with the final validation build using separate instrumented copies of the Editor, the same FlappyBird project with 10,000 additional empty roots, seed 7, 434 px Game and Scene views, and a 60 Hz Editor cap. The interval starts at the attached CLI Enter request, after initial project compilation, and ends when the CLI observes at least 120 simulation frames. A viewport frame denotes an acquired worker image. The 1% low uses the mean of the slowest 1% of frame intervals. Each column is one run.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| First worker clock advance | 9.85 s | 9.51 s |
+| First Game image | 11.60 s | 11.30 s |
+| CLI observation of 120 frames | 13.83 s | 13.52 s |
+| Editor FPS during entry | 54.22 | 58.64 |
+| Editor 1% low during entry | 5.53 | 18.54 |
+| Longest Editor interval | 631.59 ms | 110.62 ms |
+| Editor intervals above 50 ms | 7 | 5 |
+| Editor intervals above 100 ms | 4 | 1 |
+
+The longest final interval was near first presentation and included 39.27 ms of GC pause time. In the separate 9 s selected-object interval, Editor FPS and 1% low went from 59.92 / 54.21 to 60.01 / 54.11, simulation from 60.03 / 53.08 to 60.01 / 50.93, Game from 60.03 / 49.25 to 60.01 / 47.60 and Scene from 59.92 / 48.65 to 60.01 / 47.02. Neither run had a selected interval above 50 ms. These short samples support improved responsiveness during entry only. Two commits, cancel, undo and redo restored the original position without advancing paused frame 1,312.
+
+### Final verification
+
+The validation plan against origin/master passed 99 checks and reused 28 matching results. Another 38 were outside the selected closure. Source architecture checked all 267 project owners and style and XML for 77 changed sources. Managed and native compiled API checks, process isolation, reload, both CLI preview flows, smoke, workflows and lifecycle passed. The original Editor Journey integration test ran successfully with default parallelism. The builds still emit existing analyzer warnings outside the changed files.
+
+Earlier runs exposed formatting issues, a preview admission race, a gap between type publication and test discovery, and a cold compiler reaching its 15 s test deadline before the worker recovery scenario began. The existing setup now checks actual compiler milestones with a 15 s stall limit and a 60 s overall bound. Recovery and exit assertions are unchanged. No new test cases, production instrumentation, UI automation through computer use, physical mouse trials, macOS runs or remote CI verification were included.
+
 ## Virtualized Hierarchy, recovery and independent frame rates
 
 Companion change [Rendering2D #10](https://github.com/Wolfiora/InnoPlugin.Rendering2D/pull/10) uses the public scene behavior index. Merge this engine PR first.
