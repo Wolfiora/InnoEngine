@@ -189,7 +189,7 @@ public sealed class MacOSArm64EditorComposition
                 presentation,
                 createRuntime
             ) => AvaloniaEditorRuntime.Create(presentation, createRuntime, switchProject),
-            frameDriver = new ScheduledShellFrameDriver(m_desktop.WaitForFrameAsync),
+            createFrameDriver = delay => new ScheduledShellFrameDriver(token => m_desktop.WaitForFrameAsync(delay(), token)),
             distribution = StandardBuildDistribution.Create(buildContext, tools).build,
             createPlayContentCompiler = m_bgfx.CreateContentCompilerFactory(tools),
             buildContext = buildContext,

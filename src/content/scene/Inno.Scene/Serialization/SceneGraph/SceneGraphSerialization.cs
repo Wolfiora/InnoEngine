@@ -62,7 +62,8 @@ internal sealed class SceneGraphSerialization
         IReadOnlyCollection<SceneObjectStructureSnapshot> entries,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs,
         Predicate<GameObject> containsObject,
-        bool preserveRootSiblingOrder
+        bool preserveRootSiblingOrder,
+        Func<int, SceneObjectStructureSnapshot, SerializationSnapshot?>? unchangedFrom = null
     ) {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(entries);
@@ -161,7 +162,8 @@ internal sealed class SceneGraphSerialization
                     key.AddValue(GetSourceID(sourceIDs, component));
                 }
                 return true;
-            }
+            },
+            unchangedFrom: unchangedFrom
         );
     }
 
@@ -843,9 +845,9 @@ internal sealed class SceneGraphSerialization
         SerializationWriter writer,
         IReadOnlyDictionary<EngineObject, Guid> sourceIDs
     ) {
-        EngineObject[] missing = sourceIDs.Keys
-            .Where(static engineObject => engineObject is MissingGameBehavior or MissingGameSystem)
-            .ToArray();
+        EngineObject[] missing = sourceIDs is SceneGraphSourceIDs { hasMissingElements: false }
+                                 ? []
+                                 : sourceIDs.Keys.Where(static value => value is MissingGameBehavior or MissingGameSystem).ToArray();
         if (missing.Length == 0)
         {
             writer.Write(MISSING_REFERENCE_SOURCE_IDS_KEY, Array.Empty<Guid>());

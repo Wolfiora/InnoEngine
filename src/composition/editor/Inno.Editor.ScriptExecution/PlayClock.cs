@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace Inno.Editor.ScriptExecution;
 
-internal sealed class PlayClock(float interval)
+internal sealed class PlayClock(double interval)
 {
     private readonly double m_period = interval * Stopwatch.Frequency;
     private long m_previous;

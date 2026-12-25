@@ -2,6 +2,41 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Virtualized Hierarchy, recovery and independent frame rates
+
+Companion change [Rendering2D #10](https://github.com/Wolfiora/InnoPlugin.Rendering2D/pull/10) uses the public scene behavior index. Merge this engine PR first.
+
+- The Hierarchy retains a compact tree of data and realizes only visible ListBox rows. Expansion, indentation, selection, keyboard navigation, drag targets and rename use the current bound item. Recycled rows release transient drag state.
+- GameScene exposes its existing read-only typed behavior snapshot. Rendering2D uses it for world canvases, camera, light and shadow gizmos. The scene owns query invalidation.
+- Mixed scenes can reuse certified object rows in a recovery capture. A changed identity map, structure, object or Transform invalidates reuse. Rows with additional behaviors or prefabs still use their converters. Capture stays on the session thread. The snapshot never gives a background task access to live objects.
+- Editor / Rendering / Maximum Frame Rate limits the Editor (60 by default, 0 removes the software limit). Project / Player / Time sets the game target and fixed simulation frequency for the next Play session and Player build. Both default to 60. Explicit fixed-step overrides are retained. Scheduled frames yield to input and use absolute deadlines. Manual steps advance by the fixed interval.
+- No new benchmark suite or production instrumentation. The existing runtime settings test exercises time progression with independent rates.
+
+### Measurements on Windows x64
+
+The isolated FlappyBird copy creates 10,000 additional empty roots on top of the normal running game. These are not 10,000 independently animated behaviors. The Game and Scene viewports each have a width of 434 px. Attached CLI commands select Red bird, pause, submit 240 samples per gesture, commit twice, cancel, undo and redo. The frame count stayed at 1,307 while paused and the original position was restored. Editor logs contained no warnings or errors.
+
+The following figures compare the pre-change `finalL` probe on this branch with the final pair, using timestamp probes without stack sampling. Baseline and final selected intervals were 8.01 s and 9.00 s respectively. Low FPS is 1,000 divided by the mean of the slowest 1% of intervals in ms. Viewport data measures new worker images acquired by the Editor, not monitor scan-out.
+
+| Selected object | FPS | 1% low | Longest interval (ms) | Over 50 ms |
+|---|---:|---:|---:|---:|
+| Editor | 60.02 → 59.99 | 48.99 → 53.73 | 22.29 → 18.77 | 0 → 0 |
+| Play worker | 42.43 → 59.99 | 15.08 → 53.32 | 83.08 → 19.16 | 3 → 0 |
+| Game | 42.43 → 59.99 | 14.84 → 49.57 | 84.22 → 21.38 | 3 → 0 |
+| Scene | 42.43 → 59.99 | 14.79 → 47.15 | 84.83 → 23.39 | 3 → 0 |
+
+The longest Editor interval during the first drag fell from 4,582.02 ms to 21.54 ms. The largest GC pause delta in those intervals went from about 4,576 ms to 2.22 ms. The first CLI commit acknowledgement took 163.05 ms, the second 49.15 ms. These are asynchronous round trips. The editor did not stop drawing while awaiting acknowledgement. The final first-drag Game rate was 55.79 FPS with a 28.89 FPS low. The longest Editor interval during Play startup was still 618 ms. A separate loaded run at 120 target / 50 fixed delivered 87.63 game updates per second and advanced exactly ten requested manual frames.
+
+In separate EventPipe traces (`gcOpen-e` and `scaled/trace3-e`) from entry to the first observation of frame 120, estimated Editor allocations fell from 6,782.6 to 475.1 MiB and the last sampled managed heap from 4,751.8 to 88.3 MiB. GC suspension time totaled 20,157 vs 435 ms, with maximum pauses of 5,672 and 114 ms. The original long Gen 2 pauses reported InducedLowMemory. The new run also had background build activity. Final selected private memory was 508–521 MiB for the Editor and 400–418 MiB for the Play worker. Short local measurements describe this workload only.
+
+### Validation
+
+Windows x64 Debug, .NET SDK 10.0.402. The repository plan against origin/master selected 123 required checks. The final run passed 81 and reused 42 with matching input identities. The 38 entries marked NotApplicable are separate. The source architecture check covered 67 changed files for style and XML. Runtime, Editor scripting, reload, compiled API, native tests, Editor smoke, workflows and lifecycle all passed.
+
+Early runs were superseded by source changes and four formatting fixes. Two tool tests initially found the Windows Python alias and the Editor Journey fixture's parallel SDK build twice hit CS2012 on its temporary Inno.Extensibility.Catalogs.dll. Both Python cases passed with Python 3.12.14 on the validation process PATH. The fixture passed with BuildInParallel=false in the verification environment. No default development build setting or assertion changed. This does not resolve the intermittent fixture build race in the default environment. No computer use, screenshots, physical mouse, remote CI, macOS runtime or other operating systems were used for this measurement.
+
+Local evidence under `artifacts/live-release` includes `scaled/final10k`, `scaled/rate1`, `scaleplan5`, `scalechecks5`, `scalechecks6` and `scalechecks7`. The source base for this revision is `d44e9596c` with companion Rendering2D `7b877ca`. Temporary probes, trace processing and benchmark assets remain outside the tracked source.
+
 ## Paused Inspector commits and recovery
 
 Windows x64 Debug with SDK 10.0.402. The comparison uses the prior PR head `4b348ab91` and the revised working tree. The master base is `6f069f3d0`. Local logs are under `artifacts/live-release`. The workspace uses disposable copies of Samples FlappyBird `7b49e22`, seed 7, with Red bird selected. The second project creates 10,000 additional empty root objects at startup. It does not simulate 10,000 moving sprites.

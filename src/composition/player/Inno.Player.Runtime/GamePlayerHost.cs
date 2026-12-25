@@ -156,7 +156,6 @@ internal sealed class GamePlayerHost : ShellHost
         m_session = null;
         Attempt(() => m_rendering?.Dispose());
         m_rendering = null;
-        Attempt(() => m_settings?.Dispose());
         m_settings = null;
         Attempt(() => m_content?.Dispose());
         m_content = null;
@@ -192,7 +191,6 @@ internal sealed class GamePlayerHost : ShellHost
         int? smokeFrameLimit = null,
         CancellationToken cancellationToken = default
     ) {
-        using IDisposable scope = settings.EnterExecutionScope();
         using IDisposable sessionScope = session.EnterExecutionScope();
         using IDisposable uiScope = session.modules.Get<UIModule>().EnterExecutionScope();
         return await RunAsync(frameDriver, smokeFrameLimit, cancellationToken);
@@ -312,7 +310,7 @@ internal sealed class GamePlayerHost : ShellHost
             applicationID = manifest.applicationId,
             contentStore = m_content,
             createLogSink = options.createLogSink is null ? null : id => options.createLogSink(manifest, id),
-            createServices = owner =>
+            createProjectSettings = owner =>
             {
                 m_settings = new RuntimeProjectSettings().Open(
                     m_content!,
@@ -321,6 +319,10 @@ internal sealed class GamePlayerHost : ShellHost
                     m_assetSerializationContext.Create(owner.assets),
                     manifest.CreateSettingContributors()
                 );
+                return m_settings;
+            },
+            createServices = owner =>
+            {
                 if (!string.Equals(settings.projectID.value, manifest.applicationId, StringComparison.Ordinal))
                 {
                     throw new InvalidDataException("Runtime manifest and Project Settings identities do not match.");
@@ -345,6 +347,7 @@ internal sealed class GamePlayerHost : ShellHost
                 );
             }
         });
+        framePacing.maximumFrameRate = settings.Get<GameTimeSettings>(GameTimeSettings.settingID).targetFrameRate;
         m_presentation = settings.Get<GamePresentationSettings>(GamePresentationSettings.settingID);
         InputModule inputRuntime = session.modules
             .Get<InputModule>();
@@ -383,7 +386,6 @@ internal sealed class GamePlayerHost : ShellHost
     private void WithSceneServices(Action transition)
     {
         // Startup and destruction callbacks run outside the frame loop and need the same live services.
-        using IDisposable project = settings.EnterExecutionScope();
         using IDisposable execution = session.EnterExecutionScope();
         using IDisposable animation = m_animationExecutionContext.EnterScope(session.modules.Get<AnimationModule>());
         using IDisposable audio = session.modules.Get<AudioModule>().EnterExecutionScope();

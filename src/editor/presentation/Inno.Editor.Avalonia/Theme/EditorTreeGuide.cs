@@ -27,13 +27,45 @@ internal sealed class EditorTreeGuide : Control
     public override void Render(DrawingContext context)
     {
         base.Render(context);
-        if (TemplatedParent is not TreeViewItem row || guideBrush is not { } brush)
+        if (guideBrush is not { } brush)
         {
             return;
         }
         var pen = new Pen(brush, 1);
         double unit = indent;
         double center = Bounds.Height / 2;
+        if (DataContext is AvaloniaHierarchy.Node node)
+        {
+            double end = (node.level + 1) * unit - 2;
+            if (node.hasChildren)
+            {
+                double axis = (node.level + 0.5) * unit;
+                end = axis - DISCLOSURE_OFFSET;
+                if (node.expanded)
+                {
+                    var start = new Point(axis, center + DISCLOSURE_OFFSET + DISCLOSURE_CLEARANCE);
+                    context.DrawLine(pen, start, start.WithY(Bounds.Height));
+                }
+            }
+            for (AvaloniaHierarchy.Node branch = node; branch.parent is { } parent; branch = parent)
+            {
+                double x = (parent.level + 0.5) * unit;
+                bool continues = parent.children![^1] != branch;
+                if (continues || branch == node)
+                {
+                    context.DrawLine(pen, new Point(x, 0), new Point(x, continues ? Bounds.Height : center));
+                }
+                if (branch == node)
+                {
+                    context.DrawLine(pen, new Point(x, center), new Point(end, center));
+                }
+            }
+            return;
+        }
+        if (TemplatedParent is not TreeViewItem row)
+        {
+            return;
+        }
         var disclosureCenter = new Point(row.Level * unit + unit / 2, center);
         if (row.IsExpanded && row.ItemCount > 0)
         {

@@ -11,7 +11,6 @@ internal sealed class SceneStructureSnapshot
 {
     private Dictionary<EngineObject, Guid>? m_sourceIDs;
     private IReadOnlyDictionary<EngineObject, Guid>? m_frozenSourceIDs;
-    private ulong? m_identityRevision = 0;
 
     internal SceneStructureSnapshot(IReadOnlyList<SceneObjectStructureSnapshot> objects)
     {
@@ -20,11 +19,11 @@ internal sealed class SceneStructureSnapshot
 
     internal IReadOnlyList<SceneObjectStructureSnapshot> objects { get; }
 
-    internal ulong? CaptureIdentityRevision()
-    {
-        _ = CaptureObjectSourceIDs();
-        return m_identityRevision;
-    }
+    // Recovery retains the token alone. Replacing either the layout or a source identity
+    // invalidates the token without retaining objects from an unloaded generation.
+    internal object identityStamp { get; private set; } = new();
+
+    internal bool hasMissingBehaviors { get; private set; }
 
     internal IReadOnlyDictionary<EngineObject, Guid> CaptureObjectSourceIDs()
     {
@@ -45,19 +44,20 @@ internal sealed class SceneStructureSnapshot
             for (int index = 0; index < entry.components.Count; index++)
             {
                 GameBehavior component = entry.components[index];
+                hasMissingBehaviors |= component is MissingGameBehavior;
                 sourceIDs.Add(component, component.identity.persistentID);
             }
         }
         // Replace the projection so an already borrowed graph write keeps its original identities.
         var frozen = new ReadOnlyDictionary<EngineObject, Guid>(sourceIDs);
-        AdvanceIdentityRevision();
+        if (m_sourceIDs is not null)
+        {
+            identityStamp = new object();
+        }
         m_sourceIDs = sourceIDs;
         m_frozenSourceIDs = frozen;
         return frozen;
     }
-
-    private void AdvanceIdentityRevision()
-        => m_identityRevision = m_identityRevision is { } current && current < ulong.MaxValue ? current + 1 : null;
 
     private static bool HasCurrentIdentities(Dictionary<EngineObject, Guid> sourceIDs)
     {

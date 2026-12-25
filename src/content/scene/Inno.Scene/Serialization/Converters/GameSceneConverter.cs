@@ -34,7 +34,7 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
 
         SceneStructureSnapshot snapshot = value.CaptureStructure();
         IReadOnlyList<GameSystem> systems = value.GetSystems();
-        var sourceIDs = new SceneGraphSourceIDs(snapshot.CaptureObjectSourceIDs(), systems);
+        var sourceIDs = new SceneGraphSourceIDs(snapshot, systems);
         var references = new SceneGraphReferenceMap(value, sourceIDs);
 
         writer.Write(SceneGraphSerialization.SCENE_ID_KEY, value.identity.persistentID);
@@ -46,7 +46,11 @@ internal sealed class GameSceneConverter : SerializationConverter<GameScene>
                 snapshot.objects,
                 sourceIDs,
                 gameObject => sourceIDs.ContainsKey(gameObject),
-                preserveRootSiblingOrder: true
+                preserveRootSiblingOrder: true,
+                unchangedFrom: writer.context.TryGet(out SceneRecovery? layout)
+                               && writer.context.TryGet(out SerializationSnapshot? baseline)
+                               ? layout!.ReuseRows(value, snapshot, baseline!)
+                               : null
             );
             SceneGraphSerialization.WriteSystems(writer, systems, sourceIDs);
         }

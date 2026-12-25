@@ -78,6 +78,15 @@ public abstract class Shell : IDisposable
     public FramePacingOptions framePacing { get; }
 
     /// <summary>
+    /// Gets the remaining owner-thread delay for a scheduled frame, or null when uncapped.
+    /// A negative delay means the driver should yield to input before the next frame.
+    /// </summary>
+    public TimeSpan? frameDelay
+        => framePacing.maximumFrameRate > 0 && m_timer is not null
+           ? TimeSpan.FromSeconds(m_scheduledDeadline - m_timer.Elapsed.TotalSeconds)
+           : null;
+
+    /// <summary>
     /// Gets the current owner-thread lifecycle state, including suspension and failed retirement.
     /// </summary>
     public ShellState state { get; private set; }
@@ -478,7 +487,7 @@ public abstract class Shell : IDisposable
     private bool IsScheduledFrameDue()
     {
         int maximumRate = framePacing.maximumFrameRate;
-        if (m_allowBlockingPacing || maximumRate <= 0)
+        if (maximumRate <= 0)
         {
             m_scheduledRate = 0;
             return true;
@@ -495,7 +504,16 @@ public abstract class Shell : IDisposable
         }
         if (now < m_scheduledDeadline)
         {
-            return false;
+            if (!m_allowBlockingPacing)
+            {
+                return false;
+            }
+            do
+            {
+                Thread.Sleep((int)Math.Ceiling((m_scheduledDeadline - now) * 1000));
+                now = m_timer.Elapsed.TotalSeconds;
+            }
+            while (now < m_scheduledDeadline);
         }
         m_scheduledDeadline += period;
         if (m_scheduledDeadline <= now)
@@ -565,15 +583,6 @@ public abstract class Shell : IDisposable
             if (m_smokeFrameLimit.HasValue && m_frameCount >= m_smokeFrameLimit.Value)
             {
                 RequestExit();
-            }
-            int maximumRate = framePacing.maximumFrameRate;
-            if (m_allowBlockingPacing && maximumRate > 0)
-            {
-                double remaining = 1d / maximumRate - (m_timer.Elapsed.TotalSeconds - totalTime);
-                if (remaining > 0d)
-                {
-                    Thread.Sleep(TimeSpan.FromSeconds(remaining));
-                }
             }
         }
         finally

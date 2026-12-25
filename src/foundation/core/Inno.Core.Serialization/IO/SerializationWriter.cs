@@ -216,6 +216,41 @@ public sealed class SerializationWriter
         IEnumerable<TValue> values,
         Action<SerializationWriter, TValue> writeElement,
         Func<TValue, SerializationCaptureKeyBuilder, bool>? captureKey = null
+    ) => WriteObjectArray(name, values, writeElement, captureKey, null);
+
+    /// <summary>
+    /// Writes an ordered array with an owner-certified reuse decision for unchanged rows in a root snapshot.
+    /// </summary>
+    /// <typeparam name="TValue">
+    /// The source element type.
+    /// </typeparam>
+    /// <param name="name">
+    /// The unique root member name.
+    /// </param>
+    /// <param name="values">
+    /// Elements in serialization order.
+    /// </param>
+    /// <param name="writeElement">
+    /// Writes a row when no proof matches.
+    /// </param>
+    /// <param name="captureKey">
+    /// Certifies row inputs for reuse, or null to disable all reuse.
+    /// </param>
+    /// <param name="unchangedFrom">
+    /// Optional proof for a root array element at the given index. Return its exact baseline only if
+    /// every input, including layout, ownership and contextual values, still matches. Otherwise return null.
+    /// The writer checks root and converter identity and requires a previously certified element key.
+    /// </param>
+    /// <remarks>
+    /// Use only during synchronous capture. Never retain callbacks, source objects or key builders in the snapshot.
+    /// </remarks>
+    [ScriptingApiIgnore]
+    public void WriteObjectArray<TValue>(
+        string name,
+        IEnumerable<TValue> values,
+        Action<SerializationWriter, TValue> writeElement,
+        Func<TValue, SerializationCaptureKeyBuilder, bool>? captureKey,
+        Func<int, TValue, SerializationSnapshot?>? unchangedFrom
     ) {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(writeElement);
@@ -245,6 +280,14 @@ public sealed class SerializationWriter
         void WriteElement(TValue value)
         {
             ObjectSerializationNode? prior = array.next as ObjectSerializationNode;
+            if (m_operation.isSnapshotCapture && prior?.captureKey is not null && captureKey is not null
+                && unchangedFrom?.Invoke(index, value) is { } baseline
+                && ReferenceEquals(baseline.root, m_previous) && baseline.converterIdentity == m_operation.converters.captureIdentity
+            ) {
+                array.Add(prior);
+                index++;
+                return;
+            }
             SerializationCaptureAttempt attempt = captureKey is null
                 ? SerializationCaptureAttempt.EMPTY
                 : SerializationCaptureAttempt.Capture(m_operation, typeof(TValue), value, prior?.captureKey, captureKey: captureKey);

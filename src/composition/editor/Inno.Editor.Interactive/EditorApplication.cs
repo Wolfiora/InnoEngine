@@ -46,7 +46,7 @@ public sealed class EditorApplication
         ArgumentNullException.ThrowIfNull(options.adapterCatalog);
         ArgumentNullException.ThrowIfNull(options.shell);
         ArgumentNullException.ThrowIfNull(options.createPresentation);
-        ArgumentNullException.ThrowIfNull(options.frameDriver);
+        ArgumentNullException.ThrowIfNull(options.createFrameDriver);
         ArgumentNullException.ThrowIfNull(options.distribution);
         ArgumentNullException.ThrowIfNull(options.buildContext);
         ArgumentNullException.ThrowIfNull(options.createEngineHost);
@@ -75,7 +75,11 @@ public sealed class EditorApplication
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return await host.RunAsync(options.frameDriver, options.smokeFrameLimit, cancellationToken);
+            return await host.RunAsync(
+                options.createFrameDriver(() => host.frameDelay),
+                options.smokeFrameLimit,
+                cancellationToken
+            );
         }
         finally
         {

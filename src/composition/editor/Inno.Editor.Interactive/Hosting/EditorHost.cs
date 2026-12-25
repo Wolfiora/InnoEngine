@@ -430,7 +430,6 @@ internal sealed class EditorHost : ShellHost
                 createLogSink = m_launch.createSessionLogSink is null
                                 ? null
                                 : session => m_launch.createSessionLogSink(RuntimeSessionKind.Edit, session),
-                fixedDeltaTime = 1f / 60f,
                 maxFrameDeltaTime = 0.25f,
                 maxFixedStepsPerFrame = 8,
                 jobExecutionMode = RuntimeJobExecutionMode.WorkerPool

@@ -19,19 +19,18 @@ public sealed class SceneRecovery
     private readonly ulong m_elements;
     private readonly Entry[] m_entries;
     private readonly Guid[] m_systems;
-    private readonly ulong m_identities;
+    private readonly object m_identities;
 
     private SceneRecovery(
         GameScene scene,
         RuntimeIdentity identity,
-        SceneStructureSnapshot structure,
-        ulong identities
+        SceneStructureSnapshot structure
     ) {
         m_scene = identity;
         m_id = scene.identity.persistentID;
         m_hierarchy = scene.hierarchyRevision;
         m_elements = scene.elementRevision;
-        m_identities = identities;
+        m_identities = structure.identityStamp;
         m_entries = new Entry[structure.objects.Count];
         for (int index = 0; index < m_entries.Length; index++)
         {
@@ -116,6 +115,11 @@ public sealed class SceneRecovery
             }
         }
 
+        // Unsupported rows decline before the expensive identity check. The full converter
+        // freezes and validates the same source map once before considering any row reuse.
+        _ = structure.CaptureObjectSourceIDs();
+        if (!Matches(scene, structure)) return null;
+
         int objectCount = captureObjects ? m_entries.Length : 0;
         var frame = new SceneRecoveryFrame(scene.name, objectCount, systems.Count);
         for (int index = 0; index < objectCount; index++)
@@ -127,6 +131,10 @@ public sealed class SceneRecovery
         for (int index = 0; index < systems.Count; index++)
         {
             frame.CaptureSystem(index, systems[index], plans[systems[index].GetType()]);
+        }
+        if (plans.Count > 0)
+        {
+            _ = structure.CaptureObjectSourceIDs();
         }
         if (plans.Count > 0 && !Matches(scene, structure))
         {
@@ -176,9 +184,41 @@ public sealed class SceneRecovery
     {
         ArgumentNullException.ThrowIfNull(scene);
         SceneStructureSnapshot structure = scene.CaptureStructure();
-        return scene.identity.runtimeIdentity is { } identity && structure.CaptureIdentityRevision() is { } revision
-               ? new SceneRecovery(scene, identity, structure, revision)
+        return scene.identity.runtimeIdentity is { } identity
+               ? new SceneRecovery(scene, identity, structure)
                : null;
+    }
+
+    internal Func<int, SceneObjectStructureSnapshot, SerializationSnapshot?>? ReuseRows(
+        GameScene scene,
+        SceneStructureSnapshot structure,
+        SerializationSnapshot baseline
+    ) {
+        if (!Matches(scene, structure))
+        {
+            return null;
+        }
+
+        // Mixed scenes can contain properties requiring a full converter. Such rows must not
+        // prevent reuse of other rows whose entire state has a complete version stamp.
+        return (
+            index,
+            item
+        ) =>
+        {
+            if (item.components.Count != 1 || scene.hierarchyRevision != m_hierarchy || scene.elementRevision != m_elements)
+            {
+                return null;
+            }
+            ref readonly Entry prior = ref m_entries[index];
+            GameObject owner = item.gameObject;
+            Transform transform = owner.transform;
+            return prior.source is null && owner.prefabInstance is null
+                   && prior.metadata is not null && prior.metadata == owner.captureRevision
+                   && prior.transform is not null && prior.transform == transform.captureRevision
+                   ? baseline
+                   : null;
+        };
     }
 
     private bool Matches(
@@ -186,7 +226,7 @@ public sealed class SceneRecovery
         SceneStructureSnapshot structure
     ) => scene.identity.runtimeIdentity == m_scene && scene.identity.persistentID == m_id
          && scene.elementRevision == m_elements && scene.hierarchyRevision == m_hierarchy
-         && structure.objects.Count == m_entries.Length && structure.CaptureIdentityRevision() == m_identities;
+         && structure.objects.Count == m_entries.Length && structure.identityStamp == m_identities;
 
     internal sealed class ExactRestore;
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
@@ -46,7 +47,7 @@ public sealed class GamePresentationSettingsTests
     }
 
     [Fact]
-    public void RuntimeHostRegistersDefaultPresentationProjectSetting()
+    public void PresentationAndSimulationUseIndependentProjectSettings()
     {
         string directory = Path.Combine(Path.GetTempPath(), "InnoGamePresentationTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -72,6 +73,27 @@ public sealed class GamePresentationSettingsTests
                 GamePresentationSettings.settingID
             );
 
+            GameTimeSettings timing = settings.Get<GameTimeSettings>(GameTimeSettings.settingID);
+            timing.targetFrameRate = 120;
+            timing.fixedFrameRate = 50;
+            settings.ApplyProjectOverrides(new Dictionary<ProjectSettingID, ISerializable>
+            {
+                [GameTimeSettings.settingID] = timing
+            });
+            using RuntimeSession session = host.CreateSession(new RuntimeSessionOptions
+            {
+                kind = RuntimeSessionKind.Play,
+                projectSettings = settings
+            });
+            using IDisposable scope = session.EnterExecutionScope();
+            for (int index = 0; index < 120; index++)
+            {
+                session.Tick(1f / timing.targetFrameRate);
+            }
+
+            Assert.Equal(120, Time.frameCount);
+            Assert.Equal(0.02f, Time.fixedDeltaTime);
+            Assert.Equal(1f, Time.fixedTime, 4);
             Assert.True(presentation.preserveAspectRatio);
             Assert.Equal(1280, presentation.referenceWidth);
             Assert.Equal(720, presentation.referenceHeight);

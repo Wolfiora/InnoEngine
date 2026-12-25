@@ -71,9 +71,13 @@ public sealed record RuntimeSessionOptions
     public long assetPreparationBudgetBytes { get; init; } = 64L * 1024L * 1024L;
 
     /// <summary>
-    /// Gets or initializes the fixed simulation interval in seconds.
+    /// Gets or initializes an explicit simulation interval in seconds. Without an override, games use the project frequency.
     /// </summary>
-    public float fixedDeltaTime { get; init; } = 1f / 60f;
+    public float fixedDeltaTime
+    {
+        get => fixedInterval ?? 1f / GameTimeSettings.DEFAULT_RATE;
+        init => fixedInterval = value;
+    }
 
     /// <summary>
     /// Gets or initializes the maximum accepted variable frame interval in seconds.
@@ -122,4 +126,6 @@ public sealed record RuntimeSessionOptions
     /// A deployed <c>AssetDatabase</c> automatically contributes its asset resolver and must not be repeated here.
     /// </remarks>
     public IReadOnlyList<IReferenceResolver> referenceResolvers { get; init; } = [];
+
+    internal float? fixedInterval { get; init; }
 }

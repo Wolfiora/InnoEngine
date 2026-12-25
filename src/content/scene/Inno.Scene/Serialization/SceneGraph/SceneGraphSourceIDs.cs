@@ -13,10 +13,11 @@ internal sealed class SceneGraphSourceIDs : IReadOnlyDictionary<EngineObject, Gu
     private readonly Dictionary<EngineObject, Guid>? m_systems;
 
     internal SceneGraphSourceIDs(
-        IReadOnlyDictionary<EngineObject, Guid> objects,
+        SceneStructureSnapshot structure,
         IReadOnlyList<GameSystem> systems
     ) {
-        m_objects = objects;
+        m_objects = structure.CaptureObjectSourceIDs();
+        this.hasMissingElements = structure.hasMissingBehaviors;
         // Systems have a separate lifecycle owner; the structural cache must not retain them.
         if (systems.Count == 0)
         {
@@ -26,6 +27,7 @@ internal sealed class SceneGraphSourceIDs : IReadOnlyDictionary<EngineObject, Gu
         for (int index = 0; index < systems.Count; index++)
         {
             GameSystem system = systems[index];
+            this.hasMissingElements |= system is MissingGameSystem;
             m_systems.Add(system, system.identity.persistentID);
         }
     }
@@ -79,6 +81,8 @@ internal sealed class SceneGraphSourceIDs : IReadOnlyDictionary<EngineObject, Gu
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    internal bool hasMissingElements { get; }
 
     private IEnumerable<EngineObject> EnumerateKeys()
     {

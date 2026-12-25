@@ -5,6 +5,7 @@ using System.Threading;
 using Inno.Assets;
 using Inno.Core.Serialization;
 using Inno.Scene;
+using Inno.Scene.Components;
 
 namespace Inno.Runtime;
 
@@ -100,7 +101,11 @@ public sealed partial class RuntimeSession
             {
                 layouts[index] = SceneRecovery.Bind(loaded[index]);
             }
-            snapshots[index] = m_host.serialization.CaptureSnapshot(loaded[index], context, previous);
+            SerializationContext capture = previous is not null && m_playLayouts[index] is { } prior
+                                           && m_host.serialization.CanProjectProperties(previous, typeof(Transform))
+                                           ? context.With(prior).With(previous)
+                                           : context;
+            snapshots[index] = m_host.serialization.CaptureSnapshot(loaded[index], capture, previous);
         }
         cancellationToken.ThrowIfCancellationRequested();
         // These are hints for Core's next validated capture, never a committed recovery point.

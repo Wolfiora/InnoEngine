@@ -188,7 +188,13 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             var control = new ScriptExecutionControl(identity);
             var sceneEdits = new WorkerSceneEdits(world, host.types, identity, host.serialization, m_editorValueCodec);
             ScriptExecutionHierarchy? previousHierarchy = null;
-            var clock = new PlayClock(world.options.fixedDeltaTime);
+            int targetRate = GameTimeSettings.DEFAULT_RATE;
+            if (content is not null)
+            {
+                using IDisposable scope = world.EnterExecutionScope();
+                targetRate = Settings.Get<GameTimeSettings>(GameTimeSettings.settingID).targetFrameRate;
+            }
+            var clock = new PlayClock(1d / targetRate);
             Stopwatch presentationClock = Stopwatch.StartNew();
             float presentationDelta = 0;
             bool running = false;

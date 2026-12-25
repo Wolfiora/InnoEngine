@@ -121,7 +121,7 @@ public sealed class EditorApplicationTests
                 _,
                 _
             ) => throw new InvalidOperationException("Preflight must not acquire a presentation."),
-            frameDriver = new PollingShellFrameDriver(),
+            createFrameDriver = _ => new PollingShellFrameDriver(),
             distribution = standard.build,
             defaultBuildTarget = target ?? new BuildTargetID("windows-x64"),
             buildContext = build,

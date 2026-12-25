@@ -24,7 +24,7 @@ public sealed class MaximumFrameRateSetting : EditorSetting
         get
         {
             var result = new EditorSettingObject();
-            Set(result, 0);
+            Set(result, 60);
             return result;
         }
     }
@@ -37,7 +37,7 @@ public sealed class MaximumFrameRateSetting : EditorSetting
     /// <summary>
     /// Gets the user-facing explanation of this feature or setting.
     /// </summary>
-    public override string description => "Software frame-rate limit. Zero means Unlimited. Fixed-step simulation is unaffected.";
+    public override string description => "Zero removes the software limit. Set game timing in Player / Time.";
 
     /// <summary>
     /// Gets the frame-rate limit from a settings value.

@@ -7,8 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
-using Inno.Core.Identity;
 using Inno.Editor.Annotations;
 using Inno.Editor.Interactions;
 using Inno.Editor.PlayMode;
@@ -16,7 +16,7 @@ using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
 
-internal sealed partial class AvaloniaHierarchy : TreeView
+internal sealed partial class AvaloniaHierarchy : ListBox
 {
     internal const string SELECT = "editor/select";
     internal const string CLEAR_SELECTION = "editor/clear-selection";
@@ -27,8 +27,9 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     private readonly Action<EditorActionRequest, bool> m_execute;
     private readonly Action<string?> m_reportStatus;
     private readonly AvaloniaItemActions m_itemActions;
-    private readonly Dictionary<EditorObjectReference, TreeViewItem> m_items = [];
-    private readonly Dictionary<TreeViewItem, (TextBlock glyph, TextBlock caption)> m_labels = [];
+    private readonly Dictionary<EditorObjectReference, Node> m_items = [];
+    private readonly List<Node> m_roots = [];
+    private EditorTypeIcons? m_icons;
     private bool m_syncingSelection;
 
     internal AvaloniaHierarchy(
@@ -48,12 +49,12 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         SelectionMode = SelectionMode.Multiple;
         SelectionChanged += OnHierarchySelectionChanged;
         ContextRequested += OnHierarchyContextRequested;
-        m_itemActions.Bind(this, () => ItemActions(SelectedItem as TreeViewItem), () => SelectedItem as TreeViewItem);
+        m_itemActions.Bind(this, () => ItemActions(SelectedItem as Node), () => ContainerFromIndex(SelectedIndex));
         BindHierarchyDragDrop();
     }
 
     /// <summary>
-    /// Publishes the complete TreeView selection after the native input gesture finishes.
+    /// Publishes the complete ListBox selection after the native input gesture finishes.
     /// </summary>
     /// <param name="container">
     /// The item that received input.
@@ -62,7 +63,7 @@ internal sealed partial class AvaloniaHierarchy : TreeView
     /// The pointer or key event offered to the native tree.
     /// </param>
     /// <returns>
-    /// True when the TreeView handled the input.
+    /// True when the ListBox handled the input.
     /// </returns>
     public override bool UpdateSelectionFromEvent(
         Control container,
@@ -81,38 +82,90 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         }
         if (handled && !syncing)
         {
-            QueueSelection((container as TreeViewItem)?.Tag as SceneObjectSnapshot);
+            QueueSelection((container.DataContext as Node)?.snapshot);
         }
         return handled;
     }
 
     /// <inheritdoc/>
-    protected override Type StyleKeyOverride => typeof(TreeView);
+    protected override Type StyleKeyOverride => typeof(ListBox);
 
     internal EditorPlayModeState playState { get; set; }
 
+    /// <inheritdoc/>
+    protected override Control CreateContainerForItemOverride(
+        object? item,
+        int index,
+        object? recycleKey
+    ) => new Row(this);
+
+    /// <inheritdoc/>
+    protected override void PrepareContainerForItemOverride(
+        Control element,
+        object? item,
+        int index
+    ) {
+        base.PrepareContainerForItemOverride(element, item, index);
+        ((Row)element).Bind((Node)item!, m_icons);
+    }
+
+    /// <inheritdoc/>
+    protected override void ClearContainerForItemOverride(Control element)
+    {
+        if (ReferenceEquals(m_hierarchyPress?.row, element))
+        {
+            m_hierarchyPress = null;
+        }
+        if (ReferenceEquals(m_hierarchyDropTarget?.row, element))
+        {
+            SetHierarchyDropTarget(null);
+        }
+        base.ClearContainerForItemOverride(element);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (!e.Handled && e.KeyModifiers == KeyModifiers.None && e.Key is Key.Left or Key.Right
+            && SelectedItem is Node node && !InlineEditableCaption.IsEditingSource(e.Source)
+        ) {
+            bool expand = e.Key == Key.Right;
+            if (node.hasChildren && node.expanded != expand)
+            {
+                Toggle(node);
+            }
+            else if ((expand ? node.children?.FirstOrDefault() : node.parent) is { } next)
+            {
+                SelectedIndex = next.index;
+                ScrollIntoView(next.index);
+            }
+            e.Handled = true;
+            return;
+        }
+        base.OnKeyDown(e);
+    }
+
     internal SceneObjectSnapshot? FindSceneSelection(EditorObjectReference reference)
-        => m_items.GetValueOrDefault(reference)?.Tag as SceneObjectSnapshot;
+        => m_items.GetValueOrDefault(reference)?.snapshot;
 
     internal SceneObjectSnapshot[] SyncSelection()
     {
         EditorSelectionSnapshot selection = m_interactions.GetSelection();
-        TreeViewItem[] items = selection.references
-            .Select(reference => m_items.GetValueOrDefault(reference))
-            .OfType<TreeViewItem>()
-            .ToArray();
-        TreeViewItem? anchor = items.FirstOrDefault(
-            item => ((SceneObjectSnapshot)item.Tag!).reference.runtimeIdentity == selection.anchor
-        );
+        Node[] items = selection.references.Select(reference => m_items.GetValueOrDefault(reference)).OfType<Node>().ToArray();
+        Node? anchor = items.FirstOrDefault(item => item.snapshot.reference.runtimeIdentity == selection.anchor);
         m_syncingSelection = true;
         try
         {
-            if (SelectedItems.Count != items.Length
-                || items.Any(item => !SelectedItems.Contains(item))
-                || (anchor is not null && SelectedItem != anchor)
+            Node[] visible = items.Where(item => item.index >= 0).ToArray();
+            if (SelectedItems!.Count != visible.Length || visible.Any(item => !SelectedItems.Contains(item))
+                || anchor is { index: >= 0 } && SelectedItem != anchor
             ) {
-                SelectedItem = anchor;
-                foreach (TreeViewItem item in items)
+                SelectedItems.Clear();
+                if (anchor is { index: >= 0 })
+                {
+                    SelectedItem = anchor;
+                }
+                foreach (Node item in visible)
                 {
                     if (item != anchor)
                     {
@@ -125,181 +178,128 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         {
             m_syncingSelection = false;
         }
-        return items.Length == selection.references.Count
-               ? items.Select(item => (SceneObjectSnapshot)item.Tag!).ToArray()
-               : [];
+        return items.Length == selection.references.Count ? items.Select(item => item.snapshot).ToArray() : [];
     }
 
     internal void Refresh()
     {
-        bool canRecycle = playState == EditorPlayModeState.Playing && !IsKeyboardFocusWithin && !IsPointerOver
-                          && m_hierarchyPress is null && m_hierarchyDrag is null && !m_hierarchyDropQueued;
         m_hierarchyPress = null;
         SetHierarchyDropTarget(null);
-        m_syncingSelection = true;
-        try
+        _ = m_interactions.TryGetModule(out m_icons);
+        List<SceneObjectSnapshot> scenes = m_panelQuery.Capture<SceneObjectSnapshot>("scene/scenes");
+        var current = new HashSet<EditorObjectReference>();
+        m_roots.Clear();
+        foreach (SceneObjectSnapshot scene in scenes)
         {
-            List<SceneObjectSnapshot> scenes = m_panelQuery.Capture<SceneObjectSnapshot>("scene/scenes");
-            var snapshots = new Dictionary<EditorObjectReference, SceneObjectSnapshot>();
-            foreach (SceneObjectSnapshot scene in scenes)
+            Node root = Update(scene);
+            m_roots.Add(root);
+            List<SceneObjectSnapshot> objects = m_panelQuery.Capture<SceneObjectSnapshot>("scene/objects", [scene.reference]);
+            foreach (SceneObjectSnapshot item in objects)
             {
-                snapshots.Add(scene.reference, scene);
-                foreach (SceneObjectSnapshot obj in m_panelQuery.Capture<SceneObjectSnapshot>("scene/objects", [scene.reference]))
-                {
-                    snapshots.Add(obj.reference, obj);
-                }
+                Update(item);
             }
-
-            var replacements = new Dictionary<EditorObjectReference, TreeViewItem>();
-            var retained = new HashSet<TreeViewItem>();
-            if (canRecycle)
+            foreach (SceneObjectSnapshot item in objects.OrderBy(item => item.siblingIndex))
             {
-                FindReplacements(snapshots, replacements, retained);
-            }
-
-            // Disconnect old parent links first, including moves out of a removed subtree.
-            // An unchanged row keeps its visual tree, focus, expansion and rename gesture.
-            foreach ((EditorObjectReference reference, TreeViewItem item) in m_items)
-            {
-                SceneObjectSnapshot previous = (SceneObjectSnapshot)item.Tag!;
-                if (retained.Contains(item))
-                {
-                    continue;
-                }
-                if (snapshots.TryGetValue(reference, out SceneObjectSnapshot? next)
-                    && previous.parent == next.parent && previous.scene == next.scene
-                ) {
-                    continue;
-                }
-                if (previous.kind == SceneObjectKind.Scene)
-                {
-                    Items.Remove(item);
-                }
-                else if (m_items.TryGetValue(previous.parent ?? previous.scene, out TreeViewItem? owner))
-                {
-                    owner.Items.Remove(item);
-                }
-            }
-            foreach (EditorObjectReference reference in m_items.Keys.Where(key => !snapshots.ContainsKey(key)).ToArray())
-            {
-                TreeViewItem item = m_items[reference];
-                if (!retained.Contains(item))
-                {
-                    m_labels.Remove(item);
-                }
-                m_items.Remove(reference);
-            }
-            foreach ((EditorObjectReference reference, TreeViewItem item) in replacements)
-            {
-                item.IsExpanded = true;
-                m_items.Add(reference, item);
-            }
-
-            _ = m_interactions.TryGetModule(out EditorTypeIcons? icons);
-            foreach (SceneObjectSnapshot snapshot in snapshots.Values)
-            {
-                UpdateItem(snapshot, icons);
-            }
-            for (int index = 0; index < scenes.Count; index++)
-            {
-                Place(this, index, m_items[scenes[index].reference]);
-            }
-            var positions = new Dictionary<TreeViewItem, int>();
-            foreach (SceneObjectSnapshot snapshot in snapshots.Values.OrderBy(row => row.siblingIndex))
-            {
-                if (snapshot.kind == SceneObjectKind.Scene)
-                {
-                    continue;
-                }
-                TreeViewItem parent = snapshot.parent is { } reference && m_items.TryGetValue(reference, out TreeViewItem? found)
-                                      ? found
-                                      : m_items[snapshot.scene];
-                int index = positions.GetValueOrDefault(parent);
-                Place(parent, index, m_items[snapshot.reference]);
-                positions[parent] = index + 1;
+                Node child = m_items[item.reference];
+                Node parent = item.parent is { } reference && current.Contains(reference) ? m_items[reference] : root;
+                child.parent = parent;
+                (parent.children ??= []).Add(child);
             }
         }
-        finally
+        foreach (EditorObjectReference reference in m_items.Keys.Where(key => !current.Contains(key)).ToArray())
         {
-            m_syncingSelection = false;
+            m_items.Remove(reference);
+        }
+        PublishRows();
+
+        Node Update(SceneObjectSnapshot snapshot)
+        {
+            current.Add(snapshot.reference);
+            if (!m_items.TryGetValue(snapshot.reference, out Node? node))
+            {
+                node = new Node(snapshot);
+                m_items.Add(snapshot.reference, node);
+            }
+            node.snapshot = snapshot;
+            node.children?.Clear();
+            node.parent = null;
+            node.index = -1;
+            return node;
         }
     }
 
     internal void RefreshIcons(EditorTypeIcons icons)
     {
-        foreach ((TreeViewItem item, var labels) in m_labels)
+        m_icons = icons;
+        RefreshVisibleRows();
+    }
+
+    private void Toggle(Node node)
+    {
+        node.expanded = !node.expanded;
+        PublishRows();
+        SyncSelection();
+    }
+
+    private void PublishRows()
+    {
+        // Only the flattened data is proportional to the scene. The ListBox realizes rows in its viewport.
+        List<Node> visible = [];
+        var pending = new Stack<Node>();
+        Push(m_roots);
+        while (pending.TryPop(out Node? node))
         {
-            Guid typeID = ((SceneObjectSnapshot)item.Tag!).typeID;
-            EditorIcon.SetGlyph(labels.glyph, icons.GetTypeIcon(typeID, IconIDs.OBJECT));
+            node.level = node.parent is null ? 0 : node.parent.level + 1;
+            node.index = visible.Count;
+            visible.Add(node);
+            if (node.expanded && node.children is { } children)
+            {
+                Push(children);
+            }
+        }
+        m_syncingSelection = true;
+        try
+        {
+            if (ItemsSource is List<Node> previous && previous.SequenceEqual(visible))
+            {
+                RefreshVisibleRows();
+                return;
+            }
+            if (ItemsSource is List<Node> old)
+            {
+                foreach (Node row in old)
+                {
+                    if (row.index >= visible.Count || row.index >= 0 && visible[row.index] != row)
+                    {
+                        row.index = -1;
+                    }
+                }
+            }
+            ItemsSource = visible;
+        }
+        finally
+        {
+            m_syncingSelection = false;
+        }
+
+        void Push(List<Node> siblings)
+        {
+            for (int index = siblings.Count - 1; index >= 0; index--)
+            {
+                pending.Push(siblings[index]);
+            }
         }
     }
 
-    private void FindReplacements(
-        Dictionary<EditorObjectReference, SceneObjectSnapshot> snapshots,
-        Dictionary<EditorObjectReference, TreeViewItem> replacements,
-        HashSet<TreeViewItem> retained
-    ) {
-        // A running world can replace entire subtrees in one tick. Keep the visual at the
-        // same position only when its old object disappeared and nobody is interacting with it.
-        foreach (SceneObjectSnapshot next in snapshots.Values)
+    private void RefreshVisibleRows()
+    {
+        foreach (Row row in GetRealizedContainers().OfType<Row>())
         {
-            EditorObjectReference parent = next.parent ?? next.scene;
-            if (next.siblingIndex is not int index || index < 0 || m_items.ContainsKey(next.reference))
+            if (row.DataContext is Node node)
             {
-                continue;
-            }
-            TreeViewItem? owner = replacements.GetValueOrDefault(parent) ?? m_items.GetValueOrDefault(parent);
-            if (owner is null
-                || index >= owner.Items.Count
-                || owner.Items[index] is not TreeViewItem { IsSelected: false, Tag: SceneObjectSnapshot old } row
-                || old.scene != next.scene || old.kind != next.kind || snapshots.ContainsKey(old.reference)
-            ) {
-                continue;
-            }
-            if (retained.Add(row))
-            {
-                replacements.Add(next.reference, row);
+                row.Bind(node, m_icons);
             }
         }
-    }
-
-    private void UpdateItem(
-        SceneObjectSnapshot snapshot,
-        EditorTypeIcons? icons
-    ) {
-        if (m_items.TryGetValue(snapshot.reference, out TreeViewItem? existing))
-        {
-            SceneObjectSnapshot previous = (SceneObjectSnapshot)existing.Tag!;
-            existing.Tag = snapshot;
-            if (previous.name != snapshot.name)
-            {
-                m_labels[existing].caption.Text = snapshot.name;
-                AutomationProperties.SetName(existing, snapshot.name);
-            }
-            if (previous.typeID != snapshot.typeID)
-            {
-                EditorIcon.SetGlyph(m_labels[existing].glyph, ResolveIcon());
-            }
-            return;
-        }
-
-        EditorIcon ResolveIcon()
-            => icons?.GetTypeIcon(snapshot.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT);
-
-        bool isScene = snapshot.kind == SceneObjectKind.Scene;
-        Grid header = EditorIcon.Label(ResolveIcon(), snapshot.name, out TextBlock glyph, out TextBlock caption);
-        var item = new TreeViewItem { Header = header, Tag = snapshot, IsExpanded = true };
-        m_itemActions.BindRename(
-            InlineEditableCaption.ReplaceLabel(header, caption),
-            () => ReferenceEquals(SelectedItem, item) ? ItemActions(item) : default
-        );
-        if (isScene)
-        {
-            item.Classes.Add("scene-row");
-        }
-        AutomationProperties.SetName(item, snapshot.name);
-        m_items.Add(snapshot.reference, item);
-        m_labels.Add(item, (glyph, caption));
     }
 
     private void OnHierarchySelectionChanged(
@@ -314,10 +314,8 @@ internal sealed partial class AvaloniaHierarchy : TreeView
 
     private void QueueSelection(SceneObjectSnapshot? endpoint)
     {
-        EditorObjectReference[] selected = SelectedItems.OfType<TreeViewItem>()
-            .Select(item => ((SceneObjectSnapshot)item.Tag!).reference)
-            .ToArray();
-        EditorObjectReference? anchor = ((SelectedItem as TreeViewItem)?.Tag as SceneObjectSnapshot)?.reference;
+        EditorObjectReference[] selected = SelectedItems!.Cast<Node>().Select(item => item.snapshot.reference).ToArray();
+        EditorObjectReference? anchor = (SelectedItem as Node)?.snapshot.reference;
         EditorObjectReference? primary = endpoint?.reference;
         EditorPlayModeState queuedState = playState;
         m_enqueue(() =>
@@ -356,19 +354,19 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         object? sender,
         ContextRequestedEventArgs args
     ) {
-        TreeViewItem? item = (args.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
+        ListBoxItem? item = (args.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
         bool pointer = args.TryGetPosition(this, out _);
-        item ??= pointer ? null : SelectedItem as TreeViewItem;
+        item ??= pointer ? null : ContainerFromIndex(SelectedIndex) as ListBoxItem;
         var menu = new ContextMenu { Placement = pointer ? PlacementMode.Pointer : PlacementMode.Bottom };
         AddCreation("New Scene", new EditorActionRequest(SceneActionIDs.CREATE_SCENE));
-        if (item?.Tag is SceneObjectSnapshot { kind: SceneObjectKind.Scene or SceneObjectKind.Object } destination)
+        if (item?.DataContext is Node { snapshot: { kind: SceneObjectKind.Scene or SceneObjectKind.Object } destination })
         {
             AddCreation(
                 destination.kind == SceneObjectKind.Scene ? "Create Object" : "Create Child Object",
                 new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [destination.reference])
             );
         }
-        AvaloniaItemActions.Selection actions = ItemActions(item);
+        AvaloniaItemActions.Selection actions = ItemActions(item?.DataContext as Node);
         if (item is not null && (actions.rename is not null || actions.delete is not null))
         {
             menu.Items.Add(new Separator());
@@ -390,17 +388,14 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         }
     }
 
-    private AvaloniaItemActions.Selection ItemActions(TreeViewItem? item)
+    private AvaloniaItemActions.Selection ItemActions(Node? item)
     {
-        if (item?.Tag is not SceneObjectSnapshot { isEditable: true } target)
+        if (item?.snapshot is not SceneObjectSnapshot { isEditable: true } target)
         {
             return default;
         }
-        SceneObjectSnapshot[] selected = SelectedItems.Contains(item)
-                                         ? SelectedItems.OfType<TreeViewItem>()
-                                             .Select(static row => row.Tag)
-                                             .OfType<SceneObjectSnapshot>()
-                                             .ToArray()
+        SceneObjectSnapshot[] selected = SelectedItems!.Contains(item)
+                                         ? SelectedItems.Cast<Node>().Select(row => row.snapshot).ToArray()
                                          : [target];
         EditorObjectReference[] references = selected.Select(static row => row.reference).ToArray();
         EditorActionRequest? delete = selected.All(static row => row.kind == SceneObjectKind.Object && row.isEditable)
@@ -413,16 +408,73 @@ internal sealed partial class AvaloniaHierarchy : TreeView
         );
     }
 
-    private static void Place(
-        ItemsControl parent,
-        int index,
-        TreeViewItem item
-    ) {
-        if (index < parent.Items.Count && ReferenceEquals(parent.Items[index], item))
+    internal sealed class Node(SceneObjectSnapshot snapshot)
+    {
+        internal SceneObjectSnapshot snapshot { get; set; } = snapshot;
+        internal Node? parent { get; set; }
+        internal List<Node>? children { get; set; }
+        internal bool expanded { get; set; } = true;
+        internal bool hasChildren => children is { Count: > 0 };
+        internal int level { get; set; }
+        internal int index { get; set; } = -1;
+    }
+
+    private sealed class Row : ListBoxItem
+    {
+        private readonly Grid m_header;
+        private readonly TextBlock m_glyph;
+        private readonly InlineEditableCaption m_caption;
+        private readonly ToggleButton m_toggle;
+        private readonly EditorTreeGuide m_guide;
+
+        internal Row(AvaloniaHierarchy tree)
         {
-            return;
+            Grid label = EditorIcon.Label(EditorIcon.Resolve(IconIDs.OBJECT), string.Empty, out m_glyph, out TextBlock caption);
+            m_caption = InlineEditableCaption.ReplaceLabel(label, caption);
+            tree.m_itemActions.BindRename(m_caption, () => IsSelected ? tree.ItemActions(DataContext as Node) : default);
+            m_toggle = new ToggleButton { Classes = { "editor-disclosure" }, Focusable = false };
+            m_toggle.Click += (
+                _,
+                args
+            ) =>
+            {
+                if (DataContext is Node node)
+                {
+                    tree.Toggle(node);
+                }
+                args.Handled = true;
+            };
+            m_guide = new EditorTreeGuide { IsHitTestVisible = false };
+            m_header = new Grid();
+            m_header.Children.Add(m_guide);
+            m_header.Children.Add(m_toggle);
+            m_header.Children.Add(label);
+            m_toggle.HorizontalAlignment = HorizontalAlignment.Left;
+            label.VerticalAlignment = VerticalAlignment.Center;
         }
-        parent.Items.Remove(item);
-        parent.Items.Insert(index, item);
+
+        /// <inheritdoc/>
+        protected override Type StyleKeyOverride => typeof(ListBoxItem);
+
+        internal void Bind(
+            Node node,
+            EditorTypeIcons? icons
+        ) {
+            Content = m_header;
+            SceneObjectSnapshot item = node.snapshot;
+            Classes.Set("scene-row", item.kind == SceneObjectKind.Scene);
+            AutomationProperties.SetName(this, item.name);
+            m_caption.text = item.name;
+            EditorIcon.SetGlyph(m_glyph, icons?.GetTypeIcon(item.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT));
+            m_toggle.IsVisible = node.hasChildren;
+            m_toggle.IsChecked = node.expanded;
+            double unit = this.TryFindResource("TreeViewItemIndent", ActualThemeVariant, out object? resource)
+                          && resource is double indent ? indent : 16;
+            m_toggle.Width = unit;
+            m_toggle.Margin = new Thickness(node.level * unit, 0, 0, 0);
+            m_header.Children[2].Margin = new Thickness((node.level + 1) * unit + 4, 0, 0, 0);
+            m_guide.indent = unit;
+            m_guide.InvalidateVisual();
+        }
     }
 }

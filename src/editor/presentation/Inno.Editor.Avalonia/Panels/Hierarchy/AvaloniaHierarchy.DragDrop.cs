@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -19,9 +20,9 @@ internal sealed partial class AvaloniaHierarchy
     private const string DROP_BEFORE_CLASS = "drop-before";
     private const string DROP_AFTER_CLASS = "drop-after";
     private static readonly DataFormat<string> HIERARCHY_DRAG_FORMAT = DataFormat.CreateStringApplicationFormat("inno-hierarchy");
-    private (PointerPressedEventArgs args, TreeViewItem row, Point origin, SceneObjectSnapshot[] targets)? m_hierarchyPress;
+    private (PointerPressedEventArgs args, ListBoxItem row, Point origin, SceneObjectSnapshot[] targets)? m_hierarchyPress;
     private (string token, SceneObjectSnapshot[] targets, EditorPlayModeState playState)? m_hierarchyDrag;
-    private (TreeViewItem row, string style)? m_hierarchyDropTarget;
+    private (ListBoxItem row, string style)? m_hierarchyDropTarget;
     private bool m_hierarchyDropQueued;
 
     /// <summary>
@@ -75,14 +76,14 @@ internal sealed partial class AvaloniaHierarchy
             || args.Source is not Visual source
             || source.FindAncestorOfType<ToggleButton>(includeSelf: true) is not null
             || FindHierarchyRow(source) is not { } hit
-            || hit.row.Tag is not SceneObjectSnapshot { kind: SceneObjectKind.Object, isEditable: true } snapshot
+            || hit.row.DataContext is not Node { snapshot: { kind: SceneObjectKind.Object, isEditable: true } snapshot }
         ) {
             return;
         }
 
-        TreeViewItem row = hit.row;
-        SceneObjectSnapshot[] selection = SelectedItems.Contains(row)
-                                          ? SelectedItems.OfType<TreeViewItem>().Select(item => (SceneObjectSnapshot)item.Tag!).ToArray()
+        ListBoxItem row = hit.row;
+        SceneObjectSnapshot[] selection = SelectedItems!.Contains(row.DataContext)
+                                          ? SelectedItems.Cast<Node>().Select(item => item.snapshot).ToArray()
                                           : [snapshot];
         if (selection.All(item => item.kind == SceneObjectKind.Object && item.isEditable))
         {
@@ -112,7 +113,7 @@ internal sealed partial class AvaloniaHierarchy
 
         args.Handled = true;
         m_hierarchyPress = null;
-        string token = Guid.NewGuid().ToString("N");
+        string token = press.targets[0].reference.runtimeIdentity.ToString();
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(HIERARCHY_DRAG_FORMAT, token));
         try
@@ -202,7 +203,7 @@ internal sealed partial class AvaloniaHierarchy
             || m_hierarchyDrag is not { } drag
             || playState != drag.playState
             || FindHierarchyRow(args.Source as Visual) is not { } hit
-            || hit.row.Tag is not SceneObjectSnapshot { isEditable: true } destination
+            || hit.row.DataContext is not Node { snapshot: { isEditable: true } destination }
             || args.DataTransfer.TryGetValue(HIERARCHY_DRAG_FORMAT) != drag.token
         ) {
             return null;
@@ -241,17 +242,15 @@ internal sealed partial class AvaloniaHierarchy
         return m_interactions.Query(request).canExecute ? new HierarchyDropHit(request, (hit.row, style)) : null;
     }
 
-    private (TreeViewItem row, Border header)? FindHierarchyRow(Visual? source)
+    private (ListBoxItem row, Control header)? FindHierarchyRow(Visual? source)
     {
-        Border? row = source?.GetSelfAndVisualAncestors().OfType<Border>().FirstOrDefault(border => border.Name == "PART_LayoutRoot");
-        return row?.TemplatedParent is TreeViewItem { Tag: SceneObjectSnapshot snapshot } item
-               && m_items.TryGetValue(snapshot.reference, out TreeViewItem? current)
-               && ReferenceEquals(current, item)
-               ? (item, row)
+        ListBoxItem? item = source?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+        return item?.DataContext is Node node && m_items.GetValueOrDefault(node.snapshot.reference) == node
+               ? (item, item)
                : null;
     }
 
-    private void SetHierarchyDropTarget((TreeViewItem row, string style)? target)
+    private void SetHierarchyDropTarget((ListBoxItem row, string style)? target)
     {
         if (m_hierarchyDropTarget != target)
         {
@@ -269,6 +268,6 @@ internal sealed partial class AvaloniaHierarchy
 
     private readonly record struct HierarchyDropHit(
         EditorActionRequest request,
-        (TreeViewItem row, string style) target
+        (ListBoxItem row, string style) target
     );
 }
