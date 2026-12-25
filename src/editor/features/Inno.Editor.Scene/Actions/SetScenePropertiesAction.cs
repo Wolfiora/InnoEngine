@@ -9,7 +9,7 @@ namespace Inno.Editor.Scene;
     transactional = true,
     description = "Applies property assignments to selected targets as one History entry. "
                   + "In Edit Mode, earlier assignments can reveal conditional properties. "
-                  + "Paused Play requires editable projected properties and exact observed values. "
+                  + "Play requires editable projected properties and exact observed values. "
                   + "For mixed values, pair one assignment per target by persistent ID."
 )]
 internal sealed class SetScenePropertiesAction(

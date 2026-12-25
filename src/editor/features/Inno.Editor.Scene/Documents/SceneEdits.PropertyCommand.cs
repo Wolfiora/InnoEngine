@@ -48,31 +48,65 @@ public sealed partial class SceneEdits
         {
             return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, "The property value is unavailable."));
         }
-        Type type = typeof(T);
-        string contract = property.contracts[0].contract;
-        if (m_editorValueCodec.Describe(type, serialization: null)[0].contract != contract)
-        {
-            return ValueTask.FromResult(
-                new SceneEditResult(SceneEditStatus.Rejected, "The proposed value does not match the property's declared type.")
-            );
-        }
-        string json;
+        ScenePropertyAssignment assignment;
         try
         {
-            using IDisposable? scope = PlayOwnerFor(property.target) is null ? m_workspace.EnterSceneExecutionScope() : null;
-            json = m_editorValueCodec.WriteJson(value, type, m_workspace.serialization);
+            assignment = Assign(property, value);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
         {
             return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.Rejected, exception.Message));
         }
-        return SetPropertyAsync([property.target], new ScenePropertyAssignment
-        {
-            property = property.inspection.name,
-            valueContract = contract,
-            expectedJson = property.json,
-            json = json
-        }, mergeKey: null, cancellationToken);
+        return SetPropertyAsync([property.target], assignment, mergeKey: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Encodes a typed replacement for a single property or an atomic batch.
+    /// </summary>
+    /// <typeparam name="T">
+    /// Exact declared value type.
+    /// </typeparam>
+    /// <param name="property">
+    /// The captured field, including its comparison value.
+    /// </param>
+    /// <param name="value">
+    /// Proposed replacement.
+    /// </param>
+    /// <returns>
+    /// A detached assignment checked again by the scene owner on submission.
+    /// </returns>
+    public ScenePropertyAssignment Assign<T>(
+        ScenePropertySnapshot property,
+        T value
+    ) {
+        ArgumentNullException.ThrowIfNull(property);
+        Type type = typeof(T);
+        if (property.json is null || property.contracts.Count == 0
+            || m_editorValueCodec.Describe(type, serialization: null)[0].contract != property.contracts[0].contract
+        ) {
+            throw new ArgumentException("The proposed value does not match a readable field.", nameof(value));
+        }
+        using IDisposable? scope = PlayOwnerFor(property.target) is null ? m_workspace.EnterSceneExecutionScope() : null;
+        string json = m_editorValueCodec.WriteJson(value, type, m_workspace.serialization);
+        ScenePropertyAssignment assignment = ScenePropertySelection.PropertyAssignment(property, json);
+        assignment.expectedJson = property.json;
+        return assignment;
+    }
+
+    /// <summary>
+    /// Starts a reversible edit on the Editor owner thread. Dispose unfinished gestures to cancel them.
+    /// </summary>
+    /// <param name="property">
+    /// Exact field to bind for the duration of the gesture.
+    /// </param>
+    /// <returns>
+    /// A client of the shared action and history protocol.
+    /// </returns>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public ScenePropertyEdit BeginPropertyEdit(ScenePropertySnapshot property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return new ScenePropertyEdit(this, m_interactions, property);
     }
 
     internal SceneEditResult? CheckPropertyAssignments(
@@ -117,6 +151,10 @@ public sealed partial class SceneEdits
             return EditorActionResult.Failure(EditorActionStatus.Conflict, failure.message ?? "The property changed.");
         }
         string key = string.Concat(properties.Select(static entry => $"{entry.change.name.Length}:{entry.change.name}"));
+        if (remote.session.isRunning || m_liveEdit is not null)
+        {
+            return UpdateLiveEdit(context, remote, targets, properties, key);
+        }
         if (remote.session.active is not { } identity || !context.TryStagePreview(key, out CancellationToken lifetime))
         {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "Use one property set per paused gesture.");
@@ -187,14 +225,29 @@ public sealed partial class SceneEdits
             if (remote.FindProperty(reference, assignment.property) is not { json: { } value } row
                 || row.contracts.Count == 0
             ) {
-                return new(SceneEditStatus.Rejected, "The property projection is not available.");
+                // A one-shot query releases its lease before the caller can submit a change.
+                // The worker always rechecks the exact target, contract, permission and expected value.
+                if (assignment.expectedJson is not { Length: > 0 and <= ScriptExecutionPropertyChange.VALUE_LIMIT }
+                    || assignment.json is not { Length: > 0 and <= ScriptExecutionPropertyChange.VALUE_LIMIT }
+                    || assignment.componentName is not null || string.IsNullOrEmpty(assignment.valueContract)
+                ) {
+                    return new(SceneEditStatus.Rejected, "The property projection is not available.");
+                }
+                return preview && (remote.session.canSubmitPropertyEdit || m_liveEdit is not null)
+                       ? null
+                       : CheckOwnerAdmission(reference, property: true);
+            }
+            if (row.requiresPause && remote.session.isRunning)
+            {
+                return new(SceneEditStatus.Rejected, "Pause Play to edit this property.");
             }
             if (row.inspection.isReadOnly)
             {
                 return new(SceneEditStatus.Rejected, row.readOnlyReason);
             }
-            if (assignment.expectedJson != value || assignment.valueContract != row.contracts[0].contract)
-            {
+            if (assignment.valueContract != row.contracts[0].contract
+                || (!preview || m_liveEdit is null) && assignment.expectedJson != value
+            ) {
                 return new(SceneEditStatus.Conflict, "The projected property value or contract has changed.");
             }
             if (assignment.json is not { Length: > 0 and <= ScriptExecutionPropertyChange.VALUE_LIMIT }
@@ -202,12 +255,14 @@ public sealed partial class SceneEdits
             ) {
                 return new(SceneEditStatus.Rejected, "Play requires a bounded JSON replacement for the whole property.");
             }
-            return preview && remote.session.canSubmitSceneEdit ? null : CheckOwnerAdmission(reference);
+            return preview && (remote.session.canSubmitPropertyEdit || m_liveEdit is not null)
+                   ? null
+                   : CheckOwnerAdmission(reference, property: true);
         }
 
         if (assignment.targetID.HasValue)
         {
-            return new(SceneEditStatus.Rejected, "Per-target replacements require paused Play.");
+            return new(SceneEditStatus.Rejected, "Per-target replacements require Play.");
         }
         if (m_queries.FindHierarchyTarget(reference) is not { } current)
         {
@@ -244,7 +299,7 @@ public sealed partial class SceneEdits
     }
 
     private SceneEditResult? PreparePlayProperties(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         IReadOnlyList<EditorObjectReference> targets,
         IReadOnlyList<ScenePropertyAssignment> assignments,
         out ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
@@ -309,7 +364,7 @@ public sealed partial class SceneEdits
     }
 
     private ValueTask<SceneEditResult> SubmitPlayPropertiesAsync(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
         string? historyName,
         ScriptExecutionSceneRevision? hierarchyRevision,

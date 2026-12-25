@@ -141,7 +141,8 @@ internal sealed record ScriptExecutionHierarchyDelta(
         return ScriptExecutionHierarchy.Validate(
             new ScriptExecutionHierarchy(identity, delta.sequence, delta.activeSceneID, scenes.MoveToImmutable())
             {
-                modules = baseline.modules
+                modules = baseline.modules,
+                delta = delta
             },
             identity
         );

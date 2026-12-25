@@ -43,6 +43,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<Guid, Type> m_dataTypes = [];
     private readonly Dictionary<Guid, AssetCommand[]> m_commands = [];
     private readonly Dictionary<Guid, IAssetEditor> m_assetEditors = [];
+    private readonly Dictionary<Guid, IElementPropertyEditor> m_propertyEditors = [];
     private readonly Dictionary<Guid, IElementEditor> m_elementEditors = [];
     private long? m_revision;
 
@@ -110,6 +111,7 @@ public sealed class ScriptAuthoringWorker
             m_dataTypes.Clear();
             m_commands.Clear();
             m_assetEditors.Clear();
+            m_propertyEditors.Clear();
             m_elementEditors.Clear();
             List<Exception> failures = [];
             while (m_owners.TryPop(out IDisposable? owner))
@@ -218,6 +220,20 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.editor is { } editor)
             {
+                if (editor.fields is { } fields)
+                {
+                    AssetEditorPage presentation = m_propertyEditors[editor.typeID].Edit(
+                        Array.AsReadOnly(fields),
+                        editor.elementMode ?? throw new InvalidDataException("The property editor mode is missing."),
+                        editor.input
+                    );
+                    if (presentation.replacement is not null || presentation.requiredReferences.Length != 0
+                        || presentation.selection != Guid.Empty || presentation.output is not null
+                    ) {
+                        throw new InvalidDataException("A property editor can only propose field changes.");
+                    }
+                    return JsonSerializer.SerializeToUtf8Bytes(presentation);
+                }
                 HashSet<Guid>? unavailable = editor.section is null ? null : [];
                 using var scope = new AuthoringAssetScope(types, serialization, editor.dependencies, unavailable);
                 AssetEditorPage page;
@@ -493,6 +509,7 @@ public sealed class ScriptAuthoringWorker
             }
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAssetEditor).IsAssignableFrom(type)
+                && !typeof(IElementPropertyEditor).IsAssignableFrom(type)
                 && !typeof(IElementEditor).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringChildContributor).IsAssignableFrom(type)
@@ -619,6 +636,17 @@ public sealed class ScriptAuthoringWorker
                     m_commands.Add(assetType, operations);
                 }
             }
+            if (instance is IElementPropertyEditor propertyEditor)
+            {
+                foreach (Type target in propertyEditor.elementTypes)
+                {
+                    if (target.IsAbstract || !typeof(GameBehavior).IsAssignableFrom(target) && !typeof(GameSystem).IsAssignableFrom(target))
+                    {
+                        throw new InvalidDataException("A property editor requires a concrete scene element.");
+                    }
+                    m_propertyEditors.Add(types.GetTypeRef(target).stableID, propertyEditor);
+                }
+            }
             if (instance is IElementEditor elementEditor)
             {
                 foreach (Type target in elementEditor.elementTypes)
@@ -709,11 +737,11 @@ public sealed class ScriptAuthoringWorker
                     ))
                 )
                 .ToArray(),
-            declarations.Select(item => (
-                m_elementEditors.TryGetValue(item.id, out IElementEditor? editor)
-                ? item with { editorSections = editor.sections.ToArray() }
-                : item
-            )).ToArray(),
+            declarations.Select(item => item with
+            {
+                editorSections = m_elementEditors.GetValueOrDefault(item.id)?.sections.ToArray(),
+                hasPropertyEditor = m_propertyEditors.ContainsKey(item.id)
+            }).ToArray(),
             m_panels.Values.ToArray(),
             languages,
             m_history.Keys.ToArray(),

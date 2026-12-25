@@ -102,7 +102,12 @@ public sealed record ScriptExecutionProperty(
     string? json,
     string unavailableReason,
     string readOnlyReason
-);
+) {
+    /// <summary>
+    /// Gets whether this readable field can only be changed while simulation is paused.
+    /// </summary>
+    public bool requiresPause { get; init; }
+}
 
 /// <summary>
 /// A structural Editor value contract without CLR or serializer state.

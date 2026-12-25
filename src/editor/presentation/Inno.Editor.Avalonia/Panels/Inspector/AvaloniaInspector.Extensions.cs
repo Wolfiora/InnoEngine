@@ -15,6 +15,18 @@ internal sealed partial class AvaloniaInspector
         SceneObjectSnapshot target,
         bool isTransform
     ) {
+        if (target.kind is SceneObjectKind.Component or SceneObjectKind.System
+            && m_interactions.TryGetModule(out SceneEdits? owner) && owner is not null
+            && m_interactions.TryGetModule(out DataAssetDocuments? assets) && assets is not null
+            && owner.OpenPropertyEditor(target) is { } editor
+        ) {
+            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision);
+            view.DetachedFromVisualTree += (
+                _,
+                _
+            ) => editor.Dispose();
+            return view;
+        }
         if (!target.isEditable || target.isMissing)
         {
             return null;

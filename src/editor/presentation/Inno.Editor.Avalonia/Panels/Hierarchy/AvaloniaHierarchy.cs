@@ -29,6 +29,8 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     private readonly AvaloniaItemActions m_itemActions;
     private readonly Dictionary<EditorObjectReference, Node> m_items = [];
     private readonly List<Node> m_roots = [];
+    private ulong? m_projectionVersion;
+    private SceneQueries? m_queries;
     private EditorTypeIcons? m_icons;
     private bool m_syncingSelection;
 
@@ -146,7 +148,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     }
 
     internal SceneObjectSnapshot? FindSceneSelection(EditorObjectReference reference)
-        => m_items.GetValueOrDefault(reference)?.snapshot;
+        => m_items.TryGetValue(reference, out var node) ? Current(node) : null;
 
     internal SceneObjectSnapshot[] SyncSelection()
     {
@@ -178,7 +180,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         {
             m_syncingSelection = false;
         }
-        return items.Length == selection.references.Count ? items.Select(item => item.snapshot).ToArray() : [];
+        return items.Length == selection.references.Count ? items.Select(Current).ToArray() : [];
     }
 
     internal void Refresh()
@@ -186,6 +188,22 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         m_hierarchyPress = null;
         SetHierarchyDropTarget(null);
         _ = m_interactions.TryGetModule(out m_icons);
+        _ = m_interactions.TryGetModule(out m_queries);
+        ulong? previous = m_projectionVersion;
+        m_projectionVersion = m_queries?.playHierarchyVersion;
+        if (previous.HasValue && m_projectionVersion.HasValue)
+        {
+            if (previous == m_projectionVersion)
+            {
+                RefreshVisibleRows();
+                return;
+            }
+            if (m_queries!.ReadHierarchyChanges(previous.Value) is { } update
+                && update.version == m_projectionVersion && ApplyHierarchyChange(update)
+            ) {
+                return;
+            }
+        }
         List<SceneObjectSnapshot> scenes = m_panelQuery.Capture<SceneObjectSnapshot>("scene/scenes");
         var current = new HashSet<EditorObjectReference>();
         m_roots.Clear();
@@ -232,6 +250,85 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     {
         m_icons = icons;
         RefreshVisibleRows();
+    }
+
+    private SceneObjectSnapshot Current(Node node)
+        => m_projectionVersion.HasValue && m_queries?.FindHierarchyTarget(node.snapshot.reference) is { } current
+           ? current
+           : node.snapshot;
+
+    private bool ApplyHierarchyChange(SceneHierarchyChange change)
+    {
+        IEnumerable<EditorObjectReference> scenes = change.changed
+            .Where(item => item.kind == SceneObjectKind.Scene)
+            .Select(item => item.reference);
+        if (!scenes.SequenceEqual(m_roots.Select(root => root.snapshot.reference)))
+        {
+            return false;
+        }
+        var affected = new HashSet<Node>();
+        foreach (EditorObjectReference reference in change.removed)
+        {
+            if (m_items.Remove(reference, out Node? node) && node.parent is { } parent)
+            {
+                affected.Add(parent);
+            }
+        }
+        List<Node> moved = [];
+        foreach (SceneObjectSnapshot item in change.changed)
+        {
+            if (!m_items.TryGetValue(item.reference, out Node? node))
+            {
+                node = new Node(item);
+                m_items.Add(item.reference, node);
+                moved.Add(node);
+            }
+            else if (item.parent != node.snapshot.parent || item.siblingIndex != node.snapshot.siblingIndex)
+            {
+                if (node.parent is { } parent)
+                {
+                    affected.Add(parent);
+                }
+                moved.Add(node);
+            }
+            node.snapshot = item;
+        }
+        if (moved.Count == 0 && affected.Count == 0)
+        {
+            RefreshVisibleRows();
+            return true;
+        }
+        foreach (Node node in moved)
+        {
+            if (node.snapshot.parent is not { } address || !m_items.TryGetValue(address, out Node? parent))
+            {
+                return false;
+            }
+            node.previousParent = node.parent;
+            node.parent = parent;
+            affected.Add(parent);
+        }
+        foreach (Node parent in affected)
+        {
+            parent.children?.RemoveAll(child => child.parent != parent || !m_items.ContainsKey(child.snapshot.reference));
+        }
+        foreach (Node node in moved)
+        {
+            if (node.parent is { } parent && node.previousParent != parent)
+            {
+                (parent.children ??= []).Add(node);
+            }
+            node.previousParent = null;
+        }
+        foreach (Node parent in affected)
+        {
+            parent.children?.Sort(static (
+                left,
+                right
+            ) => Nullable.Compare(left.snapshot.siblingIndex, right.snapshot.siblingIndex));
+        }
+        PublishRows();
+        return true;
     }
 
     private void Toggle(Node node)
@@ -395,7 +492,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             return default;
         }
         SceneObjectSnapshot[] selected = SelectedItems!.Contains(item)
-                                         ? SelectedItems.Cast<Node>().Select(row => row.snapshot).ToArray()
+                                         ? SelectedItems.Cast<Node>().Select(Current).ToArray()
                                          : [target];
         EditorObjectReference[] references = selected.Select(static row => row.reference).ToArray();
         EditorActionRequest? delete = selected.All(static row => row.kind == SceneObjectKind.Object && row.isEditable)
@@ -411,6 +508,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     internal sealed class Node(SceneObjectSnapshot snapshot)
     {
         internal SceneObjectSnapshot snapshot { get; set; } = snapshot;
+        internal Node? previousParent { get; set; }
         internal Node? parent { get; set; }
         internal List<Node>? children { get; set; }
         internal bool expanded { get; set; } = true;

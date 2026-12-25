@@ -29,6 +29,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private Task<bool>? m_sessionExit;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
+    private PropertyEdit? m_propertyEdit;
     private bool m_checkpointDirty;
     private bool m_disposed;
     private bool m_running;
@@ -118,14 +119,27 @@ public sealed class ScriptExecutionSession : IDisposable
     /// <summary>
     /// Gets whether the current worker accepts a new scene mutation at its paused safe point.
     /// </summary>
-    public bool canSubmitSceneEdit
+    public bool canSubmitSceneEdit => !m_running && canSubmitPropertyEdit;
+
+    /// <summary>
+    /// Gets whether simulation is advancing between control requests.
+    /// </summary>
+    public bool isRunning => m_running;
+
+    /// <summary>
+    /// Gets whether a running property edit is awaiting confirmation or rollback.
+    /// </summary>
+    public bool isEditingProperties => m_propertyEdit is not null;
+
+    /// <summary>
+    /// Gets whether an authorized property transaction can queue at a simulation boundary.
+    /// </summary>
+    public bool canSubmitPropertyEdit
         => hierarchy is not null
-           && m_hierarchyRead is null
-           && !m_hierarchyDirty
-           && !m_running
+           && (m_running ? !isPreparing : m_hierarchyRead is null && !m_hierarchyDirty)
            && !m_sceneAdmissionClosed
            && m_sceneEdit is null
-           && (m_presenting || m_sample is not { IsCompleted: false });
+           && (m_running || m_presenting || m_sample is not { IsCompleted: false });
 
     /// <summary>
     /// Gets whether the owner must revisit a staged compilation at a frame boundary.
@@ -242,7 +256,7 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             throw new InvalidOperationException("A world requires a published compilation.");
         }
-        if (isPreparing || (m_active is null) != (initialScenes is not null))
+        if (isPreparing || isEditingProperties || (m_active is null) != (initialScenes is not null))
         {
             throw new InvalidOperationException("The compilation does not match the current world transition.");
         }
@@ -413,10 +427,36 @@ public sealed class ScriptExecutionSession : IDisposable
     }
 
     /// <summary>
+    /// Keeps the last confirmed recovery point while a sequence of running writes is in progress.
+    /// </summary>
+    /// <returns>
+    /// An owner-thread scope. Release after the final write or rollback has been acknowledged.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The world cannot start a running property edit at this boundary.
+    /// </exception>
+    public IDisposable BeginPropertyEdit()
+    {
+        if (!m_running || isEditingProperties || !canSubmitPropertyEdit)
+        {
+            throw new InvalidOperationException("The world cannot start a property edit.");
+        }
+        m_propertyEdit = new PropertyEdit(this);
+        return m_propertyEdit;
+    }
+
+    /// <summary>
     /// Drains accepted input and waits for the worker to stop between frames.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// A running property edit has not finished.
+    /// </exception>
     public void Pause()
     {
+        if (isEditingProperties)
+        {
+            throw new InvalidOperationException("Finish the running property edit before pausing.");
+        }
         DrainSceneExchanges();
         CompleteCapture();
         CompleteSample();
@@ -468,7 +508,8 @@ public sealed class ScriptExecutionSession : IDisposable
             throw new InvalidOperationException("Play is paused or a sample is still outstanding.");
         }
         ScriptExecutionIdentity identity = RequireActive();
-        bool capture = !isPreparing && m_backgroundCapture is null && acknowledgedFrame - m_lastCaptureFrame >= 120;
+        bool capture = !isPreparing && !isEditingProperties && m_backgroundCapture is null
+                       && acknowledgedFrame - m_lastCaptureFrame >= 120;
         m_sample = m_supervisor.ControlAsync(
             identity,
             capture ? ScriptExecutionOperation.SampleAndCapture : ScriptExecutionOperation.Sample,
@@ -800,6 +841,8 @@ public sealed class ScriptExecutionSession : IDisposable
         ObserveSceneEdit();
         ObserveHierarchy();
         bool lookup = request.operation == ScriptExecutionSceneEditOperation.Lookup;
+        bool propertyEdit = request.operation == ScriptExecutionSceneEditOperation.SetProperties && request.revisions.IsEmpty;
+        bool live = propertyEdit && m_running;
         if (m_active != identity)
         {
             return ValueTask.FromResult(
@@ -811,10 +854,10 @@ public sealed class ScriptExecutionSession : IDisposable
             );
         }
         if (cancellationToken.IsCancellationRequested
-            || HasPendingSceneMutationOrHierarchy()
+            || m_sceneEdit is not null || !live && m_hierarchyRead is not null
             || m_sceneAdmissionClosed
-            || !m_presenting && m_sample is { IsCompleted: false }
-            || !lookup && !canSubmitSceneEdit
+            || !live && !m_presenting && m_sample is { IsCompleted: false }
+            || !lookup && !(propertyEdit ? canSubmitPropertyEdit : canSubmitSceneEdit)
         ) {
             ScriptExecutionSceneEditState state = cancellationToken.IsCancellationRequested
                                                   ? ScriptExecutionSceneEditState.Canceled
@@ -823,16 +866,18 @@ public sealed class ScriptExecutionSession : IDisposable
                                                     : ScriptExecutionSceneEditState.Rejected;
             return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(request.requestID, state, []));
         }
-        // Admit one mutation behind an in-flight checkpoint. Its receipt cannot overtake the captured world.
-        Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = ExchangeAsync(m_backgroundCapture);
+        // A field write has no hierarchy precondition. Queue behind the current read and let the
+        // worker validate the exact identity, permission, contract and expected value at application.
+        Task? barrier = (Task?)m_hierarchyRead ?? m_backgroundCapture;
+        Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = ExchangeAsync(barrier);
         m_sceneEdit = (admitted, !lookup, request.operation == ScriptExecutionSceneEditOperation.SetProperties);
         return ReadReceiptAsync(admitted);
 
-        async Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeAsync(Task? checkpoint)
+        async Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> ExchangeAsync(Task? predecessor)
         {
-            if (checkpoint is not null)
+            if (predecessor is not null)
             {
-                await checkpoint.ConfigureAwait(false);
+                await predecessor.ConfigureAwait(false);
             }
             return await m_supervisor.ExchangeSceneEditAsync(identity, request, cancellationToken).ConfigureAwait(false);
         }
@@ -901,8 +946,9 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             _ = ReadHierarchyAsync(identity);
         }
-        else if (m_checkpointDirty && !isPreparing && (m_running || previousEdit == sceneEditVersion))
-        {
+        else if (m_checkpointDirty && !isPreparing && !isEditingProperties
+                 && (m_running || previousEdit == sceneEditVersion)
+        ) {
             // Give paused presentation the first turn after a mutation, including when no viewport is attached.
             m_backgroundCapture = m_supervisor.CaptureRecoveryAsync(identity);
         }
@@ -1254,6 +1300,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private void ResetHierarchy(ScriptExecutionHierarchy? baseline = null)
     {
         ClearPreview();
+        m_propertyEdit = null;
         m_hierarchyRead = null;
         m_sceneRead = null;
         m_hierarchy = baseline;
@@ -1276,7 +1323,10 @@ public sealed class ScriptExecutionSession : IDisposable
         if (edit.mutation && (!edit.completion.IsCompletedSuccessfully || edit.completion.Result.mayHaveChanged))
         {
             sceneEditVersion++;
-            m_committed = null;
+            if (!isEditingProperties)
+            {
+                m_committed = null;
+            }
             m_checkpointDirty = true;
             // A successful property receipt guarantees that the worker's scene presentation revisions did not change.
             m_hierarchyDirty |= !edit.properties || !edit.completion.IsCompletedSuccessfully
@@ -1393,6 +1443,18 @@ public sealed class ScriptExecutionSession : IDisposable
             catch (Exception) when (exchange.IsCanceled || exchange.IsFaulted)
             {
                 // The original caller observes this result; retiring the generation must still continue.
+            }
+        }
+    }
+
+    private sealed class PropertyEdit(ScriptExecutionSession session) : IDisposable
+    {
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            if (session.m_propertyEdit == this)
+            {
+                session.m_propertyEdit = null;
             }
         }
     }

@@ -42,10 +42,28 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         get
         {
             EnsureActive();
-            PlaySceneHierarchy? hierarchy = m_workspace.playHierarchy;
+            PlaySceneProjection? hierarchy = m_workspace.playHierarchy;
             hierarchy?.Refresh();
             return hierarchy?.version;
         }
+    }
+
+    /// <summary>
+    /// Reads one contiguous hierarchy change. Rebuild from the current snapshot if the baseline expired.
+    /// </summary>
+    /// <param name="version">
+    /// Previous publication in this workspace.
+    /// </param>
+    /// <returns>
+    /// The next change, or null for a reset or absent Play projection.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public SceneHierarchyChange? ReadHierarchyChanges(ulong version)
+    {
+        EnsureActive();
+        PlaySceneProjection? projection = m_workspace.playHierarchy;
+        projection?.Refresh();
+        return projection?.change is { } change && change.previous == version ? change : null;
     }
 
     /// <summary>
@@ -150,11 +168,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         using IDisposable operation = EnterQuery(offset, count);
         if (PlayProjectionFor(scene) is { } hierarchy)
         {
-            return PageSnapshots(
-                hierarchy.GetObjects(scene) ?? throw new ArgumentException("The exact scene is not in the Play hierarchy.", nameof(scene)),
-                offset,
-                count
-            );
+            return hierarchy.GetObjects(scene, offset, count);
         }
         return Page(Resolve<GameScene>(scene).GetObjects(), offset, count);
     }
@@ -470,7 +484,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         );
     }
 
-    private PlaySceneHierarchy? PlayProjectionFor(EditorObjectReference reference)
+    private PlaySceneProjection? PlayProjectionFor(EditorObjectReference reference)
         => m_workspace.playHierarchy is { } hierarchy && hierarchy.domain == reference.runtimeIdentity.domainID
            ? hierarchy
            : null;

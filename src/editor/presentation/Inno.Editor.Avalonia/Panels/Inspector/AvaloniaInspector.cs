@@ -60,7 +60,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly HashSet<EditorObjectReference> m_propertyProjectionTargets = [];
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
-    private ScenePropertyProjectionInterest? m_propertyProjection;
+    private ScenePropertyObservation? m_propertyProjection;
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
     private bool m_inspectorWasVisible;
@@ -713,7 +713,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Type? drawerType,
         PropertyField? binding = null
     ) {
-        bool CanEdit() => property.requiresPausedPlay ? m_context.modules.Get<IEditorPlayMode>().isPaused : target.isEditable;
+        bool CanEdit() => property.isProjected ? property.canWrite : target.isEditable;
         if (drawerType is not null && CreateInspectorDrawer(target, property, title, drawerType, CanEdit) is { } drawer)
         {
             return drawer;
@@ -727,7 +727,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             canEdit,
             binding
         );
-        if (property.requiresPausedPlay && property.json is not null)
+        if (property.isProjected && property.json is not null)
         {
             string reason = property.readOnlyReason;
             if (reason.Length == 0 && !canEdit)
@@ -746,7 +746,19 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private List<ScenePropertySnapshot> CaptureInspectorProperties(EditorObjectReference target)
     {
         m_propertyProjectionTargets.Add(target);
-        return m_panelQuery.Capture<ScenePropertySnapshot>("scene/properties", [target]);
+        List<ScenePropertySnapshot> rows = [];
+        SceneQueries queries = m_context.modules.Get<SceneQueries>();
+        const int PAGE = 1000;
+        do
+        {
+            IReadOnlyList<ScenePropertySnapshot> page = queries.GetProperties(target, rows.Count, PAGE);
+            rows.AddRange(page);
+            if (page.Count < PAGE)
+            {
+                return rows;
+            }
+        }
+        while (true);
     }
 
     private Control? CreateInspectorDrawer(

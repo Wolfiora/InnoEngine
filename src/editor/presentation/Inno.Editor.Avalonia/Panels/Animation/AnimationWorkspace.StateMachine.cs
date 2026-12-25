@@ -472,7 +472,7 @@ internal sealed partial class AnimationWorkspace
                 if (m_document is { } document && m_documents is { } documents
                     && IsEffectivelyVisible && m_context.modules.TryGet(out SceneQueries? queries)
                 ) {
-                    m_playbackInterest ??= queries.TrackPropertyProjection();
+                    m_playbackInterest ??= queries.ObserveProperties();
                     sample = documents.FindSelectedPlayback(m_context, document.assetID, m_playbackInterest);
                 }
                 else

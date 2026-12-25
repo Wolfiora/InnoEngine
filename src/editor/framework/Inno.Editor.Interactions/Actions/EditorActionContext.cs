@@ -141,6 +141,27 @@ public class EditorActionContext
     }
 
     /// <summary>
+    /// Registers the owner of an asynchronous continuous edit. The callback runs once after the
+    /// empty client transaction closes and receives true for commit or false for cancellation.
+    /// </summary>
+    /// <param name="key">
+    /// Stable identity of the edited fields.
+    /// </param>
+    /// <param name="finish">
+    /// Completes or compensates the acknowledged changes.
+    /// </param>
+    /// <returns>
+    /// Whether the current gesture owns this update.
+    /// </returns>
+    public bool TryBindContinuousEdit(
+        string key,
+        Func<bool, EditorActionResult> finish
+    ) {
+        ArgumentNullException.ThrowIfNull(finish);
+        return interactions.TryBindContinuousEdit(operationID, key, finish);
+    }
+
+    /// <summary>
     /// Gets the optional action argument.
     /// </summary>
     internal object? argument { get; }

@@ -119,7 +119,7 @@ public sealed partial class SceneEdits
         }
         var seen = new HashSet<EditorObjectReference>();
         EditorObjectReference first = assignments[0].target.reference;
-        PlaySceneHierarchy? remote = PlayOwnerFor(first);
+        PlaySceneProjection? remote = PlayOwnerFor(first);
         foreach (SceneMetadataAssignment assignment in assignments)
         {
             SceneObjectSnapshot target = assignment.target;

@@ -107,7 +107,12 @@ public sealed record AuthoringType(
     string? settingID,
     string[]? editorSections = null,
     bool allowPluginContributions = false
-);
+) {
+    /// <summary>
+    /// Gets whether this declaration provides a detached property editor.
+    /// </summary>
+    public bool hasPropertyEditor { get; init; }
+}
 
 /// <summary>
 /// Describes one isolated Editor configuration owner.

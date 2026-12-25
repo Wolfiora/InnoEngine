@@ -157,7 +157,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(assignments);
-        if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneHierarchy? remote, out var properties) is { } failure)
+        if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneProjection? remote, out var properties) is { } failure)
         {
             return ValueTask.FromResult(failure);
         }
@@ -316,7 +316,7 @@ public sealed partial class SceneEdits
     private SceneEditResult? PreparePropertyAssignmentSet(
         IReadOnlyList<SceneObjectSnapshot> targets,
         IReadOnlyList<ScenePropertyAssignment>? assignments,
-        out PlaySceneHierarchy? remote,
+        out PlaySceneProjection? remote,
         out ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
         bool preview = false
     ) {
@@ -342,7 +342,7 @@ public sealed partial class SceneEdits
         }
         if (assignments.Any(static item => item.targetID.HasValue))
         {
-            return new(SceneEditStatus.Rejected, "Per-target replacements require paused Play.");
+            return new(SceneEditStatus.Rejected, "Per-target replacements require Play.");
         }
         foreach (SceneObjectSnapshot target in targets)
         {

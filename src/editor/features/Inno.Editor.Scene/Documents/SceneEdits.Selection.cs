@@ -101,7 +101,7 @@ public sealed partial class SceneEdits
     }
 
     private SceneEditResult? CheckPlaySubtree(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         IReadOnlyList<SceneObjectSnapshot> targets
     ) {
         if (targets.Count is 0 or > ScriptExecutionSceneEdit.TARGET_LIMIT)
@@ -145,7 +145,7 @@ public sealed partial class SceneEdits
     }
 
     private ValueTask<SceneEditResult> SubmitPlaySubtreeAsync(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         IReadOnlyList<SceneObjectSnapshot> targets,
         ScriptExecutionSceneEditOperation operation,
         string historyName,

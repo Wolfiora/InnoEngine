@@ -111,7 +111,7 @@ public sealed partial class SceneEdits
     }
 
     private SceneEditResult? PreparePlayTransform(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         SceneObjectSnapshot target,
         SceneTransformAssignment assignment,
         out ImmutableArray<ScriptExecutionScenePropertyEdit> properties

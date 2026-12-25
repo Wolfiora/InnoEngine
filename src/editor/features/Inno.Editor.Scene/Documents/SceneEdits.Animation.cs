@@ -58,7 +58,7 @@ public sealed partial class SceneEdits
         {
             return ValueTask.FromResult(rejection);
         }
-        PlaySceneHierarchy remote = PlayOwnerFor(reference)!;
+        PlaySceneProjection remote = PlayOwnerFor(reference)!;
         long sequence = remote.NextEditSequence();
         var request = new ScriptExecutionSceneEdit(
             ScriptExecutionSceneEdit.CreateRequestID(sequence),

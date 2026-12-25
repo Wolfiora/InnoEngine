@@ -137,8 +137,8 @@ public sealed class EditorAutomationDispatcher : IDisposable
     internal EditorAutomationOperationDispatchResult DispatchCommit(EditorAutomationRequest request)
         => DispatchAction(request, m_client.Commit(request.operationID));
 
-    internal EditorAutomationResponse DispatchCancel(EditorAutomationRequest request)
-        => ActionReply(request, m_client.Cancel(request.operationID));
+    internal EditorAutomationOperationDispatchResult DispatchCancel(EditorAutomationRequest request)
+        => DispatchAction(request, m_client.Cancel(request.operationID));
 
     internal EditorAutomationResponse DispatchOperation(EditorAutomationRequest request)
         => ActionReply(request, m_client.GetOperation(request.operationID));

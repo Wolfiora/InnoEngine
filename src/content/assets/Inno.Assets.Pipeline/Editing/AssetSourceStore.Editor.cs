@@ -182,6 +182,60 @@ public sealed partial class AssetSourceStore
     }
 
     /// <summary>
+    /// Dispatches detached field input without resolving or restoring a serialized element.
+    /// </summary>
+    /// <param name="id">
+    /// Inspected element identity.
+    /// </param>
+    /// <param name="typeID">
+    /// Registered concrete type.
+    /// </param>
+    /// <param name="revision">
+    /// Owner revision supplied by the caller.
+    /// </param>
+    /// <param name="fields">
+    /// Detached field values and permissions.
+    /// </param>
+    /// <param name="mode">
+    /// Scene mode captured with the fields.
+    /// </param>
+    /// <param name="input">
+    /// Current control input.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Retires a pending presentation.
+    /// </param>
+    /// <returns>
+    /// The neutral presentation and proposed field changes.
+    /// </returns>
+    public async Task<AssetEditorPage> EditPropertiesAsync(
+        Guid id,
+        Guid typeID,
+        Guid revision,
+        ElementEditorProperty[] fields,
+        ElementEditorMode mode,
+        AssetEditorInput input,
+        CancellationToken cancellationToken
+    ) {
+        if (m_assets.authoringSource is not IAssetEditorSource source)
+        {
+            throw new InvalidOperationException("The property editor is no longer available.");
+        }
+        var request = new AssetEditorRequest(id, typeID, revision, [], false, [], [], input, string.Empty)
+        {
+            fields = fields,
+            elementMode = mode
+        };
+        AssetEditorPage page = await source.EditAsync(request, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(source, m_assets.authoringSource))
+        {
+            throw new InvalidOperationException("The property editor retired during the request.");
+        }
+        return page;
+    }
+
+    /// <summary>
     /// Discovers direct asset references using the worker's element schema without invoking the element editor.
     /// </summary>
     /// <param name="typeID">

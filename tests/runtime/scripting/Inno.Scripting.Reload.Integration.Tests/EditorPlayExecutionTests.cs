@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 using Inno.Adapter.Input;
 using Inno.Adapter.Modules.DotNet;
@@ -289,8 +290,8 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(scene.identity.persistentID, Assert.Single(State().scenes).persistentID);
             Assert.True(actions.TryGetModule(out SceneQueries? playQueries));
             Assert.True(actions.TryGetModule(out AnimationDocuments? animation));
-            using ScenePropertyProjectionInterest propertyInterest = playQueries!.TrackPropertyProjection();
-            using ScenePropertyProjectionInterest animationInterest = playQueries.TrackPropertyProjection();
+            using ScenePropertyObservation propertyInterest = playQueries!.ObserveProperties();
+            using ScenePropertyObservation animationInterest = playQueries.ObserveProperties();
             EditorObjectReference playing = Assert.Single(State().scenes);
             SceneObjectSnapshot sourceScene = Assert.Single(playQueries!.GetAuthoringScenes());
             Assert.Equal(EditorObjectReference.Capture(scene), sourceScene.reference);
@@ -341,10 +342,14 @@ public sealed class EditorPlayExecutionTests
             Assert.Contains(extra.reference, State().scenes);
             Assert.Empty(playQueries.GetProperties(counter));
             Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(counter));
+            Task<IReadOnlyList<ScenePropertySnapshot>> standalone = playQueries.ReadPropertiesAsync(counter);
+            PumpUntil(() => standalone.IsCompleted);
+            Assert.Equal("1", standalone.GetAwaiter().GetResult().Single(row => row.inspection.name == "count").json);
+            Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(counter));
             propertyInterest.SetTargets([counter]);
             Assert.Equal(ScenePropertyProjectionState.Pending, playQueries.GetPropertyProjectionState(counter));
             ScenePropertySnapshot initialCount = ReadProjectedProperty(counter, "count", "1");
-            using (ScenePropertyProjectionInterest secondInterest = playQueries.TrackPropertyProjection())
+            using (ScenePropertyObservation secondInterest = playQueries.ObserveProperties())
             {
                 secondInterest.SetTargets([counter]);
                 propertyInterest.SetTargets([]);
@@ -635,6 +640,24 @@ public sealed class EditorPlayExecutionTests
             ).Single(item => item.reference.persistentID == target).reference;
             routing.ReportOutput(EditorViewportInputs.GAME_VIEW, 2, 640, 360);
             Assert.False(Inject(EditorRuntimeInputKind.KeyDown, 1).succeeded);
+            // The previous worker also received explicit replay IDs. Use the new owner for Editor-issued writes.
+            ScenePropertySnapshot runningLimit = ReadProjectedProperty(counter, "limit", "0");
+            Execute("resume");
+            PumpUntil(() => world.canSubmitPropertyEdit);
+            using (ScenePropertyEdit drag = edits!.BeginPropertyEdit(runningLimit))
+            {
+                EditorActionResult update = drag.Update(4);
+                Assert.True(update.succeeded, update.message);
+                _ = ReadProjectedProperty(counter, "limit", "4");
+                Assert.True(world.isEditingProperties);
+                Task<EditorActionResult> rollback = drag.CancelAsync();
+                PumpUntil(() => rollback.IsCompleted);
+                EditorActionResult result = rollback.GetAwaiter().GetResult();
+                Assert.True(result.succeeded, result.message);
+                Assert.False(world.isEditingProperties);
+                _ = ReadProjectedProperty(counter, "limit", "0");
+            }
+            Execute("pause");
             long reloadedFrame = State().frameCount;
             Assert.True(reloadedFrame > before);
             Assert.InRange(inheritedFrames, before, reloadedFrame);
@@ -753,7 +776,7 @@ public sealed class EditorPlayExecutionTests
             EditorObjectReference boundTransform = playQueries.GetComponents(currentPlayer)
                 .Single(item => item.typeName == typeof(Transform).FullName).reference;
             string originalPosition = Assert.IsType<string>(world.ReadProperty(boundTransform.persistentID, "localPosition"));
-            using ScenePropertyProjectionInterest drawerInterest = playQueries.TrackPropertyProjection();
+            using ScenePropertyObservation drawerInterest = playQueries.ObserveProperties();
             drawerInterest.SetTargets([boundTransform]);
             PumpUntil(() => playQueries.GetProperties(boundTransform).Any(item => item.inspection.name == "localPosition"));
             ScenePropertySnapshot boundPosition = playQueries.GetProperties(boundTransform)

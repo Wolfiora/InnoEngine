@@ -4,7 +4,7 @@ using System.Diagnostics;
 namespace Inno.Editor.Annotations;
 
 /// <summary>
-/// Allows the Editor to request a write to this serialized member while Play is paused.
+/// Allows the Editor to request a write to this serialized member during running and paused Play.
 /// </summary>
 /// <remarks>
 /// Serialization permissions and Inspector visibility and read-only rules still apply.

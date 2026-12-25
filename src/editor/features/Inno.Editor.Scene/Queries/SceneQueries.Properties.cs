@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
@@ -32,6 +34,42 @@ public sealed partial class SceneQueries
     }
 
     /// <summary>
+    /// Reads a property page independently of panel visibility. Call on the Editor owner thread.
+    /// A temporary Play observation is released on completion, retirement, cancellation or timeout.
+    /// </summary>
+    /// <param name="reference">
+    /// Exact property owner in the current world.
+    /// </param>
+    /// <param name="offset">
+    /// Number of readable properties to skip.
+    /// </param>
+    /// <param name="count">
+    /// Maximum number of rows, from one to one thousand.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels this read without disturbing other observers.
+    /// </param>
+    /// <returns>
+    /// An owned page. Unavailable targets fail the read instead of returning an empty page.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public Task<IReadOnlyList<ScenePropertySnapshot>> ReadPropertiesAsync(
+        EditorObjectReference reference,
+        int offset = 0,
+        int count = 100,
+        CancellationToken cancellationToken = default
+    ) {
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureActive();
+        if (PlayProjectionFor(reference) is not { } projection)
+        {
+            return Task.FromResult(GetProperties(reference, offset, count));
+        }
+        using IDisposable operation = EnterQuery(offset, count);
+        return projection.ReadPropertiesAsync(reference, offset, count, cancellationToken);
+    }
+
+    /// <summary>
     /// Creates a consumer of detached Play property samples.
     /// </summary>
     /// <returns>
@@ -41,10 +79,10 @@ public sealed partial class SceneQueries
     /// Use on the Editor owner thread. Changing the interest never waits for the worker.
     /// </remarks>
     [ScriptingApiIgnore]
-    public ScenePropertyProjectionInterest TrackPropertyProjection()
+    public ScenePropertyObservation ObserveProperties()
     {
         EnsureActive();
-        return new(ObservePropertyProjection);
+        return new(this, ObservePropertyProjection);
     }
 
     /// <summary>

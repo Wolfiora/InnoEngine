@@ -116,7 +116,7 @@ public sealed class AnimationPlayExecutionTests
             Assert.True(actions.TryGetModule(out SceneEdits? edits));
             Assert.True(actions.TryGetModule(out SceneQueries? queries));
             Assert.True(actions.TryGetModule(out AnimationDocuments? animation));
-            using ScenePropertyProjectionInterest animationInterest = queries!.TrackPropertyProjection();
+            using ScenePropertyObservation animationInterest = queries!.ObserveProperties();
             EditorActionResult created = actions.Execute(
                 new EditorActionRequest(SceneActionIDs.CREATE_GAME_OBJECT, [EditorObjectReference.Capture(scene)])
             );

@@ -67,7 +67,7 @@ internal sealed partial class WorkerSceneEdits
                     value,
                     string.Empty,
                     ReadOnlyReason(target, property, state, value)
-                );
+                ) { requiresPause = !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name) };
             }
             catch (Exception failure) when (CanRejectProperty(failure))
             {
@@ -99,7 +99,8 @@ internal sealed partial class WorkerSceneEdits
 
     private ScriptExecutionSceneEditReceipt SetProperties(
         ScriptExecutionSceneEdit edit,
-        Action? preview = null
+        Action? preview = null,
+        bool running = false
     ) {
         SceneWorld world = owner.scenes;
         GameScene? activeScene = world.activeScene;
@@ -142,8 +143,9 @@ internal sealed partial class WorkerSceneEdits
                 }
                 InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
                 string before = Read(property);
-                if (ReadOnlyReason(target, property, state, before).Length != 0)
-                {
+                if (ReadOnlyReason(target, property, state, before).Length != 0
+                    || running && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
+                ) {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
                 if (valueCodec.Describe(property.propertyType, serialization).FirstOrDefault()?.contract != change.contract

@@ -60,21 +60,14 @@ internal sealed partial class AvaloniaInspector
             }
             try
             {
-                if (cancel)
+                EditorActionResult result = cancel ? gesture.Cancel() : gesture.Commit();
+                if (result.completion is not null)
                 {
-                    EditorActionResult result = gesture.Cancel();
-                    if (!result.succeeded)
-                    {
-                        m_reportStatus(result.message);
-                    }
+                    m_propertyCommit = result;
                 }
-                else
+                else if (!result.succeeded)
                 {
-                    EditorActionResult result = gesture.Commit();
-                    if (result.completion is not null)
-                    {
-                        m_propertyCommit = result;
-                    }
+                    m_reportStatus(result.message);
                 }
             }
             catch (InvalidOperationException exception)
@@ -105,7 +98,7 @@ internal sealed partial class AvaloniaInspector
         JsonElement value = document.RootElement;
         EditorActionValueContract contract = property.contracts[0];
         EditorObjectReference target = targets[0];
-        Func<bool>? isDraftCurrent = property.requiresPausedPlay ? TrackPausedPropertyDraft() : null;
+        Func<bool>? isDraftCurrent = property.isProjected ? TrackPropertyDraft() : null;
         bool Submit(
             TextBox? input,
             string replacement
@@ -156,7 +149,7 @@ internal sealed partial class AvaloniaInspector
                 canEdit
                 ? next =>
                 {
-                    (string action, object argument) = PropertyChange(targets, property, next.ToJsonString(), null, peers, null);
+                    (string action, object argument) = new ScenePropertySelection(targets, property, peers).Prepare(next.ToJsonString());
                     return m_interactions.CreateRequest(action, argument, targets);
                 }
                 : null,
@@ -250,7 +243,7 @@ internal sealed partial class AvaloniaInspector
                     textInput,
                     $"Change {label}",
                     text => Submit(textInput, JsonSerializer.Serialize(text)),
-                    submitOnCommit: property.requiresPausedPlay,
+                    submitOnCommit: property.isProjected,
                     mixed: mixed
                 );
                 return textInput;
@@ -286,7 +279,7 @@ internal sealed partial class AvaloniaInspector
                             Submit(numberInput, number);
                         }
                     },
-                    submitOnCommit: property.requiresPausedPlay,
+                    submitOnCommit: property.isProjected,
                     mixed: mixed
                 );
                 return numberInput;
@@ -557,7 +550,7 @@ internal sealed partial class AvaloniaInspector
                     current[name] = number;
                     mixedAxes.Remove(name);
                 }
-            }, submitOnCommit: property.requiresPausedPlay, mixed: mixedAxes.Contains(name));
+            }, submitOnCommit: property.isProjected, mixed: mixedAxes.Contains(name));
             input.ConfigureLabel(axis);
         }
         return fields;
@@ -738,13 +731,12 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private Func<bool> TrackPausedPropertyDraft()
+    private Func<bool> TrackPropertyDraft()
     {
         Guid generation = m_inspectorGeneration;
         Func<bool> selectionIsCurrent = TrackInspectorSelection();
         return () => (
             generation == m_inspectorGeneration && selectionIsCurrent() && IsInspectorVisible()
-            && m_context.modules.Get<IEditorPlayMode>().isPaused
         );
     }
 
@@ -758,46 +750,6 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private (string action, object value) PropertyChange(
-        EditorObjectReference[] targets,
-        ScenePropertySnapshot property,
-        string json,
-        string? componentName,
-        ScenePropertySnapshot[]? peers,
-        Func<ScenePropertySnapshot, string>? replacePeer
-    ) {
-        ScenePropertyAssignment assignment = PropertyAssignment(property, json);
-        string action = SceneActionIDs.SET_PROPERTY;
-        object value = assignment;
-        if (targets.Length > 1)
-        {
-            action = SceneActionIDs.SET_PROPERTIES;
-            if (property.requiresPausedPlay)
-            {
-                if (peers is null || peers.Length != targets.Length - 1)
-                {
-                    throw new InvalidOperationException("The projected property selection changed.");
-                }
-                var replacements = new ScenePropertyAssignment[targets.Length];
-                assignment.targetID = property.target.persistentID;
-                replacements[0] = assignment;
-                for (int i = 0; i < peers.Length; i++)
-                {
-                    ScenePropertySnapshot peer = peers[i];
-                    replacements[i + 1] = PropertyAssignment(peer, replacePeer?.Invoke(peer) ?? json);
-                    replacements[i + 1].targetID = peer.target.persistentID;
-                }
-                value = new ScenePropertyAssignments { assignments = replacements };
-            }
-            else
-            {
-                assignment.componentName = componentName;
-                value = new ScenePropertyAssignments { assignments = [assignment] };
-            }
-        }
-        return (action, value);
-    }
-
     private bool ApplyPropertyEdit(
         TextBox? input,
         EditorObjectReference[] targets,
@@ -808,8 +760,8 @@ internal sealed partial class AvaloniaInspector
         ScenePropertySnapshot[]? peers = null,
         Func<ScenePropertySnapshot, string>? replacePeer = null
     ) {
-        (string action, object value) = PropertyChange(targets, property, json, componentName, peers, replacePeer);
-        if (input is null || property.requiresPausedPlay && !m_previewingProperty)
+        (string action, object value) = new ScenePropertySelection(targets, property, peers).Prepare(json, componentName, replacePeer);
+        if (input is null || property.isProjected && !m_previewingProperty)
         {
             QueueInspectorAction(action, value, targets, isCurrent, property);
             return true;
@@ -899,7 +851,7 @@ internal sealed partial class AvaloniaInspector
             try
             {
                 EditorActionResult result = m_execute(m_interactions.CreateRequest(action, value, targets), null);
-                if (property is not { requiresPausedPlay: true } || !InvalidatePlayProperty(property))
+                if (property is not { isProjected: true } || !InvalidatePlayProperty(property))
                 {
                     m_requestRefresh();
                 }
@@ -1049,15 +1001,4 @@ internal sealed partial class AvaloniaInspector
         );
         return batch ? quaternion.ToEulerAnglesXYZDegrees() : quaternion.ToEulerAnglesZYXDegrees();
     }
-
-    private static ScenePropertyAssignment PropertyAssignment(
-        ScenePropertySnapshot property,
-        string json
-    ) => new()
-    {
-        property = property.inspection.name,
-        valueContract = property.contracts[0].contract,
-        expectedJson = property.requiresPausedPlay ? property.json : null,
-        json = json
-    };
 }

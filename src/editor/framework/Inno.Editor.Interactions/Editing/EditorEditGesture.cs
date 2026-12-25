@@ -105,7 +105,7 @@ public sealed class EditorEditGesture : IDisposable
     {
         EditorActionClient client = RequireClient();
         EditorActionResult result = client.Cancel(m_operation);
-        if (result.succeeded)
+        if (result.accepted)
         {
             client.Dispose();
             m_client = null;

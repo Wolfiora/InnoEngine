@@ -14,7 +14,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector
 {
     private readonly List<PropertySection> m_playSections = [];
-    private ulong? m_playPropertyVersion;
+    private bool m_refreshFields;
     private bool m_playPaused;
 
     internal bool hasPlayProjection => m_propertyProjection is not null && m_playSections.Count != 0;
@@ -37,14 +37,14 @@ internal sealed partial class AvaloniaInspector
                 );
             }
         }
-        if (queries?.playPropertyVersion is not { } version || !IsInspectorVisible() || m_propertyProjectionTargets.Count == 0)
+        if (queries?.playPropertyVersion is null || !IsInspectorVisible() || m_propertyProjectionTargets.Count == 0)
         {
             m_propertyProjection?.Dispose();
             m_propertyProjection = null;
-            m_playPropertyVersion = null;
+            m_refreshFields = true;
             return;
         }
-        m_propertyProjection ??= queries.TrackPropertyProjection();
+        m_propertyProjection ??= queries.ObserveProperties();
         m_propertyProjection.SetTargets(m_propertyProjectionTargets);
         if (!selectionIsCurrent || m_playSections.Count == 0)
         {
@@ -58,13 +58,14 @@ internal sealed partial class AvaloniaInspector
             m_requestRefresh();
             return;
         }
-        if (version == m_playPropertyVersion || m_inspectorEditInput is not null || m_colorFlyout is not null)
-        {
+        if (m_inspectorEditInput is not null || m_colorFlyout is not null
+            || !m_propertyProjection.TryReadChanges() && !m_refreshFields
+        ) {
             return;
         }
 
         // Consume one publication across all displayed targets, including mixed selections.
-        m_playPropertyVersion = version;
+        m_refreshFields = false;
         foreach (PropertySection section in m_playSections)
         {
             RefreshPropertySection(section, queries);
@@ -80,7 +81,7 @@ internal sealed partial class AvaloniaInspector
                 if (field.row?.IsVisualAncestorOf(input) == true)
                 {
                     field.reset = true;
-                    m_playPropertyVersion = null;
+                    m_refreshFields = true;
                     return true;
                 }
             }
@@ -99,7 +100,7 @@ internal sealed partial class AvaloniaInspector
                 if (field.property.target == property.target && field.property.inspection.name == property.inspection.name)
                 {
                     field.reset = true;
-                    m_playPropertyVersion = null;
+                    m_refreshFields = true;
                     found = true;
                 }
             }
@@ -111,7 +112,7 @@ internal sealed partial class AvaloniaInspector
     {
         m_propertyProjectionTargets.Clear();
         m_playSections.Clear();
-        m_playPropertyVersion = null;
+        m_refreshFields = true;
     }
 
     private void AddPropertyRows(
@@ -132,7 +133,6 @@ internal sealed partial class AvaloniaInspector
         if (play)
         {
             m_playPaused = m_context.modules.Get<IEditorPlayMode>().isPaused;
-            m_playPropertyVersion = queries.playPropertyVersion;
             m_playSections.Add(section);
         }
         RefreshPropertySection(section, queries);
@@ -149,6 +149,7 @@ internal sealed partial class AvaloniaInspector
             status ??= queries.GetPropertyProjectionState(reference) switch
             {
                 ScenePropertyProjectionState.Pending or ScenePropertyProjectionState.NotRequested => "Waiting for Play properties…",
+                ScenePropertyProjectionState.Capacity => "Too many observed targets. Reduce the selection.",
                 ScenePropertyProjectionState.Unavailable => "Play properties unavailable.",
                 ScenePropertyProjectionState.Retired => "This Play target has retired.",
                 _ => null
@@ -341,9 +342,9 @@ internal sealed partial class AvaloniaInspector
 
         internal ScenePropertySnapshot[]? peers { get; private set; } = peers;
 
-        internal bool editable { get; } = (property.requiresPausedPlay || editable)
+        internal bool editable { get; } = (property.isProjected || editable)
                                           && peers?.Any(peer => (
-                                              peer.inspection.isReadOnly || peer.requiresPausedPlay != property.requiresPausedPlay
+                                              peer.inspection.isReadOnly || peer.isProjected != property.isProjected
                                           )) != true;
 
         internal Control? row { get; set; }

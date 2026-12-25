@@ -21,6 +21,7 @@ public sealed partial class SceneEdits
     protected override void OnUpdate(EditorContext context)
     {
         AdvanceAuthoringCommand();
+        AdvanceLiveEdit();
         if (m_pendingPlayEdit is { exchange.IsCompleted: true } pending)
         {
             CompletePlayEdit(pending);
@@ -32,6 +33,7 @@ public sealed partial class SceneEdits
     {
         m_editorSources = null;
         CancelAuthoringCommand();
+        RetireLiveEdit();
         if (m_pendingPlayEdit is not { } pending)
         {
             return;
@@ -56,7 +58,7 @@ public sealed partial class SceneEdits
     internal EditorHistoryAvailability CheckPlayTransition(
         PlaySceneHistoryData data,
         EditorHistoryDirection direction,
-        out PlaySceneHierarchy? remote
+        out PlaySceneProjection? remote
     ) {
         remote = m_workspace.playHierarchy;
         if (remote?.session.active is not { } identity || identity.sessionID != data.sessionID)
@@ -72,7 +74,7 @@ public sealed partial class SceneEdits
         {
             return EditorHistoryAvailability.Unavailable("This property change has no portable binding to the replacement worker.");
         }
-        if (!remote.session.canSubmitSceneEdit)
+        if (!(data.properties.IsEmpty ? remote.session.canSubmitSceneEdit : remote.session.canSubmitPropertyEdit))
         {
             return EditorHistoryAvailability.Unavailable("Pause Play and wait for the worker to become idle.");
         }
@@ -177,7 +179,7 @@ public sealed partial class SceneEdits
         PlaySceneHistoryData data,
         EditorHistoryDirection direction
     ) {
-        EditorHistoryAvailability availability = CheckPlayTransition(data, direction, out PlaySceneHierarchy? remote);
+        EditorHistoryAvailability availability = CheckPlayTransition(data, direction, out PlaySceneProjection? remote);
         if (!availability.isAvailable)
         {
             return new(SceneEditStatus.Rejected, availability.message);
@@ -322,7 +324,7 @@ public sealed partial class SceneEdits
     }
 
     private EditorHistoryAvailability? CheckReboundProperty(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         SceneObjectSnapshot target,
         PlaySceneHistoryData.PropertyChange entry,
         bool undo
@@ -358,15 +360,15 @@ public sealed partial class SceneEdits
     }
 
     private ImmutableDictionary<(Guid persistentID, string name), EditOwner> CapturePropertyBindings(
-        PlaySceneHierarchy remote,
-        ScriptExecutionSceneEdit request
+        PlaySceneProjection remote,
+        ImmutableArray<ScriptExecutionScenePropertyEdit> properties
     ) {
-        if (request.properties.IsDefaultOrEmpty)
+        if (properties.IsDefaultOrEmpty)
         {
             return ImmutableDictionary<(Guid persistentID, string name), EditOwner>.Empty;
         }
         ImmutableDictionary<(Guid, string), EditOwner>.Builder bindings = ImmutableDictionary.CreateBuilder<(Guid, string), EditOwner>();
-        foreach (ScriptExecutionScenePropertyEdit entry in request.properties)
+        foreach (ScriptExecutionScenePropertyEdit entry in properties)
         {
             if (remote.Find(entry.target) is { isMissing: false } target
                 && remote.FindProperty(target.reference, entry.change.name) is { } row
@@ -380,7 +382,7 @@ public sealed partial class SceneEdits
     }
 
     private ValueTask<SceneEditResult> SubmitPlayEditAsync(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         ScriptExecutionSceneEdit request,
         string historyName,
         CancellationToken cancellationToken
@@ -392,7 +394,7 @@ public sealed partial class SceneEdits
         IDisposable lease = m_interactions.history.ReserveIndependentChange();
         try
         {
-            ImmutableDictionary<(Guid, string), EditOwner> bindings = CapturePropertyBindings(remote, request);
+            ImmutableDictionary<(Guid, string), EditOwner> bindings = CapturePropertyBindings(remote, request.properties);
             bool hasValueTarget = request.operation is ScriptExecutionSceneEditOperation.SetAnimationParameter
                                   or ScriptExecutionSceneEditOperation.SetEnabled;
             Task<(ScriptExecutionSceneEditReceipt receipt, byte[]? history)> exchange = PreparePlayEditAsync(
@@ -515,7 +517,7 @@ public sealed partial class SceneEdits
     }
 
     private static bool MatchesPlacement(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         Guid targetID,
         PlaySceneHistoryData.Placement placement
     ) => IsEditablePlacement(remote, placement)
@@ -526,7 +528,7 @@ public sealed partial class SceneEdits
          && owner.persistentID == (placement.parentID ?? placement.sceneID);
 
     private static bool IsEditablePlacement(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         PlaySceneHistoryData.Placement placement
     ) => remote.FindPersistent(placement.sceneID) is { kind: SceneObjectKind.Scene, isEditable: true }
          && (placement.parentID is not { } parent
@@ -534,7 +536,7 @@ public sealed partial class SceneEdits
                 && owner.scene.persistentID == placement.sceneID);
 
     private sealed record PendingPlayEdit(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         ScriptExecutionIdentity identity,
         IdentityDomainID domain,
         string historyName,

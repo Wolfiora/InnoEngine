@@ -129,4 +129,30 @@ public sealed class SceneObjectSnapshot
     public ulong hierarchyRevision { get; }
 
     internal ulong? elementRevision { get; }
+
+    internal SceneObjectSnapshot WithRevision(SceneObjectSnapshot owner)
+    {
+        if (hierarchyRevision == owner.hierarchyRevision && elementRevision == owner.elementRevision)
+        {
+            return this;
+        }
+        return new SceneObjectSnapshot(
+            reference,
+            scene,
+            parent,
+            kind,
+            typeID,
+            typeName,
+            name,
+            isEditable,
+            isDirty,
+            isMissing,
+            isEnabled,
+            tag,
+            layerIndex,
+            siblingIndex ?? collectionIndex,
+            owner.hierarchyRevision,
+            owner.elementRevision
+        );
+    }
 }

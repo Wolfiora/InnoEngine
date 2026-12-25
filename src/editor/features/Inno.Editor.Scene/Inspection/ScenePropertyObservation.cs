@@ -11,15 +11,20 @@ namespace Inno.Editor.Scene;
 /// <remarks>
 /// Use and dispose on the owning Editor thread. Another consumer may keep shared samples active.
 /// </remarks>
-public sealed class ScenePropertyProjectionInterest : IDisposable
+public sealed class ScenePropertyObservation : IDisposable
 {
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<EditorObjectReference, IDisposable?> m_observe;
     private readonly Dictionary<EditorObjectReference, IDisposable> m_leases = [];
+    private readonly SceneQueries m_queries;
+    private ulong? m_version;
     private bool m_disposed;
 
-    internal ScenePropertyProjectionInterest(Func<EditorObjectReference, IDisposable?> observe)
-    {
+    internal ScenePropertyObservation(
+        SceneQueries queries,
+        Func<EditorObjectReference, IDisposable?> observe
+    ) {
+        m_queries = queries;
         m_observe = observe;
     }
 
@@ -40,6 +45,7 @@ public sealed class ScenePropertyProjectionInterest : IDisposable
             {
                 m_leases[reference].Dispose();
                 m_leases.Remove(reference);
+                m_version = null;
             }
         }
         foreach (EditorObjectReference reference in targets)
@@ -47,8 +53,29 @@ public sealed class ScenePropertyProjectionInterest : IDisposable
             if (!m_leases.ContainsKey(reference) && m_observe(reference) is { } lease)
             {
                 m_leases.Add(reference, lease);
+                m_version = null;
             }
         }
+    }
+
+    /// <summary>
+    /// Consumes a new local publication without waiting for worker input. Read rows and per-target
+    /// availability through the owning queries during this Editor update.
+    /// </summary>
+    /// <returns>
+    /// Whether this consumer should refresh its selection.
+    /// </returns>
+    public bool TryReadChanges()
+    {
+        EnsureOwnerThread();
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        ulong? version = m_queries.playPropertyVersion;
+        if (version == m_version)
+        {
+            return false;
+        }
+        m_version = version;
+        return true;
     }
 
     /// <summary>

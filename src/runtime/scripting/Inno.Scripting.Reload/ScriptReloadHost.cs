@@ -522,6 +522,10 @@ public sealed class ScriptReloadHost : IDisposable
         if (pending is not null && ReferenceEquals(pending.compilation, compilation))
         {
             // Content capture runs on the owner thread and can itself enqueue a newer request.
+            if (session.isEditingProperties)
+            {
+                return ScriptExecutionPublication.Preparing;
+            }
             if (!session.isPreparing)
             {
                 SetCompilationProgress(STAGING_PROGRESS, "Preparing Play generation...", pending.operationID);
