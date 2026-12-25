@@ -25,7 +25,7 @@ public sealed partial class SceneEdits
             throw new InvalidOperationException("Worker properties require an exact projected target.");
         }
         Type type = target is MissingGameBehavior or MissingGameSystem
-                    ? ResolveDetachedType(target, assignment.property)
+                    ? ResolveDetachedType(target, assignment.property, out _)
                     : ResolveEditableProperty(target, assignment.property).propertyType;
         string contract = PropertyContract(type);
         if (!string.Equals(contract, assignment.valueContract, StringComparison.Ordinal))
@@ -112,8 +112,12 @@ public sealed partial class SceneEdits
             ValidatePropertyAssignment(target, assignment);
             if (target is MissingGameBehavior or MissingGameSystem)
             {
-                Type type = ResolveDetachedType(target, assignment.property);
+                Type type = ResolveDetachedType(target, assignment.property, out InspectionPropertyState inspection);
                 object? proposed = ReadAssignment(target, assignment, type);
+                if (!inspection.AllowsValue(proposed))
+                {
+                    throw new ArgumentException($"The proposed value for '{assignment.property}' is outside its inspection range.");
+                }
                 byte[] current = target is MissingGameBehavior component
                                  ? component.CaptureSerializedState()
                                  : ((MissingGameSystem)target).CaptureSerializedState();
@@ -161,13 +165,14 @@ public sealed partial class SceneEdits
 
     private Type ResolveDetachedType(
         EngineObject target,
-        string property
+        string property,
+        out InspectionPropertyState inspection
     ) {
         if (!CanEditLocal(target))
         {
             throw new InvalidOperationException("The current script target cannot be edited.");
         }
-        return m_queries.ResolveDetachedProperty(target, property);
+        return m_queries.ResolveDetachedProperty(target, property, out inspection);
     }
 
     private object? ReadAssignment(

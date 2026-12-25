@@ -136,7 +136,9 @@ public sealed partial class SceneEdits
                 EnsureCurrent(m_mode);
                 ElementEditorProperty[] fields = m_fields.Select(static field => new ElementEditorProperty(
                     field.inspection.name,
+                    field.inspection.label,
                     field.json,
+                    field.contracts.FirstOrDefault()?.kind == EditorActionValueKind.Integer,
                     field.inspection.isVisible && field.canWrite,
                     field.json is null ? field.unavailableReason : field.readOnlyReason
                 )).ToArray();

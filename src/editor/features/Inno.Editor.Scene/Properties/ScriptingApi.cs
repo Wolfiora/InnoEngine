@@ -3,6 +3,15 @@ using Inno.Scripting.Api;
 
 [assembly: ScriptingApiNamespace("InnoEditor.Scene", "Inno.Editor.Scene", ScriptingApiScope.Editor)]
 
+[assembly: ScriptingApiExport(typeof(SceneQueryClient), "SceneQueries", ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneEditClient), "SceneEdits", ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneFieldEdit), "ScenePropertyEdit", ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneNode), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneTarget), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneField), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneFieldChange), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneAssetEntry), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneEditReceipt), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneActionIDs), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ScenePropertyAssignment), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(ScenePropertyAssignments), ScriptingApiScope.Editor)]

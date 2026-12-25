@@ -185,6 +185,7 @@ public sealed record AssetEditorPage(
     /// <summary>
     /// Gets proposed replacements by field name for a property editor. Values are complete JSON literals.
     /// </summary>
+    [ScriptingApiIgnore]
     public Dictionary<string, string>? changes { get; init; }
 
     /// <summary>

@@ -112,7 +112,42 @@ public sealed record AuthoringType(
     /// Gets whether this declaration provides a detached property editor.
     /// </summary>
     public bool hasPropertyEditor { get; init; }
+
+    /// <summary>
+    /// Gets detached inspection constraints for supported scene properties.
+    /// </summary>
+    public IReadOnlyDictionary<string, AuthoringField> fields { get; init; } = new Dictionary<string, AuthoringField>();
 }
+
+/// <summary>
+/// Captures the static presentation and write restrictions of an isolated scene member.
+/// </summary>
+/// <param name="label">
+/// Display label.
+/// </param>
+/// <param name="tooltip">
+/// Help text.
+/// </param>
+/// <param name="visible">
+/// Whether to show the control.
+/// </param>
+/// <param name="readOnly">
+/// Whether detached edits are prohibited.
+/// </param>
+/// <param name="minimum">
+/// Optional lower bound.
+/// </param>
+/// <param name="maximum">
+/// Optional upper bound.
+/// </param>
+public sealed record AuthoringField(
+    string label,
+    string tooltip,
+    bool visible,
+    bool readOnly,
+    double? minimum,
+    double? maximum
+);
 
 /// <summary>
 /// Describes one isolated Editor configuration owner.

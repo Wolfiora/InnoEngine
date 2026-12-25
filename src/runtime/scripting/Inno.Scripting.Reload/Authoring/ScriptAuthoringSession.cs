@@ -85,6 +85,11 @@ public sealed class ScriptAuthoringSession : IDisposable
     public int? processID => m_active?.client.processID;
 
     /// <summary>
+    /// Gets the published generation without copying its manifest.
+    /// </summary>
+    public long? revision => m_active is { isAvailable: true } worker ? worker.revision : null;
+
+    /// <summary>
     /// Gets a detached copy of the currently published type and extension descriptions.
     /// </summary>
     public AuthoringManifest? manifest => m_active?.ReadManifest();
@@ -102,6 +107,37 @@ public sealed class ScriptAuthoringSession : IDisposable
             {
                 return m_retirement;
             }
+        }
+    }
+
+    /// <summary>
+    /// Consumes a pending module interaction on the Editor thread.
+    /// </summary>
+    /// <param name="revision">
+    /// Expected authoring generation.
+    /// </param>
+    /// <returns>
+    /// One detached request, or null when idle or retired.
+    /// </returns>
+    public byte[]? TakeInteraction(long revision)
+        => m_active is { } worker && worker.revision == revision ? worker.TakeInteraction() : null;
+
+    /// <summary>
+    /// Queues one outcome for the next admitted frame of the original generation.
+    /// </summary>
+    /// <param name="revision">
+    /// Generation that issued the request.
+    /// </param>
+    /// <param name="reply">
+    /// Detached outcome. Late replies to retired generations are discarded.
+    /// </param>
+    public void CompleteInteraction(
+        long revision,
+        byte[] reply
+    ) {
+        if (m_active is { } worker && worker.revision == revision)
+        {
+            worker.CompleteInteraction(reply);
         }
     }
 
@@ -513,6 +549,8 @@ public sealed class ScriptAuthoringSession : IDisposable
         private readonly IDisposable m_claim;
         private byte[]? m_manifest;
         private int m_pendingFrames;
+        private byte[]? m_interaction;
+        private byte[]? m_reply;
         private float m_deferredTime;
         private volatile string? m_requestFailure;
         private string? m_updateError;
@@ -596,6 +634,10 @@ public sealed class ScriptAuthoringSession : IDisposable
 
         internal string? TakeUpdateError() => Interlocked.Exchange(ref m_updateError, null);
 
+        internal byte[]? TakeInteraction() => Interlocked.Exchange(ref m_interaction, null);
+
+        internal void CompleteInteraction(byte[] reply) => m_reply = reply;
+
         internal void Advance(AuthoringFrame frame)
         {
             if (!isAvailable) return;
@@ -604,7 +646,8 @@ public sealed class ScriptAuthoringSession : IDisposable
                 m_deferredTime += frame.deltaTime;
                 return;
             }
-            AuthoringFrame tick = frame with { deltaTime = frame.deltaTime + m_deferredTime };
+            AuthoringFrame tick = frame with { deltaTime = frame.deltaTime + m_deferredTime, reply = m_reply };
+            m_reply = null;
             m_deferredTime = 0f;
             Interlocked.Increment(ref m_pendingFrames);
             _ = SendFrameAsync(tick);
@@ -758,7 +801,11 @@ public sealed class ScriptAuthoringSession : IDisposable
         {
             try
             {
-                await RequestAsync(new AuthoringRequest(frame: frame), CancellationToken.None).ConfigureAwait(false);
+                byte[] request = await RequestAsync(new AuthoringRequest(frame: frame), CancellationToken.None).ConfigureAwait(false);
+                if (request.Length != 0 && Interlocked.CompareExchange(ref m_interaction, request, null) is not null)
+                {
+                    throw new InvalidDataException("A module submitted overlapping interactions.");
+                }
             }
             catch (Exception failure)
             {

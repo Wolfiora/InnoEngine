@@ -17,23 +17,10 @@ public interface IElementPropertyEditor
     /// <summary>
     /// Builds controls from the current selection without restoring a live object.
     /// </summary>
-    /// <param name="fields">
-    /// Fields captured on first input, held stable throughout a drag.
+    /// <param name="context">
+    /// One synchronous inspection. Read the captured properties and declare controls in display order.
     /// </param>
-    /// <param name="mode">
-    /// Current presentation mode. Choose controls per mode and check each field's write permission.
-    /// </param>
-    /// <param name="input">
-    /// One interaction or an empty request for display.
-    /// </param>
-    /// <returns>
-    /// Neutral controls and optional absolute field replacements for this interaction.
-    /// </returns>
-    AssetEditorPage Edit(
-        IReadOnlyList<ElementEditorProperty> fields,
-        ElementEditorMode mode,
-        AssetEditorInput input
-    );
+    void Edit(InspectorContext context);
 }
 
 /// <summary>
@@ -42,8 +29,14 @@ public interface IElementPropertyEditor
 /// <param name="name">
 /// Declared field name.
 /// </param>
+/// <param name="label">
+/// Display label supplied by the inspection schema.
+/// </param>
 /// <param name="json">
 /// Captured structured value.
+/// </param>
+/// <param name="isInteger">
+/// Whether numeric controls should snap to integral values.
 /// </param>
 /// <param name="canWrite">
 /// Whether the current mode and declaration admit edits.
@@ -53,7 +46,9 @@ public interface IElementPropertyEditor
 /// </param>
 public sealed record ElementEditorProperty(
     string name,
+    string label,
     string? json,
+    bool isInteger,
     bool canWrite,
     string reason
 );

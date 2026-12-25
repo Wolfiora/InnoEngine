@@ -16,7 +16,8 @@ public sealed class SceneAssetSnapshot
         Guid typeID,
         string typeName,
         string reference,
-        EditorObjectReference? openTarget
+        EditorObjectReference? openTarget,
+        EditorObjectReference? prefabTarget
     ) {
         this.projectID = projectID;
         this.path = path;
@@ -25,6 +26,7 @@ public sealed class SceneAssetSnapshot
         this.typeName = typeName;
         this.reference = reference;
         this.openTarget = openTarget;
+        this.prefabTarget = prefabTarget;
     }
 
     /// <summary>
@@ -61,4 +63,9 @@ public sealed class SceneAssetSnapshot
     /// Gets the live action target for opening a scene asset in the current Editor session, if available.
     /// </summary>
     public EditorObjectReference? openTarget { get; }
+
+    /// <summary>
+    /// Gets the live action target for instantiating a prefab in the current Editor session, if available.
+    /// </summary>
+    public EditorObjectReference? prefabTarget { get; }
 }

@@ -198,7 +198,8 @@ public sealed partial class SceneQueries
 
     internal Type ResolveDetachedProperty(
         EngineObject target,
-        string property
+        string property,
+        out InspectionPropertyState inspection
     ) {
         AuthoringType? declaration = target switch
         {
@@ -210,6 +211,11 @@ public sealed partial class SceneQueries
             || DetachedType(contract) is not { } type
         ) {
             throw new ArgumentException("The current declaration has no such supported property.", nameof(property));
+        }
+        inspection = DescribeDetached(target, declaration, property);
+        if (!inspection.isVisible || inspection.isReadOnly)
+        {
+            throw new InvalidOperationException($"The current declaration does not allow changes to '{property}'.");
         }
         return type;
     }
@@ -226,6 +232,24 @@ public sealed partial class SceneQueries
             }
         }
         return types;
+    }
+
+    private InspectionPropertyState DescribeDetached(
+        EngineObject target,
+        AuthoringType declaration,
+        string name
+    ) {
+        AuthoringField field = declaration.fields[name];
+        return new InspectionPropertyState(
+            name,
+            field.label,
+            field.tooltip,
+            field.visible,
+            field.readOnly || !m_workspace.CanEdit(OwnerScene(target)),
+            field.minimum,
+            field.maximum,
+            []
+        );
     }
 
     private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
@@ -266,7 +290,7 @@ public sealed partial class SceneQueries
             EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, serialization, references);
             var property = new ScenePropertySnapshot(
                 EditorObjectReference.Capture(target),
-                new InspectionPropertyState(name),
+                DescribeDetached(target, declaration, name),
                 m_editorValueCodec.Describe(type, serialization),
                 captured.json,
                 string.Empty,
@@ -281,6 +305,10 @@ public sealed partial class SceneQueries
         => contract switch
     {
         "Inno.Scene.GameObject" => typeof(GameObject),
+        "Inno.Core.Mathematics.Vector2" => typeof(Inno.Core.Mathematics.Vector2),
+        "Inno.Core.Mathematics.Vector3" => typeof(Inno.Core.Mathematics.Vector3),
+        "Inno.Core.Mathematics.Vector4" => typeof(Inno.Core.Mathematics.Vector4),
+        "Inno.Core.Mathematics.Quaternion" => typeof(Inno.Core.Mathematics.Quaternion),
         "System.Boolean" => typeof(bool),
         "System.Byte" => typeof(byte),
         "System.SByte" => typeof(sbyte),

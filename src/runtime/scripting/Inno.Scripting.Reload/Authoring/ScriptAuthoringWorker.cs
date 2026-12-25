@@ -153,7 +153,7 @@ public sealed class ScriptAuthoringWorker
                 m_revision = revision;
                 try
                 {
-                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment);
+                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment, editorModules);
                     m_owners.Push(editorModules);
                     IReadOnlyList<AuthoringModule> active = editorModules.Start();
                     manifest = manifest with { modules = [..manifest.modules, ..active] };
@@ -211,8 +211,7 @@ public sealed class ScriptAuthoringWorker
         {
             if (request.frame is { } frame)
             {
-                editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused);
-                return [];
+                return editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused, frame.reply);
             }
             if (request.element is { } element && request.edits is { } edits)
             {
@@ -220,19 +219,9 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.editor is { } editor)
             {
-                if (editor.fields is { } fields)
+                if (editor.fields is not null)
                 {
-                    AssetEditorPage presentation = m_propertyEditors[editor.typeID].Edit(
-                        Array.AsReadOnly(fields),
-                        editor.elementMode ?? throw new InvalidDataException("The property editor mode is missing."),
-                        editor.input
-                    );
-                    if (presentation.replacement is not null || presentation.requiredReferences.Length != 0
-                        || presentation.selection != Guid.Empty || presentation.output is not null
-                    ) {
-                        throw new InvalidDataException("A property editor can only propose field changes.");
-                    }
-                    return JsonSerializer.SerializeToUtf8Bytes(presentation);
+                    return JsonSerializer.SerializeToUtf8Bytes(editorModules.PresentInspector(m_propertyEditors[editor.typeID], editor));
                 }
                 HashSet<Guid>? unavailable = editor.section is null ? null : [];
                 using var scope = new AuthoringAssetScope(types, serialization, editor.dependencies, unavailable);
@@ -408,7 +397,8 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot builtins,
         TypeCatalog catalog,
         SerializationRegistry serialization,
-        AuthoringDeployment deployment
+        AuthoringDeployment deployment,
+        IAuthoringModuleRuntime editorModules
     ) {
         TypeCacheSnapshot types = catalog.current;
         List<AuthoringType> declarations = [];
@@ -487,6 +477,13 @@ public sealed class ScriptAuthoringWorker
                 settingDefinition?.id,
                 allowPluginContributions: settingDefinition?.allowPluginContributions == true
             );
+            if (kind != AuthoringElementKind.None)
+            {
+                fact = fact with
+                {
+                    fields = properties.Keys.ToDictionary(name => name, name => editorModules.DescribeField(type, name))
+                };
+            }
             declarations.Add(fact);
             if (typeof(AssetObject).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null)
             {

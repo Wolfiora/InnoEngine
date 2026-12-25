@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets.Pipeline;
 
 namespace Inno.Scripting.Reload;
 
@@ -18,6 +19,23 @@ public interface IAuthoringModuleRuntime : IDisposable
     IReadOnlyList<AuthoringModule> Start();
 
     /// <summary>
+    /// Reads the inspection restrictions of a detached script member.
+    /// </summary>
+    /// <param name="owner">
+    /// Script type in the authoring generation.
+    /// </param>
+    /// <param name="name">
+    /// Declared serialized name.
+    /// </param>
+    /// <returns>
+    /// Static inspection metadata.
+    /// </returns>
+    AuthoringField DescribeField(
+        Type owner,
+        string name
+    );
+
+    /// <summary>
     /// Advances the active editor modules with timing and focus supplied by the editor.
     /// </summary>
     /// <param name="deltaTime">
@@ -29,9 +47,33 @@ public interface IAuthoringModuleRuntime : IDisposable
     /// <param name="isFocused">
     /// Whether an editor viewport has focus.
     /// </param>
-    void Update(
+    /// <param name="reply">
+    /// Result of the previous interaction, or null while the editor is still processing it.
+    /// </param>
+    /// <returns>
+    /// The next module interaction or an empty payload when idle.
+    /// </returns>
+    byte[] Update(
         float deltaTime,
         float totalTime,
-        bool isFocused
+        bool isFocused,
+        byte[]? reply
+    );
+
+    /// <summary>
+    /// Builds a detached Inspector page with the Editor's value codec.
+    /// </summary>
+    /// <param name="editor">
+    /// The current custom Inspector.
+    /// </param>
+    /// <param name="request">
+    /// Captured fields and control input.
+    /// </param>
+    /// <returns>
+    /// The page and any proposed property changes.
+    /// </returns>
+    AssetEditorPage PresentInspector(
+        IElementPropertyEditor editor,
+        AssetEditorRequest request
     );
 }

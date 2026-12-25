@@ -372,10 +372,11 @@ public sealed class EditorPlayExecutionTests
                 world.hierarchy?.scenes.SelectMany(static item => item.objects)
                     .Any(item => item.target.persistentID == player.persistentID && item.name == PLAY_NAME) == true
             ));
-            EditorObjectReference loadTarget = Assert.Single(
-                playQueries.GetAssets(),
-                static asset => asset.openTarget.HasValue
-            ).openTarget!.Value;
+            IReadOnlyList<SceneAssetSnapshot> catalog = playQueries.GetAssets();
+            EditorObjectReference loadTarget = Assert.Single(catalog, static asset => asset.openTarget.HasValue).openTarget!.Value;
+            SceneAssetSnapshot template = Assert.Single(catalog, static asset => asset.prefabTarget.HasValue);
+            Assert.Equal(prefabPath, template.path);
+            Assert.Null(template.openTarget);
             AssertPlayEditRejected(
                 new EditorActionRequest(SceneActionIDs.LOAD_SCENE_ASSET, [loadTarget]),
                 EditorActionStatus.Unavailable

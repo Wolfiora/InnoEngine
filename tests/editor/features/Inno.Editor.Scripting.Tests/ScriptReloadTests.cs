@@ -239,6 +239,43 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void IsolatedModuleCanQueryAndEditThePresentedSceneThroughSharedHistory()
+    {
+        m_fixture.Write("Rename.editor.cs", """
+            using System.Linq;
+            using System.Threading.Tasks;
+            using InnoEditor.Interactions;
+            using InnoEditor.Scene;
+
+            [EditorModule("test.rename")]
+            public sealed class Rename : EditorModule
+            {
+                protected override void OnStart(EditorContext context)
+                    => _ = RenameAsync(context.modules.Get<SceneQueries>(), context.modules.Get<SceneEdits>());
+
+                private async Task RenameAsync(SceneQueries queries, SceneEdits edits)
+                {
+                    var scene = (await queries.GetScenesAsync()).Single();
+                    var item = (await queries.GetObjectsAsync(scene.reference)).Single();
+                    await edits.RenameAsync(item.reference, "From module");
+                }
+            }
+            """);
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
+        GameObject owner = m_fixture.editorSession.scenes.LoadNewSceneAdditive().CreateObject("Before");
+        IScriptCompilationTicket ticket = runtime.context.modules.Get<IEditorScriptCompilation>().RequestCompilation();
+        PumpEditorUntil(m_fixture, runtime, () => ticket.isCompleted, () => ticket.status, timeoutMilliseconds: 60_000);
+        Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        PumpEditorUntil(m_fixture, runtime, () => owner.name == "From module", () => owner.name);
+        Assert.True(runtime.context.history.Undo().succeeded);
+        Assert.Equal("Before", owner.name);
+        RetireAuthoring(runtime);
+    }
+
+    [Fact]
     public async Task ScriptActivationPreservesLoadedSceneSourceAndContent()
     {
         m_fixture.Write("Draft.cs", "internal sealed class Draft { }");
