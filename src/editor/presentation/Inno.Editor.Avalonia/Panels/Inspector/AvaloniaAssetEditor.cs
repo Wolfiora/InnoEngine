@@ -10,6 +10,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -135,7 +136,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
 
     private void Enqueue(AssetEditorInput input)
     {
-        if (m_lifetime is null || m_presenting && input.value != "release")
+        if (m_lifetime is null || m_presenting && input.phase is not ("release" or "cancel"))
         {
             return;
         }
@@ -143,8 +144,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
         if (m_inputs.Count > 0 && m_inputs[^1].control == input.control
             && (
                 input.control.Length == 0
-                || input.value == "drag" && m_inputs[^1].value == "drag"
-                || m_rows.Any(row => row.field is Slider && row.item.id == input.control)
+                || input.phase == "drag" && m_inputs[^1].phase == "drag" && input.path.Length == 0 && m_inputs[^1].path.Length == 0
             )
         ) {
             m_inputs[^1] = input;
@@ -188,7 +188,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
                     {
                         continue;
                     }
-                    if (input.control.Length > 0 && input.value is not ("press" or "drag"))
+                    if (input.control.Length > 0 && input.phase is not ("press" or "drag"))
                     {
                         // Show in-progress strokes immediately. Other controls refresh from their committed value.
                         if (m_inputs.Count == 0)
@@ -349,10 +349,72 @@ internal sealed class AvaloniaAssetEditor : UserControl
                 ) => Enqueue(new AssetEditorInput(item.id, "click", reference: row.item.assetID));
                 break;
             case Slider slider:
+                bool dragging = false;
+                bool canceled = false;
+                void SendValue(string? phase)
+                {
+                    string value = slider.Value.ToString("R", CultureInfo.InvariantCulture);
+                    Enqueue(new AssetEditorInput(item.id, value) { phase = phase });
+                }
+                slider.AddHandler(PointerPressedEvent, (
+                    _,
+                    args
+                ) =>
+                {
+                    if (args.GetCurrentPoint(slider).Properties.IsLeftButtonPressed)
+                    {
+                        canceled = false;
+                        dragging = true;
+                        SendValue("press");
+                    }
+                }, RoutingStrategies.Tunnel, handledEventsToo: true);
+                slider.AddHandler(PointerReleasedEvent, (
+                    _,
+                    _
+                ) =>
+                {
+                    if (dragging)
+                    {
+                        dragging = false;
+                        SendValue("release");
+                    }
+                    canceled = false;
+                }, RoutingStrategies.Tunnel, handledEventsToo: true);
+                slider.KeyDown += (
+                    _,
+                    args
+                ) =>
+                {
+                    if (dragging && args.Key == Key.Escape)
+                    {
+                        canceled = true;
+                        dragging = false;
+                        SendValue("cancel");
+                        args.Handled = true;
+                    }
+                };
+                slider.AddHandler(PointerCaptureLostEvent, (
+                    _,
+                    _
+                ) =>
+                {
+                    if (dragging)
+                    {
+                        dragging = false;
+                        SendValue("cancel");
+                    }
+                    canceled = false;
+                }, handledEventsToo: true);
                 slider.ValueChanged += (
                     _,
                     _
-                ) => Enqueue(new AssetEditorInput(item.id, slider.Value.ToString("R", CultureInfo.InvariantCulture)));
+                ) =>
+                {
+                    if (!canceled)
+                    {
+                        SendValue(dragging ? "drag" : null);
+                    }
+                };
                 break;
             case TextBox text:
                 BindText(row, text);
@@ -607,11 +669,13 @@ internal sealed class AvaloniaAssetEditor : UserControl
                     && item.bounds is [float x, float y, float w, float h, ..]
                     && new Rect(x, y, w, h).Contains(point)
                 ) {
+                    Focusable = true;
+                    Focus();
                     m_origin = point;
                     m_position = point;
                     m_pressed = item.id;
                     args.Pointer.Capture(this);
-                    send(new AssetEditorInput(item.id, "press"));
+                    SendGesture("press");
                     args.Handled = true;
                     break;
                 }
@@ -642,11 +706,22 @@ internal sealed class AvaloniaAssetEditor : UserControl
         }
 
         /// <inheritdoc/>
+        protected override void OnKeyDown(KeyEventArgs args)
+        {
+            if (args.Key == Key.Escape && m_pressed is not null)
+            {
+                SendGesture("cancel");
+                args.Handled = true;
+            }
+            base.OnKeyDown(args);
+        }
+
+        /// <inheritdoc/>
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs args)
         {
             if (m_pressed is not null)
             {
-                SendGesture("release");
+                SendGesture("cancel");
             }
             base.OnPointerCaptureLost(args);
         }
@@ -670,8 +745,8 @@ internal sealed class AvaloniaAssetEditor : UserControl
         private void SendGesture(string phase)
         {
             Vector offset = m_position - m_origin;
-            send(new AssetEditorInput(m_pressed!, phase, (float)offset.X, (float)offset.Y));
-            if (phase == "release")
+            send(new AssetEditorInput(m_pressed!, phase, (float)offset.X, (float)offset.Y) { phase = phase });
+            if (phase is "release" or "cancel")
             {
                 m_pressed = null;
             }

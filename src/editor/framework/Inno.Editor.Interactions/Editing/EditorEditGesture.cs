@@ -35,7 +35,7 @@ public sealed class EditorEditGesture : IDisposable
         EditorActionResult result;
         try
         {
-            result = client.BeginEdit(name);
+            result = client.BeginEdit(name, allowPreview: true);
         }
         catch
         {
@@ -76,19 +76,23 @@ public sealed class EditorEditGesture : IDisposable
     /// <summary>
     /// Publishes the edit as one history entry and releases its client.
     /// </summary>
+    /// <returns>
+    /// The committed result, including an asynchronous receipt for a deferred owner.
+    /// </returns>
     /// <exception cref="InvalidOperationException">
     /// The gesture has ended, retired, or cannot currently commit; a blocked operation retains ownership.
     /// </exception>
-    public void Commit()
+    public EditorActionResult Commit()
     {
         EditorActionClient client = RequireClient();
         EditorActionResult result = client.Commit(m_operation);
-        if (!result.succeeded)
+        if (!result.accepted)
         {
             throw new InvalidOperationException(result.message);
         }
         client.Dispose();
         m_client = null;
+        return result;
     }
 
     /// <summary>
@@ -101,7 +105,7 @@ public sealed class EditorEditGesture : IDisposable
     {
         EditorActionClient client = RequireClient();
         EditorActionResult result = client.Cancel(m_operation);
-        if (result.succeeded)
+        if (result.accepted)
         {
             client.Dispose();
             m_client = null;

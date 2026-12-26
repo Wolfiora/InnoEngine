@@ -32,6 +32,7 @@ internal sealed partial class AvaloniaSettingsWindow
         return m_session.GetValue(definition) switch
         {
             GamePresentationSettings presentation => DisplaySettings(presentation, Changed),
+            GameTimeSettings time => TimeSettings(time, Changed),
             InputProjectSettings input => InputProfileField(input, field),
             ProjectIdentitySettings identity => NameEditor(
                 "Project ID",
@@ -87,6 +88,34 @@ internal sealed partial class AvaloniaSettingsWindow
             m_error.IsVisible = false;
             m_session.UpdateDirty(field);
             UpdateButtons();
+        }
+    }
+
+    private StackPanel TimeSettings(
+        GameTimeSettings value,
+        Action changed
+    ) {
+        var panel = new StackPanel { Spacing = 6 };
+        AddRate("Target frame rate (FPS)", value.targetFrameRate, 1, rate => value.targetFrameRate = rate);
+        AddRate("Fixed frame rate (Hz)", value.fixedFrameRate, 4, rate => value.fixedFrameRate = rate);
+        return panel;
+
+        void AddRate(
+            string label,
+            int rate,
+            int minimum,
+            Action<int> apply
+        ) {
+            NumericUpDown input = PositiveInt(rate, number =>
+            {
+                apply(number);
+                changed();
+            });
+            input.Minimum = minimum;
+            input.Maximum = GameTimeSettings.MAX_RATE;
+            AutomationProperties.SetName(input, label);
+            panel.Children.Add(new TextBlock { Text = label });
+            panel.Children.Add(input);
         }
     }
 

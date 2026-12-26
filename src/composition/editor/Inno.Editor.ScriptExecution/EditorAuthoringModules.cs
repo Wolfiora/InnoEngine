@@ -1,10 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
+using Inno.Assets.Pipeline;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
+using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scene;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
@@ -27,6 +33,9 @@ public sealed class EditorAuthoringModules(
     string directory
 ) : IAuthoringModuleRuntime
 {
+    private readonly InspectionMetadata m_inspection = new();
+    private readonly EditorValueCodec m_codec = new();
+    private readonly SceneAuthoringClient m_scenes = new(host.serialization);
     private readonly UpdateErrors m_errors = new();
     private EditorInteractionRuntime? m_runtime;
 
@@ -48,7 +57,13 @@ public sealed class EditorAuthoringModules(
         if (ids.Count == 0) return [];
         var keyboard = new EditorKeyboardPolicy(KeyModifier.Control, "Super");
         var context = new EditorContext(directory, keyboard);
-        m_runtime = new EditorInteractionRuntime(context, host.types, host.logs, [host.serialization, host.diagnostics], moduleIDs: ids);
+        m_runtime = new EditorInteractionRuntime(
+            context,
+            host.types,
+            host.logs,
+            [host.serialization, host.diagnostics, m_scenes],
+            moduleIDs: ids
+        );
         m_runtime.Start();
         List<AuthoringModule> modules = [];
         foreach (EditorModuleInfo item in m_runtime.interactions.DescribeModules().Where(static row => row.isModule))
@@ -78,27 +93,109 @@ public sealed class EditorAuthoringModules(
     }
 
     /// <inheritdoc/>
-    public void Update(
+    public AuthoringField DescribeField(
+        Type owner,
+        string name,
+        object? instance = null
+    ) {
+        if (m_inspection.Resolve(owner, name) is not { } member)
+        {
+            return new AuthoringField(name, string.Empty, true, true, null, null);
+        }
+        InspectionPropertyState state = instance is null
+                                        ? m_inspection.DescribeDeclaration(owner, name)
+                                        : m_inspection.Describe(instance, name);
+        var field = new AuthoringField(state.label, state.tooltip, state.isVisible, state.isReadOnly, state.minimum, state.maximum);
+        if (instance is not null || state.conditionMembers.Count == 0) return field;
+
+        List<AuthoringCondition> conditions = [];
+        foreach (Attribute attribute in m_inspection.GetAttributes(member))
+        {
+            if (attribute is ShowIfAttribute show)
+            {
+                conditions.Add(CaptureCondition(owner, show.memberName, show.condition, show.expectedValue, false));
+            }
+            if (attribute is HideIfAttribute hide)
+            {
+                conditions.Add(CaptureCondition(owner, hide.memberName, hide.condition, hide.expectedValue, true));
+            }
+        }
+        return field with { conditions = [.. conditions] };
+    }
+
+    /// <inheritdoc/>
+    public AssetEditorPage PresentInspector(
+        IElementPropertyEditor editor,
+        AssetEditorRequest request
+    ) => InspectorContext.Present(
+        editor,
+        request,
+        (
+            json,
+            type
+        ) => m_codec.ReadJson(json, type, host.serialization),
+        (
+            value,
+            type
+        ) => m_codec.WriteJson(value, type, host.serialization)
+    );
+
+    /// <inheritdoc/>
+    public byte[] Update(
         float deltaTime,
         float totalTime,
-        bool isFocused
+        bool isFocused,
+        byte[]? reply
     ) {
-        if (m_runtime is null) return;
+        if (m_runtime is null) return [];
+        if (reply is not null) m_scenes.Complete(reply);
         m_runtime.Update(new EditorFrame(deltaTime, totalTime, isFocused));
         if (m_errors.Take() is { } error)
         {
             // The catalog already isolated the failed modules. Relay the error without stopping the worker.
             throw new InvalidOperationException(error);
         }
+        return m_scenes.TakeRequest();
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
+        m_scenes.Dispose();
         if (m_runtime is null) return;
         host.logs.UnregisterSink(m_errors);
         m_runtime.Dispose();
         m_runtime = null;
+    }
+
+    private AuthoringCondition CaptureCondition(
+        Type owner,
+        string member,
+        InspectorCondition comparison,
+        object? expected,
+        bool hide
+    ) {
+        Type? type = m_inspection.Resolve(owner, member) switch
+        {
+            FieldInfo field => field.FieldType,
+            PropertyInfo property => property.PropertyType,
+            _ => null
+        };
+        if (type is { IsEnum: true } && expected is string text && Enum.TryParse(type, text, false, out object? parsed))
+        {
+            expected = parsed;
+        }
+        if (expected is Enum value)
+        {
+            expected = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+        }
+        return new AuthoringCondition(
+            member,
+            comparison.ToString(),
+            expected is null ? null : Convert.ToString(expected, CultureInfo.InvariantCulture),
+            hide,
+            type?.IsEnum == true
+        );
     }
 
     private sealed class UpdateErrors : ILogSink

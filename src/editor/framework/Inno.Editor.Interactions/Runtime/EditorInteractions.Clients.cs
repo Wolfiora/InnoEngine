@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Inno.Core.Execution;
 
 namespace Inno.Editor.Interactions;
@@ -10,6 +12,7 @@ internal sealed partial class EditorInteractions
     private readonly HashSet<Guid> m_actionClients = [];
     private readonly HashSet<Guid> m_retiringClients = [];
     private ClientEdit? m_clientEdit;
+    private Task<EditorActionResult>? m_finishingEdit;
     private Guid m_invokingClient;
     private Guid m_invokingEdit;
     private bool m_restoringClientEdit;
@@ -40,7 +43,40 @@ internal sealed partial class EditorInteractions
 
     internal Guid currentEditID => m_clientEdit?.id == m_invokingEdit ? m_invokingEdit : Guid.Empty;
 
+    internal bool isPreviewing => m_clientEdit?.preview is not null && currentEditID != Guid.Empty;
+
     internal Guid currentClientID => m_invokingClient;
+
+    internal bool TryStagePreview(
+        Guid operation,
+        string key,
+        out CancellationToken cancellationToken
+    ) {
+        cancellationToken = default;
+        if (m_clientEdit is not { } pending || operation == Guid.Empty || operation != currentEditID
+            || !pending.allowPreview || pending.hasChanges || pending.previewKey is { } current && current != key
+        ) {
+            return false;
+        }
+        pending.previewKey = key;
+        pending.preview ??= new CancellationTokenSource();
+        cancellationToken = pending.preview.Token;
+        return true;
+    }
+
+    internal bool TryBindContinuousEdit(
+        Guid operation,
+        string key,
+        Func<bool, EditorActionResult> finish
+    ) {
+        if (m_clientEdit is not { } pending || pending.preview is not null && pending.finish is null
+            || !TryStagePreview(operation, key, out _)
+        ) {
+            return false;
+        }
+        pending.finish ??= finish;
+        return true;
+    }
 
     internal void PreparePresentationAction()
     {
@@ -62,7 +98,8 @@ internal sealed partial class EditorInteractions
 
     internal EditorActionResult BeginClientEdit(
         Guid client,
-        string name
+        string name,
+        bool allowPreview
     ) {
         EnsureClient(client);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -84,7 +121,7 @@ internal sealed partial class EditorInteractions
         {
             Guid id = Guid.NewGuid();
             EditorHistoryTransaction transaction = m_history.BeginTransaction(name);
-            m_clientEdit = new ClientEdit(client, id, m_catalog!.extensions.generation, transaction);
+            m_clientEdit = new ClientEdit(client, id, m_catalog!.extensions.generation, transaction, allowPreview);
             return EditorActionResult.PendingEdit(id);
         }
         catch (InvalidOperationException exception)
@@ -116,11 +153,26 @@ internal sealed partial class EditorInteractions
         m_invokingEdit = edit;
         try
         {
-            EditorActionResult result = Execute(request, cancellationToken);
+            ClientEdit? pending = edit == Guid.Empty ? null : m_clientEdit;
+            EditorActionResult result = pending?.latest is { } prior
+                                        && (request.action != prior.action || !request.targets.SequenceEqual(prior.targets))
+                                        ? EditorActionResult.Failure(EditorActionStatus.Conflict, "The preview targets changed.")
+                                        : Execute(request, cancellationToken);
+            if (result.succeeded && pending is not null)
+            {
+                if (pending.preview is not null)
+                {
+                    pending.latest = request;
+                }
+                else
+                {
+                    pending.hasChanges = true;
+                }
+            }
             if (!result.succeeded && edit != Guid.Empty && m_clientEdit?.id == edit)
             {
                 EditorActionResult rollback = CancelClientEdit();
-                if (!rollback.succeeded)
+                if (!rollback.accepted)
                 {
                     return EditorActionResult.Failure(
                         EditorActionStatus.Failed,
@@ -156,15 +208,36 @@ internal sealed partial class EditorInteractions
         {
             return CancelClientEdit();
         }
+        ClientEdit pending = m_clientEdit!;
         try
         {
-            m_clientEdit!.transaction.Commit();
-            m_clientEdit = null;
-            return EditorActionResult.Success();
+            pending.transaction.Commit();
         }
         catch (InvalidOperationException exception)
         {
             return EditorActionResult.Failure(EditorActionStatus.Failed, exception.Message);
+        }
+        m_clientEdit = null;
+        pending.EndPreview();
+        if (pending.finish is { } finish)
+        {
+            return FinishGesture(finish(true));
+        }
+        // The final request is revalidated outside the empty gesture transaction so an asynchronous
+        // owner can reserve history until the authoritative receipt arrives.
+        if (pending.latest is not { } request)
+        {
+            return EditorActionResult.Success();
+        }
+        Guid previous = m_invokingClient;
+        m_invokingClient = client;
+        try
+        {
+            return Execute(request);
+        }
+        finally
+        {
+            m_invokingClient = previous;
         }
     }
 
@@ -195,7 +268,7 @@ internal sealed partial class EditorInteractions
         m_retiringClients.Add(client);
         if (m_clientEdit?.client == client)
         {
-            RequireClientEditRetirement();
+            RequireClientEditRetirement(waitForOwner: false);
         }
         using (ActionInvocation invocation = EnterActionScope())
         {
@@ -283,6 +356,11 @@ internal sealed partial class EditorInteractions
             if (result.succeeded || !result.statePreserved)
             {
                 m_clientEdit = null;
+                pending.EndPreview();
+                if (pending.finish is { } finish)
+                {
+                    return FinishGesture(finish(false));
+                }
             }
             return EditorActionResult.FromHistory(result);
         }
@@ -296,14 +374,29 @@ internal sealed partial class EditorInteractions
         }
     }
 
-    private void RequireClientEditRetirement()
+    private EditorActionResult FinishGesture(EditorActionResult result)
     {
+        m_finishingEdit = result.completion;
+        return result;
+    }
+
+    private void RequireClientEditRetirement(bool waitForOwner = true)
+    {
+        if (m_finishingEdit is { IsCompleted: false })
+        {
+            throw new RetirementPendingException("The scene owner is still finishing the last gesture.");
+        }
+        m_finishingEdit = null;
         if (m_clientEdit is null)
         {
             return;
         }
         EditorActionResult result = CancelClientEdit();
-        if (result.succeeded)
+        if (waitForOwner && result.completion is { IsCompleted: false })
+        {
+            throw new RetirementPendingException("The owner is still restoring the last gesture.");
+        }
+        if (result.accepted)
         {
             return;
         }
@@ -327,6 +420,19 @@ internal sealed partial class EditorInteractions
         Guid client,
         Guid id,
         Guid generation,
-        EditorHistoryTransaction transaction
-    );
+        EditorHistoryTransaction transaction,
+        bool allowPreview
+    ) {
+        internal bool hasChanges { get; set; }
+        internal Func<bool, EditorActionResult>? finish { get; set; }
+        internal string? previewKey { get; set; }
+        internal CancellationTokenSource? preview { get; set; }
+        internal EditorActionRequest? latest { get; set; }
+
+        internal void EndPreview()
+        {
+            preview?.Cancel();
+            preview?.Dispose();
+        }
+    }
 }

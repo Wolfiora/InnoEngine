@@ -56,13 +56,18 @@ public sealed class EditorActionClient : IDisposable
     /// <param name="name">
     /// The single Undo entry name published on commit.
     /// </param>
+    /// <param name="allowPreview">
+    /// Allow a single deferred action to replace its previous preview. Leave disabled for ordered batches.
+    /// </param>
     /// <returns>
     /// A Running result with operationID, or a rejection without changing history.
     /// </returns>
-    public EditorActionResult BeginEdit(string name)
-    {
+    public EditorActionResult BeginEdit(
+        string name,
+        bool allowPreview = false
+    ) {
         EnsureActive();
-        return m_owner.BeginClientEdit(id, name);
+        return m_owner.BeginClientEdit(id, name, allowPreview);
     }
 
     /// <summary>

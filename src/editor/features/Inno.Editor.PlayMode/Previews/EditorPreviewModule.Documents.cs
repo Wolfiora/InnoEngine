@@ -18,6 +18,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     private (long assets, long settings)? m_documentVersion;
     private long m_documentRestart;
     private int m_documentFailures;
+    private bool m_retiringDocuments;
     private string? m_documentError;
 
     /// <inheritdoc/>
@@ -146,7 +147,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
 
     private ScriptExecutionSession? PrepareDocuments()
     {
-        if (!m_accepting || !m_assets.isInitialized || m_options.execution is not { } execution || IsPlaying()
+        if (!m_accepting || m_retiringDocuments || !m_assets.isInitialized || m_options.execution is not { } execution || IsPlaying()
             || !m_interactions.TryGetModule(out IEditorLiveCompilation? scripting)
             || scripting?.authoringCompilation is not { } compilation
         ) {
@@ -200,17 +201,24 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         }
     }
 
-    private void RetireDocuments()
+    private bool RetireDocuments(bool wait = true)
     {
         m_documents.Clear();
         m_documentVersion = null;
         m_documentFailures = 0;
         m_documentError = null;
         m_documentRestart = 0;
-        if (m_previews.Count == 0)
+        if (m_previews.Count == 0 && m_execution is not null)
         {
+            m_retiringDocuments = true;
+            if (!wait && !m_execution.TryRetire())
+            {
+                return false;
+            }
             ResetDocumentExecution();
+            m_retiringDocuments = false;
         }
+        return true;
     }
 
     private void ResetDocumentExecution()

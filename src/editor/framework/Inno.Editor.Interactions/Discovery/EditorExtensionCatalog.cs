@@ -23,6 +23,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     private readonly HashSet<string>? m_moduleIDs;
     private readonly Logger m_log;
     private readonly object[] m_hostServices;
+    private readonly IEditorModules? m_remoteModules;
     private readonly EditorServiceCatalog m_services;
     private readonly EditorExtensionStateStore m_state;
     private readonly Dictionary<string, PanelState> m_panelStates = new(StringComparer.Ordinal);
@@ -54,6 +55,7 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
         m_hostServices = hostServices
             .Select(static service => service ?? throw new ArgumentException("Host services cannot contain null.", nameof(hostServices)))
             .ToArray();
+        m_remoteModules = m_hostServices.OfType<IEditorModules>().SingleOrDefault();
         m_services = new EditorServiceCatalog(interactions, m_hostServices);
         m_extensionsChanged = extensionsChanged;
         m_state = new EditorExtensionStateStore(
@@ -561,6 +563,10 @@ internal sealed partial class EditorExtensionCatalog : TypeRegistry<EditorExtens
     ) where TModule : class
     {
         Snapshot? snapshot = m_callbackGeneration ?? m_active;
+        if (snapshot is not null && m_remoteModules is not null && m_remoteModules.TryGet(out module))
+        {
+            return true;
+        }
         string? dependent = snapshot?.starting;
         if (snapshot is null || dependent is null)
         {

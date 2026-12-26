@@ -398,16 +398,7 @@ public sealed class AssetFileSystem : IDisposable
     /// The changes observed since the previous poll.
     /// </returns>
     public IReadOnlyList<AssetChangedEvent> PollChanges(out bool requiresFullRescan)
-    {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
-        WatcherPollResult result = m_watcher.Poll(force: false);
-        requiresFullRescan = result.requiresFullRescan;
-        if (result.changes.Count > 0 || requiresFullRescan)
-        {
-            RefreshSafely(!requiresFullRescan && result.changes.Count == 1 ? result.changes[0] : null);
-        }
-        return result.changes;
-    }
+        => PollChanges(force: false, out requiresFullRescan);
 
     /// <summary>
     /// Waits for a quiet watcher window, refreshes the index, and returns queued changes.
@@ -464,7 +455,19 @@ public sealed class AssetFileSystem : IDisposable
         }
     }
 
-    internal bool hasPendingChanges => m_watcher.hasPendingChanges;
+    internal IReadOnlyList<AssetChangedEvent> PollChanges(
+        bool force,
+        out bool requiresFullRescan
+    ) {
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        WatcherPollResult result = m_watcher.Poll(force);
+        requiresFullRescan = result.requiresFullRescan;
+        if (result.changes.Count > 0 || requiresFullRescan)
+        {
+            RefreshSafely(!requiresFullRescan && result.changes.Count == 1 ? result.changes[0] : null);
+        }
+        return result.changes;
+    }
 
     internal void ActivateIdentities()
     {

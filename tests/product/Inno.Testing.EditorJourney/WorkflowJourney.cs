@@ -27,7 +27,7 @@ internal sealed class WorkflowJourney(EditorSession session)
         await CheckGesturesAsync();
         await VerifyAsync("Inspector: continuous edits, independent Undo/Redo and gesture cancellation");
         await CheckReferencesAsync();
-        await VerifyAsync("Inspector: discrete booleans, assigned and unassigned references, stale commands");
+        await VerifyAsync("Inspector: discrete booleans, assigned and unassigned references, stale property writes");
         await CheckTransformsAsync();
         await VerifyAsync("Inspector: mixed transforms preserve unedited axes");
         await CheckOrderAsync();
@@ -121,13 +121,11 @@ internal sealed class WorkflowJourney(EditorSession session)
         await session.ExecuteAsync("editor/undo");
         await RequireReferenceAsync(true);
 
-        // Only detached components publish property commands with a worker generation and a document revision.
-        AuthoringCommand[] commands = await session.QueryAsync<AuthoringCommand[]>("authoring/commands", m_component);
-        AuthoringCommand command = commands.Single(item => item.id == "property/number");
-        var invocation = new { command.id, command.generation, command.revision, input = "8" };
-        await session.ExecuteAsync("authoring/invoke", invocation, m_component);
+        Property current = await ReadAsync(m_component, "number");
+        Command change = current.Assign(m_component, 8, expectedJson: current.json);
+        await session.ExecuteAsync(change.action, change.arguments, change.targets);
         await RequireNumberAsync(8);
-        await session.RejectAsync(new Command("authoring/invoke", invocation with { input = "99" }, m_component), "Conflict");
+        await session.RejectAsync(current.Assign(m_component, 99, expectedJson: current.json), "Conflict");
         await RequireNumberAsync(8);
         await RequireReferenceAsync(true);
         await session.ExecuteAsync("editor/undo");
@@ -356,12 +354,6 @@ internal sealed class WorkflowJourney(EditorSession session)
         string name
     );
 
-    private sealed record AuthoringCommand(
-        string id,
-        long generation,
-        long revision
-    );
-
     private sealed record Asset(
         string path,
         Target? openTarget
@@ -393,7 +385,8 @@ internal sealed class WorkflowJourney(EditorSession session)
             Target target,
             object? value,
             string? componentName = null,
-            Target? additional = null
+            Target? additional = null,
+            string? expectedJson = null
         ) => new(
             "scene/set-property",
             new
@@ -401,7 +394,8 @@ internal sealed class WorkflowJourney(EditorSession session)
                 property = inspection.name,
                 valueContract = contracts[0].contract,
                 json = JsonSerializer.Serialize(value),
-                componentName
+                componentName,
+                expectedJson
             },
             additional is null ? [target] : [target, additional]
         );

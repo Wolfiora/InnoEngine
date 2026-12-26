@@ -5,7 +5,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Inno.Assets;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Scene;
@@ -29,26 +28,7 @@ public sealed partial class SceneQueries
         {
             return [];
         }
-        if (snapshot.element is { } element)
-        {
-            AuthoringType? declaration = manifest.types.SingleOrDefault(item => item.id == element.typeID);
-            Dictionary<string, string> labels = manifest.inspectors.Where(item => item.typeID == element.typeID)
-                .ToDictionary(static item => item.property, static item => item.label, StringComparer.Ordinal);
-            return declaration?.properties
-                .Where(
-                    pair => (
-                        DetachedType(pair.Value) is { } type
-                        && type != typeof(GameObject)
-                        && !typeof(AssetObject).IsAssignableFrom(type)
-                    )
-                )
-                .Select(pair => new AuthoringCommandSnapshot(
-                    "property/" + pair.Key,
-                    labels.GetValueOrDefault(pair.Key) ?? $"Set {pair.Key} ({pair.Value})",
-                    manifest.revision,
-                    snapshot.revision
-                )) ?? [];
-        }
+        if (snapshot.element is not null) return [];
         return manifest.commands.Select(command => new AuthoringCommandSnapshot(
             command.id,
             command.title,

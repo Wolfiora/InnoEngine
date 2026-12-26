@@ -118,7 +118,7 @@ internal sealed class EditorAutomationOperations
                 dispatcher,
                 request,
                 _
-            ) => Immediate(dispatcher.DispatchCommit(request))
+            ) => dispatcher.DispatchCommit(request)
         ),
         new EditorAutomationOperationDescriptor(
             "cancel",
@@ -131,7 +131,7 @@ internal sealed class EditorAutomationOperations
                 dispatcher,
                 request,
                 _
-            ) => Immediate(dispatcher.DispatchCancel(request))
+            ) => dispatcher.DispatchCancel(request)
         ),
         new EditorAutomationOperationDescriptor(
             "operation",

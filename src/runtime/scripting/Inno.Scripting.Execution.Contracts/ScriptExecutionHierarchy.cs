@@ -44,6 +44,51 @@ public sealed record ScriptExecutionHierarchy(
     /// </summary>
     public ImmutableArray<ScriptExecutionModuleInfo> modules { get; init; } = [];
 
+    /// <summary>
+    /// Returns changed objects for a scene when the caller holds the immediately preceding publication.
+    /// The current object order includes removals when the order changed.
+    /// </summary>
+    /// <param name="previous">
+    /// Previous publication sequence in the same generation.
+    /// </param>
+    /// <param name="scene">
+    /// Exact scene address.
+    /// </param>
+    /// <param name="objects">
+    /// Only new or changed object records.
+    /// </param>
+    /// <param name="reordered">
+    /// Whether to reconcile the ordered list of object identities.
+    /// </param>
+    /// <returns>
+    /// False when a complete baseline is required.
+    /// </returns>
+    public bool TryGetChanges(
+        long previous,
+        ScriptExecutionSceneTarget scene,
+        out ImmutableArray<ScriptExecutionHierarchyObject> objects,
+        out bool reordered
+    ) {
+        objects = [];
+        reordered = false;
+        if (delta is null || delta.baseSequence != previous)
+        {
+            return false;
+        }
+        foreach (var change in delta.scenes)
+        {
+            if (change.scene.scene == scene)
+            {
+                objects = change.objects;
+                reordered = !change.objectOrder.IsDefault;
+                break;
+            }
+        }
+        return true;
+    }
+
+    internal ScriptExecutionHierarchyDelta? delta { get; init; }
+
     internal static ScriptExecutionHierarchy Decode(
         ReadOnlySpan<byte> bytes,
         ScriptExecutionIdentity identity

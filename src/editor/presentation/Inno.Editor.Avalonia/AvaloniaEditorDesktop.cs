@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,26 +15,53 @@ namespace Inno.Editor.Avalonia;
 /// </summary>
 public sealed class AvaloniaEditorDesktop
 {
-    private long m_frameDeadline;
+    private Window? m_frameWindow;
+    private Task? m_opportunity;
 
     /// <summary>
-    /// Schedules the next desktop frame on a 60 Hz clock. Call serially from the desktop dispatcher.
+    /// Awaits the shell deadline on the desktop dispatcher, yielding to input even when overdue.
     /// </summary>
+    /// <param name="delay">
+    /// Remaining frame budget, or null to follow compositor opportunities without a software limit.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the wait when the application closes.
     /// </param>
     /// <returns>
-    /// A wait that yields to native input even when the previous frame exceeded its budget.
+    /// A presentation opportunity or a bounded wake-up for an occluded window and CLI work.
     /// </returns>
-    public ValueTask WaitForFrameAsync(CancellationToken cancellationToken)
-    {
-        // Count update and rendering time toward the interval. Drop missed deadlines
-        // after an overrun so the dispatcher never runs a burst of catch-up frames.
-        long now = Stopwatch.GetTimestamp();
-        m_frameDeadline = Math.Max(now, m_frameDeadline + Stopwatch.Frequency / 60);
-        double remaining = Stopwatch.GetElapsedTime(now, m_frameDeadline).TotalMilliseconds;
-        int delay = Math.Max(1, (int)Math.Ceiling(remaining));
-        return new ValueTask(Task.Delay(delay, cancellationToken));
+    public async ValueTask WaitForFrameAsync(
+        TimeSpan? delay,
+        CancellationToken cancellationToken
+    ) {
+        if (delay is { } remaining)
+        {
+            await Task.Delay(Math.Max(1, (int)Math.Ceiling(remaining.TotalMilliseconds)), cancellationToken);
+            return;
+        }
+        if (Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { Windows.Count: > 0 } desktop
+            || desktop.Windows[0] is not { IsVisible: true, WindowState: not WindowState.Minimized } window
+        ) {
+            await Task.Delay(16, cancellationToken);
+            return;
+        }
+
+        // A compositor can stop issuing callbacks while a window is occluded. Keep only one outstanding request.
+        if (m_frameWindow != window || m_opportunity is null || m_opportunity.IsCompleted)
+        {
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            window.RequestAnimationFrame(_ => ready.TrySetResult());
+            m_frameWindow = window;
+            m_opportunity = ready.Task;
+        }
+        try
+        {
+            await m_opportunity.WaitAsync(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
+        catch (TimeoutException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Pump pending close, reload and automation requests even without a submitted frame.
+        }
     }
 
     /// <summary>

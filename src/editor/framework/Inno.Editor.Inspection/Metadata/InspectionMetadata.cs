@@ -109,52 +109,26 @@ public sealed class InspectionMetadata
         bool readOnly = false
     ) {
         ArgumentNullException.ThrowIfNull(owner);
-        MemberInfo member = Resolve(owner.GetType(), memberName)
-                            ?? throw new InvalidOperationException($"Inspection member '{memberName}' does not exist.");
-        string label = GetLabel(member) ?? memberName;
-        string tooltip = string.Empty;
-        bool visible = true;
-        double? minimum = null;
-        double? maximum = null;
-        List<string> conditionMembers = [];
-        foreach (Attribute attribute in GetAttributes(member))
-        {
-            switch (attribute)
-            {
-                case BrowsableAttribute { Browsable: false }:
-                    visible = false;
-                    break;
-                case InspectorReadOnlyAttribute:
-                    readOnly = true;
-                    break;
-                case ShowIfAttribute condition:
-                    conditionMembers.Add(condition.memberName);
-                    visible &= MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
-                    break;
-                case HideIfAttribute condition:
-                    conditionMembers.Add(condition.memberName);
-                    visible &= !MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
-                    break;
-                case TooltipAttribute help:
-                    tooltip = help.text;
-                    break;
-                case InspectionRangeAttribute range:
-                    minimum = range.minimum;
-                    maximum = range.maximum;
-                    break;
-            }
-        }
-        return new InspectionPropertyState(
-            memberName,
-            label,
-            tooltip,
-            visible,
-            readOnly,
-            minimum,
-            maximum,
-            conditionMembers.Count == 0 ? [] : conditionMembers.AsReadOnly()
-        );
+        return Describe(owner.GetType(), memberName, owner, readOnly);
     }
+
+    /// <summary>
+    /// Describes a detached declaration without invoking conditions on an unbound script instance.
+    /// </summary>
+    /// <param name="ownerType">
+    /// Declaring component or system.
+    /// </param>
+    /// <param name="memberName">
+    /// Exact serialized name.
+    /// </param>
+    /// <returns>
+    /// Static constraints and the sibling keys needed to evaluate conditional visibility.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public InspectionPropertyState DescribeDeclaration(
+        Type ownerType,
+        string memberName
+    ) => Describe(ownerType, memberName, null, false);
 
     /// <summary>
     /// Evaluates an annotation condition against a sibling value without presentation services.
@@ -182,7 +156,12 @@ public sealed class InspectionMetadata
         string memberName,
         InspectorCondition condition,
         object? expected
-    ) => m_inspectorConditionEvaluator.Evaluate(ReadSiblingValue(owner, memberName), condition, expected);
+    ) {
+        object? value = owner is IReadOnlyDictionary<string, object?> snapshot
+                        ? snapshot[memberName]
+                        : ReadSiblingValue(owner, memberName);
+        return m_inspectorConditionEvaluator.Evaluate(value, condition, expected);
+    }
 
     /// <summary>
     /// Reads one sibling field or property for current-generation metadata evaluation.
@@ -213,6 +192,82 @@ public sealed class InspectionMetadata
                 => property.GetValue(owner),
             _ => throw new InvalidOperationException($"Inspection condition member '{memberName}' is not readable.")
         };
+    }
+
+    private InspectionPropertyState Describe(
+        Type ownerType,
+        string memberName,
+        object? owner,
+        bool readOnly
+    ) {
+        MemberInfo member = Resolve(ownerType, memberName)
+                            ?? throw new InvalidOperationException($"Inspection member '{memberName}' does not exist.");
+        string label = GetLabel(member) ?? memberName;
+        string tooltip = string.Empty;
+        string? diagnostic = null;
+        bool visible = true;
+        double? minimum = null;
+        double? maximum = null;
+        List<string> conditionMembers = [];
+        foreach (Attribute attribute in GetAttributes(member))
+        {
+            switch (attribute)
+            {
+                case BrowsableAttribute { Browsable: false }:
+                    visible = false;
+                    break;
+                case InspectorReadOnlyAttribute:
+                    readOnly = true;
+                    break;
+                case ShowIfAttribute condition:
+                    conditionMembers.Add(condition.memberName);
+                    visible &= Matches(condition.memberName, condition.condition, condition.expectedValue, false);
+                    break;
+                case HideIfAttribute condition:
+                    conditionMembers.Add(condition.memberName);
+                    visible &= Matches(condition.memberName, condition.condition, condition.expectedValue, true);
+                    break;
+                case TooltipAttribute help:
+                    tooltip = help.text;
+                    break;
+                case InspectionRangeAttribute range:
+                    minimum = range.minimum;
+                    maximum = range.maximum;
+                    break;
+            }
+        }
+        if (diagnostic is not null)
+        {
+            tooltip = tooltip.Length == 0 ? diagnostic : tooltip + Environment.NewLine + diagnostic;
+        }
+        return new InspectionPropertyState(
+            memberName,
+            label,
+            tooltip,
+            visible,
+            readOnly,
+            minimum,
+            maximum,
+            conditionMembers.Count == 0 ? [] : conditionMembers.AsReadOnly()
+        );
+
+        bool Matches(
+            string name,
+            InspectorCondition comparison,
+            object? expected,
+            bool hide
+        ) {
+            if (owner is null) return true;
+            try
+            {
+                return MatchesCondition(owner, name, comparison, expected) != hide;
+            }
+            catch (Exception failure) when (failure is TargetInvocationException or InvalidOperationException or AmbiguousMatchException)
+            {
+                diagnostic ??= $"Could not evaluate Inspector condition '{name}': {failure.GetBaseException().Message}";
+                return true;
+            }
+        }
     }
 
     private string? GetLabel(MemberInfo member)

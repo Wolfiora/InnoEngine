@@ -163,6 +163,7 @@ public sealed partial class ScriptExecutionFrame
             }
             if (response is not [HIERARCHY_DELTA, ..])
             {
+                SceneEditJsonContext.Default.BindEditContracts();
                 ScriptExecutionHierarchy snapshot = ScriptExecutionHierarchy.Decode(response, identity);
                 return snapshot.sequence > acceptedSequence
                        ? snapshot
@@ -247,6 +248,7 @@ public sealed partial class ScriptExecutionFrame
         if (payload.Length == 0 || payload.exceeded)
         {
             payload.Reset();
+            SceneEditJsonContext.Default.BindEditContracts();
             JsonSerializer.Serialize(payload, hierarchy, SceneEditJsonContext.Default.ScriptExecutionHierarchy);
         }
         if (payload.exceeded)

@@ -145,7 +145,6 @@ public sealed partial class AssetPipeline
             loader,
             serialization
         ) => loader.ExportRuntimeArtifacts(destinationContentRoot, serialization, cancellationToken),
-        hasRetainedSnapshot: false,
         cancellationToken: cancellationToken
     );
 
@@ -165,7 +164,7 @@ public sealed partial class AssetPipeline
     /// The verified identity of the current content closure.
     /// </returns>
     /// <remarks>
-    /// A retained snapshot checks the committed catalog and drains pending watcher changes at the call boundary.
+    /// The export checks the committed catalog and drains pending watcher changes at the call boundary.
     /// Later notifications belong to the next update. The worker validates transitive inputs before reusing the snapshot.
     /// </remarks>
     [ScriptingApiIgnore]
@@ -178,7 +177,6 @@ public sealed partial class AssetPipeline
             loader,
             serialization
         ) => loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken),
-        hasRetainedSnapshot: !string.IsNullOrEmpty(existingIdentity),
         cancellationToken: cancellationToken
     );
 
@@ -210,25 +208,26 @@ public sealed partial class AssetPipeline
             (string destinationContentRoot, string? existingIdentity) = prepareDestination();
             return loader.ExportRuntimeArtifactsIfChanged(destinationContentRoot, existingIdentity, serialization, cancellationToken);
         },
-        hasRetainedSnapshot: false,
         committedOnly: true,
         cancellationToken
     );
 
     private async Task<T> RunRuntimeExportAsync<T>(
         Func<AssetLoader, SerializationGeneration, T> export,
-        bool hasRetainedSnapshot,
         bool committedOnly = false,
         CancellationToken cancellationToken = default
     ) {
         EnsureOwnerThread();
         using IDisposable operationScope = m_generations.AcquireRead("export runtime artifacts");
         cancellationToken.ThrowIfCancellationRequested();
-        // A warm Play handoff already reconciled the catalog. Avoid sleeping through two watcher
-        // intervals for an empty queue. The loader serializes export against in-flight work.
-        if (!committedOnly && (!hasRetainedSnapshot || GetFileSystem().hasPendingChanges))
+        // Drain only notifications already delivered. Later changes belong to the next owner update.
+        if (!committedOnly)
         {
-            WaitForIdle();
+            IReadOnlyList<AssetChangedEvent> changes = GetFileSystem().PollChanges(force: true, out bool requiresFullRescan);
+            if (changes.Count != 0 || requiresFullRescan)
+            {
+                ApplySourceChanges(changes, requiresFullRescan);
+            }
         }
         AssetLoader loader = GetLoader();
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();

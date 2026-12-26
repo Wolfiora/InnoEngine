@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Inno.Core.Identity;
 using Inno.Core.Serialization.Converters;
 
@@ -24,7 +25,8 @@ public sealed class SerializationCaptureKeyBuilder
     internal const byte GUID = 5;
 
     private readonly int m_threadID = Environment.CurrentManagedThreadId;
-    private SerializationCaptureIdentity[] m_identities = [];
+    private InlineIdentities m_inline;
+    private SerializationCaptureIdentity[]? m_overflow;
     private int m_identityCount;
     private SerializationOperation? m_operation;
     private SerializationCaptureKey? m_previous;
@@ -220,7 +222,7 @@ public sealed class SerializationCaptureKeyBuilder
                                       : new SerializationCaptureKey(
                                           m_parts is not null ? m_parts.ToArray() : m_previous!.parts.AsSpan(0, m_count).ToArray()
                                       );
-        ReadOnlySpan<SerializationCaptureIdentity> identities = m_identities.AsSpan(0, m_identityCount);
+        ReadOnlySpan<SerializationCaptureIdentity> identities = storage[..m_identityCount];
         foreach (SerializationCaptureIdentity identity in identities)
         {
             identity.Validate();
@@ -234,14 +236,16 @@ public sealed class SerializationCaptureKeyBuilder
         m_previous = null;
         m_parts?.Clear();
         m_parts = null;
-        SerializationCaptureIdentity[] identities = m_identities;
-        m_identities = [];
+        m_inline = default;
         m_identityCount = 0;
-        if (identities.Length > 0)
+        if (m_overflow is { } identities)
         {
+            m_overflow = null;
             ArrayPool<SerializationCaptureIdentity>.Shared.Return(identities, clearArray: true);
         }
     }
+
+    private Span<SerializationCaptureIdentity> storage => m_overflow is null ? m_inline : m_overflow.AsSpan();
 
     private SerializationOperation RequireOperation()
     {
@@ -264,23 +268,23 @@ public sealed class SerializationCaptureKeyBuilder
     private void AddIdentity(SerializationCaptureIdentity identity)
     {
         EnsureIdentityCapacity(checked(m_identityCount + 1));
-        m_identities[m_identityCount++] = identity;
+        storage[m_identityCount++] = identity;
     }
 
     private void EnsureIdentityCapacity(int capacity)
     {
-        if (capacity <= m_identities.Length)
+        Span<SerializationCaptureIdentity> current = storage;
+        if (capacity <= current.Length)
         {
             return;
         }
         SerializationCaptureIdentity[] identities = ArrayPool<SerializationCaptureIdentity>.Shared.Rent(capacity);
-        m_identities.AsSpan(0, m_identityCount).CopyTo(identities);
-        SerializationCaptureIdentity[] previous = m_identities;
-        m_identities = identities;
-        if (previous.Length > 0)
+        current[..m_identityCount].CopyTo(identities);
+        if (m_overflow is { } previous)
         {
             ArrayPool<SerializationCaptureIdentity>.Shared.Return(previous, clearArray: true);
         }
+        m_overflow = identities;
     }
 
     private void Add(SerializationCaptureKeyPart part)
@@ -304,6 +308,13 @@ public sealed class SerializationCaptureKeyBuilder
         }
         m_parts.Add(part);
         m_count++;
+    }
+
+    // A row and its property owner fit without renting and clearing a pooled array per element.
+    [InlineArray(2)]
+    private struct InlineIdentities
+    {
+        private SerializationCaptureIdentity m_first;
     }
 }
 

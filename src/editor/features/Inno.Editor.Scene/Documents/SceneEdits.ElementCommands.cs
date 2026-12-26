@@ -315,7 +315,7 @@ public sealed partial class SceneEdits
     }
 
     private SceneEditResult? PreparePlayElement(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectKind kind,
         TypeRef type,
@@ -381,7 +381,7 @@ public sealed partial class SceneEdits
     }
 
     private ValueTask<SceneEditResult> SubmitPlayElementAsync(
-        PlaySceneHierarchy remote,
+        PlaySceneProjection remote,
         IReadOnlyList<SceneObjectSnapshot> targets,
         SceneObjectKind kind,
         TypeRef type,

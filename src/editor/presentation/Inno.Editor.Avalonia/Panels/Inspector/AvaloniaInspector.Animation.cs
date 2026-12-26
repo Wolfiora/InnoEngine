@@ -35,7 +35,7 @@ internal sealed partial class AvaloniaInspector
     private TextBlock? m_animationHeaderTitle;
     private Button? m_animationApply;
     private Action? m_advanceAnimationAsset;
-    private ScenePropertyProjectionInterest? m_animationPlaybackInterest;
+    private ScenePropertyObservation? m_animationPlaybackInterest;
     private AnimationAssetPreview? m_animationAssetPreview;
     private AnimationWorkspace.AnimationInspection? m_animationPresentation;
     private (Guid assetID, Guid revision, AssetPath path, AssetArtifactKey artifact)? m_animationAssetSnapshot;
@@ -286,7 +286,7 @@ internal sealed partial class AvaloniaInspector
                 if (play && m_animationAssetInspector.IsEffectivelyVisible
                     && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
                 ) {
-                    m_animationPlaybackInterest ??= queries.TrackPropertyProjection();
+                    m_animationPlaybackInterest ??= queries.ObserveProperties();
                     playback = documents.FindSelectedPlayback(m_context, snapshot.assetID, m_animationPlaybackInterest);
                 }
                 else

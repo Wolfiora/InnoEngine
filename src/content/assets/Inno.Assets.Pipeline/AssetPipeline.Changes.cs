@@ -49,14 +49,16 @@ public sealed partial class AssetPipeline
             requiresFullRescan = true;
             m_reconcileSampleImport = false;
         }
-        bool registriesChanged = GetLoader().RefreshRegistries();
+        // The common frame with unchanged registries needs no admission to the import queue.
+        AssetLoader loader = GetLoader();
+        bool registriesChanged = loader.registriesChanged && loader.RefreshRegistries();
         if (changes.Count == 0 && !requiresFullRescan && !registriesChanged)
         {
-            CollectArtifactsIfDue(GetLoader(), force: false);
+            CollectArtifactsIfDue(loader, force: false);
             return;
         }
         ApplySourceChanges(changes, requiresFullRescan || registriesChanged);
-        CollectArtifactsIfDue(GetLoader(), force: false);
+        CollectArtifactsIfDue(loader, force: false);
     }
 
     /// <summary>

@@ -47,7 +47,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     private ScriptCompilationTicket? m_compilationTicket;
     private ScriptCompilationTicket? m_currentTicket;
     private Task m_playRetirement = Task.CompletedTask;
-    private LiveProjection? m_liveProjection;
+    private IdeProjection? m_projection;
     private bool m_blockFollowingUpdates;
     private bool m_hideCompilationOnNextUpdate;
     private bool m_showCompilation;
@@ -74,7 +74,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
     public bool requiresExclusiveProgress
         => m_binding is not null
            ? m_compilation is not null && isCompiling
-           : isCompiling && (m_compilation is not null || m_liveProjection is not null || m_hideCompilationOnNextUpdate)
+           : isCompiling && (m_compilation is not null || m_projection is not null || m_hideCompilationOnNextUpdate)
              && m_reloads.CanActivateReload(out _);
 
     /// <summary>
@@ -143,7 +143,19 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     /// <inheritdoc/>
     public ScriptCompilationResult? authoringCompilation
-        => !m_stopping && m_manager is { isFaulted: false } && !isCompiling && !workerUnavailable ? m_manager.activeCompilation : null;
+    {
+        get
+        {
+            // IDE files describe an already published generation. Tests and previews see the same code as the type catalog.
+            if (m_stopping || m_compilation is not null
+                || m_manager is not { isFaulted: false, isCompiling: false, isCompilationPending: false }
+                || workerUnavailable
+            ) {
+                return null;
+            }
+            return m_manager.activeCompilation;
+        }
+    }
 
     /// <summary>
     /// Gets the ticket for the newest accepted compilation, or null when idle; rejected requests do not replace it.
@@ -254,7 +266,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         m_jobs.Publish(context);
         m_blockFollowingUpdates = false;
         m_manager?.ReconcileInputs();
-        if (m_liveProjection is { } projection)
+        if (m_projection is { } projection)
         {
             if (!projection.work.IsCompleted && m_manager?.isCompilationPending == true)
             {
@@ -264,7 +276,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             {
                 return;
             }
-            FinishLiveProjection(projection);
+            FinishIdeProjection(projection);
         }
         if (m_hideCompilationOnNextUpdate)
         {
@@ -315,7 +327,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 m_reloads.AtFrameBoundary(CompleteCompilation);
             }
         }
-        if (m_manager is null || m_compilation is not null || m_liveProjection is not null)
+        if (m_manager is null || m_compilation is not null || m_projection is not null)
         {
             return;
         }
@@ -362,7 +374,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
     private bool hasActiveWork
         => m_showCompilation || m_compilation is not null
-           || m_liveProjection is not null || m_manager?.isCompiling == true;
+           || m_projection is not null || m_manager?.isCompiling == true;
 
     private IScriptCompilationTicket RequestCompilation(Action<ScriptReloadHost> request)
     {
@@ -433,13 +445,10 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                 m_refreshAuthoring = true;
                 m_activationFailure = null;
                 m_reports.ClearReload();
-                // Project only frozen compiler inputs. Keep the first frame free of IDE file IO.
-                var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                Task work = GenerateLiveProjectionAsync(result, cancellation.Token);
                 m_playRetirement = m_playRetirement.IsCompletedSuccessfully
                                    ? execution.retirement
                                    : Task.WhenAll(m_playRetirement, execution.retirement);
-                m_liveProjection = new LiveProjection(ticket, result, cancellation, work);
+                BeginIdeProjection(ticket, result, "The requested Play generation was published.");
                 return;
             }
             // Authoring activation can be deferred until after other features have committed new inputs.
@@ -466,9 +475,8 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
 
                 m_activationFailure = null;
                 m_reports.ClearReload();
-                FinishCompletion(
-                    new PendingCompletion(ticket, result, true, "Script generation compiled and published.")
-                );
+                m_assets.CompleteExtensionDiscovery();
+                BeginIdeProjection(ticket, result, "Script generation compiled and published.");
             }
             else
             {
@@ -478,19 +486,16 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
                     m_blockFollowingUpdates = true;
                     m_activationFailure = null;
                     m_reports.ClearReload();
-                    FinishCompletion(
-                        new PendingCompletion(
-                            ticket,
-                            result,
-                            false,
-                            "Script compilation failed after a Plugin availability change; unavailable types were " + "preserved as Missing."
-                        )
+                    RefreshFailedProjection();
+                    ticket?.MarkFailed(
+                        result,
+                        "Script compilation failed after a Plugin availability change; unavailable types were preserved as Missing."
                     );
                 }
                 else
                 {
                     m_plugins.RollbackPending();
-                    _ = GenerateIdeProjection();
+                    RefreshFailedProjection();
                     ticket?.MarkFailed(result, "Script compilation failed; the active generation was retained.");
                 }
             }
@@ -521,7 +526,7 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
             {
                 m_compilation = null;
                 m_compilationTicket = null;
-                m_hideCompilationOnNextUpdate = m_liveProjection is null
+                m_hideCompilationOnNextUpdate = m_projection is null
                                                 && m_manager?.isCompilationPending != true;
             }
         }
@@ -540,18 +545,32 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         return true;
     }
 
+    private void BeginIdeProjection(
+        ScriptCompilationTicket? ticket,
+        ScriptCompilationResult result,
+        string status
+    ) {
+        // Only a published generation has immutable inputs that can leave the owner thread.
+        var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        Task work = GenerateIdeProjectionAsync(result, cancellation.Token);
+        m_projection = new IdeProjection(ticket, result, status, cancellation, work);
+    }
+
     // Capture synchronous Jobs admission failures in the projection task after world publication.
-    private async Task GenerateLiveProjectionAsync(
+    private async Task GenerateIdeProjectionAsync(
         ScriptCompilationResult result,
         CancellationToken cancellationToken
-    ) => await JobResourceManager.instance.RunIOAsync(
-        () => m_compiler.GenerateProjectFilesAsync(result, cancellationToken),
-        cancellationToken
-    ).ConfigureAwait(false);
+    ) {
+        using IDisposable retention = m_authoring.workerBudget.RetainForProcessAdmission();
+        await JobResourceManager.instance.RunIOAsync(
+            () => m_compiler.GenerateProjectFilesAsync(result, cancellationToken),
+            cancellationToken
+        ).ConfigureAwait(false);
+    }
 
-    private void FinishLiveProjection(LiveProjection projection)
+    private void FinishIdeProjection(IdeProjection projection)
     {
-        string status = "The requested Play generation was published.";
+        string status = projection.status;
         try
         {
             projection.work.GetAwaiter().GetResult();
@@ -559,58 +578,36 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         }
         catch (OperationCanceledException) when (m_stopping || m_manager?.isCompilationPending == true)
         {
-            status = "The Play generation was published, but IDE project generation was canceled.";
+            status = "The script generation was published, but IDE project generation was canceled.";
         }
         catch (Exception exception)
         {
-            status = "The Play generation was published, but IDE project generation failed.";
+            status = "The script generation was published, but IDE project generation failed.";
             m_reports.PublishIdeProjectionFailure(exception);
-            m_log.Write(LogLevel.Warn, "Play IDE project generation failed: {0}", [exception]);
+            m_log.Write(LogLevel.Warn, "IDE project generation failed: {0}", [exception]);
         }
         finally
         {
             projection.cancellation.Dispose();
-            m_liveProjection = null;
+            m_projection = null;
             m_hideCompilationOnNextUpdate = m_manager?.isCompilationPending != true;
         }
         // Publication already committed. An IDE failure cannot roll back the running world.
         projection.ticket?.MarkSucceeded(projection.result, status);
     }
 
-    private void FinishCompletion(PendingCompletion completion)
-    {
-        if (completion.succeeded)
-        {
-            m_assets.CompleteExtensionDiscovery();
-        }
-        bool projected = GenerateIdeProjection(completion.succeeded ? completion.result : null);
-        if (completion.succeeded)
-        {
-            completion.ticket?.MarkSucceeded(
-                completion.result,
-                projected ? completion.status : "Script generation published, but IDE project generation failed."
-            );
-        }
-        else
-        {
-            completion.ticket?.MarkFailed(completion.result, completion.status);
-        }
-    }
-
-    private bool GenerateIdeProjection(ScriptCompilationResult? compilation = null)
+    private void RefreshFailedProjection()
     {
         try
         {
-            ScriptReloadHost manager = m_manager ?? throw new InvalidOperationException("Project scripting is not available.");
-            manager.GenerateProjectFiles(compilation);
+            // A failed compile has no frozen inputs. Rediscovery reads the owner-thread asset catalog.
+            m_manager!.GenerateProjectFiles();
             m_reports.ClearIdeProjection();
-            return true;
         }
         catch (Exception exception)
         {
             m_reports.PublishIdeProjectionFailure(exception);
-            m_log.Write(LogLevel.Warn, "Script generation activated, but IDE project generation failed: {0}", [exception]);
-            return false;
+            m_log.Write(LogLevel.Warn, "IDE project generation failed: {0}", [exception]);
         }
     }
 
@@ -643,14 +640,14 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         if (m_manager is not { } manager) return;
 
         m_binding?.Dispose();
-        if (m_liveProjection is { } projection)
+        if (m_projection is { } projection)
         {
             projection.cancellation.Cancel();
             if (!projection.work.IsCompleted)
             {
-                throw new RetirementPendingException("The live script projection is draining.");
+                throw new RetirementPendingException("The IDE projection is draining.");
             }
-            FinishLiveProjection(projection);
+            FinishIdeProjection(projection);
         }
         if (m_compilation is { IsCompleted: false })
         {
@@ -716,17 +713,11 @@ internal sealed class EditorScripting : EditorModule, IEditorLiveCompilation, IE
         internal ScriptExecutionSession? session { get; private set; }
     }
 
-    private sealed record LiveProjection(
+    private sealed record IdeProjection(
         ScriptCompilationTicket? ticket,
         ScriptCompilationResult result,
+        string status,
         CancellationTokenSource cancellation,
         Task work
-    );
-
-    private sealed record PendingCompletion(
-        ScriptCompilationTicket? ticket,
-        ScriptCompilationResult result,
-        bool succeeded,
-        string status
     );
 }

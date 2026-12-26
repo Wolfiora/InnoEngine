@@ -67,7 +67,7 @@ internal sealed partial class WorkerSceneEdits
                     value,
                     string.Empty,
                     ReadOnlyReason(target, property, state, value)
-                );
+                ) { requiresPause = !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name) };
             }
             catch (Exception failure) when (CanRejectProperty(failure))
             {
@@ -76,8 +76,32 @@ internal sealed partial class WorkerSceneEdits
         }
     }
 
-    private ScriptExecutionSceneEditReceipt SetProperties(ScriptExecutionSceneEdit edit)
-    {
+    internal void PreviewProperties(
+        ReadOnlySpan<byte> payload,
+        Action present
+    ) {
+        ScriptExecutionSceneEdit edit = ScriptExecutionSceneEdit.Decode(payload);
+        if (edit.operation != ScriptExecutionSceneEditOperation.SetProperties || !edit.revisions.IsEmpty)
+        {
+            throw new System.IO.InvalidDataException("A preview requires property replacements only.");
+        }
+        using IDisposable scope = owner.EnterExecutionScope();
+        ScriptExecutionSceneEditReceipt result = SetProperties(edit, present);
+        if (result.state == ScriptExecutionSceneEditState.OutcomeUnknown)
+        {
+            throw new InvalidOperationException("The worker could not restore the paused property preview.");
+        }
+        if (result.state != ScriptExecutionSceneEditState.Applied)
+        {
+            present();
+        }
+    }
+
+    private ScriptExecutionSceneEditReceipt SetProperties(
+        ScriptExecutionSceneEdit edit,
+        Action? preview = null,
+        bool running = false
+    ) {
         SceneWorld world = owner.scenes;
         GameScene? activeScene = world.activeScene;
         (GameScene scene, ulong presentationRevision)[]? sceneRevisions = world.loadedScenes
@@ -117,10 +141,11 @@ internal sealed partial class WorkerSceneEdits
                 {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
-                InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
+                InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(target.GetType(), property.name);
                 string before = Read(property);
-                if (ReadOnlyReason(target, property, state, before).Length != 0)
-                {
+                if (ReadOnlyReason(target, property, state, before).Length != 0
+                    || running && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
+                ) {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
                 if (valueCodec.Describe(property.propertyType, serialization).FirstOrDefault()?.contract != change.contract
@@ -162,7 +187,7 @@ internal sealed partial class WorkerSceneEdits
                 {
                     continue;
                 }
-                InspectionPropertyState state = m_inspectionMetadata.Describe(item.target, item.property.name);
+                InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(item.target.GetType(), item.property.name);
                 string current = Read(item.property);
                 if (!ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target)
                     || current != item.entry.change.expectedJson || ReadOnlyReason(item.target, item.property, state, current).Length != 0
@@ -211,28 +236,43 @@ internal sealed partial class WorkerSceneEdits
             {
                 return Reply(ScriptExecutionSceneEditState.NoChange);
             }
-            var receipt = new ScriptExecutionSceneEditReceipt(
-                edit.requestID,
-                ScriptExecutionSceneEditState.Applied,
-                [],
-                properties: changes.ToImmutable()
-            );
-            // Swapping the before and after values does not change the encoded length.
-            ScriptExecutionSceneEdit replay = edit with
+            if (preview is null)
             {
-                sequence = long.MaxValue,
-                properties = receipt.properties,
-                requireExactProperties = true
-            };
-            return receipt.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
-                   && replay.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
-                   ? receipt
-                   : RollBack(ScriptExecutionSceneEditState.Fault);
+                var receipt = new ScriptExecutionSceneEditReceipt(
+                    edit.requestID,
+                    ScriptExecutionSceneEditState.Applied,
+                    [],
+                    properties: changes.ToImmutable()
+                );
+                // Swapping the before and after values does not change the encoded length.
+                ScriptExecutionSceneEdit replay = edit with
+                {
+                    sequence = long.MaxValue,
+                    properties = receipt.properties,
+                    requireExactProperties = true
+                };
+                return receipt.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
+                       && replay.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
+                       ? receipt
+                       : RollBack(ScriptExecutionSceneEditState.Fault);
+            }
         }
         catch (Exception failure) when (CanRejectProperty(failure))
         {
             return RollBack(ScriptExecutionSceneEditState.Fault);
         }
+
+        // No inspection, checkpoint or simulation step can interleave with a paused presentation.
+        ScriptExecutionSceneEditReceipt restored;
+        try
+        {
+            preview();
+        }
+        finally
+        {
+            restored = RollBack(ScriptExecutionSceneEditState.Applied);
+        }
+        return restored;
 
         ScriptExecutionSceneEditReceipt RollBack(ScriptExecutionSceneEditState state)
         {
@@ -304,7 +344,7 @@ internal sealed partial class WorkerSceneEdits
         string value
     ) {
         const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        if (!state.isVisible || state.isReadOnly || !property.canWrite || (property.visibility & REQUIRED) != REQUIRED)
+        if (state.isReadOnly || !property.canWrite || (property.visibility & REQUIRED) != REQUIRED)
         {
             return "The current property declaration does not allow this edit.";
         }

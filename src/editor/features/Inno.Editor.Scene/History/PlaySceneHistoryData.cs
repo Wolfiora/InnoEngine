@@ -27,7 +27,7 @@ internal sealed record PlaySceneHistoryData(
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneTarget? valueTarget,
         ScriptExecutionSceneEditReceipt receipt,
-        ImmutableDictionary<(Guid persistentID, string name), PropertyBinding> bindings
+        ImmutableDictionary<ScriptExecutionSceneTarget, PropertyBinding> bindings
     ) => new(
         identity.sessionID,
         identity.generation,
@@ -42,7 +42,7 @@ internal sealed record PlaySceneHistoryData(
         : receipt.properties.Select(entry => new PropertyChange(
             entry.target.persistentID,
             entry.change,
-            bindings.GetValueOrDefault((entry.target.persistentID, entry.change.name))
+            bindings[entry.target]
         )).ToImmutableArray(),
         receipt.animationParameter,
         receipt.enabled,
@@ -95,9 +95,9 @@ internal sealed record PlaySceneHistoryData(
     internal readonly record struct PropertyChange(
         Guid targetID,
         ScriptExecutionPropertyChange change,
-        PropertyBinding? binding
+        PropertyBinding binding
     ) {
-        internal bool isValid => targetID != Guid.Empty && change is not null && (binding is null || binding.isValid);
+        internal bool isValid => targetID != Guid.Empty && change is not null && binding is { isValid: true };
     }
 
     internal sealed record PropertyBinding(
@@ -115,22 +115,14 @@ internal sealed record PlaySceneHistoryData(
             => !target.isMissing && target.scene.persistentID == sceneID && target.parent?.persistentID == parentID
                && target.kind == kind && target.typeID == typeID && (target.siblingIndex ?? target.collectionIndex) == index;
 
-        internal static PropertyBinding? Capture(
-            SceneObjectSnapshot target,
-            ScenePropertySnapshot property
-        ) {
-            if (!IsPortable(property))
-            {
-                return null;
-            }
-            return new PropertyBinding(
+        internal static PropertyBinding Capture(SceneObjectSnapshot target)
+            => new(
                 target.scene.persistentID,
                 target.parent?.persistentID,
                 target.kind,
                 target.typeID,
                 target.siblingIndex ?? target.collectionIndex
             );
-        }
 
         internal static bool IsPortable(ScenePropertySnapshot property)
             => property.contracts.Count switch

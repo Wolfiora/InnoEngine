@@ -19,4 +19,9 @@ public sealed record AuthoringElement(
     Guid typeID,
     byte[] properties,
     IReadOnlyDictionary<string, string> values
-);
+) {
+    /// <summary>
+    /// Gets presentation and diagnostics for conditions evaluated on the restored instance.
+    /// </summary>
+    public IReadOnlyDictionary<string, AuthoringField>? visibility { get; init; }
+}

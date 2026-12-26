@@ -2,6 +2,190 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Play history without an open Inspector
+
+- Reproduced on `5e6e51f28` in an Editor interaction host with a real project plugin, attached CLI and isolated workers. The one-shot properties query returned to `NotRequested` before submission. Both clients rejected Undo after a checkpoint-preserving generation change because the history entry lacked the owner binding.
+- Scene edits capture each exact target once, including at the start of a live gesture. Only applied changes enter history. Rebinding checks the checkpoint, owner, placement, scalar contract, write permission and expected value. The running worker verifies the actual value before mutation. Pause still requires a sample from the acknowledged frame. No public API or wire change.
+- A follow-up probe caught frame-dependent availability after the binding fix. Only 398 of 13,930 polls were ready in three seconds while the game advanced. With the final change, all 17,346 polls in three seconds after the first valid sample were ready. Polls measure availability, not frame rate. Both mixed Play/Pause and continuously running replay produced `7 → 0 → 5 → 1 → 5 → 0 → 7` across CLI, plugin writes and a plugin gesture. The temporary host was corrected to load its automation dependency in worker processes, publish command files atomically and drain transport retirement. Only the existing integration scenario changed in the repository.
+- Windows x64 Debug input `7aa28f80074d1c628adfdf57013d2464fd3e2fdfdde111c0e7d59111121eeec3` against `6f069f3d0b2f463f1bedc33c240f00dc77e59e0a` completed with 102 passed checks, 28 matching retained results and zero failures. Another 36 checks were outside the affected dependency closure and one required macOS ARM64. Architecture evaluated 267 projects, with style and XML checks on 152 changed sources. Managed and native compiled API checks, 123 Editor Application cases, 138 Editor Scripting cases, 15 Reload integration cases, 13 Editor Interactive cases and Editor smoke, workflows and lifecycle passed. Existing analyzer warnings remain. No desktop automation, physical input, macOS or remote CI results were used.
+
+## Inspector presentation and scene property writes
+
+- Supersedes the conditional write policy recorded below. ShowIf and HideIf affect default presentation. Scene actions check write access independently. Custom controls can edit hidden writable fields. Edit uses serialized values and isolated predicates. Unresolved conditions show a diagnostic in the tooltip. A detached getter on an owner with assigned scene or asset references cannot reliably distinguish omitted references from null. Play and Pause use the live owner.
+- Removed generated property commands and their worker mutation path. Explicit handlers and inspector labels remain. Inspector controls, plugins and the CLI use scene actions. Samples no longer await conditions. Batch preparation precedes mutation, ordered setters share a transaction and a hidden field remains eligible for cancellation and history subject to identity, permission and value checks.
+- An initial plugin probe checked zero after a button had set the operand to six. The corrected comparison verified a hidden writable field in Pause. The first Play test observed an accepted value before refreshed visibility arrived and cleanup encountered a locked file. A separate probe confirmed the publication order. The existing integration case now waits for observed visibility before the second edit and cancellation. The temporary plugin also checked multi-field writes, permission rejection, custom sliders, canvas gestures, Undo/Redo and reload during an edit.
+- The first unified run rejected repeated writes to one local property before its second setter could fail. Restoring ordered writes and merging individual axes against the current value passed four targeted cases, including rollback with unchanged history. No assertions were relaxed. The revised isolated plugin probe also passed.
+- Input `3c87298d95303a364df3875598c55d9ccc93f620223fab85cddd5a3996852dcb`, base `6f069f3d0b2f463f1bedc33c240f00dc77e59e0a`. Windows x64 Debug validation of the complete diff against `6f069f3d0` completed successfully. All 130 required checks were satisfied, with 101 passes and 29 matching retained results. Another 36 checks fell outside the affected dependency closure and one required macOS ARM64. Architecture evaluated 267 projects and checked style and XML for 151 changed sources. Managed and native compiled API checks, 123 Editor Application cases, 138 Editor Scripting cases, 15 Reload integration cases and Editor smoke, workflow and lifecycle runs passed. The builds still report existing analyzer warnings. No physical pointer tests, screenshots, desktop automation, macOS or remote CI verification were performed.
+
+## Conditional fields in isolated scene inspection
+
+- Edit evaluates declared comparisons from serialized siblings and asks the existing authoring worker for computed predicates. Publication checks the exact owner, generation and state. Play and Pause use the live owner. Hidden fields cannot be written through scene actions or authoring commands. Failed detached evaluations grant no permission.
+- The first rapid edit canceled the latest query on an obsolete reply. Rebuilding waiting pages from the current state fixed it. A second sample on a computed field then failed before publication. Waiting inside the history operation retired the gesture. The Editor now admits the sample synchronously and waits for publication outside History before acknowledging it to the plugin.
+- The existing reload fixture covered visibility changes, Undo and a rejected hidden command. A temporary plugin exercised Edit, Play and Pause, enum equality, computed field dragging, Undo/Redo, canceled input and retirement during hot reload. The zero-value test initially selected the condition enum overload. Explicit `expectedValue: 0` verified numeric equality. No desktop automation or screenshot was used.
+- Windows x64 Debug input `66d9feb29cc3f1c914fecd59187daa06c835ce03ddd0814ae7361891c75c6a7c` against `6f069f3d0b2f463f1bedc33c240f00dc77e59e0a` completed with 117 passed checks, 13 matching retained results and zero failures. Of 37 inapplicable checks, 36 were outside the affected dependency closure and one requires macOS ARM64. Architecture and XML covered 148 changed sources. Both compiled API checks, 138 Editor Scripting cases, 15 Reload integration cases and Editor smoke, workflows and lifecycle passed.
+
+## Scene access for isolated Editor plugins
+
+- Project and plugin modules resolve `SceneQueries` and `SceneEdits` through `context.modules`. Bounded, asynchronous calls travel on authoring frames. The Editor resolves the exact target and its existing query, action or history owner. Scripts receive detached values and receipts. No live desktop module, observation or worker transport is exported. Await the result without blocking the module callback.
+- Implement `IElementPropertyEditor.Edit(InspectorContext)` to declare controls. A sample exposes typed reads and proposed writes, including multi-field buttons and canvas gestures. The Inspector keeps the original sample during a drag and the Editor checks permissions before publication. Detached fields with unevaluated conditional visibility stay read-only. Running Play retains its explicit write policy.
+- The first isolated edit exposed a blanket read-only declaration. The authoring manifest now supplies field metadata. The initial style gate found 52 violations, all corrected. The first full run exposed an outdated negative projection test and a prefab offered as a scene load target. The negative test now rejects the transport, observation and raw field types. The existing Play fixture still requires exactly one open target and separately checks the prefab identity and role.
+- Windows x64 Debug validation against `6f069f3d0b2f463f1bedc33c240f00dc77e59e0a`, input `ffaaf82b5a59f965817a57d8b3a9fbf4048321c8e59837fb43722ec29329688f`, completed with 101 passed checks, 29 matching retained results and no failures. Of 37 inapplicable entries, 36 were outside the affected dependency closure and one required macOS ARM64. Architecture and XML covered 144 changed sources. Both compiled API checks, 138 Editor Scripting cases, 15 Reload integration cases and Editor smoke, workflow and lifecycle runs passed or reconciled successfully.
+- A temporary isolated plugin queried scenes, objects, components, systems, types and assets in Edit and Play. It exercised atomic assignment, preview, cancellation, commit, Undo and Redo. The Inspector fixture covered integer slider cancellation, a two-field button, canvas input, mixed-permission rejection, mode changes and stale binding rejection after reload. These checks used the interaction and worker paths. Physical pointer interaction, macOS and remote CI were not verified.
+
+## Shared Scene inspection and live property editing
+
+- The Inspector, Animation and viewport picking use Scene property observations. One-shot reads share the same bounded sampling owner and release their interest on completion, cancellation or retirement. The Scene feature prepares selected assignments, verifies bindings and publishes history. Verified hierarchy changes feed the scene index and Hierarchy view. A generation or baseline discontinuity still needs a full snapshot. Structural changes can still scan the order and rebuild visible rows.
+- Running Play applies eligible `[SerializableProperty, PlayEditable]` writes in the isolated worker during a gesture. It keeps the last confirmed recovery point until finish, defers publication of a replacement world and rejects pause during that interval. The Editor publishes one change after confirmation. Paused preview keeps its existing clock and Transform rules. Property editors receive detached fields and an explicit Edit, Play or Pause mode. The worker checks each proposed write, including multi-field custom controls. The document editor retains its separate draft contract.
+- A temporary authoring plugin exercised a two-field button, a slider declaration, canvas hit, drag and cancel input, rejection of whole replacement and a mixed-permission batch, one history entry per completed gesture and Edit/Play/Pause mode labels. A script change during a held drag left the owner unchanged until release. After publication the retired binding was rejected. Additional scratch checks covered the 64-target limit, cancellation, timeout, successful empty pages and release. A separate FlappyBird copy read two properties without selecting their owner, then computed a third in Update. It observed 102, 304 and 12424 before release, restored 102 after cancel, then committed, undid and redid the change. Rename and reparent preserved 10,079 objects. Deleting the two-object subtree left 10,077 and Undo restored both the count and parent. No fixture or benchmark code was added to the sample.
+- Diagnostic runs found a recovery capture on intermediate edits and repeated Avalonia row construction while awaiting replacement samples. Capture now waits for the edit boundary. Starting a new read no longer withdraws the last published rows. The first integration run mixed direct protocol replay IDs with Editor-assigned IDs on one worker. The live gesture assertion now runs on the newly published worker. Replay checks remain intact.
+
+### Windows x64 Debug comparison
+
+Isolated copies of FlappyBird and FlappyBird with 10,000 additional empty root objects, seed 7 and a 60 FPS Editor limit. Staged probes timed Editor frames, Play clock advances and pending Game/Scene images. Each selected window lasted about 9 seconds with 536–541 samples per stream. 1% low uses the reciprocal mean of the slowest rounded-up 1% of intervals. Each cell is FPS / 1% low / worst ms / intervals above 50 ms. No selected interval exceeded 100 ms.
+
+| Sample | Editor | Play | Game 434 × 244 | Scene 434 × 643 |
+| --- | --- | --- | --- | --- |
+| FlappyBird, bad25b7cf | 59.91 / 53.77 / 19.15 / 0 | 60.02 / 54.03 / 18.56 / 0 | 60.02 / 52.55 / 19.50 / 0 | 60.02 / 51.38 / 20.21 / 0 |
+| FlappyBird, candidate | 60.02 / 54.16 / 18.60 / 0 | 60.02 / 54.82 / 18.52 / 0 | 60.02 / 52.36 / 19.45 / 0 | 60.02 / 49.23 / 21.26 / 0 |
+| Large, bad25b7cf | 59.85 / 45.03 / 39.39 / 0 | 59.74 / 37.40 / 46.80 / 0 | 59.63 / 29.72 / 51.75 / 1 | 59.52 / 27.38 / 59.08 / 2 |
+| Large, candidate | 59.99 / 54.02 / 19.02 / 0 | 59.99 / 51.87 / 20.90 / 0 | 59.99 / 47.56 / 23.25 / 0 | 59.99 / 45.94 / 23.29 / 0 |
+
+- For the large selected sample, Editor allocation was 221.63 → 213.47 MiB, latest collected heap less fragmentation 157.34 → 104.02 MiB, total GC pause 51.67 → 48.77 ms and largest between-sample pause delta 3.26 → 2.80 ms. Worker values were 277.82 → 274.60 MiB, 137.47 → 137.50 MiB, 52.84 → 49.01 ms and 4.83 → 5.34 ms. These are short process samples, not a retention study.
+- Paused 240-update gestures preserved the clock and restored the original value after cancel and Undo/Redo. First/repeat release to CLI acknowledgement changed from 199.94/49.97 to 179.71/48.96 ms for FlappyBird and 160.97/49.55 to 200.51/50.32 ms for Large. Large first drag Editor worst frame was 29.33 → 25.00 ms. The baseline Scene viewport resized during this drag, so its paused frame rate is excluded.
+- The new running two-field gesture sent 121 updates over 3.46 s. Editor, Play, Game and Scene measured 59.91/54.81, 60.20/54.05, 59.91/51.94 and 59.91/50.95 FPS/low. CLI observation of the first calculated value took 106.29 ms and release acknowledgement 82.34 ms. The separate cancellation run observed its first result at 255.96 ms and acknowledged cancellation in 60.29 ms. Both intervals stayed below 50 ms per frame in this run. An earlier trial had a 72.59 ms worker gap. Observation includes query cadence and scheduling. The baseline did not support this running operation.
+- Results exclude concurrent builds and multi-editor runs. CLI and protocol probes do not measure physical pointer latency, monitor presentation or low-end hardware. Escape and capture loss were reviewed at the input handlers and cancellation was exercised through their shared protocol. No computer use, macOS run, long-duration soak or exhaustive expansion-state benchmark was performed. P2 work remains deferred.
+- Unified validation against `origin/master` at `6f069f3d0` exited successfully with 87 passed checks, 40 matching successful results reused and 38 outside the closure. Source architecture evaluated 267 projects and checked style and XML for 119 changed sources. Managed and native compiled API, scripting integration (15 required cases), smoke, workflows and lifecycle are covered. The default parallel Windows Editor build had zero warnings and errors. No remote CI results are claimed.
+
+## Play admission, asset export and parallel builds
+
+- The default parallel Editor Journey build reproduced CS2012 on Inno.Extensibility.Catalogs.dll. The fixture disabled Directory.Build.targets, so an SDK transitive edge lacked the bootstrap owner carried by the Jobs edge. Two Csc tasks started 27 ms apart against the same output. The fixture now declares its existing test support role and inherits the repository's reference propagation. A fresh output root with the same build command took 13.66 s, with one Catalogs compiler invocation, no warnings and no errors. No serialization switch, build retry or extra output directory was added to the build.
+- Earlier Editor traces showed the frame thread waiting for AssetLoader.RefreshRegistries while a Jobs export copied files. Unchanged registry versions can now be checked without taking the loader gate. The export captures validated catalog bytes and pins the corresponding artifact bundles under the gate. File projection runs outside it. Generation and serialization leases remain live through completion or cancellation. The pack producer rejects superseded asset revisions.
+- Async export consumes delivered watcher events at admission. Explicit idle waits and cache maintenance keep their own contracts. A published compilation feeds IDE generation through Jobs while the owner continues pumping frames. Tests can discover the published types during projection. Failed compilations still use owner-thread discovery. Document retirement keeps the slot until the old worker has exited. Queued previews recheck generation admission before creating a session. Synchronous test scopes still wait for preparation.
+
+### Windows x64 Debug measurements
+
+Compared 72a8b8f24 with the final validation build using separate instrumented copies of the Editor, the same FlappyBird project with 10,000 additional empty roots, seed 7, 434 px Game and Scene views, and a 60 Hz Editor cap. The interval starts at the attached CLI Enter request, after initial project compilation, and ends when the CLI observes at least 120 simulation frames. A viewport frame denotes an acquired worker image. The 1% low uses the mean of the slowest 1% of frame intervals. Each column is one run.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| First worker clock advance | 9.85 s | 9.51 s |
+| First Game image | 11.60 s | 11.30 s |
+| CLI observation of 120 frames | 13.83 s | 13.52 s |
+| Editor FPS during entry | 54.22 | 58.64 |
+| Editor 1% low during entry | 5.53 | 18.54 |
+| Longest Editor interval | 631.59 ms | 110.62 ms |
+| Editor intervals above 50 ms | 7 | 5 |
+| Editor intervals above 100 ms | 4 | 1 |
+
+The longest final interval was near first presentation and included 39.27 ms of GC pause time. In the separate 9 s selected-object interval, Editor FPS and 1% low went from 59.92 / 54.21 to 60.01 / 54.11, simulation from 60.03 / 53.08 to 60.01 / 50.93, Game from 60.03 / 49.25 to 60.01 / 47.60 and Scene from 59.92 / 48.65 to 60.01 / 47.02. Neither run had a selected interval above 50 ms. These short samples support improved responsiveness during entry only. Two commits, cancel, undo and redo restored the original position without advancing paused frame 1,312.
+
+### Final verification
+
+The validation plan against origin/master passed 99 checks and reused 28 matching results. Another 38 were outside the selected closure. Source architecture checked all 267 project owners and style and XML for 77 changed sources. Managed and native compiled API checks, process isolation, reload, both CLI preview flows, smoke, workflows and lifecycle passed. The original Editor Journey integration test ran successfully with default parallelism. The builds still emit existing analyzer warnings outside the changed files.
+
+Earlier runs exposed formatting issues, a preview admission race, a gap between type publication and test discovery, and a cold compiler reaching its 15 s test deadline before the worker recovery scenario began. The existing setup now checks actual compiler milestones with a 15 s stall limit and a 60 s overall bound. Recovery and exit assertions are unchanged. No new test cases, production instrumentation, UI automation through computer use, physical mouse trials, macOS runs or remote CI verification were included.
+
+## Virtualized Hierarchy, recovery and independent frame rates
+
+Companion change [Rendering2D #10](https://github.com/Wolfiora/InnoPlugin.Rendering2D/pull/10) uses the public scene behavior index. Merge this engine PR first.
+
+- The Hierarchy retains a compact tree of data and realizes only visible ListBox rows. Expansion, indentation, selection, keyboard navigation, drag targets and rename use the current bound item. Recycled rows release transient drag state.
+- GameScene exposes its existing read-only typed behavior snapshot. Rendering2D uses it for world canvases, camera, light and shadow gizmos. The scene owns query invalidation.
+- Mixed scenes can reuse certified object rows in a recovery capture. A changed identity map, structure, object or Transform invalidates reuse. Rows with additional behaviors or prefabs still use their converters. Capture stays on the session thread. The snapshot never gives a background task access to live objects.
+- Editor / Rendering / Maximum Frame Rate limits the Editor (60 by default, 0 removes the software limit). Project / Player / Time sets the game target and fixed simulation frequency for the next Play session and Player build. Both default to 60. Explicit fixed-step overrides are retained. Scheduled frames yield to input and use absolute deadlines. Manual steps advance by the fixed interval.
+- No new benchmark suite or production instrumentation. The existing runtime settings test exercises time progression with independent rates.
+
+### Measurements on Windows x64
+
+The isolated FlappyBird copy creates 10,000 additional empty roots on top of the normal running game. These are not 10,000 independently animated behaviors. The Game and Scene viewports each have a width of 434 px. Attached CLI commands select Red bird, pause, submit 240 samples per gesture, commit twice, cancel, undo and redo. The frame count stayed at 1,307 while paused and the original position was restored. Editor logs contained no warnings or errors.
+
+The following figures compare the pre-change `finalL` probe on this branch with the final pair, using timestamp probes without stack sampling. Baseline and final selected intervals were 8.01 s and 9.00 s respectively. Low FPS is 1,000 divided by the mean of the slowest 1% of intervals in ms. Viewport data measures new worker images acquired by the Editor, not monitor scan-out.
+
+| Selected object | FPS | 1% low | Longest interval (ms) | Over 50 ms |
+|---|---:|---:|---:|---:|
+| Editor | 60.02 → 59.99 | 48.99 → 53.73 | 22.29 → 18.77 | 0 → 0 |
+| Play worker | 42.43 → 59.99 | 15.08 → 53.32 | 83.08 → 19.16 | 3 → 0 |
+| Game | 42.43 → 59.99 | 14.84 → 49.57 | 84.22 → 21.38 | 3 → 0 |
+| Scene | 42.43 → 59.99 | 14.79 → 47.15 | 84.83 → 23.39 | 3 → 0 |
+
+The longest Editor interval during the first drag fell from 4,582.02 ms to 21.54 ms. The largest GC pause delta in those intervals went from about 4,576 ms to 2.22 ms. The first CLI commit acknowledgement took 163.05 ms, the second 49.15 ms. These are asynchronous round trips. The editor did not stop drawing while awaiting acknowledgement. The final first-drag Game rate was 55.79 FPS with a 28.89 FPS low. The longest Editor interval during Play startup was still 618 ms. A separate loaded run at 120 target / 50 fixed delivered 87.63 game updates per second and advanced exactly ten requested manual frames.
+
+In separate EventPipe traces (`gcOpen-e` and `scaled/trace3-e`) from entry to the first observation of frame 120, estimated Editor allocations fell from 6,782.6 to 475.1 MiB and the last sampled managed heap from 4,751.8 to 88.3 MiB. GC suspension time totaled 20,157 vs 435 ms, with maximum pauses of 5,672 and 114 ms. The original long Gen 2 pauses reported InducedLowMemory. The new run also had background build activity. Final selected private memory was 508–521 MiB for the Editor and 400–418 MiB for the Play worker. Short local measurements describe this workload only.
+
+### Validation
+
+Windows x64 Debug, .NET SDK 10.0.402. The repository plan against origin/master selected 123 required checks. The final run passed 81 and reused 42 with matching input identities. The 38 entries marked NotApplicable are separate. The source architecture check covered 67 changed files for style and XML. Runtime, Editor scripting, reload, compiled API, native tests, Editor smoke, workflows and lifecycle all passed.
+
+Early runs were superseded by source changes and four formatting fixes. Two tool tests initially found the Windows Python alias and the Editor Journey fixture's parallel SDK build twice hit CS2012 on its temporary Inno.Extensibility.Catalogs.dll. Both Python cases passed with Python 3.12.14 on the validation process PATH. The fixture passed with BuildInParallel=false in the verification environment. No default development build setting or assertion changed. This does not resolve the intermittent fixture build race in the default environment. No computer use, screenshots, physical mouse, remote CI, macOS runtime or other operating systems were used for this measurement.
+
+Local evidence under `artifacts/live-release` includes `scaled/final10k`, `scaled/rate1`, `scaleplan5`, `scalechecks5`, `scalechecks6` and `scalechecks7`. The source base for this revision is `d44e9596c` with companion Rendering2D `7b877ca`. Temporary probes, trace processing and benchmark assets remain outside the tracked source.
+
+## Paused Inspector commits and recovery
+
+Windows x64 Debug with SDK 10.0.402. The comparison uses the prior PR head `4b348ab91` and the revised working tree. The master base is `6f069f3d0`. Local logs are under `artifacts/live-release`. The workspace uses disposable copies of Samples FlappyBird `7b49e22`, seed 7, with Red bird selected. The second project creates 10,000 additional empty root objects at startup. It does not simulate 10,000 moving sprites.
+
+Temporary binary probes counted Editor updates, Play clock advances, Windows Game and Scene deliveries, plus selected method boundaries. Both viewport widths were 434 pixels. Each run measured eight seconds of Play before pausing. Each gesture sent 240 property replacements at a target of 60 per second through the attached Editor CLI. Each sample awaited its response. No pointer automation or screen capture was used. Release intervals include complete Editor intervals from 15 ms before the commit request until 140 ms after acknowledgement. Acknowledgement includes the history write. A readback query checked the resulting value. The 1% low uses the reciprocal of the mean of the slowest 1% of complete intervals rounded up. Delivery rates do not measure monitor scanout.
+
+### Editor timing
+
+| Project and run | First drag peak (ms) | First release peak (ms) | First ack / readback (ms) | Repeat drag FPS / 1% low | Repeat release peak (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FlappyBird control | 98.07 | 65.20 | 162.36 / 171.23 | 59.99 / 54.29 | 18.36 |
+| FlappyBird revised | 21.96 | 21.57 | 165.86 / 176.32 | 59.99 / 53.92 | 18.20 |
+| 10k control | 116.28 | 69.19 | 168.54 / 178.99 | 60.03 / 52.76 | 17.10 |
+| 10k revised | 4582.02 | 21.83 | 182.80 / 190.17 | 60.03 / 54.91 | 18.08 |
+| 10k revised repeat | 24.65 | 22.54 | 183.34 / 190.57 | 59.99 / 54.35 | 17.80 |
+
+The controls (`controlS`, `controlL`) repeat the baseline with GC timing enabled. The initial baseline runs (`small0`, `large1`) had first-release peaks of 129.79 and 108.26 ms with 101.49 and 85.73 ms in history encoding. Background load varied. The paired measurements use the later controls to avoid overstating the gain. In `finalS` and `finalL`, owner-thread completion took 6.14 and 8.85 ms, down from 61.02 and 66.17 ms. The detached encoding still took 57.15 and 74.08 ms on Jobs. First preview submission took 6.77 and 6.75 ms, down from 82.07 and 98.00 ms. Total acknowledgement time did not improve in the paired runs.
+
+### FPS / 1% low
+
+| Run | Editor during Play | Play clock | Game during Play | Scene during Play | Game during repeat drag | Scene during repeat drag |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FlappyBird control | 60.08 / 54.42 | 60.08 / 54.16 | 59.96 / 50.98 | 59.96 / 50.41 | 55.99 / 28.97 | 55.99 / 28.60 |
+| FlappyBird revised | 59.96 / 54.21 | 60.08 / 54.78 | 59.96 / 51.54 | 59.96 / 52.81 | 57.80 / 28.71 | 57.80 / 28.66 |
+| 10k control | 60.01 / 54.15 | 42.92 / 15.79 | 42.79 / 15.32 | 42.92 / 15.51 | 29.90 / 25.62 | 29.66 / 25.73 |
+| 10k revised | 60.02 / 48.99 | 42.43 / 15.08 | 42.43 / 14.84 | 42.43 / 14.79 | 29.77 / 27.56 | 29.77 / 26.73 |
+| 10k revised repeat | 60.06 / 54.80 | 43.08 / 15.03 | 43.08 / 14.63 | 43.08 / 14.32 | 29.76 / 25.31 | 29.76 / 25.63 |
+
+The large run recorded three Play intervals over 50 ms in each build. In `finalL`, a 4,582.02 ms first-drag interval included 4,576.19 ms of additional CLR GC pause time and a generation 2 collection. First-drag Editor FPS / low fell to 28.98 / 0.65. A separate 1,713.13 ms interval before that drag contained only 41.72 ms of GC pause. An earlier run also stalled for 4,415.54 ms in a repeat gesture. The allocation source and the other gap remain unconfirmed. The hierarchy keeps one expanded tree item per object. This is a candidate for a separate memory investigation. An independent repeat (`repeatL`) of the same binary had no long drag intervals and kept the clock at frame 2112. All final repeat gestures and first releases had no Editor intervals above 50 ms. Pausing itself took a long frame in both controls and both revised runs.
+
+Two commits, cancellation, Undo, Redo and two more Undo operations restored the exact initial value. The paused frame numbers in `finalS` and `finalL` remained 758 and 2471. No warnings were returned by the Editor log queries. Direct Avalonia pointer gestures and physical display latency were not tested. No benchmark project, telemetry or timing thresholds were added to the repository.
+
+### Validation
+
+The earlier default-environment reload failure below occurred in initial compilation. The test now watches monotonic compiler progress during initial setup with a 15-second inactivity deadline and a 60-second total limit. The two process-replacement checks retain their original limits and assertions. The isolated default-runtime run took 23.43 seconds. Three subsequent validation runs took 14.74, 15.60 and 15.81 seconds for the same case. No .NET processor count or tiered compilation overrides were used.
+
+The initial architecture check flagged member order, operator layout and static ownership. An explicit binding step in the full hierarchy exchange prepares both edit contracts. The next managed and native restores rejected YamlDotNet 16.3.0 with NU1903. The documentation tool and its cache identity now use 18.1.2. No warning was disabled. Integration tests exposed an absent property array on placement, animation and element receipts. The portable history check now handles absent properties. Validation also exposed two static-only probe fixtures and an unavailable Python launcher. Both tests now check the process of one shared fixture implementation. Python 3.12 was added to the verification process path. The seven affected cases passed in the focused run.
+
+`validate plan --base origin/master` selected 73 required checks. `checks5` passed architecture with 37 changed C# sources checked for style and XML. One nested Editor Journey build failed with CS2012 on the temporary Inno.Extensibility.Catalogs output. The same plan completed in `checks6` with 53 checks passed and 20 reused by input identity. The verifier reconciled 360 executed and 952 reused required cases across 23 test projects. The Editor Journey protocol, native build, compiled API checks and Editor product workflows are covered. CS1591, xUnit1031 and xUnit2020 warnings were observed. Remote CI and other operating systems were not run.
+
+## Live Inspector fields and paused editing
+
+Windows x64 Debug, .NET SDK 10.0.402. A disposable copy of the FlappyBird project from Samples `7b49e22` used seed 7 with Red bird selected on the title screen. Temporary binary probes counted EditorHost frame starts, Play clock advances, Windows viewport deliveries, Inspector refreshes and field construction. No probe, test project copy or timing threshold ships. Each playback window was 18 seconds with the first two seconds excluded. FPS counts events over the window. The 1% low is 1000 divided by the mean of the slowest 1% of complete adjacent intervals in milliseconds, rounding the sample count up.
+
+| Build and Game output | Stream | FPS | 1% low | Longest interval (ms) | Over 50 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `6f069f3d0`, 815 × 458 | Editor | 24.24 | 4.48 | 262.61 | 99 |
+| Same | Play | 59.28 | 24.81 | 145.88 | 1 |
+| Same | Game | 18.43 | 2.70 | 459.07 | 85 |
+| `2521f211e`, 815 × 458 | Editor | 59.96 | 55.01 | 19.03 | 0 |
+| Same | Play | 60.02 | 52.26 | 26.09 | 0 |
+| Same | Game | 59.90 | 28.81 | 47.26 | 0 |
+| Final, 869 × 488 | Editor | 59.95 | 52.90 | 19.33 | 0 |
+| Same | Play | 60.02 | 54.09 | 18.55 | 0 |
+| Same | Game | 59.95 | 44.53 | 23.69 | 0 |
+
+The baseline recorded 99 complete Inspector refreshes. 98 of its 99 long Editor intervals included a refresh. Both revised playback windows recorded zero full refreshes. Field probes recorded three axes for each of Position, Rotation and Scale and two for Size and Pivot. A layout change between runs accounts for the wider final viewport. Background validation also varied. Use the same-size pair for direct comparisons.
+
+The Editor CLI exercised the shared gesture path with 360 property replacements per drag. The original paused UI only submitted on release. Replaying that submission policy produced no intermediate Game deliveries and took 1113.2 ms through query readback. In the final split layout, the two full six-second drags each delivered 358 Game and 358 Scene frames. Editor / Game / Scene FPS were 60.01 / 59.67 / 59.67 and 60.01 / 59.68 / 59.68. Their respective 1% lows were 55.19 / 34.77 / 39.15 and 53.56 / 32.82 / 38.69. No interval exceeded 50 ms during either drag. Earlier single-Scene and split runs each had an isolated gap between Editor updates (201.54 and 222.05 ms) without a full Inspector refresh. The cause remains unconfirmed.
+
+The first final release took 183.96 ms to acknowledge and 193.58 ms through readback, with an 85.65 ms Editor interval. Repeat release took 47.71 ms and 68.74 ms respectively, with a 17.45 ms maximum. The Game-only repeat took 47.38 ms and 67.43 ms. Cancellation preserved the original value. Each Undo, Redo and Undo sequence restored the expected values without rebuilding the visible rows. Play remained at frame 419 through both split gestures. The later single step advanced frame 1561 to 1562 and stayed paused. These results cover the action path and viewport delivery. Physical mouse input, display scanout, other operating systems and low-end hardware were not measured.
+
+Build `validate plan --base origin/master` and `validate run` covered the full source difference against `6f069f3d0`. The first revision passed all 50 applicable checks. After the history refresh change the final run passed 45 checks, reused four by input identity and failed one. Architecture, managed and native builds, compiled API checks and Editor product checks passed. The build emitted NU1903, xUnit1031 and xUnit2020 warnings.
+
+Of 706 required cases, 646 passed in the final run and 59 were reused. `ReloadScriptsReplacesTheProcessAndReusesArtifacts` hit the existing 15-second initial compilation deadline before the first reload. The first failure reported “Staging authoring worker” in `checks5/managed-trx/isolated-4792f37243bf4b0c8a6d7305ece8544f.trx` under the local live-inspector artifacts. Normal priority and removal of concurrent validation did not resolve it. The same assembly and unmodified test passed separately with `DOTNET_PROCESSOR_COUNT=4` and `DOTNET_TieredPGO=0` scoped to that invocation. This establishes the reload behavior under those conditions only. The default run remains failed and the specific source of the startup delay is unresolved. No timeout or shipping runtime settings changed.
+
 ## Live Play scheduling
 
 Compared three sequential Windows x64 Release runs using SDK 10.0.402. Each cell reads **old headless → old with the Windows Editor timer request → revised**. The first two use the logic of `93c998341`. The middle control requests the same 1 ms process timing as the shipped Windows Editor worker. The revised benchmark worker uses the production timing class. All three are isolated simulation runs without graphics, Avalonia, display timing or physical devices. The old headless low does not measure the old desktop product.

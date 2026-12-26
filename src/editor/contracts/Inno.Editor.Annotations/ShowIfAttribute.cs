@@ -6,6 +6,15 @@ namespace Inno.Editor.Annotations;
 /// <summary>
 /// Shows the annotated Inspector property only when a sibling member satisfies a condition.
 /// </summary>
+/// <remarks>
+/// This affects the default Inspector only. It does not grant or deny writes.
+/// Name the argument when comparing against zero to select the equality overload.
+/// </remarks>
+/// <example>
+/// <code>
+/// [ShowIf(nameof(count), expectedValue: 0)]
+/// </code>
+/// </example>
 [Conditional("INNO_EDITOR")]
 public sealed class ShowIfAttribute : InspectorPresentationAttribute
 {

@@ -27,6 +27,9 @@
       Include="../../../foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj"
       PrivateAssets="compile" />
     <ProjectReference
+      Include="../../../foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj"
+      PrivateAssets="compile" />
+    <ProjectReference
       Include="../../../foundation/scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj"
       PrivateAssets="compile" />
     <ProjectReference

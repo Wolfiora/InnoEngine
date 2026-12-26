@@ -759,9 +759,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ScriptExecutionSceneEdit request,
         CancellationToken cancellationToken
     ) {
-        byte[] bytes = request.Encode();
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes.Length, ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT);
-        _ = ScriptExecutionSceneEdit.Decode(bytes);
+        byte[] bytes = await JobResourceManager.instance.RunAsync(() =>
+        {
+            byte[] payload = request.Encode();
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(payload.Length, ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT);
+            _ = ScriptExecutionSceneEdit.Decode(payload);
+            return payload;
+        }).ConfigureAwait(false);
         (ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged) = await ReadReceiptAsync(
             request,
             bytes,

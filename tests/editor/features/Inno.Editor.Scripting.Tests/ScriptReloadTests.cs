@@ -239,6 +239,43 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void IsolatedModuleCanQueryAndEditThePresentedSceneThroughSharedHistory()
+    {
+        m_fixture.Write("Rename.editor.cs", """
+            using System.Linq;
+            using System.Threading.Tasks;
+            using InnoEditor.Interactions;
+            using InnoEditor.Scene;
+
+            [EditorModule("test.rename")]
+            public sealed class Rename : EditorModule
+            {
+                protected override void OnStart(EditorContext context)
+                    => _ = RenameAsync(context.modules.Get<SceneQueries>(), context.modules.Get<SceneEdits>());
+
+                private async Task RenameAsync(SceneQueries queries, SceneEdits edits)
+                {
+                    var scene = (await queries.GetScenesAsync()).Single();
+                    var item = (await queries.GetObjectsAsync(scene.reference)).Single();
+                    await edits.RenameAsync(item.reference, "From module");
+                }
+            }
+            """);
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
+        GameObject owner = m_fixture.editorSession.scenes.LoadNewSceneAdditive().CreateObject("Before");
+        IScriptCompilationTicket ticket = runtime.context.modules.Get<IEditorScriptCompilation>().RequestCompilation();
+        PumpEditorUntil(m_fixture, runtime, () => ticket.isCompleted, () => ticket.status, timeoutMilliseconds: 60_000);
+        Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        PumpEditorUntil(m_fixture, runtime, () => owner.name == "From module", () => owner.name);
+        Assert.True(runtime.context.history.Undo().succeeded);
+        Assert.Equal("Before", owner.name);
+        RetireAuthoring(runtime);
+    }
+
+    [Fact]
     public async Task ScriptActivationPreservesLoadedSceneSourceAndContent()
     {
         m_fixture.Write("Draft.cs", "internal sealed class Draft { }");
@@ -310,17 +347,27 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         string token = ReferenceToken(owner);
         string asset = queries.GetAssets().Single(item => item.path.EndsWith("Note.txt", StringComparison.Ordinal)).reference;
         int baseline = actions.GetHistory().undoCount;
+        await CheckConditionsAsync(false);
+        Assign("detail", "5");
+        Assert.Equal("5", queries.GetProperties(target).Single(row => row.inspection.name == "detail").json);
+        Assert.True(actions.history.Undo().succeeded);
         using (var gesture = new EditorEditGesture(actions, "Edit script fields"))
         {
             Assign("retained", "19", gesture);
             Assign("retained", "23", gesture);
+            await CheckConditionsAsync(true);
             Assign("note", JsonSerializer.Serialize(asset), gesture);
             Assign("reference", token, gesture);
             gesture.Commit();
         }
         Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
         Assert.Equal("23", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+        ScenePropertySnapshot uncertain = queries.GetProperties(target).Single(row => row.inspection.name == "summary");
+        Assert.True(uncertain.inspection.isVisible);
+        Assert.True(uncertain.canWrite);
+        Assert.Contains("references", uncertain.inspection.tooltip);
         Assert.True(actions.history.Undo().succeeded);
+        await CheckConditionsAsync(false);
         Assert.Equal("null", ReferenceValue(target));
         Assert.Equal("7", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
         Assert.True(actions.history.Redo().succeeded);
@@ -330,26 +377,12 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         Assert.True(runtime.context.history.Undo().succeeded);
         Assert.Equal(token, ReferenceValue(target));
         byte[] defaults = component.CaptureSerializedState();
-        EditorQueryResult query = actions.CaptureQuery(new EditorQueryRequest("authoring/commands", [target]));
-        Assert.True(query.value is IReadOnlyList<AuthoringCommandSnapshot>, query.message);
-        AuthoringCommandSnapshot command = Assert.Single(
-            (IReadOnlyList<AuthoringCommandSnapshot>)query.value!,
-            item => item.id == "property/retained"
-        );
-        var invocation = new AuthoringInvocation
-        {
-            id = command.id,
-            generation = command.generation,
-            revision = command.revision,
-            input = "41"
-        };
-        EditorActionRequest request = actions.CreateRequest("authoring/invoke", invocation, [target]);
-        EditorActionResult stale = actions.Execute(request);
-        Assert.True(stale.accepted, stale.message);
+        ScenePropertySnapshot retained = queries.GetProperties(target).Single(row => row.inspection.name == "retained");
+        ScenePropertyAssignment replacement = runtime.context.modules.Get<SceneEdits>().Assign(retained, 41);
+        EditorActionRequest request = actions.CreateRequest(SceneActionIDs.SET_PROPERTY, replacement, [target]);
         Assign("retained", "29");
         int undoCountAfterAssignment = actions.GetHistory().undoCount;
-        PumpEditorUntil(m_fixture, runtime, () => stale.completion!.IsCompleted, () => stale.message);
-        EditorActionResult conflict = ReadCompletion(stale);
+        EditorActionResult conflict = actions.Execute(request);
         Assert.Equal(EditorActionStatus.Conflict, conflict.status);
         Assert.NotNull(conflict.diagnostic);
         Assert.Equal(undoCountAfterAssignment, actions.GetHistory().undoCount);
@@ -359,18 +392,13 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         int undoCountBeforeCommand = actions.GetHistory().undoCount;
         using (var cancellation = new CancellationTokenSource())
         {
-            EditorActionResult canceled = actions.Execute(request, cancellation.Token);
-            Assert.True(canceled.accepted, canceled.message);
             cancellation.Cancel();
-            PumpEditorUntil(m_fixture, runtime, () => canceled.completion!.IsCompleted, () => canceled.message);
-            Assert.Equal(EditorActionStatus.Canceled, ReadCompletion(canceled).status);
+            EditorActionResult canceled = actions.Execute(request, cancellation.Token);
+            Assert.Equal(EditorActionStatus.Canceled, canceled.status);
             Assert.Equal(undoCountBeforeCommand, actions.GetHistory().undoCount);
         }
 
-        EditorActionResult result = actions.Execute(request);
-        Assert.True(result.accepted, result.message);
-        PumpEditorUntil(m_fixture, runtime, () => result.completion!.IsCompleted, () => result.message);
-        EditorActionResult completed = ReadCompletion(result);
+        EditorActionResult completed = actions.Execute(request);
         Assert.True(completed.succeeded, completed.message);
         Assert.Equal(undoCountBeforeCommand + 1, actions.GetHistory().undoCount);
         byte[] edited = component.CaptureSerializedState();
@@ -461,6 +489,19 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             return JsonSerializer.Serialize($"scene/{identity.domainID.value}/{identity.runtimeID}/{value.identity.persistentID:D}");
         }
 
+        async Task CheckConditionsAsync(bool expanded)
+        {
+            Task<IReadOnlyList<ScenePropertySnapshot>> read = queries.ReadPropertiesAsync(target);
+            PumpEditorUntil(m_fixture, runtime, () => read.IsCompleted, () => "Evaluating field visibility");
+            IReadOnlyList<ScenePropertySnapshot> fields = await read;
+            ScenePropertySnapshot detail = fields.Single(field => field.inspection.name == "detail");
+            ScenePropertySnapshot summary = fields.Single(field => field.inspection.name == "summary");
+            Assert.Equal(expanded, detail.inspection.isVisible);
+            Assert.True(detail.canWrite);
+            Assert.Equal(!expanded, summary.inspection.isVisible);
+            Assert.True(summary.canWrite);
+        }
+
         string? ReferenceValue(EditorObjectReference reference)
             => queries.GetProperties(reference).Single(row => row.inspection.name == "reference").json;
 
@@ -481,9 +522,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             Assert.True(applied.succeeded, applied.message);
         }
 
-        AuthoringElement Inspect() => session.PrepareElementAsync(session.manifest!.revision, element, []).GetAwaiter().GetResult();
-
-        EditorActionResult ReadCompletion(EditorActionResult pending) => pending.completion!.GetAwaiter().GetResult();
+        AuthoringElement Inspect() => session.PrepareElementAsync(session.manifest!.revision, element).GetAwaiter().GetResult();
 
         void Compile()
         {
@@ -495,6 +534,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
 
         void WriteBehavior(string extra)
             => m_fixture.Write("ReloadableBehavior.cs", $$"""
+                using InnoEditor.Annotations;
                 using InnoEngine.Assets;
                 using InnoEngine.Reflection;
                 using InnoEngine.Scene;
@@ -505,6 +545,14 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 {
                     [SerializableProperty]
                     public int retained { get; set; } = 7;
+
+                    [SerializableProperty, ShowIf(nameof(retained), 23)]
+                    public int detail { get; set; }
+
+                    [SerializableProperty, HideIf(nameof(expanded))]
+                    public int summary { get; set; }
+
+                    private bool expanded => retained > 10;
 
                     [SerializableProperty]
                     public GameObject? reference { get; set; }
@@ -550,7 +598,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         var sceneReload = new SceneReloadService(session.scenes, fixture.host.serialization, fixture.assets);
         using IDisposable registration = reloads.Register(new TestSceneReloadParticipant(sceneReload));
         GameScene scene = session.scenes.LoadNewScene("Plugin Availability");
-        AvailabilitySceneState state = CreateAvailabilitySceneState(reload.authoring, scene);
+        AvailabilitySceneState state = CreateAvailabilitySceneState(reload.authoring, fixture.host.serialization, scene);
         string installedPlugin = Path.Combine(fixture.projectRoot, "Plugins", "unavailability.iplugin");
         string detachedPlugin = Path.Combine(fixture.projectRoot, "UnavailabilityPlugin.detached");
         if (updateInPlace)
@@ -646,7 +694,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         {
             var element = new AuthoringElement(fact.id, fact.defaults, new Dictionary<string, string>());
             long revision = reload.authoring.manifest!.revision;
-            return reload.authoring.PrepareElementAsync(revision, element, []).GetAwaiter().GetResult().values["value"];
+            return reload.authoring.PrepareElementAsync(revision, element).GetAwaiter().GetResult().values["value"];
         }
 
         void WriteSetting(int value)
@@ -851,18 +899,18 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         try
         {
             EditorAutomationTarget[] targets = [EditorAutomationTarget.Capture(target, server.session.sessionID)];
-            JsonElement commands = Send(new { operation = "query", query = "authoring/commands", targets });
-            JsonElement command = commands.GetProperty("data").EnumerateArray().Single(item => (
-                item.GetProperty("id").GetString() == "property/retained"
+            JsonElement fields = Send(new { operation = "query", query = "scene/properties", targets });
+            JsonElement retained = fields.GetProperty("data").EnumerateArray().Single(item => (
+                item.GetProperty("inspection").GetProperty("name").GetString() == "retained"
             ));
-            var arguments = new AuthoringInvocation
+            var arguments = new ScenePropertyAssignment
             {
-                id = "property/retained",
-                generation = command.GetProperty("generation").GetInt64(),
-                revision = command.GetProperty("revision").GetInt64(),
-                input = "52"
+                property = "retained",
+                valueContract = retained.GetProperty("contracts")[0].GetProperty("contract").GetString()!,
+                expectedJson = retained.GetProperty("json").GetString(),
+                json = "52"
             };
-            Send(new { operation = "execute", action = "authoring/invoke", targets, arguments });
+            Send(new { operation = "execute", action = SceneActionIDs.SET_PROPERTY, targets, arguments });
             SceneQueries queries = runtime.context.modules.Get<SceneQueries>();
             Assert.Equal("52", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
             Send(new { operation = "execute", action = "editor/undo" });
@@ -960,7 +1008,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 component.CaptureSerializedState(),
                 new Dictionary<string, string>()
             );
-            AuthoringElement read = session.PrepareElementAsync(session.manifest!.revision, element, []).GetAwaiter().GetResult();
+            AuthoringElement read = session.PrepareElementAsync(session.manifest!.revision, element).GetAwaiter().GetResult();
             Assert.Equal(expected, read.values["retained"]);
             Assert.Equal(element.properties, read.properties);
         }
@@ -990,27 +1038,23 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static AvailabilitySceneState CreateAvailabilitySceneState(
         ScriptAuthoringSession session,
+        SerializationRegistry serialization,
         GameScene scene
     ) {
         GameObject pluginOwner = scene.CreateObject("Plugin Owner");
         GameObject scriptOwner = scene.CreateObject("Script Owner");
-        Guid plugin = Attach(pluginOwner, "UnavailabilityPlugin.PluginBehavior", "47");
-        Guid script = Attach(scriptOwner, "DependentBehavior", "73");
+        Guid plugin = Attach(pluginOwner, "UnavailabilityPlugin.PluginBehavior", 47);
+        Guid script = Attach(scriptOwner, "DependentBehavior", 73);
         return new AvailabilitySceneState(pluginOwner, scriptOwner, plugin, script);
 
         Guid Attach(
             GameObject owner,
             string name,
-            string value
+            int value
         ) {
             AuthoringType declaration = session.manifest!.types.Single(type => type.name == name);
-            var element = new AuthoringElement(declaration.id, declaration.defaults, new Dictionary<string, string>());
-            AuthoringElement edited = session.PrepareElementAsync(
-                session.manifest.revision,
-                element,
-                [new AuthoringEdit("retained", value)]
-            ).GetAwaiter().GetResult();
-            return scene.AttachSerializedComponent(owner, new TypeRef(declaration.id), name, edited.properties).identity.persistentID;
+            byte[] state = serialization.EncodeDetachedProperty("retained", typeof(int), value);
+            return scene.AttachSerializedComponent(owner, new TypeRef(declaration.id), name, state).identity.persistentID;
         }
     }
 

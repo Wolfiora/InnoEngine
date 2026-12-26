@@ -107,7 +107,78 @@ public sealed record AuthoringType(
     string? settingID,
     string[]? editorSections = null,
     bool allowPluginContributions = false
+) {
+    /// <summary>
+    /// Gets whether this declaration provides a detached property editor.
+    /// </summary>
+    public bool hasPropertyEditor { get; init; }
+
+    /// <summary>
+    /// Gets detached inspection constraints for supported scene properties.
+    /// </summary>
+    public IReadOnlyDictionary<string, AuthoringField> fields { get; init; } = new Dictionary<string, AuthoringField>();
+}
+
+/// <summary>
+/// Describes one declared sibling comparison without retaining a script type.
+/// </summary>
+/// <param name="member">
+/// Sibling name in the declaration.
+/// </param>
+/// <param name="comparison">
+/// Inspector comparison name.
+/// </param>
+/// <param name="expected">
+/// Invariant scalar operand or null.
+/// </param>
+/// <param name="hide">
+/// Whether a match hides the field.
+/// </param>
+/// <param name="numericEnum">
+/// Whether the serialized sibling uses the signed enum representation.
+/// </param>
+public sealed record AuthoringCondition(
+    string member,
+    string comparison,
+    string? expected,
+    bool hide,
+    bool numericEnum
 );
+
+/// <summary>
+/// Captures the static presentation and write restrictions of an isolated scene member.
+/// </summary>
+/// <param name="label">
+/// Display label.
+/// </param>
+/// <param name="tooltip">
+/// Help text.
+/// </param>
+/// <param name="visible">
+/// Whether to show the control.
+/// </param>
+/// <param name="readOnly">
+/// Whether detached edits are prohibited.
+/// </param>
+/// <param name="minimum">
+/// Optional lower bound.
+/// </param>
+/// <param name="maximum">
+/// Optional upper bound.
+/// </param>
+public sealed record AuthoringField(
+    string label,
+    string tooltip,
+    bool visible,
+    bool readOnly,
+    double? minimum,
+    double? maximum
+) {
+    /// <summary>
+    /// Gets the ordered comparisons for this member. All must admit presentation.
+    /// </summary>
+    public AuthoringCondition[] conditions { get; init; } = [];
+}
 
 /// <summary>
 /// Describes one isolated Editor configuration owner.

@@ -114,8 +114,9 @@ public sealed partial class SceneEdits
 
     internal SceneEditResult? CheckPropertyAssignmentSet(
         IReadOnlyList<SceneObjectSnapshot> targets,
-        IReadOnlyList<ScenePropertyAssignment>? assignments
-    ) => PreparePropertyAssignmentSet(targets, assignments, out _, out _);
+        IReadOnlyList<ScenePropertyAssignment>? assignments,
+        bool preview = false
+    ) => PreparePropertyAssignmentSet(targets, assignments, out _, out _, preview);
 
     internal ValueTask<SceneEditResult> SetPropertiesAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
@@ -156,7 +157,7 @@ public sealed partial class SceneEdits
     ) {
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(assignments);
-        if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneHierarchy? remote, out var properties) is { } failure)
+        if (PreparePropertyAssignmentSet(targets, assignments, out PlaySceneProjection? remote, out var properties) is { } failure)
         {
             return ValueTask.FromResult(failure);
         }
@@ -315,8 +316,9 @@ public sealed partial class SceneEdits
     private SceneEditResult? PreparePropertyAssignmentSet(
         IReadOnlyList<SceneObjectSnapshot> targets,
         IReadOnlyList<ScenePropertyAssignment>? assignments,
-        out PlaySceneHierarchy? remote,
-        out ImmutableArray<ScriptExecutionScenePropertyEdit> properties
+        out PlaySceneProjection? remote,
+        out ImmutableArray<ScriptExecutionScenePropertyEdit> properties,
+        bool preview = false
     ) {
         remote = null;
         properties = default;
@@ -335,11 +337,12 @@ public sealed partial class SceneEdits
         remote = PlayOwnerFor(targets[0].reference);
         if (remote is not null)
         {
-            return PreparePlayProperties(remote, targets.Select(static target => target.reference).ToArray(), assignments, out properties);
+            EditorObjectReference[] references = targets.Select(static target => target.reference).ToArray();
+            return PreparePlayProperties(remote, references, assignments, out properties, preview);
         }
         if (assignments.Any(static item => item.targetID.HasValue))
         {
-            return new(SceneEditStatus.Rejected, "Per-target replacements require paused Play.");
+            return new(SceneEditStatus.Rejected, "Per-target replacements require Play.");
         }
         foreach (SceneObjectSnapshot target in targets)
         {
@@ -350,10 +353,6 @@ public sealed partial class SceneEdits
         }
         foreach (ScenePropertyAssignment assignment in assignments)
         {
-            if (assignment.expectedJson is null)
-            {
-                continue;
-            }
             foreach (SceneObjectSnapshot target in targets)
             {
                 if (CheckPropertyAssignment(target.reference, assignment) is { } conflict)
@@ -371,5 +370,5 @@ public sealed partial class SceneEdits
     ) => property.canWrite
          && (property.visibility & PropertyVisibility.Serialize) != 0
          && (property.visibility & PropertyVisibility.Deserialize) != 0
-         && !m_inspectionMetadata.Describe(source, property.name).isReadOnly;
+         && !m_inspectionMetadata.DescribeDeclaration(source.GetType(), property.name).isReadOnly;
 }

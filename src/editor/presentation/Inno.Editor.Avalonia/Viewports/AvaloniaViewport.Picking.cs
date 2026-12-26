@@ -9,7 +9,7 @@ internal sealed partial class AvaloniaViewport
 {
     private Task<ScenePickResult>? m_pick;
     private ulong m_pickSelectionVersion;
-    private ScenePropertyProjectionInterest? m_handleInterest;
+    private ScenePropertyObservation? m_handleInterest;
     private (ScenePickResult hit, SceneObjectSnapshot transform)? m_handle;
     private bool m_handleDown;
     private Point m_handleStart;
@@ -57,7 +57,7 @@ internal sealed partial class AvaloniaViewport
             ClearHandleInterest();
             return;
         }
-        m_handleInterest ??= queries.TrackPropertyProjection();
+        m_handleInterest ??= queries.ObserveProperties();
         m_handleInterest.SetTargets([transform.reference]);
         if (m_handleDown && (result.horizontal != default || result.vertical != default))
         {

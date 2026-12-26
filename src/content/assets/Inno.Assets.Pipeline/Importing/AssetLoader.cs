@@ -337,16 +337,17 @@ public sealed partial class AssetLoader : IDisposable, IAssetReferenceResolver, 
     public bool RefreshRegistries()
         => Execute(() =>
         {
-            long version = m_importers.snapshotVersion;
-            long buildVersion = m_buildProcessors.snapshotVersion;
-            if (version == m_importerRegistryVersion
-                && buildVersion == m_buildProcessorRegistryVersion
-            ) {
+            if (!registriesChanged)
+            {
                 return false;
             }
             RescanLocked();
             return true;
         });
+
+    internal bool registriesChanged
+        => Volatile.Read(ref m_importerRegistryVersion) != m_importers.snapshotVersion
+           || Volatile.Read(ref m_buildProcessorRegistryVersion) != m_buildProcessors.snapshotVersion;
 
     internal AssetImporterRegistry importerRegistry => m_importers;
 

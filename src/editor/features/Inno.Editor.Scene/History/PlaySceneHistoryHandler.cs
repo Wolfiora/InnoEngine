@@ -9,6 +9,8 @@ internal sealed class PlaySceneHistoryHandler(SceneEdits edits) : EditorHistoryH
 {
     internal const string KIND = "scene/play-edit/v1";
 
+    private (EditorHistoryPayload payload, PlaySceneHistoryData data)? m_lastRead;
+
     /// <inheritdoc/>
     protected override bool requiresAsync => true;
 
@@ -47,5 +49,18 @@ internal sealed class PlaySceneHistoryHandler(SceneEdits edits) : EditorHistoryH
         };
     }
 
-    private static PlaySceneHistoryData Read(EditorHistoryChange change) => PlaySceneHistoryData.Decode(change.payload.ReadBytes());
+    private PlaySceneHistoryData Read(EditorHistoryChange change)
+    {
+        // Validation, observation and availability share one immutable entry. Recheck disk storage on every read.
+        if (m_lastRead is { } last && ReferenceEquals(last.payload, change.payload))
+        {
+            return last.data;
+        }
+        PlaySceneHistoryData data = PlaySceneHistoryData.Decode(change.payload.ReadBytes());
+        if (!change.payload.isStoredOnDisk)
+        {
+            m_lastRead = (change.payload, data);
+        }
+        return data;
+    }
 }

@@ -195,11 +195,14 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     protected override void OnUpdate(EditorContext context)
     {
         bool playing = IsPlaying();
-        if (playing || m_execution is not null && m_documents.Count == 0 && m_previews.Count == 0)
+        if (playing || m_retiringDocuments || m_execution is not null && m_documents.Count == 0 && m_previews.Count == 0)
         {
             try
             {
-                RetireDocuments();
+                if (!RetireDocuments(wait: false))
+                {
+                    return;
+                }
             }
             catch (Exception pending) when (RetirementPendingException.Find(pending) is not null)
             {
@@ -504,14 +507,13 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     : scene.identity.persistentID == request.source.persistentID
                 )
             );
-            if (target is not null
-                && scripting?.state is EditorScriptCompilationState.Initializing or EditorScriptCompilationState.Compiling
-            ) {
-                continue;
-            }
-            m_waiting.Remove(request);
             try
             {
+                if (target is not null && ShouldWaitForSession(scripting))
+                {
+                    continue;
+                }
+                m_waiting.Remove(request);
                 if (target is null)
                 {
                     request.completion.SetResult(
@@ -536,6 +538,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             }
             catch (Exception failure)
             {
+                m_waiting.Remove(request);
                 EditorActionStatus status = request.cancellationToken.IsCancellationRequested
                                             ? EditorActionStatus.Canceled
                                             : EditorActionStatus.Failed;
@@ -548,6 +551,14 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
             }
         }
     }
+
+    // A document export can still hold the generation after compilation has published.
+    // Recheck admission for each start because the preceding one may have started another export.
+    private bool ShouldWaitForSession(IEditorLiveCompilation? scripting)
+        => m_retiringDocuments
+           || m_options.execution is not null
+              && scripting?.state is EditorScriptCompilationState.Initializing or EditorScriptCompilationState.Compiling
+           || !m_engine.generations.TryEnsureReady("create a preview session");
 
     private void ReportRestartFailure(string? failure)
         => m_engine.logs.CreateLogger<EditorPreviewModule>().Write(LogLevel.Error, "Preview restart failed: {0}", [failure]);
@@ -590,19 +601,21 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         {
             return EditorActionResult.Failure(EditorActionStatus.InvalidArguments, "Initial state requires an explicit initializer type.");
         }
-        IEditorLiveCompilation? scripting = null;
-        if (m_options.execution is not null
-            && (!m_interactions.TryGetModule(out scripting) || scripting?.authoringCompilation is null)
-        ) {
-            if (!synchronous && completion is null
-                && scripting?.state is EditorScriptCompilationState.Initializing or EditorScriptCompilationState.Compiling
-            ) {
-                // Keep only the source address while activation can retire the entire authoring generation.
-                var request = new WaitingStart(clientID, EditorObjectReference.Capture(target), argument, null, cancellationToken);
-                m_waiting.Add(request);
-                return EditorActionResult.Pending(request.completion.Task);
-            }
+        _ = m_interactions.TryGetModule(out IEditorLiveCompilation? scripting);
+        if (!synchronous && completion is null && ShouldWaitForSession(scripting))
+        {
+            var request = new WaitingStart(clientID, EditorObjectReference.Capture(target), argument, null, cancellationToken);
+            m_waiting.Add(request);
+            return EditorActionResult.Pending(request.completion.Task);
+        }
+        if (m_retiringDocuments || m_options.execution is not null && scripting?.authoringCompilation is null)
+        {
             return EditorActionResult.Failure(EditorActionStatus.Unavailable, "Preview requires an active script generation.");
+        }
+        if (synchronous)
+        {
+            // A deterministic test can borrow an existing document worker only after its content read lease drains.
+            m_execution?.WaitForPreparation(cancellationToken);
         }
         var preview = new Preview(clientID, EditorObjectReference.Capture(target), argument.paused, argument.frameRate)
         {
@@ -625,6 +638,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                 {
                     kind = RuntimeSessionKind.Preview,
                     applicationID = "inno.editor.preview",
+                    projectSettings = m_settings,
                     jobExecutionMode = RuntimeJobExecutionMode.WorkerPool,
                     discoverModules = m_options.execution is null,
                     randomSeed = argument.randomSeed,
@@ -669,6 +683,10 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                     {
                         m_execution = services.createSession();
                         m_execution.Prepare(scripting!.authoringCompilation!, new ScriptExecutionSceneSet(null, []));
+                        if (synchronous)
+                        {
+                            m_execution.WaitForPreparation(cancellationToken);
+                        }
                     }
                     if (!synchronous)
                     {
@@ -684,7 +702,6 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                         );
                         return EditorActionResult.Pending(preview.start.completion.Task);
                     }
-                    m_execution.WaitForPreparation(cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!m_execution.TryPublish())
                     {

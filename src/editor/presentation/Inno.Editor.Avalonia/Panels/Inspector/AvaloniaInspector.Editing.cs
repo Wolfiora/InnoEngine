@@ -31,6 +31,9 @@ internal sealed partial class AvaloniaInspector
 
     private readonly Dictionary<(EditorObjectReference target, string property, string axis), TextBox> m_inspectorInputs = [];
     private EditorEditGesture? m_inspectorGesture;
+    private bool m_previewingProperty;
+    private bool m_syncingInput;
+    private EditorActionResult? m_propertyCommit;
     private TextBox? m_inspectorEditInput;
 
     internal void FinishInspectorEdit(bool cancel = false)
@@ -39,7 +42,10 @@ internal sealed partial class AvaloniaInspector
         {
             SetInspectorError(input, null);
             m_inspectorEditInput = null;
-            m_requestRefresh();
+            if (!InvalidatePlayInput(input))
+            {
+                m_requestRefresh();
+            }
         }
         if (m_inspectorGesture is not { } gesture)
         {
@@ -54,17 +60,14 @@ internal sealed partial class AvaloniaInspector
             }
             try
             {
-                if (cancel)
+                EditorActionResult result = cancel ? gesture.Cancel() : gesture.Commit();
+                if (result.completion is not null)
                 {
-                    EditorActionResult result = gesture.Cancel();
-                    if (!result.succeeded)
-                    {
-                        m_reportStatus(result.message);
-                    }
+                    m_propertyCommit = result;
                 }
-                else
+                else if (!result.succeeded)
                 {
-                    gesture.Commit();
+                    m_reportStatus(result.message);
                 }
             }
             catch (InvalidOperationException exception)
@@ -80,8 +83,9 @@ internal sealed partial class AvaloniaInspector
         string label,
         bool rotation,
         bool editable,
-        ScenePropertySnapshot[]? peers = null
+        PropertyField? binding
     ) {
+        ScenePropertySnapshot[]? peers = binding?.peers;
         ScenePropertySnapshot? unavailablePeer = peers?.FirstOrDefault(peer => peer.json is null || peer.contracts.Count == 0);
         if (property.json is not { } json || property.contracts.Count == 0 || unavailablePeer is not null)
         {
@@ -94,11 +98,18 @@ internal sealed partial class AvaloniaInspector
         JsonElement value = document.RootElement;
         EditorActionValueContract contract = property.contracts[0];
         EditorObjectReference target = targets[0];
-        Func<bool>? isDraftCurrent = property.requiresPausedPlay ? TrackPausedPropertyDraft() : null;
+        Func<bool>? isDraftCurrent = property.isProjected ? TrackPropertyDraft() : null;
         bool Submit(
             TextBox? input,
             string replacement
-        ) => ApplyPropertyEdit(input, targets, property, replacement, isCurrent: isDraftCurrent, peers: peers);
+        ) => ApplyPropertyEdit(
+            input,
+            targets,
+            binding?.property ?? property,
+            replacement,
+            isCurrent: isDraftCurrent,
+            peers: binding?.peers
+        );
 
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
@@ -130,15 +141,6 @@ internal sealed partial class AvaloniaInspector
         }
         if (contract.contract == COLOR_CONTRACT && TryReadInspectorColor(value, out PickerColor color))
         {
-            if (property.requiresPausedPlay)
-            {
-                return CreateInspectorColor(
-                    label,
-                    color,
-                    mixed,
-                    canEdit ? next => Submit(null, next.ToJsonString()) : null
-                );
-            }
             return CreateInspectorColor(
                 label,
                 color,
@@ -147,110 +149,178 @@ internal sealed partial class AvaloniaInspector
                 canEdit
                 ? next =>
                 {
-                    ScenePropertyAssignment assignment = PropertyAssignment(property, next.ToJsonString());
-                    return targets.Length == 1
-                           ? m_interactions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, targets)
-                           : m_interactions.CreateRequest(
-                               SceneActionIDs.SET_PROPERTIES,
-                               new ScenePropertyAssignments { assignments = [assignment] },
-                               targets
-                           );
+                    (string action, object argument) = new ScenePropertySelection(targets, property, peers).Prepare(next.ToJsonString());
+                    return m_interactions.CreateRequest(action, argument, targets);
                 }
-                : null
+                : null,
+                binding
             );
         }
-        if (canEdit)
+        string name = property.inspection.name;
+        switch (contract.kind)
         {
-            string name = property.inspection.name;
-            switch (contract.kind)
-            {
-                case EditorActionValueKind.Boolean:
-                    var checkBox = new CheckBox { Classes = { "inspector-toggle" }, IsChecked = mixed ? null : value.GetBoolean() };
-                    AutomationProperties.SetName(checkBox, label);
-                    if (mixed)
+            case EditorActionValueKind.Boolean:
+                var checkBox = new CheckBox { Classes = { "inspector-toggle" }, IsChecked = mixed ? null : value.GetBoolean() };
+                AutomationProperties.SetName(checkBox, label);
+                if (mixed)
+                {
+                    ToolTip.SetTip(checkBox, MIXED_VALUE);
+                }
+                if (!canEdit)
+                {
+                    checkBox.IsEnabled = false;
+                    if (binding is not null)
                     {
-                        ToolTip.SetTip(checkBox, MIXED_VALUE);
+                        binding.update = (
+                            next,
+                            different,
+                            _
+                        ) =>
+                        {
+                            checkBox.IsChecked = different ? null : next.GetBoolean();
+                            ToolTip.SetTip(checkBox, different ? MIXED_VALUE : null);
+                        };
                     }
-                    checkBox.IsCheckedChanged += (
-                        _,
-                        _
-                    ) => Submit(null, checkBox.IsChecked == true ? "true" : "false");
                     return checkBox;
-                case EditorActionValueKind.Enum:
-                    List<string> options = contract.names.ToList();
-                    string current = value.GetString()!;
-                    if (!options.Contains(current))
+                }
+                checkBox.IsCheckedChanged += (
+                    _,
+                    _
+                ) => Submit(null, checkBox.IsChecked == true ? "true" : "false");
+                return checkBox;
+            case EditorActionValueKind.Enum:
+                List<string> options = contract.names.ToList();
+                string current = value.GetString()!;
+                if (!options.Contains(current))
+                {
+                    options.Insert(0, current);
+                }
+                ComboBox choice = CreateInspectorChoice(options, mixed ? -1 : options.IndexOf(current), label);
+                choice.PlaceholderText = mixed ? MIXED_VALUE : null;
+                if (!canEdit)
+                {
+                    choice.IsEnabled = false;
+                    if (binding is not null)
                     {
-                        options.Insert(0, current);
-                    }
-                    ComboBox choice = CreateInspectorChoice(options, mixed ? -1 : options.IndexOf(current), label);
-                    choice.PlaceholderText = mixed ? MIXED_VALUE : null;
-                    choice.SelectionChanged += (
-                        _,
-                        _
-                    ) =>
-                    {
-                        if (choice.SelectedItem is string selected)
+                        binding.update = (
+                            next,
+                            different,
+                            _
+                        ) =>
                         {
-                            Submit(null, JsonSerializer.Serialize(selected));
-                        }
-                    };
-                    return choice;
-                case EditorActionValueKind.Text:
-                    TextBox textInput = CreateInspectorInput(target, name, string.Empty, label, value.GetString() ?? string.Empty);
-                    ShowMixedValue(textInput, mixed);
-                    ConnectInspectorInput(
-                        textInput,
-                        $"Change {label}",
-                        text => Submit(textInput, JsonSerializer.Serialize(text)),
-                        submitOnCommit: property.requiresPausedPlay,
-                        mixed: mixed
-                    );
-                    return textInput;
-                case EditorActionValueKind.Integer:
-                case EditorActionValueKind.Number:
-                    var numberInput = new ScrubbableNumberInput(
-                        contract.kind,
-                        property.inspection.minimum,
-                        property.inspection.maximum
-                    );
-                    CreateInspectorInput(target, name, string.Empty, label, value.GetRawText(), numberInput);
-                    ShowMixedValue(numberInput, mixed);
-                    numberInput.finishScrub = ConnectInspectorInput(
-                        numberInput,
-                        $"Change {label}",
-                        text =>
-                        {
-                            if (TryInspectorNumber(numberInput, property.inspection, contract.kind, text, out string number))
+                            string option = next.GetString()!;
+                            if (!options.Contains(option))
                             {
-                                Submit(numberInput, number);
+                                options.Add(option);
+                                choice.ItemsSource = options.ToArray();
                             }
-                        },
-                        submitOnCommit: property.requiresPausedPlay,
-                        mixed: mixed
-                    );
+                            choice.SelectedIndex = different ? -1 : options.IndexOf(option);
+                            choice.PlaceholderText = different ? MIXED_VALUE : null;
+                        };
+                    }
+                    return choice;
+                }
+                choice.SelectionChanged += (
+                    _,
+                    _
+                ) =>
+                {
+                    if (choice.SelectedItem is string selected)
+                    {
+                        Submit(null, JsonSerializer.Serialize(selected));
+                    }
+                };
+                return choice;
+            case EditorActionValueKind.Text:
+                TextBox textInput = CreateInspectorInput(target, name, string.Empty, label, value.GetString() ?? string.Empty);
+                ShowMixedValue(textInput, mixed);
+                if (!canEdit)
+                {
+                    BindReadOnlyInput(textInput, binding);
+                    return textInput;
+                }
+                ConnectInspectorInput(
+                    textInput,
+                    $"Change {label}",
+                    text => Submit(textInput, JsonSerializer.Serialize(text)),
+                    submitOnCommit: property.isProjected,
+                    mixed: mixed
+                );
+                return textInput;
+            case EditorActionValueKind.Integer:
+            case EditorActionValueKind.Number:
+                var numberInput = new ScrubbableNumberInput(
+                    contract.kind,
+                    property.inspection.minimum,
+                    property.inspection.maximum
+                );
+                CreateInspectorInput(target, name, string.Empty, label, value.GetRawText(), numberInput);
+                ShowMixedValue(numberInput, mixed);
+                if (!canEdit)
+                {
+                    BindReadOnlyInput(numberInput, binding);
                     return numberInput;
-                case EditorActionValueKind.Object:
-                    Control? members = CreateNumericMembers(targets, property, label, value, rotation, peers, isDraftCurrent);
-                    if (members is not null)
+                }
+                if (binding is not null)
+                {
+                    binding.update = (
+                        next,
+                        different,
+                        _
+                    ) => SetProjectedText(numberInput, next.GetRawText(), different);
+                }
+                numberInput.finishScrub = ConnectInspectorInput(
+                    numberInput,
+                    $"Change {label}",
+                    text =>
                     {
-                        return members;
-                    }
-                    break;
-                case EditorActionValueKind.Reference when targets.Length == 1:
-                    if (CreateSceneAssetField(target, property, label, value) is { } assetField)
-                    {
-                        return assetField;
-                    }
-                    break;
-            }
+                        if (TryInspectorNumber(numberInput, property.inspection, contract.kind, text, out string number))
+                        {
+                            Submit(numberInput, number);
+                        }
+                    },
+                    submitOnCommit: property.isProjected,
+                    mixed: mixed
+                );
+                return numberInput;
+            case EditorActionValueKind.Object:
+                Control? members = CreateNumericMembers(
+                    targets,
+                    property,
+                    label,
+                    value,
+                    rotation,
+                    binding,
+                    canEdit,
+                    isDraftCurrent
+                );
+                if (members is not null)
+                {
+                    return members;
+                }
+                break;
+            case EditorActionValueKind.Reference when targets.Length == 1:
+                if (CreateSceneAssetField(target, property, label, value, canEdit) is { } assetField)
+                {
+                    return assetField;
+                }
+                break;
         }
 
-        return new TextBlock
+        var display = new TextBlock
         {
             Text = mixed ? MIXED_VALUE : InspectorValueText(value),
             TextWrapping = TextWrapping.Wrap
         };
+        if (binding is not null)
+        {
+            binding.update = (
+                next,
+                different,
+                _
+            ) => display.Text = different ? MIXED_VALUE : InspectorValueText(next);
+        }
+        return display;
     }
 
     private IReadOnlyList<AssetReferenceChoice> GetCollectionReferenceChoices(string contract)
@@ -262,7 +332,8 @@ internal sealed partial class AvaloniaInspector
         EditorObjectReference target,
         ScenePropertySnapshot property,
         string label,
-        JsonElement value
+        JsonElement value,
+        bool canEdit
     ) {
         string name = property.inspection.name;
         if (ResolveSceneInspectorType(target) is not { } ownerType)
@@ -290,8 +361,15 @@ internal sealed partial class AvaloniaInspector
                 ? assets.GetReferenceChoices(declared, AssetDeploymentScope.Runtime)
                 : []
             ),
-            token => ApplyPropertyEdit(null, [target], property, JsonSerializer.Serialize(token))
+            token =>
+            {
+                if (canEdit)
+                {
+                    ApplyPropertyEdit(null, [target], property, JsonSerializer.Serialize(token));
+                }
+            }
         );
+        picker.IsEnabled = canEdit;
         picker.Classes.Add("inspector-input");
         return picker;
     }
@@ -302,38 +380,37 @@ internal sealed partial class AvaloniaInspector
         string label,
         JsonElement value,
         bool rotation,
-        ScenePropertySnapshot[]? peers,
+        PropertyField? binding,
+        bool canEdit,
         Func<bool>? isDraftCurrent
     ) {
+        ScenePropertySnapshot[]? peers = binding?.peers;
         IReadOnlyList<EditorActionValueMember> members = property.contracts[0].members;
         if (value.ValueKind != JsonValueKind.Object || members.Count == 0)
         {
             return null;
         }
-        var editable = new List<(string name, EditorActionValueKind kind, string value)>(members.Count);
+        var editable = new List<(string name, EditorActionValueKind kind)>(members.Count);
         foreach (EditorActionValueMember member in members)
         {
             EditorActionValueContract? declaration = property.contracts.FirstOrDefault(item => item.contract == member.contract);
-            if (!member.canDecode || !member.canEncode
+            if ((canEdit && !member.canDecode) || !member.canEncode
                 || declaration?.kind is not (EditorActionValueKind.Number or EditorActionValueKind.Integer)
-                || !value.TryGetProperty(member.name, out JsonElement component)
-                || component.ValueKind != JsonValueKind.Number
             ) {
                 return null;
             }
-            editable.Add((member.name, declaration.kind, component.GetRawText()));
+            editable.Add((member.name, declaration.kind));
         }
 
         bool batch = targets.Length > 1;
         bool showEuler = rotation && new[] { "x", "y", "z", "w" }.All(axis => editable.Any(member => member.name == axis));
         if (showEuler)
         {
-            Vector3 euler = ReadInspectorEuler(value, batch);
             editable =
             [
-                ("x", EditorActionValueKind.Number, FormatAngle(euler.x)),
-                ("y", EditorActionValueKind.Number, FormatAngle(euler.y)),
-                ("z", EditorActionValueKind.Number, FormatAngle(euler.z))
+                ("x", EditorActionValueKind.Number),
+                ("y", EditorActionValueKind.Number),
+                ("z", EditorActionValueKind.Number)
             ];
         }
 
@@ -349,40 +426,40 @@ internal sealed partial class AvaloniaInspector
         Grid fields = inline
                       ? new AvaloniaInspectorControls.MultiField { ColumnSpacing = 3 }
                       : new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 5, RowSpacing = 2 };
-        Dictionary<string, string> current = editable.ToDictionary(member => member.name, member => member.value, StringComparer.Ordinal);
+        var current = new Dictionary<string, string>(StringComparer.Ordinal);
         var mixedAxes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (ScenePropertySnapshot peer in peers ?? [])
+        var inputs = new Dictionary<string, TextBox>(StringComparer.Ordinal);
+        if (!ReadAxes(value, peers))
         {
-            using JsonDocument peerDocument = JsonDocument.Parse(peer.json!);
-            JsonElement peerValue = peerDocument.RootElement;
-            if (peerValue.ValueKind != JsonValueKind.Object
-                || members.Any(member => (
-                    !peerValue.TryGetProperty(member.name, out JsonElement component) || component.ValueKind != JsonValueKind.Number
-                ))
-            ) {
-                return null;
-            }
-            Vector3 euler = showEuler ? ReadInspectorEuler(peerValue, batch) : default;
-            foreach ((string name, _, string original) in editable)
-            {
-                string other = showEuler
-                               ? FormatAngle(name switch { "x" => euler.x, "y" => euler.y, _ => euler.z })
-                               : peerValue.GetProperty(name).GetRawText();
-                if (other != original)
-                {
-                    mixedAxes.Add(name);
-                }
-            }
+            return null;
         }
         string originalJson = value.GetRawText();
+        if (binding is not null)
+        {
+            binding.update = (
+                next,
+                _,
+                others
+            ) =>
+            {
+                if (ReadAxes(next, others))
+                {
+                    originalJson = next.GetRawText();
+                    foreach ((string axis, TextBox input) in inputs)
+                    {
+                        SetProjectedText(input, current[axis], mixedAxes.Contains(axis));
+                    }
+                }
+            };
+        }
         for (int i = 0; i < editable.Count; i++)
         {
-            (string name, EditorActionValueKind kind, string original) = editable[i];
+            (string name, EditorActionValueKind kind) = editable[i];
             string memberLabel = inline ? name.ToUpperInvariant() : name;
             TextBlock axis = InspectorLabel(memberLabel);
             axis.Classes.Add("inspector-axis");
             var input = new ScrubbableNumberInput(kind, property.inspection.minimum, property.inspection.maximum);
-            CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", original, input);
+            CreateInspectorInput(targets[0], property.inspection.name, name, $"{label} {memberLabel}", current[name], input);
             ShowMixedValue(input, mixedAxes.Contains(name));
             if (inline)
             {
@@ -399,6 +476,12 @@ internal sealed partial class AvaloniaInspector
                 Grid.SetRow(input, i);
                 AddInspectorCell(fields, axis, 0);
                 AddInspectorCell(fields, input, 1);
+            }
+            inputs.Add(name, input);
+            if (!canEdit)
+            {
+                input.IsReadOnly = true;
+                continue;
             }
             input.finishScrub = ConnectInspectorInput(input, $"Change {label}", text =>
             {
@@ -452,15 +535,72 @@ internal sealed partial class AvaloniaInspector
                     result["w"] = rotationValue.w;
                     return result.ToJsonString();
                 }
-                if (ApplyPropertyEdit(input, targets, property, replacement.ToJsonString(), memberName, isDraftCurrent, peers, ReplacePeer))
+                bool applied = ApplyPropertyEdit(
+                    input,
+                    targets,
+                    binding?.property ?? property,
+                    replacement.ToJsonString(),
+                    memberName,
+                    isDraftCurrent,
+                    binding?.peers,
+                    ReplacePeer
+                );
+                if (applied)
                 {
                     current[name] = number;
                     mixedAxes.Remove(name);
                 }
-            }, submitOnCommit: property.requiresPausedPlay, mixed: mixedAxes.Contains(name));
+            }, submitOnCommit: property.isProjected, mixed: mixedAxes.Contains(name));
             input.ConfigureLabel(axis);
         }
         return fields;
+
+        bool ReadAxes(
+            JsonElement primary,
+            ScenePropertySnapshot[]? others
+        ) {
+            mixedAxes.Clear();
+            if (!Read(primary, compare: false))
+            {
+                return false;
+            }
+            foreach (ScenePropertySnapshot peer in others ?? [])
+            {
+                using JsonDocument peerDocument = JsonDocument.Parse(peer.json!);
+                if (!Read(peerDocument.RootElement, compare: true))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        bool Read(
+            JsonElement source,
+            bool compare
+        ) {
+            if (source.ValueKind != JsonValueKind.Object || members.Any(member => (
+                !source.TryGetProperty(member.name, out JsonElement component) || component.ValueKind != JsonValueKind.Number
+            ))) {
+                return false;
+            }
+            Vector3 euler = showEuler ? ReadInspectorEuler(source, batch) : default;
+            foreach ((string axis, _) in editable)
+            {
+                string text = showEuler
+                              ? FormatAngle(axis switch { "x" => euler.x, "y" => euler.y, _ => euler.z })
+                              : source.GetProperty(axis).GetRawText();
+                if (!compare)
+                {
+                    current[axis] = text;
+                }
+                else if (current[axis] != text)
+                {
+                    mixedAxes.Add(axis);
+                }
+            }
+            return true;
+        }
     }
 
     private TextBox CreateInspectorInput(
@@ -488,17 +628,39 @@ internal sealed partial class AvaloniaInspector
         bool mixed = false
     ) {
         string original = input.Text ?? string.Empty;
+        string? pendingScrub = null;
         input.Tag = editName;
         input.TextChanging += (
             _,
             _
         ) =>
         {
+            if (m_syncingInput)
+            {
+                original = input.Text ?? string.Empty;
+                mixed = input.PlaceholderText == MIXED_VALUE;
+                return;
+            }
             if (!input.IsReadOnly)
             {
                 string value = input.Text ?? string.Empty;
+                bool scrub = input is ScrubbableNumberInput { isScrubbing: true };
+                if (scrub)
+                {
+                    bool queued = pendingScrub is not null;
+                    pendingScrub = value;
+                    if (queued)
+                    {
+                        return;
+                    }
+                }
                 m_enqueue(() =>
                 {
+                    if (scrub)
+                    {
+                        value = pendingScrub!;
+                        pendingScrub = null;
+                    }
                     if (m_inspectorInputs.ContainsValue(input))
                     {
                         if (m_inspectorEditInput != input)
@@ -507,9 +669,17 @@ internal sealed partial class AvaloniaInspector
                             m_inspectorEditInput = input;
                         }
                         SetInspectorError(input, null);
-                        if (!submitOnCommit)
+                        if (!submitOnCommit || scrub)
                         {
-                            change(value);
+                            m_previewingProperty = submitOnCommit;
+                            try
+                            {
+                                change(value);
+                            }
+                            finally
+                            {
+                                m_previewingProperty = false;
+                            }
                         }
                     }
                 });
@@ -547,9 +717,10 @@ internal sealed partial class AvaloniaInspector
         void QueueCompletion(bool cancel)
         {
             string value = input.Text ?? string.Empty;
+            bool scrub = input is ScrubbableNumberInput { isScrubbing: true };
             m_enqueue(() =>
             {
-                bool submit = submitOnCommit && !cancel && (mixed || value != original)
+                bool submit = submitOnCommit && !scrub && !cancel && (mixed || value != original)
                               && m_inspectorEditInput == input && m_inspectorInputs.ContainsValue(input);
                 CompleteInspectorInput(input, cancel);
                 if (submit)
@@ -560,13 +731,12 @@ internal sealed partial class AvaloniaInspector
         }
     }
 
-    private Func<bool> TrackPausedPropertyDraft()
+    private Func<bool> TrackPropertyDraft()
     {
         Guid generation = m_inspectorGeneration;
         Func<bool> selectionIsCurrent = TrackInspectorSelection();
         return () => (
             generation == m_inspectorGeneration && selectionIsCurrent() && IsInspectorVisible()
-            && m_context.modules.Get<IEditorPlayMode>().isPaused
         );
     }
 
@@ -590,39 +760,16 @@ internal sealed partial class AvaloniaInspector
         ScenePropertySnapshot[]? peers = null,
         Func<ScenePropertySnapshot, string>? replacePeer = null
     ) {
-        ScenePropertyAssignment assignment = PropertyAssignment(property, json);
-        string action = SceneActionIDs.SET_PROPERTY;
-        object value = assignment;
-        if (targets.Length > 1)
+        (string action, object value) = new ScenePropertySelection(targets, property, peers).Prepare(json, componentName, replacePeer);
+        if (input is null || property.isProjected && !m_previewingProperty)
         {
-            action = SceneActionIDs.SET_PROPERTIES;
-            if (property.requiresPausedPlay)
-            {
-                if (peers is null || peers.Length != targets.Length - 1)
-                {
-                    return false;
-                }
-                var replacements = new ScenePropertyAssignment[targets.Length];
-                assignment.targetID = property.target.persistentID;
-                replacements[0] = assignment;
-                for (int i = 0; i < peers.Length; i++)
-                {
-                    ScenePropertySnapshot peer = peers[i];
-                    replacements[i + 1] = PropertyAssignment(peer, replacePeer?.Invoke(peer) ?? json);
-                    replacements[i + 1].targetID = peer.target.persistentID;
-                }
-                value = new ScenePropertyAssignments { assignments = replacements };
-            }
-            else
-            {
-                assignment.componentName = componentName;
-                value = new ScenePropertyAssignments { assignments = [assignment] };
-            }
-        }
-        if (input is null || property.requiresPausedPlay)
-        {
-            QueueInspectorAction(action, value, targets, isCurrent);
+            QueueInspectorAction(action, value, targets, isCurrent, property);
             return true;
+        }
+        if (isCurrent is not null && !isCurrent())
+        {
+            FinishInspectorEdit(cancel: true);
+            return false;
         }
         return UpdateInspectorEdit(input, action, value, targets);
     }
@@ -665,10 +812,6 @@ internal sealed partial class AvaloniaInspector
                 FinishInspectorEdit(cancel: true);
                 m_reportStatus(result.message);
             }
-            else
-            {
-                m_requestRefresh();
-            }
             return result.succeeded;
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
@@ -688,7 +831,8 @@ internal sealed partial class AvaloniaInspector
         string action,
         object value,
         EditorObjectReference[] targets,
-        Func<bool>? isCurrent = null
+        Func<bool>? isCurrent = null,
+        ScenePropertySnapshot? property = null
     ) {
         Guid generation = m_inspectorGeneration;
         m_enqueue(() =>
@@ -706,8 +850,15 @@ internal sealed partial class AvaloniaInspector
             }
             try
             {
-                m_execute(m_interactions.CreateRequest(action, value, targets), null);
-                m_requestRefresh();
+                EditorActionResult result = m_execute(m_interactions.CreateRequest(action, value, targets), null);
+                if (property is not { isProjected: true } || !InvalidatePlayProperty(property))
+                {
+                    m_requestRefresh();
+                }
+                else if (result.completion is not null)
+                {
+                    m_propertyCommit = result;
+                }
             }
             catch (ArgumentException exception)
             {
@@ -777,6 +928,43 @@ internal sealed partial class AvaloniaInspector
         return true;
     }
 
+    private void BindReadOnlyInput(
+        TextBox input,
+        PropertyField? binding
+    ) {
+        input.IsReadOnly = true;
+        if (binding is not null)
+        {
+            binding.update = (
+                next,
+                mixed,
+                _
+            ) => SetProjectedText(input, InspectorValueText(next) ?? string.Empty, mixed);
+        }
+    }
+
+    private void SetProjectedText(
+        TextBox input,
+        string text,
+        bool mixed
+    ) {
+        string display = mixed ? string.Empty : text;
+        input.PlaceholderText = mixed ? MIXED_VALUE : null;
+        if (input.Text == display)
+        {
+            return;
+        }
+        m_syncingInput = true;
+        try
+        {
+            input.Text = display;
+        }
+        finally
+        {
+            m_syncingInput = false;
+        }
+    }
+
     private static string FormatAngle(float degrees) => degrees.ToString("0.#####", CultureInfo.InvariantCulture);
 
     private static bool MatchesJson(
@@ -813,15 +1001,4 @@ internal sealed partial class AvaloniaInspector
         );
         return batch ? quaternion.ToEulerAnglesXYZDegrees() : quaternion.ToEulerAnglesZYXDegrees();
     }
-
-    private static ScenePropertyAssignment PropertyAssignment(
-        ScenePropertySnapshot property,
-        string json
-    ) => new()
-    {
-        property = property.inspection.name,
-        valueContract = property.contracts[0].contract,
-        expectedJson = property.requiresPausedPlay ? property.json : null,
-        json = json
-    };
 }

@@ -3,30 +3,58 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scripting;
 using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
-internal sealed partial class PlaySceneHierarchy
+internal sealed partial class PlaySceneProjection
 {
     private const int INSPECTION_TARGET_LIMIT = 64;
     private static readonly TimeSpan RESAMPLE_INTERVAL = TimeSpan.FromMilliseconds(250);
 
     private readonly Dictionary<EditorObjectReference, InspectionInterest> m_inspections = [];
     private readonly HashSet<HistoryInspectionLease> m_historyInspections = [];
+    private readonly List<PropertyRead> m_reads = [];
     private HashSet<EditorObjectReference> m_historyTargets = [];
     private (EditorObjectReference reference, InspectionInterest interest, Task<ScriptExecutionInspection?> read)? m_pendingInspection;
     private bool m_historyTargetsDirty;
+    private bool m_running;
 
     internal ulong inspectionVersion { get; private set; }
+
+    internal Task<IReadOnlyList<ScenePropertySnapshot>> ReadPropertiesAsync(
+        EditorObjectReference reference,
+        int offset,
+        int count,
+        CancellationToken cancellationToken
+    ) {
+        if (GetInspectionState(reference) == ScenePropertyProjectionState.Ready
+            && m_inspections[reference].editVersion == execution.sceneEditVersion
+        ) {
+            return Task.FromResult(GetProperties(reference, offset, count));
+        }
+        if (ObserveInspection(reference) is not { } lease)
+        {
+            string reason = GetInspectionState(reference) == ScenePropertyProjectionState.Capacity
+                            ? "Play property observation capacity reached."
+                            : "The property target is unavailable.";
+            throw new InvalidOperationException(reason);
+        }
+        var read = new PropertyRead(reference, offset, count, lease, cancellationToken);
+        m_reads.Add(read);
+        return read.completion.Task;
+    }
 
     internal IDisposable? ObserveInspection(EditorObjectReference reference)
     {
         Refresh();
-        if (!m_targets.TryGetValue(reference, out SceneObjectSnapshot? target) || target.isMissing)
+        if (!m_index.TryFind(reference, out SceneObjectSnapshot? target) || target.isMissing)
         {
             return null;
         }
@@ -50,7 +78,7 @@ internal sealed partial class PlaySceneHierarchy
             this,
             data.sessionID,
             data.generation,
-            data.properties.Select(static entry => (entry.targetID, entry.binding!)).Distinct().ToImmutableArray()
+            data.properties.Select(static entry => (entry.targetID, entry.binding)).Distinct().ToImmutableArray()
         );
         m_historyInspections.Add(lease);
         m_historyTargetsDirty = true;
@@ -63,19 +91,19 @@ internal sealed partial class PlaySceneHierarchy
         int count
     ) {
         Refresh();
-        if (!m_targets.ContainsKey(reference))
+        if (!m_index.Contains(reference))
         {
             throw new ArgumentException("The exact target is not in the Play projection.", nameof(reference));
         }
         return m_inspections.GetValueOrDefault(reference)?.snapshot is { } snapshot
-               ? Array.AsReadOnly(snapshot.Skip(offset).Take(count).ToArray())
+               ? Array.AsReadOnly(snapshot.Skip(offset).Take(count).Select(row => row.ForMode(execution.isRunning)).ToArray())
                : [];
     }
 
     internal ScenePropertyProjectionState GetInspectionState(EditorObjectReference reference)
     {
         Refresh();
-        if (!m_targets.TryGetValue(reference, out SceneObjectSnapshot? target))
+        if (!m_index.TryFind(reference, out SceneObjectSnapshot? target))
         {
             return ScenePropertyProjectionState.Retired;
         }
@@ -85,6 +113,8 @@ internal sealed partial class PlaySceneHierarchy
         }
         return m_inspections.GetValueOrDefault(reference) switch
         {
+            null when m_inspections.Values.Count(static entry => entry.consumers > 0) >= INSPECTION_TARGET_LIMIT
+                => ScenePropertyProjectionState.Capacity,
             null => ScenePropertyProjectionState.NotRequested,
             { received: false } => ScenePropertyProjectionState.Pending,
             { snapshot: null } => ScenePropertyProjectionState.Unavailable,
@@ -92,10 +122,56 @@ internal sealed partial class PlaySceneHierarchy
         };
     }
 
+    internal void PublishPropertyValues(ImmutableArray<ScriptExecutionScenePropertyEdit> changes)
+    {
+        if (changes.IsDefaultOrEmpty)
+        {
+            return;
+        }
+        foreach (var group in changes.GroupBy(entry => Reference(entry.target)))
+        {
+            if (!m_inspections.TryGetValue(group.Key, out InspectionInterest? interest) || interest.snapshot is null)
+            {
+                continue;
+            }
+            // Keep the authoritative value visible while the next inspection resolves conditions and permissions.
+            ScenePropertySnapshot[] rows = interest.snapshot.ToArray();
+            foreach (ScriptExecutionScenePropertyEdit entry in group)
+            {
+                int index = Array.FindIndex(rows, row => row.inspection.name == entry.change.name);
+                if (index < 0)
+                {
+                    continue;
+                }
+                ScenePropertySnapshot row = rows[index];
+                rows[index] = new ScenePropertySnapshot(
+                    row.target,
+                    row.inspection,
+                    row.contracts,
+                    entry.change.json,
+                    row.unavailableReason,
+                    readOnlyReason: row.readOnlyReason,
+                    isProjected: true,
+                    requiresPause: row.requiresPause
+                );
+            }
+            interest.snapshot = Array.AsReadOnly(rows);
+            interest.fingerprint = null;
+            interest.sampled = 0;
+            inspectionVersion++;
+        }
+    }
+
     internal void PumpInspection()
     {
         Refresh();
+        if (m_running != execution.isRunning)
+        {
+            m_running = execution.isRunning;
+            inspectionVersion++;
+        }
         UpdateHistoryTargets();
+        CompleteReads();
         if (m_pendingInspection is { } pending)
         {
             if (!pending.read.IsCompleted)
@@ -106,13 +182,22 @@ internal sealed partial class PlaySceneHierarchy
             ScriptExecutionInspection? result = pending.read.IsCompletedSuccessfully ? pending.read.Result : null;
             _ = pending.read.Exception;
             if (m_inspections.TryGetValue(pending.reference, out InspectionInterest? interest)
-                && ReferenceEquals(interest, pending.interest)
+                && ReferenceEquals(interest, pending.interest) && interest.sampled != 0
+                && interest.requestedVersion == execution.sceneEditVersion
             ) {
+                interest.editVersion = interest.requestedVersion;
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {
+                    AuthoringType? declaration = null;
+                    if (interactions?.TryGetModule(out IEditorAuthoring? scripts) == true
+                        && scripts?.authoring.manifest is { inspectors.Count: > 0 } manifest
+                        && m_index.TryFind(pending.reference, out SceneObjectSnapshot? owner)
+                    ) {
+                        declaration = manifest.types.FirstOrDefault(type => type.id == owner.typeID);
+                    }
                     interest.snapshot = result is null ? null : Array.AsReadOnly(
                         result.properties
-                            .Select(property => Capture(pending.reference, property))
+                            .Select(property => Capture(pending.reference, property, declaration))
                             .ToArray()
                     );
                     interest.fingerprint = result?.fingerprint;
@@ -146,23 +231,68 @@ internal sealed partial class PlaySceneHierarchy
             InspectionInterest interest = m_inspections[target];
             interest.sampled = now;
             interest.frame = execution.acknowledgedFrame;
-            interest.editVersion = execution.sceneEditVersion;
+            // A refresh does not retire the last published rows. Only a matching reply advances their version.
+            interest.requestedVersion = execution.sceneEditVersion;
             m_pendingInspection = (target, interest, read);
         }
     }
 
-    internal bool HasCurrentInspection(EditorObjectReference target)
-        => m_inspections.TryGetValue(target, out InspectionInterest? interest) && interest.received
-           && interest.editVersion == execution.sceneEditVersion && interest.frame == execution.acknowledgedFrame
-           && m_pendingInspection?.interest != interest;
+    internal bool HasHistorySample(EditorObjectReference target)
+    {
+        if (!m_inspections.TryGetValue(target, out InspectionInterest? interest) || !interest.received
+            || interest.editVersion != execution.sceneEditVersion
+        ) {
+            return false;
+        }
+        // Play keeps advancing between samples. The worker checks the expected value again before applying history.
+        return execution.isRunning || interest.frame == execution.acknowledgedFrame && m_pendingInspection?.interest != interest;
+    }
 
     internal ScenePropertySnapshot? FindProperty(
         EditorObjectReference target,
         string name
     ) => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
 
+    private void CompleteReads(bool retiring = false)
+    {
+        for (int index = m_reads.Count - 1; index >= 0; index--)
+        {
+            PropertyRead read = m_reads[index];
+            if (read.cancellationToken.IsCancellationRequested)
+            {
+                read.completion.TrySetCanceled(read.cancellationToken);
+            }
+            else if (retiring || !m_inspections.TryGetValue(read.target, out InspectionInterest? interest))
+            {
+                read.completion.TrySetException(new InvalidOperationException("The Play target has retired."));
+            }
+            else if (interest.received && interest.editVersion == execution.sceneEditVersion)
+            {
+                if (interest.snapshot is not null)
+                {
+                    read.completion.TrySetResult(GetProperties(read.target, read.offset, read.count));
+                }
+                else
+                {
+                    read.completion.TrySetException(new InvalidOperationException("Play properties unavailable."));
+                }
+            }
+            else if (Stopwatch.GetElapsedTime(read.started) >= TimeSpan.FromSeconds(5))
+            {
+                read.completion.TrySetException(new InvalidOperationException("Timed out reading Play properties."));
+            }
+            else
+            {
+                continue;
+            }
+            read.lease.Dispose();
+            m_reads.RemoveAt(index);
+        }
+    }
+
     private void ResetInspection()
     {
+        CompleteReads(retiring: true);
         m_inspections.Clear();
         m_historyTargets.Clear();
         m_historyTargetsDirty = true;
@@ -186,7 +316,7 @@ internal sealed partial class PlaySceneHierarchy
             }
             foreach ((Guid id, PlaySceneHistoryData.PropertyBinding binding) in observation.targets)
             {
-                if (m_persistentTargets.GetValueOrDefault(id) is { } target && binding.MatchesOwner(target))
+                if (m_index.Find(id) is { } target && binding.MatchesOwner(target))
                 {
                     next.Add(target.reference);
                     if (!m_inspections.ContainsKey(target.reference))
@@ -212,21 +342,22 @@ internal sealed partial class PlaySceneHierarchy
         m_historyTargetsDirty = true;
         foreach (EditorObjectReference reference in m_inspections.Keys.ToArray())
         {
-            if (!m_targets.ContainsKey(reference))
+            if (!m_index.Contains(reference))
             {
                 m_inspections.Remove(reference);
             }
         }
     }
 
-    private static ScenePropertySnapshot Capture(
+    private ScenePropertySnapshot Capture(
         EditorObjectReference target,
-        ScriptExecutionProperty property
+        ScriptExecutionProperty property,
+        AuthoringType? declaration
     ) => new(
         target,
         new InspectionPropertyState(
             property.name,
-            property.label,
+            declaration?.fields.GetValueOrDefault(property.name)?.label ?? property.label,
             property.tooltip,
             property.isVisible,
             property.readOnlyReason.Length != 0,
@@ -250,11 +381,26 @@ internal sealed partial class PlaySceneHierarchy
         property.json,
         property.unavailableReason,
         readOnlyReason: property.readOnlyReason,
-        requiresPausedPlay: true
+        isProjected: true,
+        requiresPause: property.requiresPause
     );
 
+    private sealed record PropertyRead(
+        EditorObjectReference target,
+        int offset,
+        int count,
+        IDisposable lease,
+        CancellationToken cancellationToken
+    ) {
+        internal long started { get; } = Stopwatch.GetTimestamp();
+
+        internal TaskCompletionSource<IReadOnlyList<ScenePropertySnapshot>> completion { get; } = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+    }
+
     private sealed class InspectionLease(
-        PlaySceneHierarchy owner,
+        PlaySceneProjection owner,
         EditorObjectReference reference,
         InspectionInterest interest
     ) : IDisposable
@@ -279,7 +425,7 @@ internal sealed partial class PlaySceneHierarchy
     }
 
     private sealed class HistoryInspectionLease(
-        PlaySceneHierarchy owner,
+        PlaySceneProjection owner,
         Guid sessionID,
         long generation,
         ImmutableArray<(Guid id, PlaySceneHistoryData.PropertyBinding binding)> targets
@@ -298,6 +444,7 @@ internal sealed partial class PlaySceneHierarchy
         internal int consumers;
         internal long sampled;
         internal long frame;
+        internal ulong requestedVersion;
         internal ulong editVersion;
         internal bool received;
         internal string? fingerprint;

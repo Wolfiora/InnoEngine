@@ -271,6 +271,25 @@ public sealed class GameScene : EngineObject, ISerializable
     }
 
     /// <summary>
+    /// Gets all committed live behaviors assignable to the requested type, including inactive and disabled instances.
+    /// </summary>
+    /// <typeparam name="TComponent">
+    /// The registered behavior type to query.
+    /// </typeparam>
+    /// <returns>
+    /// A read-only snapshot grouped by concrete type. Query again after structural changes.
+    /// </returns>
+    /// <remarks>
+    /// Read on the scene owner thread. The snapshot does not extend the lifetime of its behaviors.
+    /// </remarks>
+    public IReadOnlyList<TComponent> GetComponents<TComponent>()
+        where TComponent : GameBehavior
+    {
+        EnsureNotDestroyed();
+        return m_store.GetComponents<TComponent>(m_types.GetComponent(typeof(TComponent)));
+    }
+
+    /// <summary>
     /// Finds the first game object with an ordinally matching name.
     /// </summary>
     /// <param name="name">
@@ -741,10 +760,6 @@ public sealed class GameScene : EngineObject, ISerializable
         }
         component.DispatchReset();
     }
-
-    internal IReadOnlyList<TComponent> GetComponents<TComponent>()
-        where TComponent : GameBehavior
-            => m_store.GetComponents<TComponent>(m_types.GetComponent(typeof(TComponent)));
 
     internal IReadOnlyList<GameBehavior> GetComponents(GameObject owner)
     {

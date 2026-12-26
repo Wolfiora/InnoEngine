@@ -132,7 +132,7 @@ public sealed partial class AnimationDocuments : EditorModule
     public AnimationPlaybackView? FindSelectedPlayback(
         EditorContext context,
         Guid assetID,
-        ScenePropertyProjectionInterest interest
+        ScenePropertyObservation interest
     ) {
         if (!context.modules.TryGet(out SceneQueries? queries) || queries.playPropertyVersion is null
             || context.queries.GetSelection().primaryReference is not { } selected

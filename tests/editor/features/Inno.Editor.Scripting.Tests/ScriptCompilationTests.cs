@@ -1507,7 +1507,9 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                 public abstract PipelineDocuments Pipelines();
                 public abstract DataAssetDocuments Data();
                 public abstract AssetImportSettingsEdits Importers();
-                public abstract SceneQueries Scenes();
+                public abstract SceneAuthoringClient Transport();
+                public abstract ScenePropertyObservation Observation();
+                public abstract ElementEditorProperty RawField();
                 public abstract AssetEditorContext Assets();
                 public abstract IEditorActions Actions();
                 public abstract EditorDocumentProvider Provider();
@@ -1532,7 +1534,9 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             "PipelineDocuments",
             "DataAssetDocuments",
             "AssetImportSettingsEdits",
-            "SceneQueries",
+            "SceneAuthoringClient",
+            "ScenePropertyObservation",
+            "ElementEditorProperty",
             "AssetEditorContext",
             "EditorContentPanel",
             "IEditorActions",

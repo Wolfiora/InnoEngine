@@ -36,6 +36,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, IAuthoringLanguage> m_languages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AuthoringPanel> m_panels = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Type> m_elements = [];
+    private readonly Dictionary<Guid, string[]> m_conditionalFields = [];
     private readonly Stack<IDisposable> m_owners = [];
     private readonly Dictionary<string, IAuthoringAction> m_actions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
@@ -43,6 +44,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<Guid, Type> m_dataTypes = [];
     private readonly Dictionary<Guid, AssetCommand[]> m_commands = [];
     private readonly Dictionary<Guid, IAssetEditor> m_assetEditors = [];
+    private readonly Dictionary<Guid, IElementPropertyEditor> m_propertyEditors = [];
     private readonly Dictionary<Guid, IElementEditor> m_elementEditors = [];
     private long? m_revision;
 
@@ -110,6 +112,7 @@ public sealed class ScriptAuthoringWorker
             m_dataTypes.Clear();
             m_commands.Clear();
             m_assetEditors.Clear();
+            m_propertyEditors.Clear();
             m_elementEditors.Clear();
             List<Exception> failures = [];
             while (m_owners.TryPop(out IDisposable? owner))
@@ -151,7 +154,7 @@ public sealed class ScriptAuthoringWorker
                 m_revision = revision;
                 try
                 {
-                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment);
+                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment, editorModules);
                     m_owners.Push(editorModules);
                     IReadOnlyList<AuthoringModule> active = editorModules.Start();
                     manifest = manifest with { modules = [..manifest.modules, ..active] };
@@ -209,15 +212,18 @@ public sealed class ScriptAuthoringWorker
         {
             if (request.frame is { } frame)
             {
-                editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused);
-                return [];
+                return editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused, frame.reply);
             }
-            if (request.element is { } element && request.edits is { } edits)
+            if (request.element is { } element)
             {
-                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
+                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, editorModules));
             }
             if (request.editor is { } editor)
             {
+                if (editor.fields is not null)
+                {
+                    return JsonSerializer.SerializeToUtf8Bytes(editorModules.PresentInspector(m_propertyEditors[editor.typeID], editor));
+                }
                 HashSet<Guid>? unavailable = editor.section is null ? null : [];
                 using var scope = new AuthoringAssetScope(types, serialization, editor.dependencies, unavailable);
                 AssetEditorPage page;
@@ -392,7 +398,8 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot builtins,
         TypeCatalog catalog,
         SerializationRegistry serialization,
-        AuthoringDeployment deployment
+        AuthoringDeployment deployment,
+        IAuthoringModuleRuntime editorModules
     ) {
         TypeCacheSnapshot types = catalog.current;
         List<AuthoringType> declarations = [];
@@ -471,6 +478,20 @@ public sealed class ScriptAuthoringWorker
                 settingDefinition?.id,
                 allowPluginContributions: settingDefinition?.allowPluginContributions == true
             );
+            if (kind != AuthoringElementKind.None)
+            {
+                fact = fact with
+                {
+                    fields = properties.Keys.ToDictionary(name => name, name => editorModules.DescribeField(type, name))
+                };
+                string[] conditional = fact.fields.Where(static pair => pair.Value.conditions.Length != 0)
+                    .Select(static pair => pair.Key)
+                    .ToArray();
+                if (conditional.Length > 0)
+                {
+                    m_conditionalFields.Add(fact.id, conditional);
+                }
+            }
             declarations.Add(fact);
             if (typeof(AssetObject).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null)
             {
@@ -493,6 +514,7 @@ public sealed class ScriptAuthoringWorker
             }
             if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAssetEditor).IsAssignableFrom(type)
+                && !typeof(IElementPropertyEditor).IsAssignableFrom(type)
                 && !typeof(IElementEditor).IsAssignableFrom(type)
                 && !typeof(IAuthoringImporter).IsAssignableFrom(type)
                 && !typeof(IAuthoringChildContributor).IsAssignableFrom(type)
@@ -619,6 +641,17 @@ public sealed class ScriptAuthoringWorker
                     m_commands.Add(assetType, operations);
                 }
             }
+            if (instance is IElementPropertyEditor propertyEditor)
+            {
+                foreach (Type target in propertyEditor.elementTypes)
+                {
+                    if (target.IsAbstract || !typeof(GameBehavior).IsAssignableFrom(target) && !typeof(GameSystem).IsAssignableFrom(target))
+                    {
+                        throw new InvalidDataException("A property editor requires a concrete scene element.");
+                    }
+                    m_propertyEditors.Add(types.GetTypeRef(target).stableID, propertyEditor);
+                }
+            }
             if (instance is IElementEditor elementEditor)
             {
                 foreach (Type target in elementEditor.elementTypes)
@@ -694,6 +727,10 @@ public sealed class ScriptAuthoringWorker
                 m_importers.Add(importer.importer.id, importer);
             }
         }
+        Dictionary<(Guid, string), string> labels = inspectors.ToDictionary(
+            static item => (item.typeID, item.property),
+            static item => item.label
+        );
         return new AuthoringManifest(
             revision,
             m_handlers.Values.Select(static handler => handler.command).ToArray(),
@@ -709,11 +746,19 @@ public sealed class ScriptAuthoringWorker
                     ))
                 )
                 .ToArray(),
-            declarations.Select(item => (
-                m_elementEditors.TryGetValue(item.id, out IElementEditor? editor)
-                ? item with { editorSections = editor.sections.ToArray() }
-                : item
-            )).ToArray(),
+            declarations.Select(item => item with
+            {
+                fields = labels.Count == 0 ? item.fields : item.fields.ToDictionary(
+                    static pair => pair.Key,
+                    pair => (
+                        labels.TryGetValue((item.id, pair.Key), out string? label)
+                        ? pair.Value with { label = label }
+                        : pair.Value
+                    )
+                ),
+                editorSections = m_elementEditors.GetValueOrDefault(item.id)?.sections.ToArray(),
+                hasPropertyEditor = m_propertyEditors.ContainsKey(item.id)
+            }).ToArray(),
             m_panels.Values.ToArray(),
             languages,
             m_history.Keys.ToArray(),
@@ -737,10 +782,10 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot types,
         SerializationRegistry serialization,
         AuthoringElement element,
-        AuthoringEdit[] edits
+        IAuthoringModuleRuntime editorModules
     ) {
         ISerializable target = (ISerializable)types.CreateInstance(m_elements[element.typeID]);
-        // Only the owning scene can resolve live object references. Keep their original bytes through scalar edits.
+        // Only the scene owner can resolve live references. The worker never rewrites the source document.
         HashSet<string> references = serialization.GetProperties(target)
             .Where(static member => (
                 member.propertyType == typeof(GameObject)
@@ -753,36 +798,31 @@ public sealed class ScriptAuthoringWorker
             target,
             original.Where(member => !references.Contains(member.name)).ToArray()
         );
-        if (!restored.success || (restored.ignoredCount > 0 && edits.Length > 0))
+        if (!restored.success)
         {
-            throw new InvalidDataException("Editing would discard serialized properties.");
+            throw new InvalidDataException("The detached scene element could not be restored.");
         }
         Dictionary<string, SerializedProperty> properties = serialization.GetProperties(target)
             .Where(IsEditable)
             .ToDictionary(static property => property.name, StringComparer.Ordinal);
-        foreach (AuthoringEdit edit in edits)
+        Dictionary<string, AuthoringField>? visibility = null;
+        if (m_conditionalFields.TryGetValue(element.typeID, out string[]? fields))
         {
-            SerializedProperty property = properties[edit.path];
-            property.SetValue(JsonSerializer.Deserialize(edit.value, property.propertyType));
-        }
-        byte[] state = element.properties;
-        if (edits.Length > 0)
-        {
-            Dictionary<string, SerializationPropertySnapshot> preserved = original.Where(member => references.Contains(member.name))
-                .ToDictionary(static member => member.name, StringComparer.Ordinal);
-            state = serialization.EncodePropertySnapshots(
-                serialization.CaptureProperties(target).Select(member => preserved.GetValueOrDefault(member.name, member)).ToArray()
+            visibility = fields.ToDictionary(
+                static name => name,
+                name => editorModules.DescribeField(target.GetType(), name, target),
+                StringComparer.Ordinal
             );
         }
         return new AuthoringElement(
             element.typeID,
-            state,
+            element.properties,
             properties.ToDictionary(
                 static pair => pair.Key,
                 static pair => JsonSerializer.Serialize(pair.Value.GetValue(), pair.Value.propertyType),
                 StringComparer.Ordinal
             )
-        );
+        ) { visibility = visibility };
     }
 
     private bool IsEditable(SerializedProperty property)

@@ -118,17 +118,31 @@ public sealed partial class SceneEdits
                : CheckMetadata([new SceneMetadataAssignment(target, name: name)]);
     }
 
-    private PlaySceneHierarchy? PlayOwnerFor(EditorObjectReference reference)
+    private PlaySceneProjection? PlayOwnerFor(EditorObjectReference reference)
         => m_workspace.playHierarchy is { } remote && remote.domain == reference.runtimeIdentity.domainID ? remote : null;
 
-    private SceneEditResult? CheckOwnerAdmission(EditorObjectReference reference)
-        => PlayOwnerFor(reference) is not { } remote
-           ? null
-           : !m_interactions.history.canRecordIndependentChange
-             ? new SceneEditResult(SceneEditStatus.Rejected, "Wait for the pending history operation to finish.")
-             : remote.session.canSubmitSceneEdit
+    private SceneEditResult? CheckOwnerAdmission(
+        EditorObjectReference reference,
+        bool property = false
+    ) {
+        if (PlayOwnerFor(reference) is not { } remote)
+        {
+            return null;
+        }
+        if (!m_interactions.history.canRecordIndependentChange)
+        {
+            return new SceneEditResult(SceneEditStatus.Rejected, "Wait for the pending history operation to finish.");
+        }
+        if (property)
+        {
+            return remote.session.canSubmitPropertyEdit
+                   ? null
+                   : new SceneEditResult(SceneEditStatus.Rejected, "Wait for the property owner.");
+        }
+        return remote.session.canSubmitSceneEdit
                ? null
                : new SceneEditResult(SceneEditStatus.Rejected, "Pause Play and wait for the worker to become idle.");
+    }
 
     private ValueTask<SceneEditResult> ApplyMoveAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,

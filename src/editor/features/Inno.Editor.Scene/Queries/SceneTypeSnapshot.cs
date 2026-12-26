@@ -7,6 +7,7 @@ namespace Inno.Editor.Scene;
 /// </summary>
 public sealed class SceneTypeSnapshot
 {
+    [System.Text.Json.Serialization.JsonConstructor]
     internal SceneTypeSnapshot(
         Guid typeID,
         string name,

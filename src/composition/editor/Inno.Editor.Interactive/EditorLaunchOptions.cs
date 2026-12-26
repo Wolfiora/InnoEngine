@@ -66,9 +66,9 @@ public sealed class EditorLaunchOptions
     public string? initialLayoutDocument { get; init; }
 
     /// <summary>
-    /// Gets the borrowed owner-thread scheduling policy.
+    /// Gets the scheduling factory. The callback reads the remaining time until the next frame.
     /// </summary>
-    public required IShellFrameDriver frameDriver { get; init; }
+    public required Func<Func<TimeSpan?>, IShellFrameDriver> createFrameDriver { get; init; }
 
     /// <summary>
     /// Gets the borrowed immutable publication distribution.

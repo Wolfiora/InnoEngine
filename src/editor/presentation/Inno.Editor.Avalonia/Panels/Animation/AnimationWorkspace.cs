@@ -33,7 +33,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     private readonly ContentControl m_body = new();
     private EditorDocumentContext? m_document;
     private AnimationDocuments? m_documents;
-    private ScenePropertyProjectionInterest? m_playbackInterest;
+    private ScenePropertyObservation? m_playbackInterest;
     private AnimationAsset? m_asset;
     private Guid m_requested;
     private Guid m_revision;

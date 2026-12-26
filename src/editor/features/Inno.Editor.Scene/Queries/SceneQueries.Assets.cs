@@ -41,6 +41,10 @@ public sealed partial class SceneQueries
             ) {
                 continue;
             }
+            EditorObjectReference? target = (type == typeof(SceneAsset) || type == typeof(PrefabAsset))
+                                            && entry.identity.runtimeIdentity.HasValue
+                                            ? EditorObjectReference.Capture(entry)
+                                            : null;
             captured.Add(
                 new SceneAssetSnapshot(
                     projectID,
@@ -49,9 +53,8 @@ public sealed partial class SceneQueries
                     typeRef.stableID,
                     type.FullName ?? type.Name,
                     ScenePropertyReferences.FormatAsset(persistentID, typeRef.stableID),
-                    type == typeof(SceneAsset) && entry.identity.runtimeIdentity.HasValue
-                    ? EditorObjectReference.Capture(entry)
-                    : null
+                    type == typeof(SceneAsset) ? target : null,
+                    type == typeof(PrefabAsset) ? target : null
                 )
             );
         }

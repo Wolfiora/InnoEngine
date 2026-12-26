@@ -65,12 +65,11 @@ public sealed partial class AssetLoader
     private void RescanLocked()
     {
         m_importCancellation.ThrowIfCancellationRequested();
-        bool registriesChanged = m_importerRegistryVersion != m_importers.snapshotVersion
-                                 || m_buildProcessorRegistryVersion != m_buildProcessors.snapshotVersion;
+        bool refreshRegistries = registriesChanged;
         string? previousCatalog = m_scannedCatalogHash;
         m_scannedCatalogHash = null;
         List<string>? knownSources = null;
-        if (!registriesChanged && !m_runtimeArtifactsOnly && m_sourceMetadataStage is null && previousCatalog is not null)
+        if (!refreshRegistries && !m_runtimeArtifactsOnly && m_sourceMetadataStage is null && previousCatalog is not null)
         {
             knownSources = CollectKnownSourcesLocked(previousCatalog);
         }
@@ -82,12 +81,12 @@ public sealed partial class AssetLoader
         if (m_runtimeArtifactsOnly)
         {
             ValidateRuntimeArtifactsLocked();
-            if (releasedRetiredAssets || registriesChanged)
+            if (releasedRetiredAssets || refreshRegistries)
             {
                 RefreshLoadedAssetReferencesLocked();
             }
-            m_importerRegistryVersion = m_importers.snapshotVersion;
-            m_buildProcessorRegistryVersion = m_buildProcessors.snapshotVersion;
+            Volatile.Write(ref m_importerRegistryVersion, m_importers.snapshotVersion);
+            Volatile.Write(ref m_buildProcessorRegistryVersion, m_buildProcessors.snapshotVersion);
             return;
         }
         if (knownSources is null)
@@ -98,7 +97,7 @@ public sealed partial class AssetLoader
         {
             ReconcileKnownSourcesLocked(knownSources);
         }
-        if (releasedRetiredAssets || registriesChanged)
+        if (releasedRetiredAssets || refreshRegistries)
         {
             RefreshLoadedAssetReferencesLocked();
         }
@@ -107,8 +106,8 @@ public sealed partial class AssetLoader
             CommitCatalogLocked();
         }
         EnsureReadOnlyImportsSucceededLocked();
-        m_importerRegistryVersion = m_importers.snapshotVersion;
-        m_buildProcessorRegistryVersion = m_buildProcessors.snapshotVersion;
+        Volatile.Write(ref m_importerRegistryVersion, m_importers.snapshotVersion);
+        Volatile.Write(ref m_buildProcessorRegistryVersion, m_buildProcessors.snapshotVersion);
         m_scannedCatalogHash = m_catalog.committedHash;
     }
 

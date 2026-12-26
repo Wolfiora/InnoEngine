@@ -129,24 +129,16 @@ public sealed class EditorAutomationDispatcher : IDisposable
     internal EditorAutomationOperationDispatchResult DispatchExecute(
         EditorAutomationRequest request,
         CancellationToken cancellationToken
-    ) {
-        EditorActionResult result = Execute(request, null, request.operationID, cancellationToken);
-        EditorAutomationReply reply = ExecutionReply(request, result);
-        return new EditorAutomationOperationDispatchResult(
-            reply.receipt,
-            request.operationID == Guid.Empty && result.completion is { } task ? CompleteAsync(request, task) : null,
-            reply.payload
-        );
-    }
+    ) => DispatchAction(request, Execute(request, null, request.operationID, cancellationToken));
 
     internal EditorAutomationResponse DispatchBegin(EditorAutomationRequest request)
-        => ActionReply(request, m_client.BeginEdit(request.name));
+        => ActionReply(request, m_client.BeginEdit(request.name, allowPreview: true));
 
-    internal EditorAutomationResponse DispatchCommit(EditorAutomationRequest request)
-        => ActionReply(request, m_client.Commit(request.operationID));
+    internal EditorAutomationOperationDispatchResult DispatchCommit(EditorAutomationRequest request)
+        => DispatchAction(request, m_client.Commit(request.operationID));
 
-    internal EditorAutomationResponse DispatchCancel(EditorAutomationRequest request)
-        => ActionReply(request, m_client.Cancel(request.operationID));
+    internal EditorAutomationOperationDispatchResult DispatchCancel(EditorAutomationRequest request)
+        => DispatchAction(request, m_client.Cancel(request.operationID));
 
     internal EditorAutomationResponse DispatchOperation(EditorAutomationRequest request)
         => ActionReply(request, m_client.GetOperation(request.operationID));
@@ -305,6 +297,18 @@ public sealed class EditorAutomationDispatcher : IDisposable
         return operationID == Guid.Empty
                ? m_client.Execute(action, cancellationToken)
                : m_client.Update(operationID, action, cancellationToken);
+    }
+
+    private EditorAutomationOperationDispatchResult DispatchAction(
+        EditorAutomationRequest request,
+        EditorActionResult result
+    ) {
+        EditorAutomationReply reply = ExecutionReply(request, result);
+        return new EditorAutomationOperationDispatchResult(
+            reply.receipt,
+            result.completion is { } task ? CompleteAsync(request, task) : null,
+            reply.payload
+        );
     }
 
     private EditorAutomationResponse Batch(

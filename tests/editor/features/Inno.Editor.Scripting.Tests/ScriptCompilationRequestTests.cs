@@ -249,7 +249,14 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
         IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
             runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
         );
-        PumpEditorUntil(m_fixture, runtime, () => scripting.state == EditorScriptCompilationState.Ready, () => scripting.progress.status);
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state == EditorScriptCompilationState.Ready,
+            () => scripting.progress.status,
+            timeoutMilliseconds: 60_000,
+            progress: () => scripting.progress.fraction
+        );
         ScriptAuthoringSession session = GetAuthoring(runtime);
         using Process original = Process.GetProcessById(Assert.IsType<int>(session.processID));
         original.Kill();
@@ -684,7 +691,9 @@ public sealed class ScriptCompilationRequestTests : ScriptingPipelineFixture
             m_fixture,
             runtime,
             () => scripting.state == EditorScriptCompilationState.Ready && scripting.lastCompilation is not null,
-            () => scripting.progress.status
+            () => scripting.progress.status,
+            timeoutMilliseconds: 60_000,
+            progress: () => scripting.progress.fraction
         );
         ScriptCompilationResult initial = Assert.IsType<ScriptCompilationResult>(scripting.lastCompilation);
         Assert.True(initial.success, FormatDiagnostics(initial));

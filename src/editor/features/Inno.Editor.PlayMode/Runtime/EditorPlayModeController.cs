@@ -311,7 +311,7 @@ public sealed class EditorPlayModeController :
     public bool Pause()
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        if (m_state != EditorPlayModeState.Playing || m_paused)
+        if (m_state != EditorPlayModeState.Playing || m_paused || world is { isEditingProperties: true })
         {
             return false;
         }

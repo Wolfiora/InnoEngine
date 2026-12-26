@@ -69,7 +69,7 @@ public sealed partial class RuntimeSession : IDisposable
     /// <summary>
     /// Gets the validated immutable options used to create this session.
     /// </summary>
-    public RuntimeSessionOptions options { get; }
+    public RuntimeSessionOptions options { get; private set; }
 
     /// <summary>
     /// Gets the seed actually used by this session's <see cref="Random"/> stream.
@@ -372,6 +372,17 @@ public sealed partial class RuntimeSession : IDisposable
             m_ownedSettings = createProjectSettings(this)
                               ?? throw new InvalidOperationException("The project settings factory returned no store.");
         }
+        if (options.kind != RuntimeSessionKind.Edit && options.fixedInterval is null
+            && (m_ownedSettings ?? options.projectSettings) is { } settings
+        ) {
+            GameTimeSettings timing = settings.Get<GameTimeSettings>(GameTimeSettings.settingID);
+            options = options with
+            {
+                fixedDeltaTime = 1f / timing.fixedFrameRate,
+                maxFrameDeltaTime = Math.Max(options.maxFrameDeltaTime, 1f / timing.targetFrameRate),
+                maxFixedStepsPerFrame = Math.Max(options.maxFixedStepsPerFrame, (timing.fixedFrameRate - 1) / timing.targetFrameRate + 1)
+            };
+        }
         using IDisposable scope = EnterExecutionScope();
         IReferenceResolver[] referenceResolvers = m_assets is IReferenceResolver assetResolver
                                                   ? [.. options.referenceResolvers, assetResolver]
@@ -551,7 +562,7 @@ public sealed partial class RuntimeSession : IDisposable
             createLogSink = options.createLogSink,
             assetResidencyBudgetBytes = options.assetResidencyBudgetBytes,
             assetPreparationBudgetBytes = options.assetPreparationBudgetBytes,
-            fixedDeltaTime = options.fixedDeltaTime,
+            fixedInterval = options.fixedInterval,
             maxFrameDeltaTime = options.maxFrameDeltaTime,
             maxFixedStepsPerFrame = options.maxFixedStepsPerFrame,
             jobExecutionMode = options.jobExecutionMode,

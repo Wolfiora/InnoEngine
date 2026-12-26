@@ -66,6 +66,11 @@ public sealed record AssetEditorInput(
     public AssetEditorPoint[] path { get; init; } = [];
 
     /// <summary>
+    /// Gets the pointer phase for a continuous control, separate from its value.
+    /// </summary>
+    public string? phase { get; init; }
+
+    /// <summary>
     /// Gets the requested semantic operation, exclusively of presentation controls.
     /// </summary>
     [ScriptingApiIgnore]
@@ -178,6 +183,12 @@ public sealed record AssetEditorPage(
     Guid selection = default
 ) {
     /// <summary>
+    /// Gets proposed replacements by field name for a property editor. Values are complete JSON literals.
+    /// </summary>
+    [ScriptingApiIgnore]
+    public Dictionary<string, string>? changes { get; init; }
+
+    /// <summary>
     /// Gets unresolved references found before presenting a detached element.
     /// </summary>
     [ScriptingApiIgnore]
@@ -242,4 +253,14 @@ public sealed record AssetEditorRequest(
     bool resolved = false,
     Guid[]? siblings = null,
     bool referencesOnly = false
-);
+) {
+    /// <summary>
+    /// Gets the bounded field snapshot supplied instead of serialized element data.
+    /// </summary>
+    public ElementEditorProperty[]? fields { get; init; }
+
+    /// <summary>
+    /// Gets the mode of the accompanying element fields.
+    /// </summary>
+    public ElementEditorMode? elementMode { get; init; }
+}

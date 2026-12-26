@@ -11,22 +11,24 @@ using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
-internal sealed partial class PlaySceneHierarchy(
+internal sealed partial class PlaySceneProjection(
     ScriptExecutionSession execution,
     TypeCatalog types,
-    IEditorInteractionHost? interactions
+    IEditorInteractionHost? interactions,
+    Func<ulong> nextVersion
 ) : IDisposable
 {
+    private readonly SceneHierarchyIndex m_index = new();
+    private readonly Dictionary<EditorObjectReference, ScriptExecutionHierarchyScene> m_objects = [];
+    private readonly Dictionary<EditorObjectReference, IReadOnlyList<SceneObjectSnapshot>> m_members = [];
+    private readonly List<SceneObjectSnapshot> m_changed = [];
+    private readonly List<EditorObjectReference> m_removed = [];
     private ScriptExecutionIdentity? m_identity;
     private IdentityDomainID m_domain;
     private ScriptExecutionHierarchy? m_source;
     private IDisposable? m_domainLease;
     private long m_editSequence;
     private IReadOnlyList<SceneObjectSnapshot> m_scenes = [];
-    private Dictionary<Guid, SceneObjectSnapshot> m_persistentTargets = [];
-    private Dictionary<EditorObjectReference, SceneObjectSnapshot> m_targets = [];
-    private Dictionary<EditorObjectReference, IReadOnlyList<SceneObjectSnapshot>> m_objects = [];
-    private Dictionary<EditorObjectReference, IReadOnlyList<SceneObjectSnapshot>> m_members = [];
 
     /// <inheritdoc/>
     public void Dispose()
@@ -35,6 +37,8 @@ internal sealed partial class PlaySceneHierarchy(
         m_historyInspections.Clear();
         ResetInspection();
     }
+
+    internal SceneHierarchyChange? change { get; private set; }
 
     internal ScriptExecutionSession session => execution;
 
@@ -60,10 +64,23 @@ internal sealed partial class PlaySceneHierarchy(
 
     internal long NextEditSequence() => checked(++m_editSequence);
 
-    internal IReadOnlyList<SceneObjectSnapshot>? GetObjects(EditorObjectReference scene)
-    {
+    internal IReadOnlyList<SceneObjectSnapshot> GetObjects(
+        EditorObjectReference scene,
+        int offset,
+        int count
+    ) {
         Refresh();
-        return m_objects.GetValueOrDefault(scene);
+        if (!m_objects.TryGetValue(scene, out var source))
+        {
+            throw new ArgumentException("The scene has retired.", nameof(scene));
+        }
+        int length = Math.Min(count, Math.Max(0, source.objects.Length - offset));
+        var page = new SceneObjectSnapshot[length];
+        for (int index = 0; index < length; index++)
+        {
+            page[index] = m_index.Find(Reference(source.objects[index + offset].target))!;
+        }
+        return Array.AsReadOnly(page);
     }
 
     internal IReadOnlyList<SceneObjectSnapshot>? GetMembers(
@@ -71,25 +88,34 @@ internal sealed partial class PlaySceneHierarchy(
         SceneObjectKind ownerKind
     ) {
         Refresh();
-        return m_targets.GetValueOrDefault(owner)?.kind == ownerKind ? m_members[owner] : null;
+        if (m_index.Find(owner)?.kind != ownerKind)
+        {
+            return null;
+        }
+        IReadOnlyList<SceneObjectSnapshot> members = m_members[owner];
+        if (members.Count > 0 && !ReferenceEquals(members[0], m_index.Find(members[0].reference)))
+        {
+            m_members[owner] = members = Array.AsReadOnly(members.Select(item => m_index.Find(item.reference)!).ToArray());
+        }
+        return members;
     }
 
     internal SceneObjectSnapshot? Find(EditorObjectReference reference)
     {
         Refresh();
-        return m_targets.GetValueOrDefault(reference);
+        return m_index.Find(reference);
     }
 
     internal SceneObjectSnapshot? Find(ScriptExecutionSceneTarget target)
     {
         Refresh();
-        return m_domain.isValid ? m_targets.GetValueOrDefault(Reference(target)) : null;
+        return m_domain.isValid ? m_index.Find(Reference(target)) : null;
     }
 
     internal SceneObjectSnapshot? FindPersistent(Guid persistentID)
     {
         Refresh();
-        return m_persistentTargets.GetValueOrDefault(persistentID);
+        return m_index.Find(persistentID);
     }
 
     internal EditorObjectReference? FindInitialSelection(Guid persistentID) => FindPersistent(persistentID)?.reference;
@@ -105,13 +131,10 @@ internal sealed partial class PlaySceneHierarchy(
             m_editSequence = 0;
             m_domainLease = m_domain.isValid ? interactions?.RegisterProjectedDomain(m_domain, Contains) : null;
             m_source = null;
-            m_targets = [];
-            m_persistentTargets = [];
-            m_objects = [];
-            m_members = [];
-            m_scenes = [];
+            ResetIndex();
+            change = null;
             ResetInspection();
-            version++;
+            version = nextVersion();
         }
         ScriptExecutionHierarchy? source = execution.hierarchy;
         if (ReferenceEquals(m_source, source))
@@ -119,22 +142,80 @@ internal sealed partial class PlaySceneHierarchy(
             return;
         }
 
-        m_source = source;
-        m_targets = [];
-        m_persistentTargets = [];
-        m_objects = [];
-        m_members = [];
-        m_scenes = source is null ? [] : Array.AsReadOnly(source.scenes.Select(CaptureScene).ToArray());
-        foreach (SceneObjectSnapshot snapshot in m_targets.Values)
+        m_changed.Clear();
+        m_removed.Clear();
+        bool incremental = source is not null && m_source is not null && source.identity == m_source.identity
+                           && source.scenes.Length == m_source.scenes.Length;
+        for (int i = 0; incremental && i < source!.scenes.Length; i++)
         {
-            m_persistentTargets.Add(snapshot.reference.persistentID, snapshot);
+            ScriptExecutionHierarchyScene scene = source.scenes[i];
+            incremental = scene.scene.scene == m_source!.scenes[i].scene.scene
+                          && source.TryGetChanges(m_source.sequence, scene.scene.scene, out _, out _);
         }
+        if (!incremental)
+        {
+            ResetIndex();
+        }
+        else
+        {
+            foreach (var scene in source!.scenes)
+            {
+                source.TryGetChanges(m_source!.sequence, scene.scene.scene, out var updates, out bool reordered);
+                EditorObjectReference root = Reference(scene.scene.scene);
+                if (reordered)
+                {
+                    HashSet<ScriptExecutionSceneTarget> current = scene.objects.Select(item => item.target).ToHashSet();
+                    foreach (var previous in m_objects[root].objects)
+                    {
+                        if (!current.Contains(previous.target))
+                        {
+                            EditorObjectReference reference = Reference(previous.target);
+                            RemoveMembers(reference);
+                            m_index.Remove(reference);
+                            m_removed.Add(reference);
+                        }
+                    }
+                }
+                foreach (var item in updates)
+                {
+                    RemoveMembers(Reference(item.target));
+                }
+                RemoveMembers(root);
+            }
+        }
+        m_scenes = source is null ? [] : Array.AsReadOnly(source.scenes.Select(scene => CaptureScene(scene, incremental)).ToArray());
+        ulong baseline = version;
+        version = nextVersion();
+        change = incremental
+                 ? new SceneHierarchyChange(baseline, version, m_changed.ToArray(), m_removed.ToArray())
+                 : null;
+        m_source = source;
         RemoveRetiredInspections();
-        version++;
     }
 
-    private SceneObjectSnapshot CaptureScene(ScriptExecutionHierarchyScene source)
+    private void ResetIndex()
     {
+        m_index.Clear();
+        m_objects.Clear();
+        m_members.Clear();
+        m_scenes = [];
+    }
+
+    private void RemoveMembers(EditorObjectReference owner)
+    {
+        if (m_members.Remove(owner, out var members))
+        {
+            foreach (var item in members)
+            {
+                m_index.Remove(item.reference);
+            }
+        }
+    }
+
+    private SceneObjectSnapshot CaptureScene(
+        ScriptExecutionHierarchyScene source,
+        bool incremental
+    ) {
         EditorObjectReference scene = Reference(source.scene.scene);
         var snapshot = new SceneObjectSnapshot(
             scene,
@@ -154,13 +235,17 @@ internal sealed partial class PlaySceneHierarchy(
             source.scene.revision,
             source.elementRevision
         );
-        m_targets.Add(scene, snapshot);
+        m_index.Store(snapshot);
+        m_changed.Add(snapshot);
         CaptureMembers(source.systems, scene, scene, SceneObjectKind.System, source.scene.revision, source.elementRevision);
         Guid objectType = types.GetTypeRef(typeof(GameObject)).stableID;
-        var objects = new SceneObjectSnapshot[source.objects.Length];
-        for (int index = 0; index < objects.Length; index++)
+        ImmutableArray<ScriptExecutionHierarchyObject> records = source.objects;
+        if (incremental)
         {
-            ScriptExecutionHierarchyObject item = source.objects[index];
+            execution.hierarchy!.TryGetChanges(m_source!.sequence, source.scene.scene, out records, out _);
+        }
+        foreach (var item in records)
+        {
             EditorObjectReference target = Reference(item.target);
             var member = new SceneObjectSnapshot(
                 target,
@@ -180,11 +265,11 @@ internal sealed partial class PlaySceneHierarchy(
                 source.scene.revision,
                 source.elementRevision
             );
-            objects[index] = member;
-            m_targets.Add(target, member);
+            m_changed.Add(member);
+            m_index.Store(member);
             CaptureMembers(item.components, target, scene, SceneObjectKind.Component, source.scene.revision, source.elementRevision);
         }
-        m_objects.Add(scene, Array.AsReadOnly(objects));
+        m_objects[scene] = source;
         return snapshot;
     }
 
@@ -220,7 +305,7 @@ internal sealed partial class PlaySceneHierarchy(
                 elementRevision
             );
             members[index] = snapshot;
-            m_targets.Add(target, snapshot);
+            m_index.Store(snapshot);
         }
         m_members.Add(owner, Array.AsReadOnly(members));
     }
@@ -228,6 +313,5 @@ internal sealed partial class PlaySceneHierarchy(
     private EditorObjectReference Reference(ScriptExecutionSceneTarget target)
         => new(new RuntimeIdentity(m_domain, target.runtimeID), target.persistentID);
 
-    private bool Contains(EditorObjectReference target)
-        => m_identity == execution.active && m_targets.ContainsKey(target);
+    private bool Contains(EditorObjectReference target) => m_identity == execution.active && m_index.Contains(target);
 }

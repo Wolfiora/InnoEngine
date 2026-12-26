@@ -26,20 +26,35 @@ internal sealed partial class AvaloniaInspector
         Color initial,
         bool mixed,
         Action<JsonObject>? commit,
-        Func<JsonObject, EditorActionRequest>? createRequest = null
+        Func<JsonObject, EditorActionRequest>? createRequest = null,
+        PropertyField? binding = null
     ) {
         var swatch = new InspectorColorSurface(InspectorColorSurfaceKind.Preview) { Width = 17, Height = 15 };
         TextBlock colorValue = InspectorLabel(string.Empty);
         var preview = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
-        if (!mixed)
-        {
-            swatch.SetColor(initial.ToHsv());
-            AddInspectorCell(preview, swatch, 0);
-        }
+        swatch.IsVisible = !mixed;
+        swatch.SetColor(initial.ToHsv());
+        AddInspectorCell(preview, swatch, 0);
         AddInspectorCell(preview, colorValue, 1);
         colorValue.Text = mixed ? MIXED_VALUE : InspectorColorPicker.Hex(initial);
         if (commit is null && createRequest is null)
         {
+            if (binding is not null)
+            {
+                binding.update = (
+                    next,
+                    different,
+                    _
+                ) =>
+                {
+                    if (TryReadInspectorColor(next, out Color color))
+                    {
+                        swatch.IsVisible = !different;
+                        swatch.SetColor(color.ToHsv());
+                        colorValue.Text = different ? MIXED_VALUE : InspectorColorPicker.Hex(color);
+                    }
+                };
+            }
             return preview;
         }
 
@@ -54,6 +69,7 @@ internal sealed partial class AvaloniaInspector
         AutomationProperties.SetName(button, label);
         bool accept = false;
         Color? selected = null;
+        Color? pendingColor = null;
         flyout.Opening += (
             _,
             _
@@ -107,10 +123,6 @@ internal sealed partial class AvaloniaInspector
                 return;
             }
             selected = next;
-            if (mixed && !preview.Children.Contains(swatch))
-            {
-                AddInspectorCell(preview, swatch, 0);
-            }
             swatch.IsVisible = true;
             swatch.SetColor(next.ToHsv());
             colorValue.Text = InspectorColorPicker.Hex(next);
@@ -118,11 +130,19 @@ internal sealed partial class AvaloniaInspector
             {
                 return;
             }
+            bool queued = pendingColor.HasValue;
+            pendingColor = next;
+            if (queued)
+            {
+                return;
+            }
             m_enqueue(() =>
             {
+                Color latest = pendingColor!.Value;
+                pendingColor = null;
                 try
                 {
-                    EditorActionRequest request = createRequest(EncodeColor(next));
+                    EditorActionRequest request = createRequest(EncodeColor(latest));
                     if (m_inspectorGesture is null)
                     {
                         EditorActionAvailability availability = m_interactions.Query(request);
@@ -140,7 +160,6 @@ internal sealed partial class AvaloniaInspector
                         m_reportStatus(result.message);
                         flyout.Hide();
                     }
-                    m_requestRefresh();
                 }
                 catch (Exception error) when (error is InvalidOperationException or ArgumentException)
                 {

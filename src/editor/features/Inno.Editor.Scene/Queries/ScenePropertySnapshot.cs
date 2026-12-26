@@ -17,7 +17,8 @@ public sealed class ScenePropertySnapshot
         string unavailableReason,
         EditorValueInspection? captured = null,
         string readOnlyReason = "",
-        bool requiresPausedPlay = false
+        bool isProjected = false,
+        bool requiresPause = false
     ) {
         this.target = target;
         this.inspection = inspection;
@@ -26,8 +27,15 @@ public sealed class ScenePropertySnapshot
         this.unavailableReason = unavailableReason;
         this.captured = captured;
         this.readOnlyReason = readOnlyReason;
-        this.requiresPausedPlay = requiresPausedPlay;
+        this.isProjected = isProjected;
+        this.requiresPause = requiresPause;
     }
+
+    /// <summary>
+    /// Gets whether the captured declaration and mode permit a write, subject to owner revalidation.
+    /// </summary>
+    public bool canWrite
+        => !inspection.isReadOnly && json is not null && contracts.Count != 0 && readOnlyReason.Length == 0;
 
     /// <summary>
     /// Gets the exact owner of the captured value.
@@ -40,9 +48,14 @@ public sealed class ScenePropertySnapshot
     public string readOnlyReason { get; }
 
     /// <summary>
-    /// Gets whether an otherwise writable value can only be edited while Play is paused.
+    /// Gets whether this row belongs to a detached Play target.
     /// </summary>
-    public bool requiresPausedPlay { get; }
+    public bool isProjected { get; }
+
+    /// <summary>
+    /// Gets whether an otherwise writable field requires a paused world.
+    /// </summary>
+    public bool requiresPause { get; }
 
     /// <summary>
     /// Gets the property key, display metadata, current editability and declared numeric bounds.
@@ -71,4 +84,23 @@ public sealed class ScenePropertySnapshot
     /// </summary>
     [Inno.Scripting.Api.ScriptingApiIgnore]
     public EditorValueInspection? captured { get; }
+
+    internal ScenePropertySnapshot ForMode(bool running)
+    {
+        if (!running || !requiresPause || !canWrite)
+        {
+            return this;
+        }
+        return new ScenePropertySnapshot(
+            target,
+            inspection,
+            contracts,
+            json,
+            unavailableReason,
+            captured,
+            "Pause Play to edit this property.",
+            isProjected,
+            requiresPause
+        );
+    }
 }

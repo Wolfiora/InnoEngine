@@ -150,7 +150,7 @@ internal sealed partial class EditorActionRouter(
             {
                 interactions.ClearActionDiagnostic(group);
             }
-            if (result.succeeded)
+            if (result.succeeded && !interactions.isPreviewing)
             {
                 NotifyCompleted(action, context.area, context.isPresentation, result);
             }

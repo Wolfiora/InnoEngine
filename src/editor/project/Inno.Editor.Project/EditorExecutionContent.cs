@@ -120,6 +120,10 @@ internal sealed class EditorExecutionContent(
                 }
                 long assetRevision = assets.revision;
                 string identity = await export.ConfigureAwait(false);
+                if (assetRevision != assets.revision)
+                {
+                    throw new InvalidOperationException("Assets changed while preparing runtime content. Retry Play.");
+                }
                 if (!string.Equals(identity, retained, StringComparison.Ordinal))
                 {
                     if (targetCompiler is not null)
@@ -142,6 +146,10 @@ internal sealed class EditorExecutionContent(
                     ).ConfigureAwait(false);
                     (string path, _) = await m_writer.WriteAsync(raw!, packed!, generation, cancellationToken)
                         .ConfigureAwait(false);
+                    if (assetRevision != assets.revision)
+                    {
+                        throw new InvalidOperationException("Assets changed while packing runtime content. Retry Play.");
+                    }
                     if (m_pack is string previous && !string.Equals(path, previous, StringComparison.Ordinal))
                     {
                         File.Delete(previous);

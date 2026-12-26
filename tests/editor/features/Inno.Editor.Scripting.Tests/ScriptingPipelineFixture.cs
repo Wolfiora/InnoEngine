@@ -56,13 +56,28 @@ public abstract class ScriptingPipelineFixture : IDisposable
         Func<bool> completed,
         Func<string> status,
         bool focused = true,
-        int timeoutMilliseconds = 15_000
+        int timeoutMilliseconds = 15_000,
+        Func<float>? progress = null
     ) {
         long started = Environment.TickCount64;
+        long advanced = started;
+        float highest = 0;
         int frame = 0;
         while (!completed())
         {
-            Assert.True(Environment.TickCount64 - started < timeoutMilliseconds, status());
+            long now = Environment.TickCount64;
+            if (progress is not null)
+            {
+                // Only a new compiler milestone counts. Elapsed time in the status text is not progress.
+                float current = progress();
+                if (current > highest)
+                {
+                    highest = current;
+                    advanced = now;
+                }
+                Assert.True(now - advanced < 15_000, $"No progress for 15 seconds. {status()}");
+            }
+            Assert.True(now - started < timeoutMilliseconds, status());
             fixture.assets.Update();
             using (fixture.editorSession.EnterExecutionScope())
             {

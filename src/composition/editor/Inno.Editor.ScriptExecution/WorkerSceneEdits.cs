@@ -135,36 +135,33 @@ internal sealed partial class WorkerSceneEdits(
         }
 
         using IDisposable scope = owner.EnterExecutionScope();
-        ScriptExecutionSceneEditReceipt receipt = running
-                                                  ? new ScriptExecutionSceneEditReceipt(
-                                                      edit.requestID,
-                                                      ScriptExecutionSceneEditState.Rejected,
-                                                      []
-                                                  )
-                                                  : edit.operation switch
-                                                  {
-                                                      ScriptExecutionSceneEditOperation.Move => Move(edit),
-                                                      ScriptExecutionSceneEditOperation.Place => Place(edit),
-                                                      ScriptExecutionSceneEditOperation.SetProperties => SetProperties(edit),
-                                                      ScriptExecutionSceneEditOperation.SetAnimationParameter => SetAnimationParameter(
-                                                          edit
-                                                      ),
-                                                      ScriptExecutionSceneEditOperation.SetEnabled => SetEnabled(edit),
-                                                      ScriptExecutionSceneEditOperation.SetMetadata => SetMetadata(edit),
-                                                      ScriptExecutionSceneEditOperation.CreateObject
-                                                      or ScriptExecutionSceneEditOperation.RestoreSubtree
-                                                      or ScriptExecutionSceneEditOperation.RemoveSubtree
-                                                      or ScriptExecutionSceneEditOperation.DuplicateSubtree
-                                                          => EditSubtree(edit),
-                                                      ScriptExecutionSceneEditOperation.AddElement
-                                                      or ScriptExecutionSceneEditOperation.RemoveElement
-                                                      or ScriptExecutionSceneEditOperation.RestoreElement => EditElement(edit),
-                                                      _ => new ScriptExecutionSceneEditReceipt(
-                                                          edit.requestID,
-                                                          ScriptExecutionSceneEditState.Rejected,
-                                                          []
-                                                      )
-                                                  };
+        bool runningDenied = running && (edit.operation != ScriptExecutionSceneEditOperation.SetProperties || !edit.revisions.IsEmpty);
+        ScriptExecutionSceneEditReceipt receipt;
+        if (runningDenied)
+        {
+            receipt = new ScriptExecutionSceneEditReceipt(edit.requestID, ScriptExecutionSceneEditState.Rejected, []);
+        }
+        else
+        {
+            receipt = edit.operation switch
+            {
+                ScriptExecutionSceneEditOperation.Move => Move(edit),
+                ScriptExecutionSceneEditOperation.Place => Place(edit),
+                ScriptExecutionSceneEditOperation.SetProperties => SetProperties(edit, running: running),
+                ScriptExecutionSceneEditOperation.SetAnimationParameter => SetAnimationParameter(edit),
+                ScriptExecutionSceneEditOperation.SetEnabled => SetEnabled(edit),
+                ScriptExecutionSceneEditOperation.SetMetadata => SetMetadata(edit),
+                ScriptExecutionSceneEditOperation.CreateObject
+                or ScriptExecutionSceneEditOperation.RestoreSubtree
+                or ScriptExecutionSceneEditOperation.RemoveSubtree
+                or ScriptExecutionSceneEditOperation.DuplicateSubtree
+                    => EditSubtree(edit),
+                ScriptExecutionSceneEditOperation.AddElement
+                or ScriptExecutionSceneEditOperation.RemoveElement
+                or ScriptExecutionSceneEditOperation.RestoreElement => EditElement(edit),
+                _ => new ScriptExecutionSceneEditReceipt(edit.requestID, ScriptExecutionSceneEditState.Rejected, [])
+            };
+        }
         byte[] output = receipt.Encode();
         m_receipts.Add(edit.requestID, (fingerprint, receipt));
         m_order.Enqueue(edit.requestID);

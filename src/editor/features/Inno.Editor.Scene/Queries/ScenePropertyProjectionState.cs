@@ -14,6 +14,10 @@ public enum ScenePropertyProjectionState
     /// </summary>
     NotRequested,
     /// <summary>
+    /// No slot is available for another distinct target.
+    /// </summary>
+    Capacity,
+    /// <summary>
     /// A consumer is waiting for the first worker sample.
     /// </summary>
     Pending,

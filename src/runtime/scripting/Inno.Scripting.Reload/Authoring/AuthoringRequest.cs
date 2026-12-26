@@ -13,7 +13,6 @@ internal sealed record AuthoringRequest(
     AuthoringSource? source = null,
     bool retire = false,
     AuthoringElement? element = null,
-    AuthoringEdit[]? edits = null,
     AuthoringText? text = null,
     AuthoringTransition? transition = null,
     AuthoringActionInput? action = null,
@@ -27,7 +26,8 @@ internal sealed record AuthoringRequest(
 internal readonly record struct AuthoringFrame(
     float deltaTime,
     float totalTime,
-    bool isFocused
+    bool isFocused,
+    byte[]? reply = null
 );
 
 internal sealed record AuthoringResponse(
