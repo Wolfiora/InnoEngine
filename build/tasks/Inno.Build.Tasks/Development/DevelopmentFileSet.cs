@@ -36,7 +36,8 @@ internal sealed class DevelopmentFileSet
 
     internal void Include(
         string directory,
-        DevelopmentFileSet? sources = null
+        DevelopmentFileSet? sources = null,
+        bool excludeBuildOutputs = false
     ) {
         var root = new DirectoryInfo(directory);
         if ((root.Attributes & FileAttributes.ReparsePoint) != 0)
@@ -47,9 +48,9 @@ internal sealed class DevelopmentFileSet
         {
             if (item is DirectoryInfo)
             {
-                if (sources is null || item.Name is not ("bin" or "obj"))
+                if (!excludeBuildOutputs || item.Name is not ("bin" or "obj"))
                 {
-                    Include(item.FullName, sources);
+                    Include(item.FullName, sources, excludeBuildOutputs);
                 }
             }
             else if (sources is not null && item.Extension is ".cs" or ".axaml" or ".ishader" or ".ishadersource")

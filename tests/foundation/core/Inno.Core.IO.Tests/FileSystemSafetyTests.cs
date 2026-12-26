@@ -27,6 +27,20 @@ public sealed class FileSystemSafetyTests : IDisposable
     }
 
     [Fact]
+    public void FileRevisionDetectsContentChangesWithTheSameLengthAndModificationTime()
+    {
+        string path = Path.Combine(m_root, "input");
+        File.WriteAllText(path, "before");
+        DateTime modified = File.GetLastWriteTimeUtc(path);
+        string revision = new FileRevisionReader(m_root).Read(path);
+        Assert.Equal(revision, new FileRevisionReader(m_root).Read(path));
+
+        File.WriteAllText(path, "edited");
+        File.SetLastWriteTimeUtc(path, modified);
+        Assert.NotEqual(revision, new FileRevisionReader(m_root).Read(path));
+    }
+
+    [Fact]
     public void WriteAllBytesReplacesTheCompletePayloadWithoutLeavingStagingFiles()
     {
         string destination = Path.Combine(m_root, "Settings.Project.inno");

@@ -42,7 +42,11 @@ internal sealed class DevelopmentBuildInputs
         m_structure.Declare(product);
         foreach (string directory in new[] { "src", "entry", "backends", "platforms", "assets", "build" })
         {
-            m_structure.Include(Path.Combine(m_root, directory), directory is "src" or "backends" ? m_source : m_structure);
+            m_structure.Include(
+                Path.Combine(m_root, directory),
+                directory is "src" or "backends" ? m_source : m_structure,
+                excludeBuildOutputs: true
+            );
         }
         for (DirectoryInfo? directory = new(m_root); directory is not null; directory = directory.Parent)
         {
@@ -80,9 +84,17 @@ internal sealed class DevelopmentBuildInputs
         {
             m_native.Declare(declaration);
         }
+        var physicalPaths = new PhysicalPathResolver();
         foreach (string path in ProductNativePreparation.EnumerateInputs(context, recipes, cancellationToken))
         {
-            m_native.Add(path);
+            cancellationToken.ThrowIfCancellationRequested();
+            string physical = physicalPaths.Resolve(path);
+            if (physical != path)
+            {
+                m_native.Declare(path);
+                m_native.Declare(physical);
+            }
+            m_native.Add(physical);
         }
     }
 
