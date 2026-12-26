@@ -35,9 +35,6 @@ public interface IElementPropertyEditor
 /// <param name="json">
 /// Captured structured value.
 /// </param>
-/// <param name="isVisible">
-/// Whether a bound control is presented for this sample.
-/// </param>
 /// <param name="isInteger">
 /// Whether numeric controls should snap to integral values.
 /// </param>
@@ -51,7 +48,6 @@ public sealed record ElementEditorProperty(
     string name,
     string label,
     string? json,
-    bool isVisible,
     bool isInteger,
     bool canWrite,
     string reason

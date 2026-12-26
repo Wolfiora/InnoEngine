@@ -650,6 +650,11 @@ public sealed class EditorPlayExecutionTests
                 EditorActionResult update = drag.Update(4);
                 Assert.True(update.succeeded, update.message);
                 _ = ReadProjectedProperty(counter, "limit", "4");
+                PumpUntil(() => playQueries.GetProperties(counter).Any(row => (
+                    row.inspection.name == "limit" && !row.inspection.isVisible && row.canWrite
+                )));
+                Assert.True(drag.Update(5).succeeded);
+                _ = ReadProjectedProperty(counter, "limit", "5");
                 Assert.True(world.isEditingProperties);
                 Task<EditorActionResult> rollback = drag.CancelAsync();
                 PumpUntil(() => rollback.IsCompleted);
@@ -2219,7 +2224,7 @@ public sealed class EditorPlayExecutionTests
 
                     private {{limitType}} maximum;
 
-                    [SerializableProperty, PlayEditable]
+                    [SerializableProperty, PlayEditable, HideIf(nameof(maximum), 4)]
                     public {{limitType}} {{limitName}}
                     {
                         get => maximum;

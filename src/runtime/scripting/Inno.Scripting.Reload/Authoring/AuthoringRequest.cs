@@ -13,7 +13,6 @@ internal sealed record AuthoringRequest(
     AuthoringSource? source = null,
     bool retire = false,
     AuthoringElement? element = null,
-    AuthoringEdit[]? edits = null,
     AuthoringText? text = null,
     AuthoringTransition? transition = null,
     AuthoringActionInput? action = null,

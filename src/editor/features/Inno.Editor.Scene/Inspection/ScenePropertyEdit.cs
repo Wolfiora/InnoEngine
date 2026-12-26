@@ -13,6 +13,7 @@ public sealed class ScenePropertyEdit : IDisposable
     private readonly IEditorInteractionHost m_actions;
     private readonly ScenePropertySnapshot m_property;
     private readonly EditorEditGesture m_gesture;
+    private bool m_started;
 
     internal ScenePropertyEdit(
         SceneEdits edits,
@@ -40,12 +41,14 @@ public sealed class ScenePropertyEdit : IDisposable
     public EditorActionResult Update<T>(T value)
     {
         ScenePropertyAssignment assignment = m_edits.Assign(m_property, value);
-        if (!m_property.isProjected)
+        if (m_started && !m_property.isProjected)
         {
             assignment.expectedJson = null;
         }
         EditorActionRequest request = m_actions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [m_property.target]);
-        return m_edits.ExecutePropertyGesture(m_gesture, request);
+        EditorActionResult result = m_gesture.Execute(request);
+        m_started |= result.accepted;
+        return result;
     }
 
     /// <summary>

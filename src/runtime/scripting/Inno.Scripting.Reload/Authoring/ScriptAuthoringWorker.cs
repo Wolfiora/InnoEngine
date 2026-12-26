@@ -214,9 +214,9 @@ public sealed class ScriptAuthoringWorker
             {
                 return editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused, frame.reply);
             }
-            if (request.element is { } element && request.edits is { } edits)
+            if (request.element is { } element)
             {
-                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits, editorModules));
+                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, editorModules));
             }
             if (request.editor is { } editor)
             {
@@ -727,6 +727,10 @@ public sealed class ScriptAuthoringWorker
                 m_importers.Add(importer.importer.id, importer);
             }
         }
+        Dictionary<(Guid, string), string> labels = inspectors.ToDictionary(
+            static item => (item.typeID, item.property),
+            static item => item.label
+        );
         return new AuthoringManifest(
             revision,
             m_handlers.Values.Select(static handler => handler.command).ToArray(),
@@ -744,6 +748,14 @@ public sealed class ScriptAuthoringWorker
                 .ToArray(),
             declarations.Select(item => item with
             {
+                fields = labels.Count == 0 ? item.fields : item.fields.ToDictionary(
+                    static pair => pair.Key,
+                    pair => (
+                        labels.TryGetValue((item.id, pair.Key), out string? label)
+                        ? pair.Value with { label = label }
+                        : pair.Value
+                    )
+                ),
                 editorSections = m_elementEditors.GetValueOrDefault(item.id)?.sections.ToArray(),
                 hasPropertyEditor = m_propertyEditors.ContainsKey(item.id)
             }).ToArray(),
@@ -770,11 +782,10 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot types,
         SerializationRegistry serialization,
         AuthoringElement element,
-        AuthoringEdit[] edits,
         IAuthoringModuleRuntime editorModules
     ) {
         ISerializable target = (ISerializable)types.CreateInstance(m_elements[element.typeID]);
-        // Only the owning scene can resolve live object references. Keep their original bytes through scalar edits.
+        // Only the scene owner can resolve live references. The worker never rewrites the source document.
         HashSet<string> references = serialization.GetProperties(target)
             .Where(static member => (
                 member.propertyType == typeof(GameObject)
@@ -787,47 +798,25 @@ public sealed class ScriptAuthoringWorker
             target,
             original.Where(member => !references.Contains(member.name)).ToArray()
         );
-        if (!restored.success || (restored.ignoredCount > 0 && edits.Length > 0))
+        if (!restored.success)
         {
-            throw new InvalidDataException("Editing would discard serialized properties.");
+            throw new InvalidDataException("The detached scene element could not be restored.");
         }
         Dictionary<string, SerializedProperty> properties = serialization.GetProperties(target)
             .Where(IsEditable)
             .ToDictionary(static property => property.name, StringComparer.Ordinal);
-        foreach (AuthoringEdit edit in edits)
+        Dictionary<string, AuthoringField>? visibility = null;
+        if (m_conditionalFields.TryGetValue(element.typeID, out string[]? fields))
         {
-            SerializedProperty property = properties[edit.path];
-            property.SetValue(JsonSerializer.Deserialize(edit.value, property.propertyType));
-        }
-        byte[] state = element.properties;
-        if (edits.Length > 0)
-        {
-            Dictionary<string, SerializationPropertySnapshot> preserved = original.Where(member => references.Contains(member.name))
-                .ToDictionary(static member => member.name, StringComparer.Ordinal);
-            state = serialization.EncodePropertySnapshots(
-                serialization.CaptureProperties(target).Select(member => preserved.GetValueOrDefault(member.name, member)).ToArray()
+            visibility = fields.ToDictionary(
+                static name => name,
+                name => editorModules.DescribeField(target.GetType(), name, target),
+                StringComparer.Ordinal
             );
-        }
-        Dictionary<string, bool>? visibility = null;
-        if (edits.Length == 0 && m_conditionalFields.TryGetValue(element.typeID, out string[]? fields))
-        {
-            visibility = new Dictionary<string, bool>(StringComparer.Ordinal);
-            foreach (string name in fields)
-            {
-                try
-                {
-                    visibility[name] = editorModules.DescribeField(target.GetType(), name, target).visible;
-                }
-                catch (Exception failure) when (failure is TargetInvocationException or InvalidOperationException)
-                {
-                    // A detached getter may require a live world. Do not infer permission from a failed read.
-                    continue;
-                }
-            }
         }
         return new AuthoringElement(
             element.typeID,
-            state,
+            element.properties,
             properties.ToDictionary(
                 static pair => pair.Key,
                 static pair => JsonSerializer.Serialize(pair.Value.GetValue(), pair.Value.propertyType),

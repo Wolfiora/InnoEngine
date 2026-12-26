@@ -214,7 +214,7 @@ public sealed class ScriptAuthoringSession : IDisposable
     }
 
     /// <summary>
-    /// Validates a batch of scalar assignments against a detached scene element in the published worker.
+    /// Reads scalar values and computed Inspector conditions on a detached scene element.
     /// </summary>
     /// <param name="generation">
     /// Worker revision observed when the target was captured.
@@ -222,27 +222,23 @@ public sealed class ScriptAuthoringSession : IDisposable
     /// <param name="element">
     /// Stable type identity and serialized document properties.
     /// </param>
-    /// <param name="edits">
-    /// Ordered edits, or an empty batch for inspection.
-    /// </param>
     /// <param name="cancellationToken">
-    /// Cancellation before returning a candidate to the owner.
+    /// Cancels the read.
     /// </param>
     /// <returns>
-    /// A detached candidate. The host must still check target revision before committing.
+    /// The original state and the inspection results from this generation.
     /// </returns>
     public async Task<AuthoringElement> PrepareElementAsync(
         long generation,
         AuthoringElement element,
-        AuthoringEdit[] edits,
         CancellationToken cancellationToken = default
     ) {
         Worker worker = m_active ?? throw new InvalidOperationException("Authoring is unavailable.");
-        if (generation != worker.revision || edits.Length > 256)
+        if (generation != worker.revision)
         {
-            throw new InvalidOperationException("Invalid authoring generation or batch size.");
+            throw new InvalidOperationException("Invalid authoring generation.");
         }
-        var request = new AuthoringRequest(element: element, edits: edits);
+        var request = new AuthoringRequest(element: element);
         byte[] bytes = await worker.RequestAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         AuthoringElement? candidate = JsonSerializer.Deserialize<AuthoringElement>(bytes);

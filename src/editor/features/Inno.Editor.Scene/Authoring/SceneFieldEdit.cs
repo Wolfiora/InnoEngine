@@ -38,7 +38,7 @@ public sealed class SceneFieldEdit : IDisposable
     {
         ObjectDisposedException.ThrowIf(m_finished, this);
         ScenePropertyAssignment assignment = m_client.Assign(m_field, value);
-        if (!m_field.projected) assignment.expectedJson = null;
+        if (m_started && !m_field.projected) assignment.expectedJson = null;
         string argument = m_client.Encode(assignment, typeof(ScenePropertyAssignment));
         m_started = true;
         return m_client.RequestAsync<SceneEditReceipt>(

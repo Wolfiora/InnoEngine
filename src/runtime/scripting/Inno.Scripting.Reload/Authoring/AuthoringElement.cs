@@ -21,8 +21,7 @@ public sealed record AuthoringElement(
     IReadOnlyDictionary<string, string> values
 ) {
     /// <summary>
-    /// Gets visibility resolved on a restored instance for conditions requiring script code.
-    /// An absent result cannot authorize a write.
+    /// Gets presentation and diagnostics for conditions evaluated on the restored instance.
     /// </summary>
-    public IReadOnlyDictionary<string, bool>? visibility { get; init; }
+    public IReadOnlyDictionary<string, AuthoringField>? visibility { get; init; }
 }

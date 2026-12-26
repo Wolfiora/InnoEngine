@@ -48,6 +48,7 @@ public sealed partial class SceneEdits
         private readonly ScenePropertyObservation? m_observation;
         private IReadOnlyList<ScenePropertySnapshot>? m_fields;
         private ElementEditorMode m_mode;
+        private Guid m_revision;
         private EditorEditGesture? m_edit;
         private string? m_control;
         private bool m_disposed;
@@ -127,18 +128,20 @@ public sealed partial class SceneEdits
                 if (m_fields is null || input.control.Length == 0 && m_control is null)
                 {
                     m_mode = CurrentMode();
-                    m_fields = await m_owner.m_queries.ReadPropertiesAsync(
-                        m_target.reference,
-                        count: 1000,
-                        cancellationToken: cancellationToken
-                    );
+                    m_revision = revision;
+                    m_fields = m_observation is null
+                               ? m_owner.m_queries.GetProperties(m_target.reference, count: 1000)
+                               : await m_owner.m_queries.ReadPropertiesAsync(
+                                   m_target.reference,
+                                   count: 1000,
+                                   cancellationToken: cancellationToken
+                               );
                 }
                 EnsureCurrent(m_mode);
                 ElementEditorProperty[] fields = m_fields.Select(static field => new ElementEditorProperty(
                     field.inspection.name,
                     field.inspection.label,
                     field.json,
-                    field.inspection.isVisible,
                     field.contracts.FirstOrDefault()?.kind == EditorActionValueKind.Integer,
                     field.canWrite,
                     field.json is null ? field.unavailableReason : field.readOnlyReason
@@ -146,7 +149,7 @@ public sealed partial class SceneEdits
                 AssetEditorPage page = await m_source.EditPropertiesAsync(
                     m_target.reference.persistentID,
                     m_target.typeID,
-                    revision,
+                    m_revision,
                     fields,
                     m_mode,
                     input,
@@ -155,6 +158,10 @@ public sealed partial class SceneEdits
                 EnsureCurrent(m_mode);
                 if (page.changes is { Count: > 0 } changes)
                 {
+                    if (m_observation is null && m_revision != revision)
+                    {
+                        throw new InvalidOperationException("The selected element changed while its Inspector was editing.");
+                    }
                     if (input.control.Length == 0 || changes.Count > ScriptExecutionSceneEdit.PROPERTY_LIMIT
                         || m_control is not null && input.control != m_control
                     ) {
@@ -183,8 +190,9 @@ public sealed partial class SceneEdits
                     }
                     EditorActionResult result = m_edit is null
                                                 ? m_owner.m_interactions.Execute(request, cancellationToken)
-                                                : m_owner.ExecutePropertyGesture(m_edit, request);
+                                                : m_edit.Execute(request);
                     await CheckResultAsync(result);
+                    if (m_observation is null) m_revision = revision;
                 }
                 if (input.phase == "release")
                 {

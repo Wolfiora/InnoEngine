@@ -350,7 +350,7 @@ public sealed partial class SceneEdits
         ) {
             return EditorHistoryAvailability.Unavailable($"The current worker no longer exposes the recorded contract for '{name}'.");
         }
-        if (!row.inspection.isVisible || row.inspection.isReadOnly)
+        if (row.inspection.isReadOnly)
         {
             return EditorHistoryAvailability.Unavailable($"The current worker no longer allows writes to '{name}'.");
         }

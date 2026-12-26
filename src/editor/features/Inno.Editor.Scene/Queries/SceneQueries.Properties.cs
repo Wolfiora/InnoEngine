@@ -127,10 +127,9 @@ public sealed partial class SceneQueries
     /// Capture failures are reported per property, while stale targets and retirement barriers reject the query.
     /// </returns>
     /// <remarks>
-    /// Core serialization metadata selects readable properties. Properties that Inspector conditions currently hide are
-    /// included with <see cref="InspectionPropertyState.isVisible"/> false and the members their conditions read, so a
-    /// caller can discover them and assign their prerequisites first. Inspection annotations determine editability.
-    /// Computed Edit conditions are unavailable until published. Use ReadPropertiesAsync to await them.
+    /// Hidden fields remain discoverable. Visibility controls default presentation only. Check
+    /// <see cref="ScenePropertySnapshot.canWrite"/> for permission. Unresolved conditions leave the field
+    /// visible with a diagnostic in its tooltip. Use ReadPropertiesAsync to await computed conditions.
     /// For Play targets this only reads the last published property page. It returns an empty page until a sample arrives.
     /// A scene reference token contains its exact runtime address and persistent identity; asset tokens contain
     /// persistent asset and stable type identities. Assignment resolves them in the current property owner.
@@ -217,11 +216,21 @@ public sealed partial class SceneQueries
         ) {
             throw new ArgumentException("The current declaration has no such supported property.", nameof(property));
         }
-        inspection = DescribeDetached(target, declaration, property, null, null, out string reason);
-        if (!inspection.isVisible || inspection.isReadOnly)
+        AuthoringField field = declaration.fields[property];
+        if (field.readOnly || !m_workspace.CanEdit(OwnerScene(target)))
         {
-            throw new InvalidOperationException(reason);
+            throw new InvalidOperationException($"Property '{property}' is read-only.");
         }
+        inspection = new InspectionPropertyState(
+            property,
+            field.label,
+            field.tooltip,
+            field.visible,
+            field.readOnly,
+            field.minimum,
+            field.maximum,
+            []
+        );
         return type;
     }
 
@@ -255,12 +264,14 @@ public sealed partial class SceneQueries
     ) {
         IReadOnlyDictionary<string, object?> values = ReadDetachedValues(target, declaration, state);
         SerializationRegistry serialization = m_workspace.serialization;
+        ConditionResult? conditions = null;
+        bool readOnly = !m_workspace.CanEdit(OwnerScene(target));
         List<ScenePropertySnapshot> properties = [];
         foreach ((string name, object? value) in values.Where(IsSupported).Skip(offset).Take(count))
         {
             Type type = DetachedType(declaration.properties[name])!;
             EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, serialization, references);
-            InspectionPropertyState inspection = DescribeDetached(target, declaration, name, values, state, out string reason);
+            InspectionPropertyState inspection = DescribeDetached(declaration.fields[name], name, readOnly, values, Computed);
             var property = new ScenePropertySnapshot(
                 EditorObjectReference.Capture(target),
                 inspection,
@@ -268,11 +279,13 @@ public sealed partial class SceneQueries
                 captured.json,
                 string.Empty,
                 captured,
-                reason
+                inspection.isReadOnly ? $"Property '{name}' is read-only." : string.Empty
             );
             properties.Add(property);
         }
         return properties;
+
+        ConditionResult Computed() => conditions ??= ReadConditions(target, declaration.id, state, values);
 
         bool IsSupported(KeyValuePair<string, object?> entry) => DetachedType(declaration.properties[entry.Key]) is not null;
     }

@@ -15,7 +15,7 @@ public sealed class ScenePropertyObservation : IDisposable
 {
     private readonly int m_ownerThread = Environment.CurrentManagedThreadId;
     private readonly Func<EditorObjectReference, IDisposable?> m_observe;
-    private readonly Dictionary<EditorObjectReference, IDisposable> m_leases = [];
+    private readonly Dictionary<EditorObjectReference, IDisposable?> m_leases = [];
     private readonly SceneQueries m_queries;
     private ulong? m_version;
     private ulong m_conditionVersion;
@@ -45,15 +45,17 @@ public sealed class ScenePropertyObservation : IDisposable
         {
             foreach (EditorObjectReference reference in m_leases.Keys.Where(reference => !targets.Contains(reference)).ToArray())
             {
-                m_leases[reference].Dispose();
+                m_leases[reference]?.Dispose();
                 m_leases.Remove(reference);
                 m_version = null;
             }
         }
         foreach (EditorObjectReference reference in targets)
         {
-            if (!m_leases.ContainsKey(reference) && m_observe(reference) is { } lease)
+            if (!m_leases.ContainsKey(reference))
             {
+                IDisposable? lease = m_observe(reference);
+                if (lease is null && m_queries.playPropertyVersion.HasValue) continue;
                 m_leases.Add(reference, lease);
                 m_version = null;
             }
@@ -72,13 +74,14 @@ public sealed class ScenePropertyObservation : IDisposable
         EnsureOwnerThread();
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ulong? version = m_queries.playPropertyVersion;
-        if (version == m_version && (version.HasValue || m_conditionVersion == m_queries.conditionVersion))
+        bool changed = version != m_version;
+        if (!version.HasValue && m_conditionVersion != m_queries.conditionVersion)
         {
-            return false;
+            changed |= m_leases.Keys.Any(reference => m_queries.ConditionsChanged(reference, m_conditionVersion));
         }
         m_version = version;
         m_conditionVersion = m_queries.conditionVersion;
-        return true;
+        return changed;
     }
 
     /// <summary>
@@ -88,9 +91,9 @@ public sealed class ScenePropertyObservation : IDisposable
     {
         EnsureOwnerThread();
         m_disposed = true;
-        foreach (IDisposable lease in m_leases.Values)
+        foreach (IDisposable? lease in m_leases.Values)
         {
-            lease.Dispose();
+            lease?.Dispose();
         }
         m_leases.Clear();
     }

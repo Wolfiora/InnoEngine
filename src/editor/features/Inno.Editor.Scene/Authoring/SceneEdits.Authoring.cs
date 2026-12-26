@@ -2,7 +2,6 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
@@ -17,8 +16,6 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneEdits
 {
-    private const string PROPERTY_COMMAND_PREFIX = "property/";
-
     private PendingAuthoringCommand? m_authoringCommand;
     private AssetSourceStore? m_editorSources;
 
@@ -192,7 +189,7 @@ public sealed partial class SceneEdits
             query,
             cancellation,
             completion,
-            PrepareAuthoringResultAsync(session!, invocation.id, query, snapshot.element, cancellation.Token)
+            session!.ExecuteAsync(invocation.id, query, cancellation.Token)
         );
         return new(completion.Task);
     }
@@ -235,32 +232,9 @@ public sealed partial class SceneEdits
         {
             return new(SceneEditStatus.Conflict, "The queried target has changed.");
         }
-        if (snapshot.element is null)
-        {
-            return manifest.commands.Any(command => command.id == invocation.id)
-                   ? null
-                   : new SceneEditResult(SceneEditStatus.Rejected, "The command is not declared for this target.");
-        }
-        if (!invocation.id.StartsWith(PROPERTY_COMMAND_PREFIX, StringComparison.Ordinal))
-        {
-            return new SceneEditResult(SceneEditStatus.Rejected, "Expected a property command.");
-        }
-        try
-        {
-            EngineObject owner = ResolveLocalTarget<EngineObject>(m_workspace.world, target);
-            string name = invocation.id[PROPERTY_COMMAND_PREFIX.Length..];
-            Type type = ResolveDetachedType(owner, name, out var inspection);
-            if (type == typeof(GameObject) || typeof(AssetObject).IsAssignableFrom(type)
-                || !inspection.AllowsValue(JsonSerializer.Deserialize(invocation.input, type))
-            ) {
-                return new SceneEditResult(SceneEditStatus.Rejected, "The property does not accept this value.");
-            }
-            return null;
-        }
-        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or JsonException)
-        {
-            return new SceneEditResult(SceneEditStatus.Rejected, failure.Message);
-        }
+        return snapshot.element is null && manifest.commands.Any(command => command.id == invocation.id)
+               ? null
+               : new SceneEditResult(SceneEditStatus.Rejected, "The command is not declared for this target.");
     }
 
     private void AdvanceAuthoringCommand()
@@ -301,19 +275,15 @@ public sealed partial class SceneEdits
         ) {
             return new(SceneEditStatus.Conflict, "The authoring command is stale.");
         }
-        PreparedAuthoringResult prepared = command.preparation.GetAwaiter().GetResult();
+        AuthoringEdit[] edits = command.preparation.GetAwaiter().GetResult();
         cancellationToken.ThrowIfCancellationRequested();
         EngineObject target = ResolveLocalTarget<EngineObject>(m_workspace.world, command.target);
-        if (prepared.element is { } candidate)
-        {
-            return new SceneEditResult(ApplySerializedProperties(target, candidate) ? SceneEditStatus.Applied : SceneEditStatus.NoChange);
-        }
-        if (prepared.edits.Length == 0)
+        if (edits.Length == 0)
         {
             return new(SceneEditStatus.NoChange);
         }
-        var assignments = new List<ScenePropertyAssignment>(prepared.edits.Length);
-        foreach (AuthoringEdit edit in prepared.edits)
+        var assignments = new List<ScenePropertyAssignment>(edits.Length);
+        foreach (AuthoringEdit edit in edits)
         {
             if (!snapshot.properties.TryGetValue(edit.path, out ScenePropertySnapshot? property)
                 || property.contracts.FirstOrDefault() is not { } contract
@@ -340,24 +310,6 @@ public sealed partial class SceneEdits
         }
     }
 
-    private static async Task<PreparedAuthoringResult> PrepareAuthoringResultAsync(
-        ScriptAuthoringSession session,
-        string id,
-        AuthoringQuery query,
-        AuthoringElement? element,
-        CancellationToken cancellationToken
-    ) {
-        if (element is null)
-        {
-            AuthoringEdit[] edits = await session.ExecuteAsync(id, query, cancellationToken).ConfigureAwait(false);
-            return new(edits, null);
-        }
-        var edit = new AuthoringEdit(id[PROPERTY_COMMAND_PREFIX.Length..], query.input);
-        AuthoringElement result = await session.PrepareElementAsync(query.generation, element, [edit], cancellationToken)
-            .ConfigureAwait(false);
-        return new([], result);
-    }
-
     private static async Task ReleaseCanceledAuthoringCommandAsync(PendingAuthoringCommand command)
     {
         using CancellationTokenSource cancellation = command.cancellation;
@@ -365,17 +317,12 @@ public sealed partial class SceneEdits
         await retired.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private sealed record PreparedAuthoringResult(
-        AuthoringEdit[] edits,
-        AuthoringElement? element
-    );
-
     private sealed record PendingAuthoringCommand(
         EditorObjectReference target,
         ScriptAuthoringSession session,
         AuthoringQuery query,
         CancellationTokenSource cancellation,
         TaskCompletionSource<SceneEditResult> completion,
-        Task<PreparedAuthoringResult> preparation
+        Task<AuthoringEdit[]> preparation
     );
 }

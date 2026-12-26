@@ -353,10 +353,6 @@ public sealed partial class SceneEdits
         }
         foreach (ScenePropertyAssignment assignment in assignments)
         {
-            if (assignment.expectedJson is null)
-            {
-                continue;
-            }
             foreach (SceneObjectSnapshot target in targets)
             {
                 if (CheckPropertyAssignment(target.reference, assignment) is { } conflict)
@@ -374,5 +370,5 @@ public sealed partial class SceneEdits
     ) => property.canWrite
          && (property.visibility & PropertyVisibility.Serialize) != 0
          && (property.visibility & PropertyVisibility.Deserialize) != 0
-         && !m_inspectionMetadata.Describe(source, property.name).isReadOnly;
+         && !m_inspectionMetadata.DescribeDeclaration(source.GetType(), property.name).isReadOnly;
 }

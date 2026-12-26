@@ -35,7 +35,7 @@ public sealed class ScenePropertySnapshot
     /// Gets whether the captured declaration and mode permit a write, subject to owner revalidation.
     /// </summary>
     public bool canWrite
-        => inspection.isVisible && !inspection.isReadOnly && json is not null && contracts.Count != 0 && readOnlyReason.Length == 0;
+        => !inspection.isReadOnly && json is not null && contracts.Count != 0 && readOnlyReason.Length == 0;
 
     /// <summary>
     /// Gets the exact owner of the captured value.

@@ -141,7 +141,7 @@ internal sealed partial class WorkerSceneEdits
                 {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
-                InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
+                InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(target.GetType(), property.name);
                 string before = Read(property);
                 if (ReadOnlyReason(target, property, state, before).Length != 0
                     || running && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
@@ -187,7 +187,7 @@ internal sealed partial class WorkerSceneEdits
                 {
                     continue;
                 }
-                InspectionPropertyState state = m_inspectionMetadata.Describe(item.target, item.property.name);
+                InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(item.target.GetType(), item.property.name);
                 string current = Read(item.property);
                 if (!ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target)
                     || current != item.entry.change.expectedJson || ReadOnlyReason(item.target, item.property, state, current).Length != 0
@@ -344,7 +344,7 @@ internal sealed partial class WorkerSceneEdits
         string value
     ) {
         const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        if (!state.isVisible || state.isReadOnly || !property.canWrite || (property.visibility & REQUIRED) != REQUIRED)
+        if (state.isReadOnly || !property.canWrite || (property.visibility & REQUIRED) != REQUIRED)
         {
             return "The current property declaration does not allow this edit.";
         }

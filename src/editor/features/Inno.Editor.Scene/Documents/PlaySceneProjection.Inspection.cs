@@ -7,7 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Editor.Scripting;
 using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -186,9 +188,16 @@ internal sealed partial class PlaySceneProjection
                 interest.editVersion = interest.requestedVersion;
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {
+                    AuthoringType? declaration = null;
+                    if (interactions?.TryGetModule(out IEditorAuthoring? scripts) == true
+                        && scripts?.authoring.manifest is { inspectors.Count: > 0 } manifest
+                        && m_index.TryFind(pending.reference, out SceneObjectSnapshot? owner)
+                    ) {
+                        declaration = manifest.types.FirstOrDefault(type => type.id == owner.typeID);
+                    }
                     interest.snapshot = result is null ? null : Array.AsReadOnly(
                         result.properties
-                            .Select(property => Capture(pending.reference, property))
+                            .Select(property => Capture(pending.reference, property, declaration))
                             .ToArray()
                     );
                     interest.fingerprint = result?.fingerprint;
@@ -336,12 +345,13 @@ internal sealed partial class PlaySceneProjection
 
     private ScenePropertySnapshot Capture(
         EditorObjectReference target,
-        ScriptExecutionProperty property
+        ScriptExecutionProperty property,
+        AuthoringType? declaration
     ) => new(
         target,
         new InspectionPropertyState(
             property.name,
-            property.label,
+            declaration?.fields.GetValueOrDefault(property.name)?.label ?? property.label,
             property.tooltip,
             property.isVisible,
             property.readOnlyReason.Length != 0,

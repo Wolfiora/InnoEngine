@@ -70,7 +70,7 @@ while (Console.ReadLine() is string line)
     {
         bool argument = action is "editor/open-panel" or "editor/close-panel" or "scene/rename" or "scene/set-property"
             or "scene/set-enabled" or "editor/select-range" or "inspector/add-component" or "scene/set-component-index"
-            or "authoring/invoke" or "scene/save-scene-to-directory";
+            or "scene/save-scene-to-directory";
         data = new[] { new { generation, argumentContract = argument ? "fixture" : "" } };
     }
     if (operation == "queries")
@@ -113,7 +113,6 @@ while (Console.ReadLine() is string line)
                 Property("number", state.number), Property("reference", state.reference), Property("ticks", playing ? 60 : 0),
                 Property("localPosition", new { x = state.x, y = target == 7 ? 2 : 5, z = target == 7 ? 3 : 6 })
             },
-            "authoring/commands" => new[] { new { id = "property/number", generation = 1, revision = 1 } },
             "scene/assets" => new[] { new { path = "example.iscene", openTarget = addresses[8] } },
             "play-mode/state" => new { state = playing ? 3 : 0, frameCount = playing ? 60 : 0, scenes = new[] { scene } },
             _ => throw new InvalidOperationException(line)
@@ -159,6 +158,21 @@ while (Console.ReadLine() is string line)
             case "editor/select":
             case "editor/select-range": selection = step.GetProperty("targets").EnumerateArray().ToArray(); break;
             case "scene/set-property":
+                if (value.TryGetProperty("expectedJson", out JsonElement expected) && expected.ValueKind == JsonValueKind.String)
+                {
+                    if (mode == "extension-failure")
+                    {
+                        status = "Failed";
+                        message = "Original source failure";
+                        break;
+                    }
+                    if (expected.GetString() != JsonSerializer.Serialize(state.number) && mode != "stale-accepted")
+                    {
+                        status = "Conflict";
+                        break;
+                    }
+                    undo.Push(state);
+                }
                 JsonElement json = JsonSerializer.Deserialize<JsonElement>(value.GetProperty("json").GetString()!);
                 state = value.GetProperty("property").GetString() switch
                 {
@@ -177,11 +191,6 @@ while (Console.ReadLine() is string line)
                 break;
             case "inspector/remove-component": state = state with { removed = true }; break;
             case "scene/delete-game-object": state = state with { deleted = true }; break;
-            case "authoring/invoke":
-                if (mode == "extension-failure") { status = "Failed"; message = "Original source failure"; }
-                else if (state.number == 8 && mode != "stale-accepted") status = "Conflict";
-                else { undo.Push(state); state = state with { number = 8 }; }
-                break;
             case "scene/save-scene-to-directory": data = new { values = new { path = "example.iscene" } }; break;
             case "scene/unload-scene": closed = true; break;
             case "scene/rename" when closed: status = "InvalidArguments"; break;

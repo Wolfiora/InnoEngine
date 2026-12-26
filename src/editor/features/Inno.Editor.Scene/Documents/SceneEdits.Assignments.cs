@@ -55,36 +55,58 @@ public sealed partial class SceneEdits
     ) {
         try
         {
-            using EditorHistoryTransaction? transaction = assignments.Count > 1
-                                                          ? m_interactions.history.BeginTransaction("Change Properties")
-                                                          : null;
-            bool changed = false;
-            foreach (ScenePropertyAssignment assignment in assignments)
+            if (targets.Count == 0)
             {
-                if (assignment.expectedJson is { } expected)
-                {
-                    foreach (EngineObject target in targets)
-                    {
-                        if (!m_queries.GetProperties(EditorObjectReference.Capture(target), count: 1000)
-                            .Any(row => row.inspection.name == assignment.property && row.json == expected)
-                        ) {
-                            return new(SceneEditStatus.Conflict, "The captured property value has changed.");
-                        }
-                    }
-                }
-                changed |= ApplyPropertyAssignment(targets, assignment, mergeKey, cancellationToken);
+                return new(SceneEditStatus.Rejected, "A property assignment requires an explicit target.");
             }
-            transaction?.Commit();
-            if (changed && mergeKey is not null)
+            using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
+            IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
+            List<(EngineObject target, SerializedProperty property, object? value, string? component)> prepared = [];
+            List<(EngineObject target, byte[] state)> elements = [];
+            foreach (EngineObject target in targets)
             {
-                foreach (EngineObject target in targets)
+                byte[]? state = null;
+                foreach (ScenePropertyAssignment assignment in assignments)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    ValidatePropertyAssignment(target, assignment);
                     if (target is MissingGameBehavior or MissingGameSystem)
                     {
-                        m_queries.RefreshGestureConditions(target, assignments);
+                        state = PrepareDetachedAssignment(target, assignment, state, assets);
+                        continue;
                     }
+                    SerializedProperty property = ResolveEditableProperty(target, assignment.property);
+                    object? value = ReadAssignment(target, assignment, property.propertyType);
+                    ValidateAssignedValue(target, property, value);
+                    prepared.Add((target, property, value, assignment.componentName));
                 }
+                if (state is not null) elements.Add((target, state));
             }
+
+            string historyName = assignments.Count == 1 ? "Change " + assignments[0].property : "Change Properties";
+            using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(historyName);
+            bool changed = false;
+            foreach ((EngineObject target, SerializedProperty property, object? proposed, string? component) in prepared)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                object? value = proposed;
+                if (component is not null)
+                {
+                    // A previous setter in this transaction may have changed a different axis.
+                    ArgumentNullException.ThrowIfNull(proposed);
+                    Type type = Nullable.GetUnderlyingType(property.propertyType) ?? property.propertyType;
+                    object current = property.GetValue() ?? Activator.CreateInstance(type)!;
+                    value = CopyComponent(proposed, current, component);
+                    ValidateAssignedValue(target, property, value);
+                }
+                changed |= ChangeProperty(target, property.name, () => property.SetValue(value), historyName, mergeKey);
+            }
+            foreach ((EngineObject target, byte[] state) in elements)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                changed |= ApplySerializedProperties(target, GetElementType(target), state);
+            }
+            transaction.Commit();
             return new(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -101,76 +123,43 @@ public sealed partial class SceneEdits
         }
     }
 
-    private bool ApplyPropertyAssignment(
-        IReadOnlyList<EngineObject> targets,
+    private byte[] PrepareDetachedAssignment(
+        EngineObject target,
         ScenePropertyAssignment assignment,
-        string? mergeKey,
-        CancellationToken cancellationToken
+        byte[]? state,
+        IAssetReferenceResolver assets
     ) {
-        ArgumentNullException.ThrowIfNull(targets);
-        if (targets.Count == 0)
+        Type type = ResolveDetachedType(target, assignment.property, out InspectionPropertyState inspection);
+        object? proposed = ReadAssignment(target, assignment, type);
+        if (!inspection.AllowsValue(proposed))
         {
-            throw new ArgumentException("A property assignment requires an explicit target.", nameof(targets));
+            throw new ArgumentException($"The proposed value for '{assignment.property}' is outside its inspection range.");
         }
-        var prepared = new List<(EngineObject target, SerializedProperty property, object? value)>(targets.Count);
-        List<(EngineObject target, byte[] state)> elements = [];
-        using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
-        IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
-        foreach (EngineObject target in targets.Distinct())
+        state ??= target is MissingGameBehavior component
+                  ? component.CaptureSerializedState()
+                  : ((MissingGameSystem)target).CaptureSerializedState();
+        if (assignment.componentName is { } axis)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            ValidatePropertyAssignment(target, assignment);
-            if (target is MissingGameBehavior or MissingGameSystem)
-            {
-                Type type = ResolveDetachedType(target, assignment.property, out InspectionPropertyState inspection);
-                object? proposed = ReadAssignment(target, assignment, type);
-                if (!inspection.AllowsValue(proposed))
-                {
-                    throw new ArgumentException($"The proposed value for '{assignment.property}' is outside its inspection range.");
-                }
-                byte[] current = target is MissingGameBehavior component
-                                 ? component.CaptureSerializedState()
-                                 : ((MissingGameSystem)target).CaptureSerializedState();
-                byte[] updated = m_scenePropertySerialization.ReplaceDetachedProperty(
-                    target,
-                    current,
-                    assignment.property,
-                    type,
-                    proposed,
-                    m_workspace.serialization,
-                    assets
-                );
-                elements.Add((target, updated));
-                continue;
-            }
-            SerializedProperty property = ResolveEditableProperty(target, assignment.property);
-            object? value = ReadAssignment(target, assignment, property.propertyType);
-            ValidateAssignedValue(target, property, value);
-            if (assignment.componentName is not null)
-            {
-                ArgumentNullException.ThrowIfNull(value);
-                object current = property.GetValue()
-                                 ?? Activator.CreateInstance(Nullable.GetUnderlyingType(property.propertyType) ?? property.propertyType)!;
-                value = CopyComponent(value, current, assignment.componentName);
-                ValidateAssignedValue(target, property, value);
-            }
-            prepared.Add((target, property, value));
+            ArgumentNullException.ThrowIfNull(proposed);
+            IReadOnlyDictionary<string, object?> values = m_scenePropertySerialization.ReadDetachedProperties(
+                target,
+                state,
+                new Dictionary<string, Type> { [assignment.property] = type },
+                m_workspace.serialization,
+                assets
+            );
+            object current = values.GetValueOrDefault(assignment.property) ?? Activator.CreateInstance(type)!;
+            proposed = CopyComponent(proposed, current, axis);
         }
-        string historyName = "Change " + assignment.property;
-        using EditorHistoryTransaction transaction = m_interactions.history.BeginTransaction(historyName);
-        bool changed = false;
-        foreach ((EngineObject target, SerializedProperty property, object? value) in prepared)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            changed |= ChangeProperty(target, property.name, () => property.SetValue(value), historyName, mergeKey);
-        }
-        foreach ((EngineObject target, byte[] state) in elements)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            changed |= ApplySerializedProperties(target, GetElementType(target), state);
-        }
-        transaction.Commit();
-        return changed;
+        return m_scenePropertySerialization.ReplaceDetachedProperty(
+            target,
+            state,
+            assignment.property,
+            type,
+            proposed,
+            m_workspace.serialization,
+            assets
+        );
     }
 
     private Type ResolveDetachedType(
@@ -212,15 +201,7 @@ public sealed partial class SceneEdits
         bool readOnly = !property.canWrite
                         || (property.visibility & PropertyVisibility.Serialize) == 0
                         || (property.visibility & PropertyVisibility.Deserialize) == 0;
-        InspectionPropertyState state = m_inspectionMetadata.Describe(target, propertyName, readOnly);
-        if (!state.isVisible)
-        {
-            string prerequisites = string.Join(", ", state.conditionMembers.Select(static name => $"'{name}'"));
-            throw new InvalidOperationException(
-                $"Property '{propertyName}' is hidden by Inspector conditions on {prerequisites}; assign those members first."
-            );
-        }
-        if (state.isReadOnly)
+        if (readOnly || m_inspectionMetadata.DescribeDeclaration(target.GetType(), propertyName).isReadOnly)
         {
             throw new InvalidOperationException($"Property '{propertyName}' is read-only.");
         }
@@ -240,7 +221,7 @@ public sealed partial class SceneEdits
         {
             throw new ArgumentException($"Value is incompatible with property '{property.name}'.", nameof(value));
         }
-        InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
+        InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(target.GetType(), property.name);
         if (!state.AllowsValue(value))
         {
             throw new ArgumentOutOfRangeException(nameof(value), $"Value is outside the declared range of '{property.name}'.");
