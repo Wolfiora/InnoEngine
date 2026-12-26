@@ -16,28 +16,34 @@ namespace Inno.Editor.ScriptExecution;
 internal sealed partial class WorkerSceneEdits
 {
     private readonly InspectionMetadata m_inspectionMetadata = new();
+    private readonly Dictionary<Type, InspectionDescriptor[]> m_inspectionDescriptors = [];
 
     internal ScriptExecutionInspection? CaptureInspection(ScriptExecutionSceneTarget address)
     {
         using IDisposable scope = owner.EnterExecutionScope();
         using SerializationGeneration generation = serialization.CaptureGeneration();
-        if (Resolve<EngineObject>(address) is not EngineObject target || target is not ISerializable serializable)
+        if (Resolve<EngineObject>(address) is not EngineObject target || target is not ISerializable)
         {
             return null;
         }
 
-        ImmutableArray<ScriptExecutionProperty>.Builder rows = ImmutableArray.CreateBuilder<ScriptExecutionProperty>();
-        foreach (SerializedProperty property in serialization.GetProperties(serializable))
+        Type type = target.GetType();
+        if (!m_inspectionDescriptors.TryGetValue(type, out InspectionDescriptor[]? descriptors))
         {
-            if (!property.canRead)
-            {
-                continue;
-            }
-            if (rows.Count == ScriptExecutionInspection.PROPERTY_LIMIT)
-            {
-                return null;
-            }
-            rows.Add(Capture(property));
+            descriptors = serialization.GetMetadata(type).members
+                .Where(static member => (member.visibility & PropertyVisibility.RuntimeGet) != 0)
+                .Select(member => DescribeInspection(type, member))
+                .ToArray();
+            m_inspectionDescriptors.Add(type, descriptors);
+        }
+        if (descriptors.Length > ScriptExecutionInspection.PROPERTY_LIMIT)
+        {
+            return null;
+        }
+        ImmutableArray<ScriptExecutionProperty>.Builder rows = ImmutableArray.CreateBuilder<ScriptExecutionProperty>();
+        foreach (InspectionDescriptor descriptor in descriptors)
+        {
+            rows.Add(Capture(descriptor));
         }
         if (target is GameObject gameObject && rows.Count < ScriptExecutionInspection.PROPERTY_LIMIT
             && CaptureAnimation(gameObject) is { } animation
@@ -46,32 +52,38 @@ internal sealed partial class WorkerSceneEdits
         }
         return new(identity, address, rows.ToImmutable());
 
-        ScriptExecutionProperty Capture(SerializedProperty property)
+        ScriptExecutionProperty Capture(InspectionDescriptor descriptor)
         {
+            SerializationMemberMetadata member = descriptor.member;
+            if (descriptor.error is { } error)
+            {
+                return UnavailableInspection(member.name, error);
+            }
             try
             {
-                InspectionPropertyState state = m_inspectionMetadata.Describe(target, property.name);
-                ImmutableArray<ScriptExecutionPropertyContract> contracts = valueCodec.Describe(property.propertyType, serialization)
-                    .Select(ToWireContract)
-                    .ToImmutableArray();
-                string value = valueCodec.WriteJson(property.GetValue(), property.propertyType, serialization);
+                InspectionPropertyState state = descriptor.state!;
+                if (descriptor.conditions.Length != 0)
+                {
+                    state = m_inspectionMetadata.Describe(target, member.name);
+                }
+                string value = valueCodec.WriteJson(member.GetValue(target), member.type, serialization);
                 return new(
                     state.name,
                     state.label,
                     state.tooltip,
-                    state.isVisible && property.visibility != PropertyVisibility.RuntimeGet,
+                    state.isVisible && member.visibility != PropertyVisibility.RuntimeGet,
                     state.minimum,
                     state.maximum,
-                    state.conditionMembers.ToImmutableArray(),
-                    contracts,
+                    descriptor.conditions,
+                    descriptor.contracts,
                     value,
                     string.Empty,
-                    ReadOnlyReason(target, property, state, value)
-                ) { requiresPause = !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name) };
+                    ReadOnlyReason(type, member.name, member.visibility, state, value, descriptor.playEditable)
+                ) { requiresPause = !descriptor.playEditable };
             }
             catch (Exception failure) when (CanRejectProperty(failure))
             {
-                return new(property.name, property.name, string.Empty, true, null, null, [], [], null, failure.Message, failure.Message);
+                return UnavailableInspection(member.name, failure.Message);
             }
         }
     }
@@ -94,6 +106,28 @@ internal sealed partial class WorkerSceneEdits
         if (result.state != ScriptExecutionSceneEditState.Applied)
         {
             present();
+        }
+    }
+
+    private InspectionDescriptor DescribeInspection(
+        Type type,
+        SerializationMemberMetadata member
+    ) {
+        try
+        {
+            InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(type, member.name);
+            return new(
+                member,
+                state,
+                state.conditionMembers.ToImmutableArray(),
+                valueCodec.Describe(member.type, serialization).Select(ToWireContract).ToImmutableArray(),
+                m_inspectionMetadata.IsPlayEditable(type, member.name),
+                null
+            );
+        }
+        catch (Exception failure) when (CanRejectProperty(failure))
+        {
+            return new(member, null, [], [], false, failure.Message);
         }
     }
 
@@ -342,16 +376,32 @@ internal sealed partial class WorkerSceneEdits
         SerializedProperty property,
         InspectionPropertyState state,
         string value
+    ) => ReadOnlyReason(
+        target.GetType(),
+        property.name,
+        property.visibility,
+        state,
+        value,
+        m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
+    );
+
+    private static string ReadOnlyReason(
+        Type type,
+        string name,
+        PropertyVisibility visibility,
+        InspectionPropertyState state,
+        string value,
+        bool playEditable
     ) {
-        const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
-        if (state.isReadOnly || !property.canWrite || (property.visibility & REQUIRED) != REQUIRED)
+        const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize | PropertyVisibility.RuntimeSet;
+        if (state.isReadOnly || (visibility & REQUIRED) != REQUIRED)
         {
             return "The current property declaration does not allow this edit.";
         }
-        bool transformChannel = target is Transform
-                                && property.name is nameof(Transform.localPosition)
+        bool transformChannel = typeof(Transform).IsAssignableFrom(type)
+                                && name is nameof(Transform.localPosition)
                                    or nameof(Transform.localRotation) or nameof(Transform.localScale);
-        if (!transformChannel && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name))
+        if (!transformChannel && !playEditable)
         {
             return "The property is not marked PlayEditable.";
         }
@@ -359,6 +409,11 @@ internal sealed partial class WorkerSceneEdits
                ? string.Empty
                : "The property value exceeds the Play edit limit.";
     }
+
+    private static ScriptExecutionProperty UnavailableInspection(
+        string name,
+        string error
+    ) => new(name, name, string.Empty, true, null, null, [], [], null, error, error);
 
     private static bool IsValidTransformValue(
         EngineObject target,
@@ -395,6 +450,15 @@ internal sealed partial class WorkerSceneEdits
             contract.names.ToImmutableArray(),
             contract.reason
         );
+
+    private sealed record InspectionDescriptor(
+        SerializationMemberMetadata member,
+        InspectionPropertyState? state,
+        ImmutableArray<string> conditions,
+        ImmutableArray<ScriptExecutionPropertyContract> contracts,
+        bool playEditable,
+        string? error
+    );
 
     private sealed record PreparedProperty(
         ScriptExecutionScenePropertyEdit entry,

@@ -250,6 +250,7 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
         {
             cancellationToken.ThrowIfCancellationRequested();
             Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT unavailable: {0}", error.GetBaseException().GetType().Name);
+            Log.LogMessage(MessageImportance.Low, "Development build reuse: {0}", error.GetBaseException().Message);
         }
     }
 
@@ -261,11 +262,6 @@ public sealed class CheckDevelopmentBuildTask : BuildTask, ICancelableTask
         BuildDistribution distribution = StandardBuildDistribution.Create(execution).build;
         INativeToolchainProvider provider = distribution.ResolveNativeToolchain(TargetId);
         var revisions = new FileRevisionReader(root);
-        if (!revisions.hasJournal)
-        {
-            Log.LogMessage(MessageImportance.High, "INNO-DEVELOPMENT no file revision journal");
-            return;
-        }
         var context = new NativeBuildContext(root, "debug");
         context = context.WithToolchain(
             provider.ResolveAsync(context, execution.host, TargetId, cancellationToken).AsTask().GetAwaiter().GetResult()
