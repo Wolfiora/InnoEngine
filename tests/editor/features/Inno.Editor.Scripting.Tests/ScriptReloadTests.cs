@@ -157,6 +157,54 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
     }
 
     [Fact]
+    public void ConflictingElementEditorsRejectOnlyTheCandidateGeneration()
+    {
+        m_fixture.WriteVersionedBehavior(1);
+        m_fixture.Write("Editor/Fields.editor.cs", """
+            using InnoEditor.Assets;
+
+            [ElementPropertyEditor(typeof(VersionedBehavior))]
+            public sealed class Fields : IElementPropertyEditor
+            {
+                public void Edit(InspectorContext context) {}
+            }
+            """);
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult first = m_fixture.CompilePending(reload);
+        Assert.True(first.success, FormatDiagnostics(first));
+        Assert.True(reload.ApplyPendingReload());
+        int worker = reload.authoring.processID!.Value;
+        AuthoringManifest active = reload.authoring.manifest!;
+        AuthoringType target = Assert.Single(active.types, type => type.name == "VersionedBehavior");
+        Assert.True(target.hasPropertyEditor);
+
+        m_fixture.Write("Editor/Detached.editor.cs", """
+            using InnoEditor.Assets;
+
+            [ElementEditor(typeof(VersionedBehavior))]
+            public sealed class Detached : IElementEditor
+            {
+                public Detached() => throw new System.InvalidOperationException("Activated before validation.");
+                public AssetEditorPage Edit(
+                    AssetEditorFrame frame,
+                    object element
+                ) => new([]);
+            }
+            """);
+        ScriptCompilationResult candidate = m_fixture.CompilePending(reload);
+        Assert.True(candidate.success, FormatDiagnostics(candidate));
+        InvalidOperationException failure = Assert.ThrowsAny<InvalidOperationException>(() => reload.ApplyPendingReload());
+        Assert.Contains("VersionedBehavior", failure.Message);
+        Assert.Contains("Fields", failure.Message);
+        Assert.Contains("Detached", failure.Message);
+        Assert.Equal(worker, reload.authoring.processID);
+        AuthoringManifest retained = reload.authoring.manifest!;
+        Assert.Equal(active.revision, retained.revision);
+        Assert.True(Assert.Single(retained.types, type => type.id == target.id).hasPropertyEditor);
+    }
+
+    [Fact]
     public void EditorSourceChangeRetiresTheWholeProjectAuthoringGeneration()
     {
         m_fixture.WriteVersionedBehavior(1);

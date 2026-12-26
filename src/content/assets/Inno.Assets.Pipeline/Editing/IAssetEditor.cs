@@ -7,14 +7,10 @@ namespace Inno.Assets.Pipeline;
 
 /// <summary>
 /// Edits a detached asset inside the authoring process. The host owns the document and its History.
+/// Declare each concrete target with <see cref="AssetEditorAttribute"/>.
 /// </summary>
 public interface IAssetEditor
 {
-    /// <summary>
-    /// Gets the concrete native asset types edited by this provider.
-    /// </summary>
-    IReadOnlyList<Type> assetTypes { get; }
-
     /// <summary>
     /// Presents the current draft and handles at most one interaction.
     /// </summary>

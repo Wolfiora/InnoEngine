@@ -1,18 +1,13 @@
-using System;
 using System.Collections.Generic;
 
 namespace Inno.Assets.Pipeline;
 
 /// <summary>
 /// Presents a detached scene element or project setting without transferring worker types to the host.
+/// Declare each concrete target with <see cref="ElementEditorAttribute"/>.
 /// </summary>
 public interface IElementEditor
 {
-    /// <summary>
-    /// Gets the concrete element types edited by this contribution.
-    /// </summary>
-    IReadOnlyList<Type> elementTypes { get; }
-
     /// <summary>
     /// Gets the settings paths provided by this contribution. Scene inspectors leave this empty.
     /// </summary>

@@ -414,6 +414,11 @@ public sealed class ScriptAuthoringWorker
         List<AuthoringTextQuery> queries = [];
         HashSet<Guid> builtinIDs = builtins.types.Select(static type => type.stableID).ToHashSet();
         var testScopes = new Dictionary<Assembly, bool>();
+        HashSet<TypeRef> editorTypes = types.GetTypesWithAttribute<AssetEditorAttribute>()
+            .Concat(types.GetTypesWithAttribute<ElementEditorAttribute>())
+            .Concat(types.GetTypesWithAttribute<ElementPropertyEditorAttribute>())
+            .ToHashSet();
+        List<AuthoringExtension> extensions = [];
         foreach (TypeRef reference in types.types)
         {
             if (builtinIDs.Contains(reference.stableID))
@@ -512,7 +517,8 @@ public sealed class ScriptAuthoringWorker
                     dataTypes.Add(new AuthoringDataType(reference.stableID, type.FullName ?? type.Name, editor, fields));
                 }
             }
-            if (!typeof(IAuthoringHandler).IsAssignableFrom(type)
+            if (!editorTypes.Contains(reference)
+                && !typeof(IAuthoringHandler).IsAssignableFrom(type)
                 && !typeof(IAssetEditor).IsAssignableFrom(type)
                 && !typeof(IElementPropertyEditor).IsAssignableFrom(type)
                 && !typeof(IElementEditor).IsAssignableFrom(type)
@@ -532,17 +538,96 @@ public sealed class ScriptAuthoringWorker
             ) {
                 continue;
             }
+            extensions.Add(
+                new AuthoringExtension(
+                    type,
+                    ReadTargets<IAssetEditor, AssetEditorAttribute>(type, static declaration => declaration.assetType),
+                    ReadTargets<IElementEditor, ElementEditorAttribute>(type, static declaration => declaration.elementType),
+                    ReadTargets<IElementPropertyEditor, ElementPropertyEditorAttribute>(type, static declaration => declaration.elementType)
+                )
+            );
+        }
+
+        // Resolve all targets against the completed manifest before activating any competing editor.
+        var assetTargets = new EditorTargetDeclarations();
+        var elementTargets = new EditorTargetDeclarations();
+        foreach (AuthoringExtension extension in extensions)
+        {
+            Type type = extension.provider;
+            try
+            {
+                foreach (Type target in extension.assets)
+                {
+                    assetTargets.Declare<IAssetEditor>(type, target);
+                    if (!types.TryGetTypeRef(target, out TypeRef asset) || !m_dataTypes.ContainsKey(asset.stableID))
+                    {
+                        throw new InvalidDataException(
+                            $"Editor '{type.FullName}' requires a concrete authoring asset, got '{target.FullName}'."
+                        );
+                    }
+                }
+                foreach (Type target in extension.elements)
+                {
+                    elementTargets.Declare<IElementEditor>(type, target);
+                    if (!types.TryGetTypeRef(target, out TypeRef element) || !m_elements.ContainsKey(element.stableID))
+                    {
+                        throw new InvalidDataException($"Editor '{type.FullName}' cannot present element '{target.FullName}'.");
+                    }
+                }
+                foreach (Type target in extension.properties)
+                {
+                    elementTargets.Declare<IElementPropertyEditor>(type, target);
+                    if (!types.TryGetTypeRef(target, out TypeRef element) || !m_elements.ContainsKey(element.stableID)
+                        || !typeof(GameBehavior).IsAssignableFrom(target) && !typeof(GameSystem).IsAssignableFrom(target)
+                    ) {
+                        throw new InvalidDataException(
+                            $"Property editor '{type.FullName}' requires a scene element, got '{target.FullName}'."
+                        );
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                throw types.CaptureActivationFailure(type, "declare Editor targets", exception);
+            }
+        }
+
+        foreach (AuthoringExtension extension in extensions)
+        {
+            Type type = extension.provider;
             try
             {
                 string? importerID = typeof(NativeAssetImporter).IsAssignableFrom(type)
                                      ? type.GetCustomAttribute<AssetImporterAttribute>(false)?.id
                                        ?? throw new InvalidDataException($"Native importer '{type.FullName}' has no protocol identity.")
                                      : null;
-                Register(types.CreateInstance(type), importerID);
+                Register(types.CreateInstance(type), importerID, extension);
             }
             catch (Exception exception)
             {
                 throw types.CaptureActivationFailure(type, "activate Editor extension", exception);
+            }
+        }
+
+        Type[] ReadTargets<TEditor, TAttribute>(
+            Type provider,
+            Func<TAttribute, Type> select
+        ) where TAttribute : Attribute
+        {
+            try
+            {
+                Type[] targets = provider.GetCustomAttributes<TAttribute>(false).Select(select).ToArray();
+                if (targets.Length == 0 && typeof(TEditor).IsAssignableFrom(provider))
+                {
+                    throw new InvalidDataException(
+                        $"Editor '{provider.FullName}' implements {typeof(TEditor).Name} but has no {typeof(TAttribute).Name}."
+                    );
+                }
+                return targets;
+            }
+            catch (Exception exception)
+            {
+                throw types.CaptureActivationFailure(provider, "declare Editor targets", exception);
             }
         }
 
@@ -570,7 +655,8 @@ public sealed class ScriptAuthoringWorker
 
         void Register(
             object instance,
-            string? importerID
+            string? importerID,
+            AuthoringExtension extension
         ) {
             if (instance is IDisposable owner)
             {
@@ -616,12 +702,8 @@ public sealed class ScriptAuthoringWorker
             }
             if (instance is IAssetEditor editor)
             {
-                foreach (Type target in editor.assetTypes)
+                foreach (Type target in extension.assets)
                 {
-                    if (!typeof(AssetObject).IsAssignableFrom(target) || target.IsAbstract)
-                    {
-                        throw new InvalidDataException("An asset editor requires concrete asset targets.");
-                    }
                     Guid assetType = types.GetTypeRef(target).stableID;
                     m_assetEditors.Add(assetType, editor);
                     if (editor is not IAssetCommandProvider provider) continue;
@@ -643,24 +725,21 @@ public sealed class ScriptAuthoringWorker
             }
             if (instance is IElementPropertyEditor propertyEditor)
             {
-                foreach (Type target in propertyEditor.elementTypes)
+                foreach (Type target in extension.properties)
                 {
-                    if (target.IsAbstract || !typeof(GameBehavior).IsAssignableFrom(target) && !typeof(GameSystem).IsAssignableFrom(target))
-                    {
-                        throw new InvalidDataException("A property editor requires a concrete scene element.");
-                    }
                     m_propertyEditors.Add(types.GetTypeRef(target).stableID, propertyEditor);
                 }
             }
             if (instance is IElementEditor elementEditor)
             {
-                foreach (Type target in elementEditor.elementTypes)
+                foreach (Type target in extension.elements)
                 {
-                    bool scene = typeof(GameBehavior).IsAssignableFrom(target) || typeof(GameSystem).IsAssignableFrom(target);
                     bool project = target.IsDefined(typeof(ProjectSettingDefinitionAttribute), inherit: false);
-                    if (target.IsAbstract || (elementEditor.sections.Count == 0 ? !scene : !project))
+                    if (project != (elementEditor.sections.Count > 0))
                     {
-                        throw new InvalidDataException("An element editor must declare a concrete scene or settings target.");
+                        throw new InvalidDataException(
+                            $"Editor '{extension.provider.FullName}' must declare sections only for project settings, got '{target.FullName}'."
+                        );
                     }
                     m_elementEditors.Add(types.GetTypeRef(target).stableID, elementEditor);
                 }
@@ -868,4 +947,11 @@ public sealed class ScriptAuthoringWorker
         }
         return candidate;
     }
+
+    private sealed record AuthoringExtension(
+        Type provider,
+        Type[] assets,
+        Type[] elements,
+        Type[] properties
+    );
 }

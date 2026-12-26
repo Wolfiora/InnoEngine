@@ -1,4 +1,5 @@
 using System;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.UI;
 
