@@ -1,5 +1,6 @@
 using System;
 using Inno.Animation;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 

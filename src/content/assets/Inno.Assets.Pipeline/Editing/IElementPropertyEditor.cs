@@ -1,19 +1,12 @@
-using System;
-using System.Collections.Generic;
-
 namespace Inno.Assets.Pipeline;
 
 /// <summary>
 /// Presents detached fields in Edit, Play and Pause. Only explicit interactions can propose replacements.
 /// The editor checks the proposal against the exact owner and captured values before applying it.
+/// Declare each concrete target with <see cref="ElementPropertyEditorAttribute"/>.
 /// </summary>
 public interface IElementPropertyEditor
 {
-    /// <summary>
-    /// Gets the concrete scene element types presented by this editor.
-    /// </summary>
-    IReadOnlyList<Type> elementTypes { get; }
-
     /// <summary>
     /// Builds controls from the current selection without restoring a live object.
     /// </summary>

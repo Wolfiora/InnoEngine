@@ -1,4 +1,5 @@
 using System;
+using Inno.Assets.Pipeline;
 using Inno.Scripting.Compiler;
 
 namespace Inno.Editor.Assets;

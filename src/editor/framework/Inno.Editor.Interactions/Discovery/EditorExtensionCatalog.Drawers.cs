@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
@@ -200,50 +201,52 @@ internal sealed partial class EditorExtensionCatalog
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
-        var registrations = new Dictionary<(Type target, string property), DrawerRegistration>();
-        foreach (TypeRef typeRef in types.GetTypesWithAttribute<EditorPropertyDrawerAttribute>())
+        var targets = new EditorTargetDeclarations();
+        var providers = new Dictionary<(Type target, string property), Type>();
+        IEnumerable<TypeRef> candidates = types.GetSubTypesOf<EditorPropertyDrawer>()
+            .Union(types.GetTypesWithAttribute<EditorPropertyDrawerAttribute>());
+        foreach (TypeRef typeRef in candidates)
         {
             Type type = typeRef.Resolve(types);
             if (!activator.CanCreate(type))
             {
                 continue;
             }
-            EditorPropertyDrawerAttribute declaration = type.GetCustomAttribute<EditorPropertyDrawerAttribute>(false)!;
-            (Type target, string property) key = (declaration.targetType, declaration.property);
-            if (registrations.ContainsKey(key))
-            {
-                throw new InvalidOperationException(
-                    $"Two Inspector drawers declare '{declaration.targetType.FullName}.{declaration.property}'."
-                );
-            }
-            registrations.Add(key, new DrawerRegistration(type, activator.CreateExtension<EditorPropertyDrawer>(type)));
+            EditorPropertyDrawerAttribute declaration = type.GetCustomAttribute<EditorPropertyDrawerAttribute>(false)
+                ?? throw new InvalidOperationException($"Editor '{type.FullName}' requires an EditorPropertyDrawerAttribute.");
+            targets.Declare<EditorPropertyDrawer>(type, declaration.targetType, declaration.property);
+            providers.Add((declaration.targetType, declaration.property), type);
         }
-        return registrations;
+        return providers.ToDictionary(
+            static pair => pair.Key,
+            pair => new DrawerRegistration(pair.Value, activator.CreateExtension<EditorPropertyDrawer>(pair.Value))
+        );
     }
 
     private static Dictionary<Type, InspectorRegistration> CreateInspectorRegistrations(
         TypeCacheSnapshot types,
         EditorExtensionActivator activator
     ) {
-        var registrations = new Dictionary<Type, InspectorRegistration>();
-        foreach (TypeRef typeRef in types.GetTypesWithAttribute<EditorInspectorAttribute>())
+        var targets = new EditorTargetDeclarations();
+        var providers = new Dictionary<Type, (Type type, bool includeDerived)>();
+        IEnumerable<TypeRef> candidates = types.GetSubTypesOf<EditorInspector>()
+            .Union(types.GetTypesWithAttribute<EditorInspectorAttribute>());
+        foreach (TypeRef typeRef in candidates)
         {
             Type type = typeRef.Resolve(types);
             if (!activator.CanCreate(type))
             {
                 continue;
             }
-            EditorInspectorAttribute declaration = type.GetCustomAttribute<EditorInspectorAttribute>(false)!;
-            if (registrations.ContainsKey(declaration.targetType))
-            {
-                throw new InvalidOperationException($"Two Inspectors declare '{declaration.targetType.FullName}'.");
-            }
-            registrations.Add(
-                declaration.targetType,
-                new InspectorRegistration(declaration.includeDerived, activator.CreateExtension<EditorInspector>(type))
-            );
+            EditorInspectorAttribute declaration = type.GetCustomAttribute<EditorInspectorAttribute>(false)
+                ?? throw new InvalidOperationException($"Editor '{type.FullName}' requires an EditorInspectorAttribute.");
+            targets.Declare<EditorInspector>(type, declaration.targetType);
+            providers.Add(declaration.targetType, (type, declaration.includeDerived));
         }
-        return registrations;
+        return providers.ToDictionary(
+            static pair => pair.Key,
+            pair => new InspectorRegistration(pair.Value.includeDerived, activator.CreateExtension<EditorInspector>(pair.Value.type))
+        );
     }
 
     private static bool TryFindInspector(

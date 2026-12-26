@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Core;
 using Inno.Extensibility.Types;
 
@@ -26,32 +28,40 @@ internal sealed class AssetEditorRegistry : TypeRegistry<AssetEditorRegistry.Sna
     /// </returns>
     protected override Snapshot Build(TypeCacheSnapshot types)
     {
-        var instances = new Dictionary<Type, AssetEditor>();
-        List<Registration> registrations = [];
-        foreach (Type type in types.GetTypesWithAttribute<AssetEditorAttribute>().Select(typeRef => typeRef.Resolve(types)).OrderBy(
-            static value => value.FullName,
-            StringComparer.Ordinal
-        )) {
-            AssetEditor editor = instances.TryGetValue(type, out AssetEditor? existing) ? existing : CreateExtension<AssetEditor>(type);
-            instances[type] = editor;
-            foreach (AssetEditorAttribute attribute in type.GetCustomAttributes<AssetEditorAttribute>(false))
+        var targets = new EditorTargetDeclarations();
+        List<(Type provider, AssetEditorAttribute[] declarations)> providers = [];
+        foreach (Type type in types.GetSubTypesOf<AssetEditor>()
+            .Union(types.GetTypesWithAttribute<AssetEditorAttribute>())
+            .Select(typeRef => typeRef.Resolve(types))
+            .Where(static type => type != typeof(DefaultAssetEditor))
+            .OrderBy(static type => type.FullName, StringComparer.Ordinal)
+        ) {
+            AssetEditorAttribute[] declarations = type.GetCustomAttributes<AssetEditorAttribute>(false).ToArray();
+            if (declarations.Length == 0)
             {
-                if (registrations.Any(
-                    value => (
-                        value.assetType == attribute.assetType
-                        && value.useForChildren == attribute.useForChildren
-                        && value.priority == attribute.priority
-                    )
-                )) {
-                    throw new InvalidOperationException(
-                        $"Asset editor registration for '{attribute.assetType.FullName}' conflicts at " + $"priority {attribute.priority}."
-                    );
-                }
-
-                registrations.Add(new Registration(attribute.assetType, attribute.useForChildren, attribute.priority, type, editor));
+                throw new InvalidOperationException($"Editor '{type.FullName}' requires an AssetEditorAttribute.");
             }
+            foreach (AssetEditorAttribute declaration in declarations)
+            {
+                Type target = declaration.assetType;
+                if (!typeof(AssetObject).IsAssignableFrom(target) || target.ContainsGenericParameters)
+                {
+                    throw new InvalidOperationException($"Asset editor '{type.FullName}' declares invalid asset '{target.FullName}'.");
+                }
+                targets.Declare<AssetEditor>(type, target, priority: declaration.priority);
+            }
+            providers.Add((type, declarations));
         }
 
+        List<Registration> registrations = [];
+        foreach ((Type provider, AssetEditorAttribute[] declarations) in providers)
+        {
+            AssetEditor editor = CreateExtension<AssetEditor>(provider);
+            foreach (AssetEditorAttribute declaration in declarations)
+            {
+                registrations.Add(new Registration(declaration.assetType, declaration.useForChildren, declaration.priority, editor));
+            }
+        }
         return new Snapshot(registrations.ToArray());
     }
 
@@ -98,7 +108,6 @@ internal sealed class AssetEditorRegistry : TypeRegistry<AssetEditorRegistry.Sna
         Type assetType,
         bool useForChildren,
         int priority,
-        Type implementationType,
         AssetEditor editor
     );
 
