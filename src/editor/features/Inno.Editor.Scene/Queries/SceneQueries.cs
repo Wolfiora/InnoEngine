@@ -335,6 +335,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     protected override void OnStop(EditorContext context)
     {
         m_active = false;
+        RetireConditions();
         foreach (WorldRegistration registration in m_worlds.Values)
         {
             registration.Revoke();

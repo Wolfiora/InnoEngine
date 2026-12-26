@@ -380,6 +380,7 @@ public sealed class InspectorContext
             throw new ArgumentException("The field belongs to another Inspector.", nameof(property));
         }
         ElementEditorProperty field = property.sample;
+        if (!field.isVisible) return false;
         if (field.json is null)
         {
             Label(field.label + ": " + field.reason);

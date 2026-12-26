@@ -44,7 +44,8 @@ public sealed class ScenePropertyEdit : IDisposable
         {
             assignment.expectedJson = null;
         }
-        return m_gesture.Execute(m_actions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [m_property.target]));
+        EditorActionRequest request = m_actions.CreateRequest(SceneActionIDs.SET_PROPERTY, assignment, [m_property.target]);
+        return m_edits.ExecutePropertyGesture(m_gesture, request);
     }
 
     /// <summary>

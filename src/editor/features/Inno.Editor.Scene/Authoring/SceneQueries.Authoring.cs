@@ -32,14 +32,19 @@ public sealed partial class SceneQueries
         if (snapshot.element is { } element)
         {
             AuthoringType? declaration = manifest.types.SingleOrDefault(item => item.id == element.typeID);
+            if (declaration is null) return [];
+            EngineObject instance = Resolve<EngineObject>(target);
+            IReadOnlyDictionary<string, object?> values = ReadDetachedValues(instance, declaration, element.properties);
             Dictionary<string, string> labels = manifest.inspectors.Where(item => item.typeID == element.typeID)
                 .ToDictionary(static item => item.property, static item => item.label, StringComparer.Ordinal);
-            return declaration?.properties
+            return declaration.properties
                 .Where(
                     pair => (
                         DetachedType(pair.Value) is { } type
                         && type != typeof(GameObject)
                         && !typeof(AssetObject).IsAssignableFrom(type)
+                        && DescribeDetached(instance, declaration, pair.Key, values, element.properties, out _)
+                            is { isVisible: true, isReadOnly: false }
                     )
                 )
                 .Select(pair => new AuthoringCommandSnapshot(
@@ -47,7 +52,7 @@ public sealed partial class SceneQueries
                     labels.GetValueOrDefault(pair.Key) ?? $"Set {pair.Key} ({pair.Value})",
                     manifest.revision,
                     snapshot.revision
-                )) ?? [];
+                ));
         }
         return manifest.commands.Select(command => new AuthoringCommandSnapshot(
             command.id,

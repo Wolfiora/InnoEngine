@@ -36,6 +36,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, IAuthoringLanguage> m_languages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AuthoringPanel> m_panels = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, Type> m_elements = [];
+    private readonly Dictionary<Guid, string[]> m_conditionalFields = [];
     private readonly Stack<IDisposable> m_owners = [];
     private readonly Dictionary<string, IAuthoringAction> m_actions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
@@ -215,7 +216,7 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.element is { } element && request.edits is { } edits)
             {
-                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits));
+                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, edits, editorModules));
             }
             if (request.editor is { } editor)
             {
@@ -483,6 +484,13 @@ public sealed class ScriptAuthoringWorker
                 {
                     fields = properties.Keys.ToDictionary(name => name, name => editorModules.DescribeField(type, name))
                 };
+                string[] conditional = fact.fields.Where(static pair => pair.Value.conditions.Length != 0)
+                    .Select(static pair => pair.Key)
+                    .ToArray();
+                if (conditional.Length > 0)
+                {
+                    m_conditionalFields.Add(fact.id, conditional);
+                }
             }
             declarations.Add(fact);
             if (typeof(AssetObject).IsAssignableFrom(type) && type.GetConstructor(Type.EmptyTypes) is not null)
@@ -762,7 +770,8 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot types,
         SerializationRegistry serialization,
         AuthoringElement element,
-        AuthoringEdit[] edits
+        AuthoringEdit[] edits,
+        IAuthoringModuleRuntime editorModules
     ) {
         ISerializable target = (ISerializable)types.CreateInstance(m_elements[element.typeID]);
         // Only the owning scene can resolve live object references. Keep their original bytes through scalar edits.
@@ -799,6 +808,23 @@ public sealed class ScriptAuthoringWorker
                 serialization.CaptureProperties(target).Select(member => preserved.GetValueOrDefault(member.name, member)).ToArray()
             );
         }
+        Dictionary<string, bool>? visibility = null;
+        if (edits.Length == 0 && m_conditionalFields.TryGetValue(element.typeID, out string[]? fields))
+        {
+            visibility = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (string name in fields)
+            {
+                try
+                {
+                    visibility[name] = editorModules.DescribeField(target.GetType(), name, target).visible;
+                }
+                catch (Exception failure) when (failure is TargetInvocationException or InvalidOperationException)
+                {
+                    // A detached getter may require a live world. Do not infer permission from a failed read.
+                    continue;
+                }
+            }
+        }
         return new AuthoringElement(
             element.typeID,
             state,
@@ -807,7 +833,7 @@ public sealed class ScriptAuthoringWorker
                 static pair => JsonSerializer.Serialize(pair.Value.GetValue(), pair.Value.propertyType),
                 StringComparer.Ordinal
             )
-        );
+        ) { visibility = visibility };
     }
 
     private bool IsEditable(SerializedProperty property)

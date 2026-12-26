@@ -347,6 +347,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         string token = ReferenceToken(owner);
         string asset = queries.GetAssets().Single(item => item.path.EndsWith("Note.txt", StringComparison.Ordinal)).reference;
         int baseline = actions.GetHistory().undoCount;
+        await CheckConditionsAsync(false);
         using (var gesture = new EditorEditGesture(actions, "Edit script fields"))
         {
             Assign("retained", "19", gesture);
@@ -357,7 +358,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         }
         Assert.Equal(baseline + 1, actions.GetHistory().undoCount);
         Assert.Equal("23", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
+        await CheckConditionsAsync(true);
         Assert.True(actions.history.Undo().succeeded);
+        await CheckConditionsAsync(false);
         Assert.Equal("null", ReferenceValue(target));
         Assert.Equal("7", queries.GetProperties(target).Single(row => row.inspection.name == "retained").json);
         Assert.True(actions.history.Redo().succeeded);
@@ -380,6 +383,9 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             revision = command.revision,
             input = "41"
         };
+        invocation.id = "property/summary";
+        Assert.False(actions.Execute(actions.CreateRequest("authoring/invoke", invocation, [target])).accepted);
+        invocation.id = command.id;
         EditorActionRequest request = actions.CreateRequest("authoring/invoke", invocation, [target]);
         EditorActionResult stale = actions.Execute(request);
         Assert.True(stale.accepted, stale.message);
@@ -498,6 +504,19 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             return JsonSerializer.Serialize($"scene/{identity.domainID.value}/{identity.runtimeID}/{value.identity.persistentID:D}");
         }
 
+        async Task CheckConditionsAsync(bool expanded)
+        {
+            Task<IReadOnlyList<ScenePropertySnapshot>> read = queries.ReadPropertiesAsync(target);
+            PumpEditorUntil(m_fixture, runtime, () => read.IsCompleted, () => "Evaluating field visibility");
+            IReadOnlyList<ScenePropertySnapshot> fields = await read;
+            ScenePropertySnapshot detail = fields.Single(field => field.inspection.name == "detail");
+            ScenePropertySnapshot summary = fields.Single(field => field.inspection.name == "summary");
+            Assert.Equal(expanded, detail.inspection.isVisible);
+            Assert.Equal(expanded, detail.canWrite);
+            Assert.Equal(!expanded, summary.inspection.isVisible);
+            Assert.Equal(!expanded, summary.canWrite);
+        }
+
         string? ReferenceValue(EditorObjectReference reference)
             => queries.GetProperties(reference).Single(row => row.inspection.name == "reference").json;
 
@@ -532,6 +551,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
 
         void WriteBehavior(string extra)
             => m_fixture.Write("ReloadableBehavior.cs", $$"""
+                using InnoEditor.Annotations;
                 using InnoEngine.Assets;
                 using InnoEngine.Reflection;
                 using InnoEngine.Scene;
@@ -542,6 +562,14 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 {
                     [SerializableProperty]
                     public int retained { get; set; } = 7;
+
+                    [SerializableProperty, ShowIf(nameof(retained), 23)]
+                    public int detail { get; set; }
+
+                    [SerializableProperty, HideIf(nameof(expanded))]
+                    public int summary { get; set; }
+
+                    private bool expanded => retained > 10;
 
                     [SerializableProperty]
                     public GameObject? reference { get; set; }

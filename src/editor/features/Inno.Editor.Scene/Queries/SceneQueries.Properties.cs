@@ -35,7 +35,8 @@ public sealed partial class SceneQueries
 
     /// <summary>
     /// Reads a property page independently of panel visibility. Call on the Editor owner thread.
-    /// A temporary Play observation is released on completion, retirement, cancellation or timeout.
+    /// Computed conditions await the current authoring generation. A temporary Play observation is released
+    /// on completion, retirement, cancellation or timeout.
     /// </summary>
     /// <param name="reference">
     /// Exact property owner in the current world.
@@ -63,14 +64,17 @@ public sealed partial class SceneQueries
         EnsureActive();
         if (PlayProjectionFor(reference) is not { } projection)
         {
-            return Task.FromResult(GetProperties(reference, offset, count));
+            IReadOnlyList<ScenePropertySnapshot> page = GetProperties(reference, offset, count);
+            return m_pendingConditions.TryGetValue(reference, out ConditionRead? pending)
+                   ? pending.ReadAsync(offset, count, cancellationToken)
+                   : Task.FromResult(page);
         }
         using IDisposable operation = EnterQuery(offset, count);
         return projection.ReadPropertiesAsync(reference, offset, count, cancellationToken);
     }
 
     /// <summary>
-    /// Creates a consumer of detached Play property samples.
+    /// Creates a consumer of Edit condition changes and detached Play property samples.
     /// </summary>
     /// <returns>
     /// An interest to update while displaying targets and dispose when the consumer closes.
@@ -126,6 +130,7 @@ public sealed partial class SceneQueries
     /// Core serialization metadata selects readable properties. Properties that Inspector conditions currently hide are
     /// included with <see cref="InspectionPropertyState.isVisible"/> false and the members their conditions read, so a
     /// caller can discover them and assign their prerequisites first. Inspection annotations determine editability.
+    /// Computed Edit conditions are unavailable until published. Use ReadPropertiesAsync to await them.
     /// For Play targets this only reads the last published property page. It returns an empty page until a sample arrives.
     /// A scene reference token contains its exact runtime address and persistent identity; asset tokens contain
     /// persistent asset and stable type identities. Assignment resolves them in the current property owner.
@@ -212,15 +217,15 @@ public sealed partial class SceneQueries
         ) {
             throw new ArgumentException("The current declaration has no such supported property.", nameof(property));
         }
-        inspection = DescribeDetached(target, declaration, property);
+        inspection = DescribeDetached(target, declaration, property, null, null, out string reason);
         if (!inspection.isVisible || inspection.isReadOnly)
         {
-            throw new InvalidOperationException($"The current declaration does not allow changes to '{property}'.");
+            throw new InvalidOperationException(reason);
         }
         return type;
     }
 
-    internal IReadOnlyDictionary<string, Type> GetDetachedTypes(AuthoringType declaration)
+    internal Dictionary<string, Type> GetDetachedTypes(AuthoringType declaration)
     {
         var types = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach ((string name, string contract) in declaration.properties)
@@ -232,24 +237,6 @@ public sealed partial class SceneQueries
             }
         }
         return types;
-    }
-
-    private InspectionPropertyState DescribeDetached(
-        EngineObject target,
-        AuthoringType declaration,
-        string name
-    ) {
-        AuthoringField field = declaration.fields[name];
-        return new InspectionPropertyState(
-            name,
-            field.label,
-            field.tooltip,
-            field.visible,
-            field.readOnly || !m_workspace.CanEdit(OwnerScene(target)),
-            field.minimum,
-            field.maximum,
-            []
-        );
     }
 
     private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
@@ -266,7 +253,47 @@ public sealed partial class SceneQueries
         int offset,
         int count
     ) {
-        IReadOnlyDictionary<string, Type> types = GetDetachedTypes(declaration);
+        IReadOnlyDictionary<string, object?> values = ReadDetachedValues(target, declaration, state);
+        SerializationRegistry serialization = m_workspace.serialization;
+        List<ScenePropertySnapshot> properties = [];
+        foreach ((string name, object? value) in values.Where(IsSupported).Skip(offset).Take(count))
+        {
+            Type type = DetachedType(declaration.properties[name])!;
+            EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, serialization, references);
+            InspectionPropertyState inspection = DescribeDetached(target, declaration, name, values, state, out string reason);
+            var property = new ScenePropertySnapshot(
+                EditorObjectReference.Capture(target),
+                inspection,
+                m_editorValueCodec.Describe(type, serialization),
+                captured.json,
+                string.Empty,
+                captured,
+                reason
+            );
+            properties.Add(property);
+        }
+        return properties;
+
+        bool IsSupported(KeyValuePair<string, object?> entry) => DetachedType(declaration.properties[entry.Key]) is not null;
+    }
+
+    private IReadOnlyDictionary<string, object?> ReadDetachedValues(
+        EngineObject target,
+        AuthoringType declaration,
+        byte[] state
+    ) {
+        Dictionary<string, Type> types = GetDetachedTypes(declaration);
+        foreach (AuthoringField field in declaration.fields.Values)
+        {
+            foreach (AuthoringCondition condition in field.conditions)
+            {
+                if (condition.numericEnum && declaration.properties.ContainsKey(condition.member))
+                {
+                    // Core serialization stores enum operands as signed scalars. Never expose them as editable integers.
+                    types.TryAdd(condition.member, typeof(long));
+                }
+            }
+        }
         SerializationRegistry serialization = m_workspace.serialization;
         IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
         var values = new Dictionary<string, object?>(
@@ -283,22 +310,7 @@ public sealed partial class SceneQueries
         {
             values[name] = value;
         }
-        List<ScenePropertySnapshot> properties = [];
-        foreach ((string name, object? value) in values.Skip(offset).Take(count))
-        {
-            Type type = types[name];
-            EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, serialization, references);
-            var property = new ScenePropertySnapshot(
-                EditorObjectReference.Capture(target),
-                DescribeDetached(target, declaration, name),
-                m_editorValueCodec.Describe(type, serialization),
-                captured.json,
-                string.Empty,
-                captured
-            );
-            properties.Add(property);
-        }
-        return properties;
+        return values;
     }
 
     private Type? DetachedType(string contract)

@@ -120,6 +120,32 @@ public sealed record AuthoringType(
 }
 
 /// <summary>
+/// Describes one declared sibling comparison without retaining a script type.
+/// </summary>
+/// <param name="member">
+/// Sibling name in the declaration.
+/// </param>
+/// <param name="comparison">
+/// Inspector comparison name.
+/// </param>
+/// <param name="expected">
+/// Invariant scalar operand or null.
+/// </param>
+/// <param name="hide">
+/// Whether a match hides the field.
+/// </param>
+/// <param name="numericEnum">
+/// Whether the serialized sibling uses the signed enum representation.
+/// </param>
+public sealed record AuthoringCondition(
+    string member,
+    string comparison,
+    string? expected,
+    bool hide,
+    bool numericEnum
+);
+
+/// <summary>
 /// Captures the static presentation and write restrictions of an isolated scene member.
 /// </summary>
 /// <param name="label">
@@ -147,7 +173,12 @@ public sealed record AuthoringField(
     bool readOnly,
     double? minimum,
     double? maximum
-);
+) {
+    /// <summary>
+    /// Gets the ordered comparisons for this member. All must admit presentation.
+    /// </summary>
+    public AuthoringCondition[] conditions { get; init; } = [];
+}
 
 /// <summary>
 /// Describes one isolated Editor configuration owner.

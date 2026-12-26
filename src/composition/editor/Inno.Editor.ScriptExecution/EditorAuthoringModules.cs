@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using Inno.Assets.Pipeline;
 using Inno.Core.Input;
 using Inno.Core.Logging;
+using Inno.Editor.Annotations;
 using Inno.Editor.Core;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
@@ -92,14 +95,32 @@ public sealed class EditorAuthoringModules(
     /// <inheritdoc/>
     public AuthoringField DescribeField(
         Type owner,
-        string name
+        string name,
+        object? instance = null
     ) {
-        if (m_inspection.Resolve(owner, name) is null)
+        if (m_inspection.Resolve(owner, name) is not { } member)
         {
             return new AuthoringField(name, string.Empty, true, true, null, null);
         }
-        InspectionPropertyState state = m_inspection.DescribeDeclaration(owner, name);
-        return new AuthoringField(state.label, state.tooltip, state.isVisible, state.isReadOnly, state.minimum, state.maximum);
+        InspectionPropertyState state = instance is null
+                                        ? m_inspection.DescribeDeclaration(owner, name)
+                                        : m_inspection.Describe(instance, name);
+        var field = new AuthoringField(state.label, state.tooltip, state.isVisible, state.isReadOnly, state.minimum, state.maximum);
+        if (instance is not null || state.conditionMembers.Count == 0) return field;
+
+        List<AuthoringCondition> conditions = [];
+        foreach (Attribute attribute in m_inspection.GetAttributes(member))
+        {
+            if (attribute is ShowIfAttribute show)
+            {
+                conditions.Add(CaptureCondition(owner, show.memberName, show.condition, show.expectedValue, false));
+            }
+            if (attribute is HideIfAttribute hide)
+            {
+                conditions.Add(CaptureCondition(owner, hide.memberName, hide.condition, hide.expectedValue, true));
+            }
+        }
+        return field with { conditions = [.. conditions] };
     }
 
     /// <inheritdoc/>
@@ -145,6 +166,36 @@ public sealed class EditorAuthoringModules(
         host.logs.UnregisterSink(m_errors);
         m_runtime.Dispose();
         m_runtime = null;
+    }
+
+    private AuthoringCondition CaptureCondition(
+        Type owner,
+        string member,
+        InspectorCondition comparison,
+        object? expected,
+        bool hide
+    ) {
+        Type? type = m_inspection.Resolve(owner, member) switch
+        {
+            FieldInfo field => field.FieldType,
+            PropertyInfo property => property.PropertyType,
+            _ => null
+        };
+        if (type is { IsEnum: true } && expected is string text && Enum.TryParse(type, text, false, out object? parsed))
+        {
+            expected = parsed;
+        }
+        if (expected is Enum value)
+        {
+            expected = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+        }
+        return new AuthoringCondition(
+            member,
+            comparison.ToString(),
+            expected is null ? null : Convert.ToString(expected, CultureInfo.InvariantCulture),
+            hide,
+            type?.IsEnum == true
+        );
     }
 
     private sealed class UpdateErrors : ILogSink

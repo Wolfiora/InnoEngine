@@ -727,8 +727,9 @@ public sealed class ScriptAuthoringSession : IDisposable
             CancellationToken cancellationToken
         ) {
             ObjectDisposedException.ThrowIf(!isAvailable, this);
-            if (request.action is null && !request.captureText && request.transition is null && request.text is null)
-            {
+            if (request.action is null && !request.captureText && request.transition is null
+                && request.text is null && request.element is null
+            ) {
                 return await ExchangeAsync(request, null, cancellationToken).ConfigureAwait(false);
             }
 

@@ -18,6 +18,25 @@ public sealed partial class SceneEdits
     private Guid m_gestureID;
     private Guid m_requestGesture;
 
+    internal EditorActionResult ExecutePropertyGesture(
+        EditorEditGesture gesture,
+        EditorActionRequest request
+    ) {
+        // History accepts the sample synchronously. Await its conditions outside the transaction.
+        EditorActionResult result = gesture.Execute(request);
+        if (result.succeeded && request.targets.Count == 1 && m_queries.PendingConditions(request.targets[0]) is { } pending)
+        {
+            return EditorActionResult.Pending(AfterPublicationAsync(pending));
+        }
+        return result;
+
+        async Task<EditorActionResult> AfterPublicationAsync(Task publication)
+        {
+            await publication.ConfigureAwait(false);
+            return result;
+        }
+    }
+
     private void AdvanceInteractions()
     {
         ScriptAuthoringSession? session = authoring;
@@ -165,7 +184,7 @@ public sealed partial class SceneEdits
         }
         m_clientGesture ??= new EditorEditGesture(m_interactions, "Change Property");
         m_gestureID = call.gesture;
-        EditorActionResult preview = m_clientGesture.Execute(request);
+        EditorActionResult preview = ExecutePropertyGesture(m_clientGesture, request);
         if (!preview.accepted) ReleaseGesture();
         return ReceiptAsync(preview);
     }

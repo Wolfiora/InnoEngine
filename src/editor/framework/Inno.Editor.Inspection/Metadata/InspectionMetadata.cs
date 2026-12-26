@@ -122,7 +122,7 @@ public sealed class InspectionMetadata
     /// Exact serialized name.
     /// </param>
     /// <returns>
-    /// Static constraints. Fields requiring a live condition are read-only until the worker can evaluate it.
+    /// Static constraints and the sibling keys needed to evaluate conditional visibility.
     /// </returns>
     [ScriptingApiIgnore]
     public InspectionPropertyState DescribeDeclaration(
@@ -156,7 +156,12 @@ public sealed class InspectionMetadata
         string memberName,
         InspectorCondition condition,
         object? expected
-    ) => m_inspectorConditionEvaluator.Evaluate(ReadSiblingValue(owner, memberName), condition, expected);
+    ) {
+        object? value = owner is IReadOnlyDictionary<string, object?> snapshot
+                        ? snapshot[memberName]
+                        : ReadSiblingValue(owner, memberName);
+        return m_inspectorConditionEvaluator.Evaluate(value, condition, expected);
+    }
 
     /// <summary>
     /// Reads one sibling field or property for current-generation metadata evaluation.
@@ -213,16 +218,15 @@ public sealed class InspectionMetadata
                 case InspectorReadOnlyAttribute:
                     readOnly = true;
                     break;
-                case ShowIfAttribute or HideIfAttribute when owner is null:
-                    readOnly = true;
-                    break;
                 case ShowIfAttribute condition:
                     conditionMembers.Add(condition.memberName);
-                    visible &= MatchesCondition(owner!, condition.memberName, condition.condition, condition.expectedValue);
+                    visible &= owner is null
+                               || MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
                     break;
                 case HideIfAttribute condition:
                     conditionMembers.Add(condition.memberName);
-                    visible &= !MatchesCondition(owner!, condition.memberName, condition.condition, condition.expectedValue);
+                    visible &= owner is null
+                               || !MatchesCondition(owner, condition.memberName, condition.condition, condition.expectedValue);
                     break;
                 case TooltipAttribute help:
                     tooltip = help.text;

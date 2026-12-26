@@ -2,6 +2,13 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Conditional fields in isolated scene inspection
+
+- Edit evaluates declared comparisons from serialized siblings and asks the existing authoring worker for computed predicates. Publication checks the exact owner, generation and state. Play and Pause use the live owner. Hidden fields cannot be written through scene actions or authoring commands. Failed detached evaluations grant no permission.
+- The first rapid edit canceled the latest query on an obsolete reply. Rebuilding waiting pages from the current state fixed it. A second sample on a computed field then failed before publication. Waiting inside the history operation retired the gesture. The Editor now admits the sample synchronously and waits for publication outside History before acknowledging it to the plugin.
+- The existing reload fixture covered visibility changes, Undo and a rejected hidden command. A temporary plugin exercised Edit, Play and Pause, enum equality, computed field dragging, Undo/Redo, canceled input and retirement during hot reload. The zero-value test initially selected the condition enum overload. Explicit `expectedValue: 0` verified numeric equality. No desktop automation or screenshot was used.
+- Windows x64 Debug input `66d9feb29cc3f1c914fecd59187daa06c835ce03ddd0814ae7361891c75c6a7c` against `6f069f3d0b2f463f1bedc33c240f00dc77e59e0a` completed with 117 passed checks, 13 matching retained results and zero failures. Of 37 inapplicable checks, 36 were outside the affected dependency closure and one requires macOS ARM64. Architecture and XML covered 148 changed sources. Both compiled API checks, 138 Editor Scripting cases, 15 Reload integration cases and Editor smoke, workflows and lifecycle passed.
+
 ## Scene access for isolated Editor plugins
 
 - Project and plugin modules resolve `SceneQueries` and `SceneEdits` through `context.modules`. Bounded, asynchronous calls travel on authoring frames. The Editor resolves the exact target and its existing query, action or history owner. Scripts receive detached values and receipts. No live desktop module, observation or worker transport is exported. Await the result without blocking the module callback.

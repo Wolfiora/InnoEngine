@@ -27,12 +27,16 @@ public interface IAuthoringModuleRuntime : IDisposable
     /// <param name="name">
     /// Declared serialized name.
     /// </param>
+    /// <param name="instance">
+    /// Restored owner when evaluating conditions, or null during discovery.
+    /// </param>
     /// <returns>
-    /// Static inspection metadata.
+    /// Inspection metadata for the declaration or the restored instance.
     /// </returns>
     AuthoringField DescribeField(
         Type owner,
-        string name
+        string name,
+        object? instance = null
     );
 
     /// <summary>

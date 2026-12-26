@@ -138,8 +138,9 @@ public sealed partial class SceneEdits
                     field.inspection.name,
                     field.inspection.label,
                     field.json,
+                    field.inspection.isVisible,
                     field.contracts.FirstOrDefault()?.kind == EditorActionValueKind.Integer,
-                    field.inspection.isVisible && field.canWrite,
+                    field.canWrite,
                     field.json is null ? field.unavailableReason : field.readOnlyReason
                 )).ToArray();
                 AssetEditorPage page = await m_source.EditPropertiesAsync(
@@ -180,7 +181,10 @@ public sealed partial class SceneEdits
                     {
                         m_edit ??= new EditorEditGesture(m_owner.m_interactions, "Change Properties");
                     }
-                    await CheckResultAsync(m_edit?.Execute(request) ?? m_owner.m_interactions.Execute(request, cancellationToken));
+                    EditorActionResult result = m_edit is null
+                                                ? m_owner.m_interactions.Execute(request, cancellationToken)
+                                                : m_owner.ExecutePropertyGesture(m_edit, request);
+                    await CheckResultAsync(result);
                 }
                 if (input.phase == "release")
                 {

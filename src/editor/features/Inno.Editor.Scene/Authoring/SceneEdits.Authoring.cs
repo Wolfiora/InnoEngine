@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets;
@@ -234,14 +235,32 @@ public sealed partial class SceneEdits
         {
             return new(SceneEditStatus.Conflict, "The queried target has changed.");
         }
-        bool declared = snapshot.element is { } element
-                        ? invocation.id.StartsWith(PROPERTY_COMMAND_PREFIX, StringComparison.Ordinal)
-                          && manifest.types.Any(type => (
-                              type.id == element.typeID
-                              && type.properties.ContainsKey(invocation.id[PROPERTY_COMMAND_PREFIX.Length..])
-                          ))
-                        : manifest.commands.Any(command => command.id == invocation.id);
-        return declared ? null : new SceneEditResult(SceneEditStatus.Rejected, "The command is not declared for this target.");
+        if (snapshot.element is null)
+        {
+            return manifest.commands.Any(command => command.id == invocation.id)
+                   ? null
+                   : new SceneEditResult(SceneEditStatus.Rejected, "The command is not declared for this target.");
+        }
+        if (!invocation.id.StartsWith(PROPERTY_COMMAND_PREFIX, StringComparison.Ordinal))
+        {
+            return new SceneEditResult(SceneEditStatus.Rejected, "Expected a property command.");
+        }
+        try
+        {
+            EngineObject owner = ResolveLocalTarget<EngineObject>(m_workspace.world, target);
+            string name = invocation.id[PROPERTY_COMMAND_PREFIX.Length..];
+            Type type = ResolveDetachedType(owner, name, out var inspection);
+            if (type == typeof(GameObject) || typeof(AssetObject).IsAssignableFrom(type)
+                || !inspection.AllowsValue(JsonSerializer.Deserialize(invocation.input, type))
+            ) {
+                return new SceneEditResult(SceneEditStatus.Rejected, "The property does not accept this value.");
+            }
+            return null;
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or JsonException)
+        {
+            return new SceneEditResult(SceneEditStatus.Rejected, failure.Message);
+        }
     }
 
     private void AdvanceAuthoringCommand()

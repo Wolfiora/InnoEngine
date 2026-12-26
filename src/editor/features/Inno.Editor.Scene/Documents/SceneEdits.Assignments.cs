@@ -75,6 +75,16 @@ public sealed partial class SceneEdits
                 changed |= ApplyPropertyAssignment(targets, assignment, mergeKey, cancellationToken);
             }
             transaction?.Commit();
+            if (changed && mergeKey is not null)
+            {
+                foreach (EngineObject target in targets)
+                {
+                    if (target is MissingGameBehavior or MissingGameSystem)
+                    {
+                        m_queries.RefreshGestureConditions(target, assignments);
+                    }
+                }
+            }
             return new(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

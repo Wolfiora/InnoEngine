@@ -19,4 +19,10 @@ public sealed record AuthoringElement(
     Guid typeID,
     byte[] properties,
     IReadOnlyDictionary<string, string> values
-);
+) {
+    /// <summary>
+    /// Gets visibility resolved on a restored instance for conditions requiring script code.
+    /// An absent result cannot authorize a write.
+    /// </summary>
+    public IReadOnlyDictionary<string, bool>? visibility { get; init; }
+}

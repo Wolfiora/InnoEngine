@@ -6,7 +6,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Scene;
 
 /// <summary>
-/// Tracks the exact Play targets whose properties one Editor consumer displays.
+/// Tracks published Edit conditions and the Play targets whose properties one Editor consumer displays.
 /// </summary>
 /// <remarks>
 /// Use and dispose on the owning Editor thread. Another consumer may keep shared samples active.
@@ -18,6 +18,7 @@ public sealed class ScenePropertyObservation : IDisposable
     private readonly Dictionary<EditorObjectReference, IDisposable> m_leases = [];
     private readonly SceneQueries m_queries;
     private ulong? m_version;
+    private ulong m_conditionVersion;
     private bool m_disposed;
 
     internal ScenePropertyObservation(
@@ -25,6 +26,7 @@ public sealed class ScenePropertyObservation : IDisposable
         Func<EditorObjectReference, IDisposable?> observe
     ) {
         m_queries = queries;
+        m_conditionVersion = queries.conditionVersion;
         m_observe = observe;
     }
 
@@ -32,7 +34,7 @@ public sealed class ScenePropertyObservation : IDisposable
     /// Replaces this consumer's current set of visible targets.
     /// </summary>
     /// <param name="targets">
-    /// Exact Play references. Other targets do not schedule work.
+    /// Exact scene references. Only Play targets need an ongoing inspection lease.
     /// </param>
     public void SetTargets(IReadOnlyCollection<EditorObjectReference> targets)
     {
@@ -70,11 +72,12 @@ public sealed class ScenePropertyObservation : IDisposable
         EnsureOwnerThread();
         ObjectDisposedException.ThrowIf(m_disposed, this);
         ulong? version = m_queries.playPropertyVersion;
-        if (version == m_version)
+        if (version == m_version && (version.HasValue || m_conditionVersion == m_queries.conditionVersion))
         {
             return false;
         }
         m_version = version;
+        m_conditionVersion = m_queries.conditionVersion;
         return true;
     }
 

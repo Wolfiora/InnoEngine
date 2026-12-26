@@ -37,7 +37,7 @@ internal sealed partial class AvaloniaInspector
                 );
             }
         }
-        if (queries?.playPropertyVersion is null || !IsInspectorVisible() || m_propertyProjectionTargets.Count == 0)
+        if (queries is null || !IsInspectorVisible() || m_propertyProjectionTargets.Count == 0)
         {
             m_propertyProjection?.Dispose();
             m_propertyProjection = null;
@@ -46,6 +46,14 @@ internal sealed partial class AvaloniaInspector
         }
         m_propertyProjection ??= queries.ObserveProperties();
         m_propertyProjection.SetTargets(m_propertyProjectionTargets);
+        if (queries.playPropertyVersion is null)
+        {
+            if (selectionIsCurrent && m_inspectorGesture is null && m_propertyProjection.TryReadChanges())
+            {
+                m_requestRefresh();
+            }
+            return;
+        }
         if (!selectionIsCurrent || m_playSections.Count == 0)
         {
             return;
