@@ -27,13 +27,15 @@ public sealed partial class SceneEdits
         ) {
             return EditorActionResult.Failure(EditorActionStatus.Conflict, "The running gesture has retired.");
         }
-        LiveEdit edit = m_liveEdit ??= new LiveEdit(
-            remote,
-            identity,
-            properties,
-            CapturePropertyBindings(remote, properties),
-            remote.session.BeginPropertyEdit()
-        );
+        if (m_liveEdit is not { } edit)
+        {
+            if (CapturePropertyBindings(remote, properties) is not { } bindings)
+            {
+                return EditorActionResult.Failure(EditorActionStatus.Unavailable, "A property owner has retired.");
+            }
+            edit = new LiveEdit(remote, identity, properties, bindings, remote.session.BeginPropertyEdit());
+            m_liveEdit = edit;
+        }
         if (edit.identity != identity || edit.commit.HasValue || edit.failure is not null
             || properties.Length != edit.original.Length
         ) {
@@ -247,7 +249,7 @@ public sealed partial class SceneEdits
         PlaySceneProjection remote,
         ScriptExecutionIdentity identity,
         ImmutableArray<ScriptExecutionScenePropertyEdit> original,
-        ImmutableDictionary<(Guid, string), EditOwner> bindings,
+        ImmutableDictionary<ScriptExecutionSceneTarget, EditOwner> bindings,
         IDisposable checkpoint
     ) {
         internal readonly string[] values = original.Select(item => item.change.expectedJson).ToArray();

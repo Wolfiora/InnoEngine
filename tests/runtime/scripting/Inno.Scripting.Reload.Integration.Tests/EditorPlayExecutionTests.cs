@@ -342,10 +342,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Contains(extra.reference, State().scenes);
             Assert.Empty(playQueries.GetProperties(counter));
             Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(counter));
-            Task<IReadOnlyList<ScenePropertySnapshot>> standalone = playQueries.ReadPropertiesAsync(counter);
-            PumpUntil(() => standalone.IsCompleted);
-            Assert.Equal("1", standalone.GetAwaiter().GetResult().Single(row => row.inspection.name == "count").json);
-            Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(counter));
+            Assert.Equal("1", ReadStandaloneProperty(counter, "count").json);
             propertyInterest.SetTargets([counter]);
             Assert.Equal(ScenePropertyProjectionState.Pending, playQueries.GetPropertyProjectionState(counter));
             ScenePropertySnapshot initialCount = ReadProjectedProperty(counter, "count", "1");
@@ -796,7 +793,10 @@ public sealed class EditorPlayExecutionTests
             PumpUntil(() => world.isPreparing);
             SetParameter(speed with { defaultFloat = 9f });
             SetProjectedProperty(edited, "500");
-            SetProjectedProperty(ReadProjectedProperty(counter, "limit", "8"), "6");
+            propertyInterest.SetTargets([]);
+            ScenePropertySnapshot unobserved = ReadStandaloneProperty(counter, "limit");
+            Assert.Equal("8", unobserved.json);
+            SetProjectedProperty(unobserved, "6");
             EditorHistorySnapshot beforePropertyHandoff = actions.GetHistory();
             Assert.Equal("500", world.ReadProperty(target, "count"));
             PumpUntil(() => world.active != published);
@@ -1851,6 +1851,16 @@ public sealed class EditorPlayExecutionTests
                     result = completion.GetAwaiter().GetResult();
                 }
                 return result;
+            }
+
+            ScenePropertySnapshot ReadStandaloneProperty(
+                EditorObjectReference reference,
+                string name
+            ) {
+                Task<IReadOnlyList<ScenePropertySnapshot>> read = playQueries.ReadPropertiesAsync(reference);
+                PumpUntil(() => read.IsCompleted);
+                Assert.Equal(ScenePropertyProjectionState.NotRequested, playQueries.GetPropertyProjectionState(reference));
+                return read.GetAwaiter().GetResult().Single(row => row.inspection.name == name);
             }
 
             ScenePropertySnapshot ReadProjectedProperty(

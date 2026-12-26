@@ -53,9 +53,7 @@ public sealed partial class SceneEdits
     }
 
     internal IDisposable? ObservePlayTransition(PlaySceneHistoryData data)
-        => !data.properties.IsEmpty && data.properties.All(static entry => entry.binding is not null)
-           ? m_workspace.playHierarchy?.ObserveHistoryProperties(data)
-           : null;
+        => data.properties.IsEmpty ? null : m_workspace.playHierarchy?.ObserveHistoryProperties(data);
 
     internal EditorHistoryAvailability CheckPlayTransition(
         PlaySceneHistoryData data,
@@ -71,10 +69,6 @@ public sealed partial class SceneEdits
         if (rebound && (data.properties.IsEmpty || !remote.session.PreservesCheckpoint(data.sessionID, data.generation)))
         {
             return EditorHistoryAvailability.Unavailable("The worker generation that applied this edit has retired.");
-        }
-        if (rebound && data.properties.Any(static entry => entry.binding is null))
-        {
-            return EditorHistoryAvailability.Unavailable("This property change has no portable binding to the replacement worker.");
         }
         if (!(data.properties.IsEmpty ? remote.session.canSubmitSceneEdit : remote.session.canSubmitPropertyEdit))
         {
@@ -332,11 +326,11 @@ public sealed partial class SceneEdits
         bool undo
     ) {
         string name = entry.change.name;
-        if (entry.binding is not { } binding || !binding.MatchesOwner(target))
+        if (!entry.binding.MatchesOwner(target))
         {
             return EditorHistoryAvailability.Unavailable($"The recorded owner, type or placement for '{name}' cannot be confirmed.");
         }
-        if (!remote.HasCurrentInspection(target.reference))
+        if (!remote.HasHistorySample(target.reference))
         {
             return EditorHistoryAvailability.Unavailable($"Waiting for the current worker to project '{name}'.");
         }
@@ -361,24 +355,28 @@ public sealed partial class SceneEdits
         return null;
     }
 
-    private ImmutableDictionary<(Guid persistentID, string name), EditOwner> CapturePropertyBindings(
+    private ImmutableDictionary<ScriptExecutionSceneTarget, EditOwner>? CapturePropertyBindings(
         PlaySceneProjection remote,
         ImmutableArray<ScriptExecutionScenePropertyEdit> properties
     ) {
         if (properties.IsDefaultOrEmpty)
         {
-            return ImmutableDictionary<(Guid persistentID, string name), EditOwner>.Empty;
+            return ImmutableDictionary<ScriptExecutionSceneTarget, EditOwner>.Empty;
         }
-        ImmutableDictionary<(Guid, string), EditOwner>.Builder bindings = ImmutableDictionary.CreateBuilder<(Guid, string), EditOwner>();
+        // One-shot queries release their inspection before submission. The worker verifies each contract on write.
+        ImmutableDictionary<ScriptExecutionSceneTarget, EditOwner>.Builder bindings = ImmutableDictionary
+            .CreateBuilder<ScriptExecutionSceneTarget, EditOwner>();
         foreach (ScriptExecutionScenePropertyEdit entry in properties)
         {
-            if (remote.Find(entry.target) is { isMissing: false } target
-                && remote.FindProperty(target.reference, entry.change.name) is { } row
-                && row.contracts.FirstOrDefault()?.contract == entry.change.contract
-                && EditOwner.Capture(target, row) is { } binding
-            ) {
-                bindings.Add((entry.target.persistentID, entry.change.name), binding);
+            if (bindings.ContainsKey(entry.target))
+            {
+                continue;
             }
+            if (remote.Find(entry.target) is not { isMissing: false } target)
+            {
+                return null;
+            }
+            bindings.Add(entry.target, EditOwner.Capture(target));
         }
         return bindings.ToImmutable();
     }
@@ -393,10 +391,13 @@ public sealed partial class SceneEdits
         {
             return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "The Play generation has retired."));
         }
+        if (CapturePropertyBindings(remote, request.properties) is not { } bindings)
+        {
+            return ValueTask.FromResult(new SceneEditResult(SceneEditStatus.TargetUnavailable, "A property owner has retired."));
+        }
         IDisposable lease = m_interactions.history.ReserveIndependentChange();
         try
         {
-            ImmutableDictionary<(Guid, string), EditOwner> bindings = CapturePropertyBindings(remote, request.properties);
             bool hasValueTarget = request.operation is ScriptExecutionSceneEditOperation.SetAnimationParameter
                                   or ScriptExecutionSceneEditOperation.SetEnabled;
             Task<(ScriptExecutionSceneEditReceipt receipt, byte[]? history)> exchange = PreparePlayEditAsync(
@@ -466,7 +467,7 @@ public sealed partial class SceneEdits
         ValueTask<ScriptExecutionSceneEditReceipt> exchange,
         ScriptExecutionIdentity identity,
         ScriptExecutionSceneTarget? valueTarget,
-        ImmutableDictionary<(Guid persistentID, string name), EditOwner> bindings
+        ImmutableDictionary<ScriptExecutionSceneTarget, EditOwner> bindings
     ) {
         ScriptExecutionSceneEditReceipt receipt = await exchange.ConfigureAwait(false);
         if (receipt.state != ScriptExecutionSceneEditState.Applied)

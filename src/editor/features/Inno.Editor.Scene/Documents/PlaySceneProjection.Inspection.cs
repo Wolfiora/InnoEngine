@@ -78,7 +78,7 @@ internal sealed partial class PlaySceneProjection
             this,
             data.sessionID,
             data.generation,
-            data.properties.Select(static entry => (entry.targetID, entry.binding!)).Distinct().ToImmutableArray()
+            data.properties.Select(static entry => (entry.targetID, entry.binding)).Distinct().ToImmutableArray()
         );
         m_historyInspections.Add(lease);
         m_historyTargetsDirty = true;
@@ -237,10 +237,16 @@ internal sealed partial class PlaySceneProjection
         }
     }
 
-    internal bool HasCurrentInspection(EditorObjectReference target)
-        => m_inspections.TryGetValue(target, out InspectionInterest? interest) && interest.received
-           && interest.editVersion == execution.sceneEditVersion && interest.frame == execution.acknowledgedFrame
-           && m_pendingInspection?.interest != interest;
+    internal bool HasHistorySample(EditorObjectReference target)
+    {
+        if (!m_inspections.TryGetValue(target, out InspectionInterest? interest) || !interest.received
+            || interest.editVersion != execution.sceneEditVersion
+        ) {
+            return false;
+        }
+        // Play keeps advancing between samples. The worker checks the expected value again before applying history.
+        return execution.isRunning || interest.frame == execution.acknowledgedFrame && m_pendingInspection?.interest != interest;
+    }
 
     internal ScenePropertySnapshot? FindProperty(
         EditorObjectReference target,
