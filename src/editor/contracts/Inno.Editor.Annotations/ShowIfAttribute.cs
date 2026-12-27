@@ -8,13 +8,9 @@ namespace Inno.Editor.Annotations;
 /// </summary>
 /// <remarks>
 /// This affects the default Inspector only. It does not grant or deny writes.
-/// Name the argument when comparing against zero to select the equality overload.
+/// Name the argument when comparing against zero to select the equality overload:
+/// <c>[ShowIf(nameof(count), expectedValue: 0)]</c> shows the property while <c>count</c> equals zero.
 /// </remarks>
-/// <example>
-/// <code>
-/// [ShowIf(nameof(count), expectedValue: 0)]
-/// </code>
-/// </example>
 [Conditional("INNO_EDITOR")]
 public sealed class ShowIfAttribute : InspectorPresentationAttribute
 {
