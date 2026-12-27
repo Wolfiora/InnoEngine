@@ -348,13 +348,49 @@ public sealed partial class ScriptExecutionFrame
         ScriptExecutionChannel channel,
         ScriptExecutionInspection? inspection,
         CancellationToken cancellationToken
+    ) => ReplySceneInspectionAsync(
+        channel,
+        inspection,
+        static (
+            send,
+            _
+        ) => send(),
+        cancellationToken
+    );
+
+    /// <summary>
+    /// Schedules detached inspection encoding and delivery in the connection's write order.
+    /// </summary>
+    /// <param name="channel">
+    /// The authenticated worker connection.
+    /// </param>
+    /// <param name="inspection">
+    /// The captured properties, if available.
+    /// </param>
+    /// <param name="schedule">
+    /// The worker-owned scheduler. The returned task must represent the whole callback.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels delivery.
+    /// </param>
+    /// <returns>
+    /// Completion after the reply.
+    /// </returns>
+    public ValueTask ReplySceneInspectionAsync(
+        ScriptExecutionChannel channel,
+        ScriptExecutionInspection? inspection,
+        Func<Func<Task>, CancellationToken, Task> schedule,
+        CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
-        byte[]? bytes = inspection?.Encode();
-        return channel.WriteAsync(
-            bytes is not null && bytes.Length <= ScriptExecutionInspection.BYTE_LIMIT ? bytes : new byte[] { 0 },
-            cancellationToken
-        );
+        ArgumentNullException.ThrowIfNull(schedule);
+        return channel.WriteDetachedAsync(Encode, schedule, cancellationToken);
+
+        ReadOnlyMemory<byte> Encode()
+        {
+            byte[]? bytes = inspection?.Encode();
+            return bytes is not null && bytes.Length <= ScriptExecutionInspection.BYTE_LIMIT ? bytes : new byte[] { 0 };
+        }
     }
 
     // Keep the entire reply private until it fits. A rejected delta can still be replaced by a smaller baseline.

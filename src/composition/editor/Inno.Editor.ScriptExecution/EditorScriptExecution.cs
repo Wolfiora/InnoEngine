@@ -1013,7 +1013,28 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     {
                         ScriptExecutionSceneTarget target = m_frames.DecodeSceneInspectionTarget(request.input.Span);
                         ScriptExecutionInspection? inspection = sceneEdits.CaptureInspection(target);
-                        m_frames.ReplySceneInspectionAsync(channel, inspection, cancellationToken).AsTask().GetAwaiter().GetResult();
+                        Task reply = m_frames.ReplySceneInspectionAsync(
+                            channel,
+                            inspection,
+                            JobResourceManager.instance.RunIOAsync,
+                            lifetime.Token
+                        ).AsTask();
+                        try
+                        {
+                            while (running && clock.WaitForDeadline(reply, cancellationToken))
+                            {
+                                AdvancePlay(default);
+                            }
+                            reply.GetAwaiter().GetResult();
+                        }
+                        catch
+                        {
+                            if (!reply.IsCompleted)
+                            {
+                                lifetime.Cancel();
+                            }
+                            throw;
+                        }
                         continue;
                     }
                     if (request.command == ScriptExecutionWorldCommand.RestorePreparation)

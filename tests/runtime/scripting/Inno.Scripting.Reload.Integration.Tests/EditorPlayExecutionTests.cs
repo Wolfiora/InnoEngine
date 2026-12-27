@@ -539,6 +539,12 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal("7", ReadProjectedProperty(counter, "count", "7").json);
             Assert.Equal(first, world.active);
             Execute("resume");
+            long inspectionFrame = loop.acknowledgedFrame;
+            string? inspectedCount = playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json;
+            PumpUntil(() => (
+                loop.acknowledgedFrame > inspectionFrame
+                && playQueries.GetProperties(counter).Single(row => row.inspection.name == "count").json != inspectedCount
+            ));
             long startFrame = loop.acknowledgedFrame;
             // Block the Editor update loop while the worker drives the simulation.
             Thread.Sleep(250);

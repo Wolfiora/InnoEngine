@@ -24,7 +24,7 @@ public sealed class ScriptExecutionChannel
     private Action<ReadOnlyMemory<byte>>? m_receivePresentation;
     private Task<int>? m_nextHeader;
     private ExceptionDispatchInfo? m_readFailure;
-    private Task? m_offerWrite;
+    private Task? m_pendingWrite;
 
     /// <summary>
     /// Wraps caller-owned streams for a connection with one reader and one writer.
@@ -102,8 +102,8 @@ public sealed class ScriptExecutionChannel
         ValidateLength(payload.Length, PRESENTATION_LIMIT);
         // The single producer may advance while the transport finishes an offer.
         // The next offer or control reply must join this write before using the stream.
-        m_offerWrite = WriteFrameAsync(-payload.Length, payload, cancellationToken).AsTask();
-        return new ValueTask(m_offerWrite);
+        m_pendingWrite = WriteFrameAsync(-payload.Length, payload, cancellationToken).AsTask();
+        return new ValueTask(m_pendingWrite);
     }
 
     /// <summary>
@@ -201,15 +201,44 @@ public sealed class ScriptExecutionChannel
         }
     }
 
+    internal ValueTask WriteDetachedAsync(
+        Func<ReadOnlyMemory<byte>> encode,
+        Func<Func<Task>, CancellationToken, Task> schedule,
+        CancellationToken cancellationToken
+    ) {
+        Task? previous = m_pendingWrite;
+        m_pendingWrite = schedule(SendAsync, cancellationToken);
+        return new ValueTask(m_pendingWrite);
+
+        async Task SendAsync()
+        {
+            ReadOnlyMemory<byte> payload = encode();
+            ValidateLength(payload.Length, FRAME_LIMIT);
+            if (previous is not null)
+            {
+                await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            await WriteFrameCoreAsync(payload.Length, payload, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private async ValueTask WriteFrameAsync(
         int length,
         ReadOnlyMemory<byte> payload,
         CancellationToken cancellationToken
     ) {
-        if (m_offerWrite is { } previous)
+        if (m_pendingWrite is { } previous)
         {
             await previous.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
+        await WriteFrameCoreAsync(length, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask WriteFrameCoreAsync(
+        int length,
+        ReadOnlyMemory<byte> payload,
+        CancellationToken cancellationToken
+    ) {
         if (length is >= -PRESENTATION_LIMIT and < 0)
         {
             var offer = new byte[sizeof(int) + payload.Length];
