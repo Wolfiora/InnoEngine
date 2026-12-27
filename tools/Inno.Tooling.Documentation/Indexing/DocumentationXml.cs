@@ -102,6 +102,8 @@ internal sealed record DocumentationXml(
             "list" => List(element),
             "item" or "description" => Children(element),
             "term" => "**" + Children(element).Trim() + "** — ",
+            // A manager lifetime declaration is an architecture-check protocol, not reader-facing prose.
+            "lifetime" => string.Empty,
             _ => throw new InvalidDataException("Unsupported inline API XML element: " + element.Name)
         };
     }
