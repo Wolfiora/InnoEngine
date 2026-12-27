@@ -26,10 +26,10 @@ internal sealed class RecentProjects(string path)
     {
         try
         {
-            var projects = new List<string>();
+            List<string> projects = [];
             foreach (string line in File.ReadLines(path, Encoding.UTF8))
             {
-                if (projects.Count < LIMIT && Path.IsPathFullyQualified(line) && !projects.Contains(line, comparer))
+                if (projects.Count < LIMIT && Path.IsPathFullyQualified(line) && !projects.Contains(line, StringComparer.Ordinal))
                 {
                     projects.Add(line);
                 }
@@ -47,9 +47,6 @@ internal sealed class RecentProjects(string path)
 
     internal void Remove(string project) => Write(project, Read(), keep: false);
 
-    private static StringComparer comparer
-        => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
     private void Write(
         string project,
         IReadOnlyList<string> current,
@@ -63,7 +60,7 @@ internal sealed class RecentProjects(string path)
         }
         foreach (string existing in current)
         {
-            if (projects.Count < LIMIT && !comparer.Equals(existing, project))
+            if (projects.Count < LIMIT && !StringComparer.Ordinal.Equals(existing, project))
             {
                 projects.Add(existing);
             }

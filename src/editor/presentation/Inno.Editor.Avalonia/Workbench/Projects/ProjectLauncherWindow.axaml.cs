@@ -12,6 +12,8 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 
+using ShapePath = Avalonia.Controls.Shapes.Path;
+
 namespace Inno.Editor.Avalonia;
 
 /// <summary>
@@ -39,30 +41,8 @@ internal sealed partial class ProjectLauncherWindow : Window
             _,
             _
         ) => OpenSelected();
-        Projects.SelectionChanged += (
-            _,
-            _
-        ) => {
-            foreach (Control row in Projects.Items.OfType<Control>())
-            {
-                row.Classes.Set("selected", ReferenceEquals(row, Projects.SelectedItem));
-            }
-        };
-        Projects.AddHandler(
-            KeyDownEvent,
-            (
-                _,
-                e
-            ) => {
-                if (e.Key == Key.Enter)
-                {
-                    OpenSelected();
-                    e.Handled = true;
-                }
-            },
-            RoutingStrategies.Bubble,
-            handledEventsToo: true
-        );
+        Projects.SelectionChanged += MarkSelectedRow;
+        Projects.AddHandler(KeyDownEvent, OpenOnEnter, RoutingStrategies.Bubble, handledEventsToo: true);
         Closed += (
             _,
             _
@@ -113,10 +93,31 @@ internal sealed partial class ProjectLauncherWindow : Window
         e.Handled = true;
     }
 
+    private void MarkSelectedRow(
+        object? sender,
+        SelectionChangedEventArgs args
+    ) {
+        foreach (Control row in Projects.Items.OfType<Control>())
+        {
+            row.Classes.Set("selected", ReferenceEquals(row, Projects.SelectedItem));
+        }
+    }
+
+    private void OpenOnEnter(
+        object? sender,
+        KeyEventArgs args
+    ) {
+        if (args.Key == Key.Enter)
+        {
+            OpenSelected();
+            args.Handled = true;
+        }
+    }
+
     private void Refresh()
     {
         IReadOnlyList<string> projects = m_recent.Read();
-        string filter = Search.Text?.Trim() ?? "";
+        string filter = Search.Text?.Trim() ?? string.Empty;
         Projects.Items.Clear();
         foreach (string project in projects)
         {
@@ -154,19 +155,15 @@ internal sealed partial class ProjectLauncherWindow : Window
         };
         badge.Bind(Border.BackgroundProperty, this.GetResourceObservable("EditorProjectBadgeBrush"));
         bool exists = Directory.Exists(project);
-        var text = new StackPanel
-        {
-            VerticalAlignment = VerticalAlignment.Center,
-            Children =
-            {
-                new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Classes = { "project-path" }, Text = exists ? Abbreviate(project) : $"{Abbreviate(project)} (missing)" }
-            }
-        };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(
+            new TextBlock { Classes = { "project-path" }, Text = exists ? Abbreviate(project) : $"{Abbreviate(project)} (missing)" }
+        );
         var remove = new Button
         {
             Classes = { "toolbar", "icon", "remove" },
-            Content = new global::Avalonia.Controls.Shapes.Path
+            Content = new ShapePath
             {
                 Classes = { "window-control-icon" },
                 Data = Geometry.Parse("M 4 4 L 12 12 M 12 4 L 4 12")
@@ -251,8 +248,7 @@ internal sealed partial class ProjectLauncherWindow : Window
     private static string Abbreviate(string project)
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return !OperatingSystem.IsWindows() && home.Length > 1 && project.StartsWith(home + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            ? string.Concat("~", project.AsSpan(home.Length))
-            : project;
+        bool underHome = home.Length > 1 && project.StartsWith($"{home}{Path.DirectorySeparatorChar}", StringComparison.Ordinal);
+        return underHome ? $"~{project[home.Length..]}" : project;
     }
 }
