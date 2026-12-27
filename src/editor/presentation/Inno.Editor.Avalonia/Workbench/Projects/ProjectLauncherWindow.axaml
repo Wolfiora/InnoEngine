@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Inno.Editor.Avalonia.ProjectLauncherWindow"
+        Title="Welcome to InnoEngine"
+        Width="800" Height="600" MinWidth="560" MinHeight="360"
+        WindowStartupLocation="CenterScreen"
+        RequestedThemeVariant="Dark"
+        Background="{DynamicResource EditorDialogBrush}">
+  <Window.Styles>
+    <Style Selector="ListBox#Projects ListBoxItem">
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="Margin" Value="8,0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ListBox#Projects Button.remove">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+    <Style Selector="ListBox#Projects ListBoxItem:pointerover Button.remove, ListBox#Projects ListBoxItem:selected Button.remove">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.project-path">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="Grid.missing TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource EditorDisabledTextBrush}" />
+    </Style>
+    <Style Selector="Grid.missing Border.project-badge">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+  </Window.Styles>
+  <Grid ColumnDefinitions="220,*">
+    <Border Classes="dialog-navigation">
+      <StackPanel Margin="16,20" Spacing="20">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <Image Width="32" Height="32" Source="{StaticResource EditorLogoDrawing}" />
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock Text="InnoEngine" FontWeight="SemiBold" />
+            <TextBlock x:Name="Version" Classes="secondary" FontSize="12" />
+          </StackPanel>
+        </Grid>
+        <Border Padding="10,6" Margin="-6,0" CornerRadius="{DynamicResource ControlCornerRadius}"
+                Background="{DynamicResource EditorSelectionBrush}">
+          <TextBlock Text="Projects" />
+        </Border>
+      </StackPanel>
+    </Border>
+    <Grid x:Name="RecentView" Grid.Column="1" RowDefinitions="Auto,*">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="16,16,16,8">
+        <TextBox x:Name="Search" PlaceholderText="Search projects" AutomationProperties.Name="Search projects" />
+        <Button x:Name="Open" Grid.Column="1" Content="Open" />
+      </Grid>
+      <ListBox x:Name="Projects" Grid.Row="1" Background="Transparent" AutomationProperties.Name="Recent projects" />
+      <TextBlock x:Name="NoMatches" Grid.Row="1" Classes="secondary" Text="No matching projects"
+                 HorizontalAlignment="Center" Margin="0,48,0,0" IsVisible="False" />
+    </Grid>
+    <StackPanel x:Name="WelcomeView" Grid.Column="1" Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="False">
+      <TextBlock Text="Welcome to InnoEngine" FontSize="22" HorizontalAlignment="Center" />
+      <TextBlock Classes="secondary" Text="Open a project directory to get started." HorizontalAlignment="Center" />
+      <Button x:Name="OpenFirst" Classes="accent" Content="Open" HorizontalAlignment="Center" Margin="0,10,0,0" />
+    </StackPanel>
+  </Grid>
+</Window>
