@@ -69,7 +69,7 @@ public sealed class AvaloniaEditorDesktop
     /// so the single-threaded graphics device is initialized only once in this process.
     /// </summary>
     /// <param name="arguments">
-    /// The initial project and command-line options. An empty array prompts for a project on startup.
+    /// The initial project and command-line options. An empty array opens the project launcher on startup.
     /// </param>
     /// <param name="runProject">
     /// Runs one project and returns after its resources retire.
@@ -162,9 +162,12 @@ public sealed class AvaloniaEditorDesktop
         Func<string[], CancellationToken, Task<int>> runProject,
         CancellationToken cancellationToken
     ) {
+        var recent = new RecentProjects(RecentProjects.defaultPath);
         if (arguments.Length == 0)
         {
-            string? selected = await PromptForProjectAsync();
+            var launcher = new ProjectLauncherWindow(recent);
+            launcher.Show();
+            string? selected = await launcher.selection;
             if (selected is null)
             {
                 return 0;
@@ -173,26 +176,10 @@ public sealed class AvaloniaEditorDesktop
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (!arguments[0].StartsWith('-'))
+        {
+            recent.Add(arguments[0]);
+        }
         return await runProject(arguments, cancellationToken);
-    }
-
-    private static async Task<string?> PromptForProjectAsync()
-    {
-        var owner = new Window
-        {
-            Title = "InnoEngine Editor",
-            Width = 480,
-            Height = 240,
-            CanResize = false
-        };
-        owner.Show();
-        try
-        {
-            return await PickProjectDirectoryAsync(owner);
-        }
-        finally
-        {
-            owner.Close();
-        }
     }
 }
