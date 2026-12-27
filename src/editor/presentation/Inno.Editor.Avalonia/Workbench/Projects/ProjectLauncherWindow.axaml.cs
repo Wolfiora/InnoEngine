@@ -38,6 +38,21 @@ internal sealed partial class ProjectLauncherWindow : Window
             _,
             _
         ) => OpenSelected();
+        Projects.AddHandler(
+            KeyDownEvent,
+            (
+                _,
+                e
+            ) => {
+                if (e.Key == Key.Enter)
+                {
+                    OpenSelected();
+                    e.Handled = true;
+                }
+            },
+            RoutingStrategies.Bubble,
+            handledEventsToo: true
+        );
         Closed += (
             _,
             _

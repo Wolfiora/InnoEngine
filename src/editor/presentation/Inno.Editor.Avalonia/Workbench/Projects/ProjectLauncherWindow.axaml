@@ -26,6 +26,9 @@
     <Style Selector="Grid.missing TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource EditorDisabledTextBrush}" />
     </Style>
+    <Style Selector="ListBox#Projects ListBoxItem:selected Grid.missing TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
+    </Style>
     <Style Selector="Grid.missing Border.project-badge">
       <Setter Property="Opacity" Value="0.35" />
     </Style>
