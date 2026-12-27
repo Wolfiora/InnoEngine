@@ -453,6 +453,11 @@ internal sealed partial class EditorWorkbench : UserControl
                 // Play publishes hierarchy and property revisions separately. A local gesture refreshes on completion.
                 RefreshHistoryButtons();
             }
+            else if (m_inspector.hasPlayProjection && m_hierarchy.playState == EditorPlayModeState.Playing)
+            {
+                // The Worker publishes the outcome, so only a changed presentation rebuilds the Inspector.
+                m_projectionPending = true;
+            }
             else if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
             {
                 m_refreshPending = true;
