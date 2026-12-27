@@ -17,6 +17,7 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
 {
     private readonly BgfxShaderTargetProfile m_targetPlatform;
     private readonly ToolRunner m_tools;
+    private readonly BgfxShaderStageCache? m_cache;
 
     /// <summary>
     /// Creates a compiler for one explicit offline target platform.
@@ -34,6 +35,7 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
         ArgumentNullException.ThrowIfNull(targetPlatform);
         m_targetPlatform = targetPlatform;
         m_tools = tools ?? new ToolRunner();
+        m_cache = m_tools.shaderStageCacheDirectory is { } directory ? new BgfxShaderStageCache(directory) : null;
     }
 
     /// <summary>
@@ -77,6 +79,48 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
             );
         }
 
+        string bgfxShaderInclude = ResolveBgfxShaderInclude();
+        string bgfxComputeInclude = Path.Combine(
+            Path.GetDirectoryName(bgfxShaderInclude)
+            ?? throw new InvalidOperationException("BGFX shader include has no parent directory."),
+            "bgfx_compute.sh"
+        );
+        List<string> options =
+        [
+            "--type",
+            ToShadercStage(stage),
+            "--platform",
+            profile.shadercPlatform,
+            "--profile",
+            profile.GetStageProfile(stage)
+        ];
+        if (profile.defines.Count != 0)
+        {
+            options.Add("--define");
+            options.Add(string.Join(";", profile.defines));
+        }
+        if (target.optimize)
+        {
+            options.Add("-O");
+            options.Add("3");
+        }
+        if (target.debugInformation)
+        {
+            options.Add("--debug");
+        }
+        options.Add("--keepcomments");
+        string? stageVarying = stage != ShaderStage.Compute ? varying : null;
+        string? cacheKey = m_cache?.CreateKey(
+            m_tools.ResolveToolPath(BgfxTool.Shaderc),
+            [bgfxShaderInclude, bgfxComputeInclude],
+            source,
+            stageVarying,
+            options
+        );
+        if (cacheKey is not null && m_cache!.TryRead(cacheKey, out byte[] cached))
+        {
+            return new BgfxShadercResult(cached, 0, string.Empty, string.Empty);
+        }
         string temporaryDirectory = Path.Combine(
             Path.GetTempPath(),
             "InnoEngine",
@@ -88,59 +132,18 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
         {
             string sourcePath = Path.Combine(temporaryDirectory, "stage.sc");
             string outputPath = Path.Combine(temporaryDirectory, "stage.bin");
-            string bgfxShaderInclude = ResolveBgfxShaderInclude();
             File.Copy(bgfxShaderInclude, Path.Combine(temporaryDirectory, "bgfx_shader.sh"), overwrite: true);
-            File.Copy(
-                Path.Combine(
-                    Path.GetDirectoryName(bgfxShaderInclude)
-                    ?? throw new InvalidOperationException("BGFX shader include has no parent directory."),
-                    "bgfx_compute.sh"
-                ),
-                Path.Combine(temporaryDirectory, "bgfx_compute.sh"),
-                overwrite: true
-            );
+            File.Copy(bgfxComputeInclude, Path.Combine(temporaryDirectory, "bgfx_compute.sh"), overwrite: true);
             await File.WriteAllTextAsync(sourcePath, source, cancellationToken).ConfigureAwait(false);
 
-            List<string> arguments =
-            [
-                "-f",
-                sourcePath,
-                "-o",
-                outputPath,
-                "--type",
-                ToShadercStage(stage),
-                "--platform",
-                profile.shadercPlatform,
-                "--profile",
-                profile.GetStageProfile(stage),
-                "-i",
-                temporaryDirectory
-            ];
-            if (stage != ShaderStage.Compute && varying is not null)
+            List<string> arguments = ["-f", sourcePath, "-o", outputPath, "-i", temporaryDirectory, .. options];
+            if (stageVarying is not null)
             {
                 string varyingPath = Path.Combine(temporaryDirectory, "varying.def.sc");
-                await File.WriteAllTextAsync(varyingPath, varying, cancellationToken).ConfigureAwait(false);
+                await File.WriteAllTextAsync(varyingPath, stageVarying, cancellationToken).ConfigureAwait(false);
                 arguments.Add("--varyingdef");
                 arguments.Add(varyingPath);
             }
-
-            if (profile.defines.Count != 0)
-            {
-                arguments.Add("--define");
-                arguments.Add(string.Join(";", profile.defines));
-            }
-
-            if (target.optimize)
-            {
-                arguments.Add("-O");
-                arguments.Add("3");
-            }
-
-            if (target.debugInformation)
-            {
-                arguments.Add("--debug");
-            }
-            arguments.Add("--keepcomments");
 
             ToolRunResult result = await m_tools.RunAsync(
                 BgfxTool.Shaderc,
@@ -151,6 +154,14 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
             byte[]? bytes = result.succeeded && File.Exists(outputPath)
                             ? await File.ReadAllBytesAsync(outputPath, cancellationToken).ConfigureAwait(false)
                             : null;
+            // Only a silent success is reusable: a cached entry replays no compiler output.
+            if (cacheKey is not null
+                && bytes is { Length: > 0 }
+                && string.IsNullOrWhiteSpace(result.standardOutput)
+                && string.IsNullOrWhiteSpace(result.standardError)
+            ) {
+                m_cache!.Write(cacheKey, bytes);
+            }
             return new BgfxShadercResult(bytes, result.exitCode, result.standardOutput, result.standardError);
         }
         finally

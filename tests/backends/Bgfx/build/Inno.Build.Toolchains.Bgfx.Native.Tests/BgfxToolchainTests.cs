@@ -235,6 +235,53 @@ public sealed class BgfxToolchainTests : IDisposable
         }
     }
 
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("macos")]
+    public async Task ShaderStageCacheReusesVerifiedBinariesAcrossToolchains()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+        var builder = new ShaderIrBuilder();
+        ShaderSourceType colorType = ShaderSourceType.Atomic("float4");
+        var stage = new ShaderIrStage(
+            ShaderStage.Fragment,
+            builder.Build(new Dictionary<string, ShaderIrValue> { ["color"] = builder.Input("tint", colorType) }),
+            [new ShaderIrStageInput("tint", colorType, ShaderIrInputKind.Uniform)],
+            [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
+        );
+        BgfxShaderTargetProfile platform = OperatingSystem.IsWindows() ? m_profiles.windows : m_profiles.mac;
+        string cache = Path.Combine(m_root, "ShaderStages");
+
+        async Task<byte[]> CompileAsync()
+        {
+            var compiler = new ShaderCompiler(
+                new BgfxShadercToolchain(platform, new ToolRunner { shaderStageCacheDirectory = cache })
+            );
+            ShaderStageToolResult result = await compiler.CompileAsync(
+                stage,
+                compiler.CreateTarget(ShaderProfileFixture.CreateCapabilities(GraphicsApi.openGL, GraphicsCapability.None))
+            );
+            Assert.True(result.succeeded);
+            return result.bytes.ToArray();
+        }
+
+        byte[] compiled = await CompileAsync();
+        string entry = Assert.Single(Directory.GetFiles(cache));
+        DateTime published = File.GetLastWriteTimeUtc(entry);
+
+        Assert.Equal(compiled, await CompileAsync());
+        Assert.Equal(entry, Assert.Single(Directory.GetFiles(cache)));
+        Assert.True(File.GetLastWriteTimeUtc(entry) >= published);
+
+        byte[] retained = File.ReadAllBytes(entry);
+        File.WriteAllBytes(entry, retained[..^1]);
+        Assert.Equal(compiled, await CompileAsync());
+        Assert.Equal(retained, File.ReadAllBytes(Assert.Single(Directory.GetFiles(cache))));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(m_root))
