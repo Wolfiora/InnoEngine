@@ -63,6 +63,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private ScenePropertyObservation? m_propertyProjection;
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
+    private SceneObjectSnapshot[] m_inspectorPresentation = [];
     private bool m_inspectorWasVisible;
 
     internal AvaloniaInspector(
@@ -116,7 +117,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     internal void RefreshSelection(
         SceneObjectSnapshot[] sceneSelection,
         Func<EditorObjectReference, SceneObjectSnapshot?> findScene,
-        bool refreshLockedSelection
+        bool refreshLockedSelection,
+        bool projectionOnly = false
     ) {
         object? selected = m_interactions.selection.selectedTarget;
         if (!ReferenceEquals(selected, m_activeShaderSelection))
@@ -132,12 +134,17 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
             (selected, count, sceneSelection) = ResolveLockedSelection(locked, findScene);
         }
+        if (projectionOnly && sceneSelection.Length == 0 && m_inspectorSelection.Length == 0)
+        {
+            // Content that presents no scene element is independent of a Play hierarchy publication.
+            return;
+        }
         RefreshLockButton(selected, sceneSelection);
         bool restoreLockFocus = m_lockButton.IsFocused;
         NavigationMethod lockNavigation = m_lockButton.Classes.Contains(":focus-visible")
                                           ? NavigationMethod.Tab
                                           : NavigationMethod.Unspecified;
-        RefreshInspectorContent(selected, count, sceneSelection);
+        RefreshInspectorContent(selected, count, sceneSelection, projectionOnly);
         if (restoreLockFocus && !m_lockButton.IsFocused)
         {
             m_lockButton.Focus(lockNavigation);
@@ -194,7 +201,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private void RefreshInspectorContent(
         object? selected,
         int count,
-        SceneObjectSnapshot[] sceneSelection
+        SceneObjectSnapshot[] sceneSelection,
+        bool projectionOnly
     ) {
         if (TryRefreshShader(selected, count))
         {
@@ -233,14 +241,23 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             AddFallbackRows(rows, diagnostics);
             return;
         }
-        Refresh(sceneSelection);
+        Refresh(sceneSelection, projectionOnly);
     }
 
-    private void Refresh(SceneObjectSnapshot[] selection)
-    {
+    private void Refresh(
+        SceneObjectSnapshot[] selection,
+        bool projectionOnly
+    ) {
         Guid generation = m_interactions.Describe(SceneActionIDs.SET_PROPERTY).FirstOrDefault()?.generation ?? Guid.Empty;
         (EditorObjectReference reference, bool editable)[] current = selection.Select(item => (item.reference, item.isEditable)).ToArray();
         bool sameSelection = m_inspectorSelection.SequenceEqual(current);
+        SceneObjectSnapshot[] presentation = CapturePresentation(selection);
+        if (projectionOnly && sameSelection && m_inspectorGeneration == generation
+            && presentation.AsSpan().SequenceEqual(m_inspectorPresentation, PresentationComparer.instance)
+        ) {
+            // Play publishes property values separately, so an unchanged structure keeps its controls.
+            return;
+        }
         if (sameSelection && m_inspectorGeneration == generation && (m_inspectorEditInput is not null || m_colorFlyout is not null))
         {
             return;
@@ -278,6 +295,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
         m_inspectorSelection = current;
         m_inspectorGeneration = generation;
+        m_inspectorPresentation = presentation;
         m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
@@ -310,6 +328,26 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 .FirstOrDefault(button => Equals(button.Tag, focusedDisclosure.Tag))
                 ?.Focus(navigation);
         }
+    }
+
+    private SceneObjectSnapshot[] CapturePresentation(SceneObjectSnapshot[] selection)
+    {
+        List<SceneObjectSnapshot> presentation = [];
+        foreach (SceneObjectSnapshot item in selection)
+        {
+            presentation.Add(item);
+            string? members = item.kind switch
+            {
+                SceneObjectKind.Object => "scene/components",
+                SceneObjectKind.Scene => "scene/systems",
+                _ => null
+            };
+            if (members is not null)
+            {
+                presentation.AddRange(m_panelQuery.Capture<SceneObjectSnapshot>(members, [item.reference]));
+            }
+        }
+        return presentation.ToArray();
     }
 
     private void AddSingleInspector(SceneObjectSnapshot target)
