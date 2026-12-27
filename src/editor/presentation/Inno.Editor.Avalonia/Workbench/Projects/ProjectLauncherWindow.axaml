@@ -15,7 +15,7 @@
     <Style Selector="ListBox#Projects Button.remove">
       <Setter Property="Opacity" Value="0" />
     </Style>
-    <Style Selector="ListBox#Projects ListBoxItem:pointerover Button.remove, ListBox#Projects ListBoxItem:selected Button.remove">
+    <Style Selector="ListBox#Projects Grid:pointerover Button.remove, ListBox#Projects Grid.selected Button.remove">
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="TextBlock.project-path">
@@ -26,7 +26,7 @@
     <Style Selector="Grid.missing TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource EditorDisabledTextBrush}" />
     </Style>
-    <Style Selector="ListBox#Projects ListBoxItem:selected Grid.missing TextBlock">
+    <Style Selector="Grid.missing.selected TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource EditorSecondaryTextBrush}" />
     </Style>
     <Style Selector="Grid.missing Border.project-badge">

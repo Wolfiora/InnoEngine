@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
@@ -38,6 +39,15 @@ internal sealed partial class ProjectLauncherWindow : Window
             _,
             _
         ) => OpenSelected();
+        Projects.SelectionChanged += (
+            _,
+            _
+        ) => {
+            foreach (Control row in Projects.Items.OfType<Control>())
+            {
+                row.Classes.Set("selected", ReferenceEquals(row, Projects.SelectedItem));
+            }
+        };
         Projects.AddHandler(
             KeyDownEvent,
             (
