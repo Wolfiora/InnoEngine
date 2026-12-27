@@ -17,7 +17,7 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
 {
     private readonly BgfxShaderTargetProfile m_targetPlatform;
     private readonly ToolRunner m_tools;
-    private readonly BgfxShaderStageCache? m_cache;
+    private readonly BgfxToolArtifactCache? m_cache;
 
     /// <summary>
     /// Creates a compiler for one explicit offline target platform.
@@ -35,7 +35,7 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
         ArgumentNullException.ThrowIfNull(targetPlatform);
         m_targetPlatform = targetPlatform;
         m_tools = tools ?? new ToolRunner();
-        m_cache = m_tools.shaderStageCacheDirectory is { } directory ? new BgfxShaderStageCache(directory) : null;
+        m_cache = m_tools.artifactCacheDirectory is { } directory ? new BgfxToolArtifactCache(directory) : null;
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public sealed partial class BgfxShadercToolchain : IShaderCompilerToolchain
         }
         options.Add("--keepcomments");
         string? stageVarying = stage != ShaderStage.Compute ? varying : null;
-        string? cacheKey = m_cache?.CreateKey(
+        string? cacheKey = m_cache?.CreateShaderStageKey(
             m_tools.ResolveToolPath(BgfxTool.Shaderc),
             [bgfxShaderInclude, bgfxComputeInclude],
             source,

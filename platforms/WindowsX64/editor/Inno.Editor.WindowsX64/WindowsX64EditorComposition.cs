@@ -188,7 +188,7 @@ public sealed class WindowsX64EditorComposition
         var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
         var tools = new ToolRunner(buildContext.host.services.workspaces)
         {
-            shaderStageCacheDirectory = Path.Combine(project, "Library", "Artifacts", "ShaderStages")
+            artifactCacheDirectory = Path.Combine(project, "Library", "Artifacts", "BgfxTools")
         };
         var launch = new EditorLaunchOptions
         {

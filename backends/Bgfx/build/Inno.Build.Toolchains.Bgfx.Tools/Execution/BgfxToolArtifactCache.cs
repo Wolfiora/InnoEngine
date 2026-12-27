@@ -10,20 +10,21 @@ using Inno.Core.IO;
 namespace Inno.Build.Toolchains.Bgfx.Tools;
 
 /// <summary>
-/// Retains successful shaderc stage binaries on disk, addressed by every input of the compiler invocation.
+/// Retains successful shaderc and texturec artifacts on disk, addressed by every input of the tool invocation.
 /// </summary>
 /// <remarks>
 /// Entries are immutable and self-verifying, so concurrent processes may share one directory without a lease. The
 /// directory is bounded: publishing past the entry or byte budget removes the least recently used entries.
 /// </remarks>
-internal sealed class BgfxShaderStageCache
+internal sealed class BgfxToolArtifactCache
 {
-    private const string SCHEMA = "inno-bgfx-shader-stage-1";
-    private const string EXTENSION = ".stage";
+    private const string SHADER_STAGE_SCHEMA = "inno-bgfx-shader-stage-1";
+    private const string TEXTURE_SCHEMA = "inno-bgfx-texture-1";
+    private const string EXTENSION = ".artifact";
     private const int HASH_BYTES = 32;
-    private const int MAX_ENTRIES = 1024;
-    private const long MAX_BYTES = 128L * 1024 * 1024;
-    private const int MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+    private const int MAX_ENTRIES = 4096;
+    private const long MAX_BYTES = 1024L * 1024 * 1024;
+    private const int MAX_ENTRY_BYTES = 128 * 1024 * 1024;
 
     private readonly string m_directory;
     private readonly object m_identityGate = new();
@@ -35,18 +36,18 @@ internal sealed class BgfxShaderStageCache
     /// <param name="directory">
     /// The absolute directory that owns the entries.
     /// </param>
-    public BgfxShaderStageCache(string directory)
+    public BgfxToolArtifactCache(string directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         if (!Path.IsPathFullyQualified(directory))
         {
-            throw new ArgumentException("A shader stage cache requires an absolute directory.", nameof(directory));
+            throw new ArgumentException("A tool artifact cache requires an absolute directory.", nameof(directory));
         }
         m_directory = Path.GetFullPath(directory);
     }
 
     /// <summary>
-    /// Derives the entry key from the compiler executable, its includes, the generated sources and the semantic arguments.
+    /// Derives a shader stage key from the compiler executable, its includes, the generated sources and the semantic arguments.
     /// </summary>
     /// <param name="executablePath">
     /// The shaderc executable whose content identifies the compiler.
@@ -66,7 +67,7 @@ internal sealed class BgfxShaderStageCache
     /// <returns>
     /// The lowercase hexadecimal key of the invocation.
     /// </returns>
-    public string CreateKey(
+    public string CreateShaderStageKey(
         string executablePath,
         IEnumerable<string> includePaths,
         string source,
@@ -74,7 +75,7 @@ internal sealed class BgfxShaderStageCache
         IEnumerable<string> semanticArguments
     ) {
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        Append(hash, SCHEMA);
+        Append(hash, SHADER_STAGE_SCHEMA);
         Append(hash, IdentifyFile(executablePath));
         foreach (string include in includePaths)
         {
@@ -92,13 +93,44 @@ internal sealed class BgfxShaderStageCache
     }
 
     /// <summary>
+    /// Derives a texture key from the compiler executable, the encoded source image and the semantic arguments.
+    /// </summary>
+    /// <param name="executablePath">
+    /// The texturec executable whose content identifies the compiler.
+    /// </param>
+    /// <param name="source">
+    /// The complete encoded source image.
+    /// </param>
+    /// <param name="semanticArguments">
+    /// The compiler arguments that select the format, mip chain and color space.
+    /// </param>
+    /// <returns>
+    /// The lowercase hexadecimal key of the invocation.
+    /// </returns>
+    public string CreateTextureKey(
+        string executablePath,
+        ReadOnlySpan<byte> source,
+        IEnumerable<string> semanticArguments
+    ) {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Append(hash, TEXTURE_SCHEMA);
+        Append(hash, IdentifyFile(executablePath));
+        Append(hash, Convert.ToHexStringLower(SHA256.HashData(source)));
+        foreach (string argument in semanticArguments)
+        {
+            Append(hash, argument);
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
     /// Reads a verified entry and marks it as recently used. A missing or damaged entry reports a miss.
     /// </summary>
     /// <param name="key">
-    /// The key returned by <see cref="CreateKey"/>.
+    /// The key returned by <see cref="CreateShaderStageKey"/> or <see cref="CreateTextureKey"/>.
     /// </param>
     /// <param name="bytes">
-    /// The stage binary on a hit; otherwise empty.
+    /// The artifact on a hit; otherwise empty.
     /// </param>
     /// <returns>
     /// True when a verified entry was read.
@@ -129,13 +161,13 @@ internal sealed class BgfxShaderStageCache
     }
 
     /// <summary>
-    /// Publishes a successful stage binary atomically, then enforces the directory budget.
+    /// Publishes a successful artifact atomically, then enforces the directory budget.
     /// </summary>
     /// <param name="key">
-    /// The key returned by <see cref="CreateKey"/>.
+    /// The key returned by <see cref="CreateShaderStageKey"/> or <see cref="CreateTextureKey"/>.
     /// </param>
     /// <param name="bytes">
-    /// The stage binary produced by the compiler.
+    /// The artifact produced by the tool.
     /// </param>
     public void Write(
         string key,

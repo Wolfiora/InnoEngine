@@ -313,9 +313,9 @@ public sealed class SdkScriptCompilationEnvironment : IScriptCompilationEnvironm
                 paths.Add(path);
             }
         }
+        // The process environment only selects whether the SDK is evaluated again; its effect on compilation is
+        // carried by the evaluated SDK identity, references and symbols, so it never invalidates compiled scripts.
         using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        _ = InstalledScriptFramework.AppendEnvironment(hash);
-        hash.AppendData([0]);
         foreach (string path in paths)
         {
             using FileStream stream = File.OpenRead(path);

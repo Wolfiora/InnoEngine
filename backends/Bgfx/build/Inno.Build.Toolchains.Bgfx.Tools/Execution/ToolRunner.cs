@@ -91,13 +91,13 @@ public sealed class ToolRunner
     }
 
     /// <summary>
-    /// Gets the directory that retains compiled shader stages across processes, or null to compile every request.
+    /// Gets the directory that retains compiled shader stages and textures across processes, or null to compile every request.
     /// </summary>
     /// <remarks>
     /// The composition that owns this runner selects an absolute directory it may write. Entries are addressed by the
-    /// compiler executable, its includes and the complete stage input, and the directory has a fixed size budget.
+    /// tool executable and the complete invocation input, and the directory has a fixed size budget.
     /// </remarks>
-    public string? shaderStageCacheDirectory { get; init; }
+    public string? artifactCacheDirectory { get; init; }
 
     /// <summary>
     /// Executes the configured workflow and returns its process outcome.

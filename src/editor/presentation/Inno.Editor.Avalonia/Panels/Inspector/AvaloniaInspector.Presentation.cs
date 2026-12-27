@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using Inno.Editor.Scene;
 
 namespace Inno.Editor.Avalonia;
@@ -7,20 +5,26 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector
 {
     // Compares the scene element facts that Inspector controls are built from. Revisions and sibling order are excluded.
-    private sealed class PresentationComparer : IEqualityComparer<SceneObjectSnapshot>
-    {
-        internal static readonly PresentationComparer instance = new();
-
-        public bool Equals(
-            SceneObjectSnapshot? left,
-            SceneObjectSnapshot? right
-        ) => ReferenceEquals(left, right)
-             || left is not null && right is not null && left.reference == right.reference && left.kind == right.kind
-             && left.typeID == right.typeID && left.typeName == right.typeName && left.name == right.name
-             && left.isEditable == right.isEditable && left.isDirty == right.isDirty && left.isMissing == right.isMissing
-             && left.isEnabled == right.isEnabled && left.tag == right.tag && left.layerIndex == right.layerIndex
-             && left.collectionIndex == right.collectionIndex;
-
-        public int GetHashCode(SceneObjectSnapshot value) => HashCode.Combine(value.reference, value.kind, value.typeID, value.name);
+    private static bool PresentsSameElements(
+        SceneObjectSnapshot[] left,
+        SceneObjectSnapshot[] right
+    ) {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+        for (int index = 0; index < left.Length; index++)
+        {
+            SceneObjectSnapshot a = left[index];
+            SceneObjectSnapshot b = right[index];
+            if (a.reference != b.reference || a.kind != b.kind || a.typeID != b.typeID || a.typeName != b.typeName
+                || a.name != b.name || a.isEditable != b.isEditable || a.isDirty != b.isDirty || a.isMissing != b.isMissing
+                || a.isEnabled != b.isEnabled || a.tag != b.tag || a.layerIndex != b.layerIndex
+                || a.collectionIndex != b.collectionIndex
+            ) {
+                return false;
+            }
+        }
+        return true;
     }
 }

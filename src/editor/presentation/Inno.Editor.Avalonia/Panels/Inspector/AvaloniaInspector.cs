@@ -253,7 +253,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         bool sameSelection = m_inspectorSelection.SequenceEqual(current);
         SceneObjectSnapshot[] presentation = CapturePresentation(selection);
         if (projectionOnly && sameSelection && m_inspectorGeneration == generation
-            && presentation.AsSpan().SequenceEqual(m_inspectorPresentation, PresentationComparer.instance)
+            && PresentsSameElements(presentation, m_inspectorPresentation)
         ) {
             // Play publishes property values separately, so an unchanged structure keeps its controls.
             return;

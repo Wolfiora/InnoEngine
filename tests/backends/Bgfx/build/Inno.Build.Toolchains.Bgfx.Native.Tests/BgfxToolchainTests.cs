@@ -162,11 +162,23 @@ public sealed class BgfxToolchainTests : IDisposable
         string sourcePath = Path.Combine(m_root, "checker.tga");
         File.WriteAllBytes(sourcePath, CreateTga());
 
-        using FileStream source = File.OpenRead(sourcePath);
-        byte[] artifact = await new BgfxTextureTargetCompiler().CompileKtxAsync(source, TextureColorSpace.Srgb);
+        string cache = Path.Combine(m_root, "Textures");
+
+        async Task<byte[]> CompileAsync(TextureColorSpace colorSpace)
+        {
+            using FileStream source = File.OpenRead(sourcePath);
+            return await new BgfxTextureTargetCompiler(new ToolRunner { artifactCacheDirectory = cache })
+                .CompileKtxAsync(source, colorSpace);
+        }
+
+        byte[] artifact = await CompileAsync(TextureColorSpace.Srgb);
 
         Assert.True(artifact.Length > KTX_IDENTIFIER.Length);
         Assert.Equal(KTX_IDENTIFIER, artifact[..KTX_IDENTIFIER.Length]);
+        Assert.Equal(artifact, await CompileAsync(TextureColorSpace.Srgb));
+        _ = Assert.Single(Directory.GetFiles(cache));
+        _ = await CompileAsync(TextureColorSpace.Linear);
+        Assert.Equal(2, Directory.GetFiles(cache).Length);
     }
 
     /// <summary>
@@ -258,7 +270,7 @@ public sealed class BgfxToolchainTests : IDisposable
         async Task<byte[]> CompileAsync()
         {
             var compiler = new ShaderCompiler(
-                new BgfxShadercToolchain(platform, new ToolRunner { shaderStageCacheDirectory = cache })
+                new BgfxShadercToolchain(platform, new ToolRunner { artifactCacheDirectory = cache })
             );
             ShaderStageToolResult result = await compiler.CompileAsync(
                 stage,
