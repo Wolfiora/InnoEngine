@@ -151,7 +151,7 @@
     <InnoBindingDotnetHost Condition="'$(InnoBindingDotnetHost)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildBinPath)/../../dotnet'))</InnoBindingDotnetHost>
   </PropertyGroup>
 
-  <Target Name="ValidateNativeBindingSelection" BeforeTargets="CoreCompile" Condition="'$(InnoNativeBindingSelection)' != ''">
+  <Target Name="ValidateNativeBindingSelection" BeforeTargets="_GenerateCompileDependencyCache;CoreCompile" Condition="'$(InnoNativeBindingSelection)' != ''">
     <Error Condition="!Exists('$(InnoNativeBindingSelection)')" Text="The selected native binding manifest is missing: $(InnoNativeBindingSelection)" />
   </Target>
 
