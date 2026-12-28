@@ -93,6 +93,8 @@ internal sealed partial class EditorPlayModeModule : EditorModule, IEditorPlayMo
 
     internal ulong outputGeneration => m_viewportInputs.GetOutputGeneration(EditorViewportInputs.GAME_VIEW);
 
+    internal string? outputUnavailableReason => m_viewportInputs.GetOutputUnavailableReason(EditorViewportInputs.GAME_VIEW);
+
     /// <summary>
     /// Initializes this feature after its owning runtime has activated all required services.
     /// </summary>

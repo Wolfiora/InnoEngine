@@ -173,6 +173,12 @@ public sealed class EditorViewportInputs : IDisposable
     /// <param name="pixelHeight">
     /// The current target height, or zero when unavailable.
     /// </param>
+    /// <param name="unavailableReason">
+    /// Why the presentation owner cannot produce an output, or <see langword="null"/> while one is resident or pending.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// A resident output also states a reason for being unavailable.
+    /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The target dimensions are negative or a resident output has no size.
     /// </exception>
@@ -180,10 +186,15 @@ public sealed class EditorViewportInputs : IDisposable
         string viewportID,
         ulong generation,
         int pixelWidth,
-        int pixelHeight
+        int pixelHeight,
+        string? unavailableReason = null
     ) {
         EnsureOwner();
         ArgumentException.ThrowIfNullOrWhiteSpace(viewportID);
+        if (generation != 0 && unavailableReason is not null)
+        {
+            throw new ArgumentException("A resident output cannot be unavailable.", nameof(unavailableReason));
+        }
         ArgumentOutOfRangeException.ThrowIfNegative(pixelWidth);
         ArgumentOutOfRangeException.ThrowIfNegative(pixelHeight);
         if (generation != 0 && pixelWidth == 0)
@@ -202,6 +213,7 @@ public sealed class EditorViewportInputs : IDisposable
         }
         endpoint.outputPixelWidth = pixelWidth;
         endpoint.outputPixelHeight = pixelHeight;
+        endpoint.outputUnavailableReason = unavailableReason;
     }
 
     /// <summary>
@@ -669,6 +681,12 @@ public sealed class EditorViewportInputs : IDisposable
         return m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint) ? endpoint.outputGeneration : 0;
     }
 
+    internal string? GetOutputUnavailableReason(string viewportID)
+    {
+        EnsureOwner();
+        return m_endpoints.TryGetValue(viewportID, out Endpoint? endpoint) ? endpoint.outputUnavailableReason : null;
+    }
+
     internal InputValidation ValidateVirtualInput(
         string viewportID,
         ulong generation
@@ -951,6 +969,7 @@ public sealed class EditorViewportInputs : IDisposable
         internal ulong outputGeneration { get; set; }
         internal int outputPixelWidth { get; set; }
         internal int outputPixelHeight { get; set; }
+        internal string? outputUnavailableReason { get; set; }
         internal bool automationFocused { get; set; }
         internal Guid? virtualFocusClient { get; set; }
         internal Vector2 size { get; set; }

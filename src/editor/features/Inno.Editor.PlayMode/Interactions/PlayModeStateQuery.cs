@@ -8,7 +8,7 @@ namespace Inno.Editor.PlayMode;
 [EditorQuery(
     PlayModeInteractionIDs.STATE,
     description = "Reports the Play Mode state, pause, frame count, last failure, random seed, "
-                  + "current output generation and exact references of the Play scenes."
+                  + "current output generation or why the output is unavailable, and exact references of the Play scenes."
 )]
 internal sealed class PlayModeStateQuery(
     EditorPlayModeModule playMode,
@@ -29,6 +29,9 @@ internal sealed class PlayModeStateQuery(
             ? queries.GetScenes(count: 1000).Select(static scene => scene.reference).ToArray()
             : [],
             playMode.outputGeneration
-        ) { sessionID = identity?.sessionID ?? System.Guid.Empty };
+        ) {
+            sessionID = identity?.sessionID ?? System.Guid.Empty,
+            outputUnavailableReason = playMode.outputUnavailableReason
+        };
     }
 }

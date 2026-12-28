@@ -43,6 +43,12 @@ public sealed record EditorPlayModeSnapshot(
     public Guid sessionID { get; init; }
 
     /// <summary>
+    /// Gets why the presentation owner cannot produce the Game View output, or <see langword="null"/> while an output
+    /// is resident or still pending.
+    /// </summary>
+    public string? outputUnavailableReason { get; init; }
+
+    /// <summary>
     /// Gets the completed worker frame observed by this query. A paused receipt remains stable until a step or resume.
     /// </summary>
     public long acknowledgedFrame => frameCount;
