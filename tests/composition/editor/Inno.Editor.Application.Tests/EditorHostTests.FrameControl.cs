@@ -179,10 +179,16 @@ public sealed partial class EditorHostTests
             )
         );
         Assert.True(played.succeeded, played.message);
-        Assert.Equal("5", played.values["frames"]);
+        // The resumed world keeps advancing until run-until pauses it, so only the frames run-until submitted itself
+        // are counted and the takeover frame depends on timing.
+        long stepped = long.Parse(played.values["frames"], System.Globalization.CultureInfo.InvariantCulture);
+        long reachedFrame = long.Parse(played.values["frame"], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(stepped, 0, 5);
+        Assert.True(reachedFrame - stepped >= frame + 4);
+        Assert.True(stepped == 0 ? reachedFrame >= frame + 9 : reachedFrame == frame + 9);
         EditorPlayModeSnapshot paused = QueryPlayMode(host);
         Assert.True(paused.paused);
-        Assert.Equal(frame + 9, paused.frameCount);
+        Assert.Equal(reachedFrame, paused.frameCount);
         Assert.True(host.interactions.Execute(new EditorActionRequest("play-mode/exit")).succeeded);
         _ = PumpPlayMode(host, play, EditorPlayModeState.Editing);
     }
