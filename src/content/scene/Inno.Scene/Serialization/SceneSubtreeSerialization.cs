@@ -16,6 +16,7 @@ public sealed class SceneSubtreeSerialization
 {
     private readonly AssetSerializationContext m_assetSerializationContext = new();
     private readonly SceneRestoreCompensation m_sceneRestoreCompensation = new();
+    private readonly SerializedIdentityRemapper m_identityRemapper = new();
 
     /// <summary>
     /// Captures one live GameObject and all descendants without serializing unrelated scene objects.
@@ -82,7 +83,9 @@ public sealed class SceneSubtreeSerialization
         ArgumentNullException.ThrowIfNull(assets);
         _ = ValidateRoots(roots);
         SerializationContext context = m_assetSerializationContext.Create(assets);
-        return serialization.Serialize(new SceneSubtreeState(roots) { freshIdentities = freshIdentities }, context);
+        byte[] data = serialization.Serialize(new SceneSubtreeState(roots), context);
+        // Rewriting the payload also reaches the opaque state of Missing elements, which no scene-wide alias can separate.
+        return freshIdentities ? m_identityRemapper.Rewrite(data, AllocateIdentities(roots)) : data;
     }
 
     /// <summary>
@@ -318,6 +321,40 @@ public sealed class SceneSubtreeSerialization
         }
         byte[] data = CaptureSelection([root], serialization, assets, freshIdentities: true);
         return Restore(root.scene, data, serialization, assets, root.transform.parent, root.transform.siblingIndex + 1);
+    }
+
+    private static Dictionary<Guid, Guid> AllocateIdentities(IReadOnlyList<GameObject> roots)
+    {
+        var identities = new Dictionary<Guid, Guid>();
+        List<MissingGameBehavior> missing = [];
+        var pending = new Stack<GameObject>(roots);
+        while (pending.TryPop(out GameObject? gameObject))
+        {
+            identities.Add(gameObject.identity.persistentID, Guid.NewGuid());
+            foreach (GameBehavior component in gameObject.GetComponents())
+            {
+                identities.Add(component.identity.persistentID, Guid.NewGuid());
+                if (component is MissingGameBehavior placeholder)
+                {
+                    missing.Add(placeholder);
+                }
+            }
+            foreach (Transform child in gameObject.transform.children)
+            {
+                pending.Push(child.gameObject);
+            }
+        }
+        foreach (MissingGameBehavior placeholder in missing)
+        {
+            foreach ((Guid alias, Guid persistentID) in placeholder.referenceAliases)
+            {
+                if (identities.TryGetValue(persistentID, out Guid identity))
+                {
+                    _ = identities.TryAdd(alias, identity);
+                }
+            }
+        }
+        return identities;
     }
 
     private static GameScene ValidateRoots(IReadOnlyList<GameObject> roots)

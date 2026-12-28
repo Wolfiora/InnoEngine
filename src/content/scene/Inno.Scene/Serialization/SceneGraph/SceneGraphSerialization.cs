@@ -779,9 +779,14 @@ internal sealed class SceneGraphSerialization
         {
             throw new InvalidDataException($"Missing scene reference aliases contain an empty identity at '{reader.path}'.");
         }
-        if (aliases.Distinct().Count() != aliases.Length)
+        // Assigning fresh identities can fold several aliases of one target into the same entry.
+        var targetByAlias = new Dictionary<Guid, Guid>();
+        for (int i = 0; i < aliases.Length; i++)
         {
-            throw new InvalidDataException($"Missing scene reference aliases contain duplicates at '{reader.path}'.");
+            if (!targetByAlias.TryAdd(aliases[i], targets[i]) && targetByAlias[aliases[i]] != targets[i])
+            {
+                throw new InvalidDataException($"Missing scene reference aliases name several targets at '{reader.path}'.");
+            }
         }
     }
 

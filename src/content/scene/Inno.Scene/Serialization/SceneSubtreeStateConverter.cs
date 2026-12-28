@@ -48,17 +48,6 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         {
             sourceIDs.Add(allObjects[i], allObjects[i].identity.persistentID);
         }
-        if (value.freshIdentities)
-        {
-            foreach (GameObject gameObject in included)
-            {
-                sourceIDs[gameObject] = Guid.NewGuid();
-                foreach (GameBehavior component in gameObject.GetComponents())
-                {
-                    sourceIDs[component] = Guid.NewGuid();
-                }
-            }
-        }
         var references = new SceneGraphReferenceMap(scene, sourceIDs, roots.Count == 1 ? roots[0] : null);
 
         writer.Write(ROOT_IDS_KEY, roots.Select(root => sourceIDs[root]).ToArray());
@@ -105,22 +94,16 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         {
             var references = new SceneGraphReferenceMap(scene);
             EngineObject[] externalObjects = GetAllObjects(scene);
-            IReadOnlyList<KeyValuePair<Guid, Guid>> aliases = SceneGraphSerialization.ReadMissingReferenceAliases(reader);
-            HashSet<Guid> remapped = aliases.Select(static alias => alias.Key).ToHashSet();
             for (int i = 0; i < externalObjects.Length; i++)
             {
-                // A copy with fresh identities aliases its source to the restored object, which Missing state then resolves.
-                if (!remapped.Contains(externalObjects[i].identity.persistentID))
-                {
-                    references.Register(externalObjects[i].identity.persistentID, externalObjects[i]);
-                }
+                references.Register(externalObjects[i].identity.persistentID, externalObjects[i]);
             }
             RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
                 scene,
                 objectReaders,
                 preservePersistentIDs: true,
                 references,
-                aliases,
+                SceneGraphSerialization.ReadMissingReferenceAliases(reader),
                 reader.context
             );
             GameObject[] roots = rootIDs.Select(rootID => restored.objects[rootID]).ToArray();

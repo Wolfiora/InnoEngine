@@ -28,6 +28,7 @@ public sealed class PluginSceneReloadTests : IDisposable
     private readonly SceneReloadService m_reload;
     private readonly SerializationRegistry m_serialization;
     private readonly IAssetReferenceResolver m_assets;
+    private readonly SerializationContext m_serializationContext;
     private readonly IDisposable m_sceneScope;
     private readonly string m_artifactRoot;
     private AssemblyModuleHandle? m_activeModule;
@@ -42,6 +43,7 @@ public sealed class PluginSceneReloadTests : IDisposable
         m_reload = new SceneReloadService(fixture.world, fixture.serialization, fixture.assets);
         m_serialization = fixture.serialization;
         m_assets = fixture.assets;
+        m_serializationContext = fixture.serializationContext;
         m_sceneScope = fixture.world.EnterScope();
     }
 
@@ -84,6 +86,11 @@ public sealed class PluginSceneReloadTests : IDisposable
             componentPersistentID,
             owner.GetComponents().Single(component => component is not Transform).identity.persistentID
         );
+
+        byte[] saved = m_serialization.Serialize(scene, m_serializationContext);
+        m_world.UnloadAllScenes();
+        GameScene reopened = m_serialization.Deserialize<GameScene>(saved, m_serializationContext);
+        Assert.Equal(2, reopened.GetObjects().Count());
     }
 
     [Fact]
