@@ -105,16 +105,22 @@ internal sealed class SceneSubtreeStateConverter : SerializationConverter<SceneS
         {
             var references = new SceneGraphReferenceMap(scene);
             EngineObject[] externalObjects = GetAllObjects(scene);
+            IReadOnlyList<KeyValuePair<Guid, Guid>> aliases = SceneGraphSerialization.ReadMissingReferenceAliases(reader);
+            HashSet<Guid> remapped = aliases.Select(static alias => alias.Key).ToHashSet();
             for (int i = 0; i < externalObjects.Length; i++)
             {
-                references.Register(externalObjects[i].identity.persistentID, externalObjects[i]);
+                // A copy with fresh identities aliases its source to the restored object, which Missing state then resolves.
+                if (!remapped.Contains(externalObjects[i].identity.persistentID))
+                {
+                    references.Register(externalObjects[i].identity.persistentID, externalObjects[i]);
+                }
             }
             RestoredSceneGraph restored = SceneGraphSerialization.RestoreObjects(
                 scene,
                 objectReaders,
                 preservePersistentIDs: true,
                 references,
-                SceneGraphSerialization.ReadMissingReferenceAliases(reader),
+                aliases,
                 reader.context
             );
             GameObject[] roots = rootIDs.Select(rootID => restored.objects[rootID]).ToArray();
