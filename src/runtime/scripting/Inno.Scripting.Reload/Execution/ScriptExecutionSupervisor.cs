@@ -1095,16 +1095,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 preparation.CancelAfter(PREPARATION_TIMEOUT);
                 ScriptExecutionProcess? process = null;
+                if (ReadStandby() is { process.hasExited: true })
+                {
+                    await RetireStandbyAsync().ConfigureAwait(false);
+                }
                 if (TakeStandby() is { } standby)
                 {
-                    if (standby.process.hasExited)
-                    {
-                        await ReleaseStandbyAsync(standby).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        (process, claim) = standby;
-                    }
+                    (process, claim) = standby;
                 }
                 if (process is null)
                 {
@@ -1442,9 +1439,21 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
     private async Task RetireStandbyAsync()
     {
-        if (TakeStandby() is { } standby)
+        if (ReadStandby() is not { } standby)
         {
-            await ReleaseStandbyAsync(standby).ConfigureAwait(false);
+            return;
+        }
+        // A failed retirement keeps the standby and its place for the next attempt.
+        await standby.process.RetireAsync().ConfigureAwait(false);
+        standby.claim.Dispose();
+        _ = TakeStandby();
+    }
+
+    private (ScriptExecutionProcess process, IDisposable claim)? ReadStandby()
+    {
+        lock (m_standbySync)
+        {
+            return m_standby;
         }
     }
 
@@ -1472,18 +1481,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             {
                 m_secondaryRetirement = null;
             }
-        }
-    }
-
-    private static async Task ReleaseStandbyAsync((ScriptExecutionProcess process, IDisposable claim) standby)
-    {
-        try
-        {
-            await standby.process.RetireAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            standby.claim.Dispose();
         }
     }
 
