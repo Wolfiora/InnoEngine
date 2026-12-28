@@ -34,8 +34,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private ScriptExecutionIdentity? m_published;
     private bool m_candidateReady;
     private volatile bool m_closing;
-    private bool m_keepsStandby;
-    private ScriptExecutionProcess? m_standby;
+    private bool m_standbyPrepared;
+    private (ScriptExecutionProcess process, IDisposable claim)? m_standby;
 
     /// <summary>
     /// Creates the process owner for the installed Editor build.
@@ -508,19 +508,36 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         .ConfigureAwait(false)).state;
 
     /// <summary>
-    /// Starts one unauthenticated worker ahead of demand and keeps one available after every later staging.
+    /// Starts the worker of the first staging ahead of demand. Later calls and later stagings start nothing.
     /// </summary>
     /// <remarks>
-    /// The standby holds no generation, artifact lease or budget claim until staging adopts it. At most one exists,
-    /// and disposal retires it.
+    /// The standby holds an Execution place in the worker budget but no generation or artifact lease. The first
+    /// staging adopts the process with its place; disposal retires an unused one. Nothing starts when the budget
+    /// has no free Execution place.
     /// </remarks>
     public void PrepareStandby()
     {
         lock (m_standbySync)
         {
-            m_keepsStandby = true;
+            if (m_standbyPrepared || m_closing)
+            {
+                return;
+            }
+            m_standbyPrepared = true;
+            if (!m_workerBudget.TryReserveExecution(out IDisposable? claim))
+            {
+                return;
+            }
+            try
+            {
+                m_standby = (ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup), claim);
+            }
+            catch
+            {
+                claim.Dispose();
+                throw;
+            }
         }
-        ReplenishStandby();
     }
 
     /// <summary>
@@ -612,10 +629,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 }
                 finally
                 {
-                    if (TakeStandby() is { } standby)
-                    {
-                        await standby.RetireAsync().ConfigureAwait(false);
-                    }
+                    await RetireStandbyAsync().ConfigureAwait(false);
                 }
             }
             finally
@@ -1075,15 +1089,25 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
                 using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 preparation.CancelAfter(PREPARATION_TIMEOUT);
-                claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
-                preparation.Token.ThrowIfCancellationRequested();
-                var slot = new ProcessSlot(
-                    identity,
-                    await TakeLiveStandbyAsync().ConfigureAwait(false)
-                    ?? ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup),
-                    artifactLease,
-                    claim
-                )
+                ScriptExecutionProcess? process = null;
+                if (TakeStandby() is { } standby)
+                {
+                    if (standby.process.hasExited)
+                    {
+                        await RetireStandbyAsync(standby).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        (process, claim) = standby;
+                    }
+                }
+                if (process is null)
+                {
+                    claim = await m_workerBudget.ReserveExecutionAsync(preparation.Token).ConfigureAwait(false);
+                    preparation.Token.ThrowIfCancellationRequested();
+                    process = ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup);
+                }
+                var slot = new ProcessSlot(identity, process, artifactLease, claim!)
                 {
                     checkpointSource = checkpoint?.source,
                     sourceVersion = checkpoint?.version
@@ -1107,7 +1131,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     }
                     slot.channel = channel;
                     m_candidateReady = true;
-                    ReplenishStandby();
                     return true;
                 }
                 catch (Exception preparationFailure)
@@ -1412,36 +1435,31 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         Volatile.Write(ref m_active, null);
     }
 
-    private async ValueTask<ScriptExecutionProcess?> TakeLiveStandbyAsync()
+    private async Task RetireStandbyAsync()
     {
-        if (TakeStandby() is not { } standby)
+        if (TakeStandby() is { } standby)
         {
-            return null;
-        }
-        if (!standby.hasExited)
-        {
-            return standby;
-        }
-        await standby.RetireAsync().ConfigureAwait(false);
-        return null;
-    }
-
-    private void ReplenishStandby()
-    {
-        lock (m_standbySync)
-        {
-            if (m_keepsStandby && !m_closing && m_standby is null)
-            {
-                m_standby = ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup);
-            }
+            await RetireStandbyAsync(standby).ConfigureAwait(false);
         }
     }
 
-    private ScriptExecutionProcess? TakeStandby()
+    private static async Task RetireStandbyAsync((ScriptExecutionProcess process, IDisposable claim) standby)
+    {
+        try
+        {
+            await standby.process.RetireAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            standby.claim.Dispose();
+        }
+    }
+
+    private (ScriptExecutionProcess process, IDisposable claim)? TakeStandby()
     {
         lock (m_standbySync)
         {
-            ScriptExecutionProcess? standby = m_standby;
+            (ScriptExecutionProcess process, IDisposable claim)? standby = m_standby;
             m_standby = null;
             return standby;
         }

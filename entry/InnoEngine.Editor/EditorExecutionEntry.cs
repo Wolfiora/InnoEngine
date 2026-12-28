@@ -21,7 +21,11 @@ namespace InnoEngine.Editor;
 
 internal sealed class EditorExecutionEntry
 {
-    internal static EditorExecutionWorkerLaunch launch { get; } = new(typeof(Program).Module.ModuleVersionId, CreateStartInfo);
+    internal static EditorExecutionWorkerLaunch launch { get; } = new(
+        typeof(Program).Module.ModuleVersionId,
+        CreateStartInfo,
+        startsAhead: true
+    );
 
     internal int Run(
         string projectDirectory,

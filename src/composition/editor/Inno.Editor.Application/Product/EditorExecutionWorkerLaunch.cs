@@ -18,9 +18,13 @@ namespace Inno.Editor.Application;
 /// <param name="retirePresentation">
 /// Releases pending platform presentation for a generation after its process exits.
 /// </param>
+/// <param name="startsAhead">
+/// Whether opening a project starts its execution process before scripts are ready.
+/// </param>
 public sealed record EditorExecutionWorkerLaunch(
     Guid productBuildID,
     Func<string, ProcessStartInfo> createStartInfo,
     Action<Guid, long, Process, ReadOnlyMemory<byte>>? receivePresentation = null,
-    Action<Guid, long>? retirePresentation = null
+    Action<Guid, long>? retirePresentation = null,
+    bool startsAhead = false
 );

@@ -128,7 +128,7 @@ public sealed class ScriptExecutionSupervisorTests
     }
 
     [Fact]
-    public async Task StandbyWorkerServesTheNextStagingAndIsReplaced()
+    public async Task StandbyWorkerServesOnlyTheFirstStaging()
     {
         Guid build = ScriptExecutionTestHost.buildID;
         var first = new ScriptExecutionIdentity(build, Guid.NewGuid(), 1);
@@ -151,10 +151,10 @@ public sealed class ScriptExecutionSupervisorTests
             Assert.Equal(1, launches);
 
             Assert.True(await supervisor.StageAsync(first, firstLease, firstLease.PrepareAsync));
-            Assert.Equal(2, launches);
+            Assert.Equal(1, launches);
             Assert.True(supervisor.TryPublish(first, expectedActive: null));
             Assert.True(await supervisor.StageAsync(second, secondLease, secondLease.PrepareAsync));
-            Assert.Equal(3, launches);
+            Assert.Equal(2, launches);
             Assert.NotEqual(firstLease.pid, secondLease.pid);
         }
         finally
@@ -164,7 +164,7 @@ public sealed class ScriptExecutionSupervisorTests
         Assert.True(firstLease.disposedAfterExit);
         Assert.True(secondLease.disposedAfterExit);
         supervisor.PrepareStandby();
-        Assert.Equal(3, launches);
+        Assert.Equal(2, launches);
     }
 
     private sealed class WorkerLease(long generation) : IDisposable

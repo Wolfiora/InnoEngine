@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Jobs;
@@ -62,6 +63,28 @@ public sealed class ScriptWorkerBudget
 
     internal ValueTask<IDisposable> ReserveExecutionAsync(CancellationToken cancellationToken)
         => ReserveAsync(m_execution, cancellationToken);
+
+    internal bool TryReserveExecution([NotNullWhen(true)] out IDisposable? claim)
+    {
+        claim = null;
+        if (!m_execution.slots.Wait(0))
+        {
+            return false;
+        }
+        if (!m_project.Wait(0))
+        {
+            m_execution.slots.Release();
+            return false;
+        }
+        lock (m_sync)
+        {
+            m_execution.inUse++;
+            m_execution.peak = Math.Max(m_execution.peak, m_execution.inUse);
+            m_peak = Math.Max(m_peak, m_authoring.inUse + m_execution.inUse);
+        }
+        claim = new Claim(this, m_execution);
+        return true;
+    }
 
     private async ValueTask<IDisposable> ReserveAsync(
         Role role,
