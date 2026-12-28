@@ -1094,7 +1094,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 {
                     if (standby.process.hasExited)
                     {
-                        await RetireStandbyAsync(standby).ConfigureAwait(false);
+                        await ReleaseStandbyAsync(standby).ConfigureAwait(false);
                     }
                     else
                     {
@@ -1439,19 +1439,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     {
         if (TakeStandby() is { } standby)
         {
-            await RetireStandbyAsync(standby).ConfigureAwait(false);
-        }
-    }
-
-    private static async Task RetireStandbyAsync((ScriptExecutionProcess process, IDisposable claim) standby)
-    {
-        try
-        {
-            await standby.process.RetireAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            standby.claim.Dispose();
+            await ReleaseStandbyAsync(standby).ConfigureAwait(false);
         }
     }
 
@@ -1479,6 +1467,18 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             {
                 m_secondaryRetirement = null;
             }
+        }
+    }
+
+    private static async Task ReleaseStandbyAsync((ScriptExecutionProcess process, IDisposable claim) standby)
+    {
+        try
+        {
+            await standby.process.RetireAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            standby.claim.Dispose();
         }
     }
 
