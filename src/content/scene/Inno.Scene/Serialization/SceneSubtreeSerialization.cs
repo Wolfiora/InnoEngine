@@ -326,7 +326,6 @@ public sealed class SceneSubtreeSerialization
     private static Dictionary<Guid, Guid> AllocateIdentities(IReadOnlyList<GameObject> roots)
     {
         var identities = new Dictionary<Guid, Guid>();
-        List<MissingGameBehavior> missing = [];
         var pending = new Stack<GameObject>(roots);
         while (pending.TryPop(out GameObject? gameObject))
         {
@@ -334,24 +333,10 @@ public sealed class SceneSubtreeSerialization
             foreach (GameBehavior component in gameObject.GetComponents())
             {
                 identities.Add(component.identity.persistentID, Guid.NewGuid());
-                if (component is MissingGameBehavior placeholder)
-                {
-                    missing.Add(placeholder);
-                }
             }
             foreach (Transform child in gameObject.transform.children)
             {
                 pending.Push(child.gameObject);
-            }
-        }
-        foreach (MissingGameBehavior placeholder in missing)
-        {
-            foreach ((Guid alias, Guid persistentID) in placeholder.referenceAliases)
-            {
-                if (identities.TryGetValue(persistentID, out Guid identity))
-                {
-                    _ = identities.TryAdd(alias, identity);
-                }
             }
         }
         return identities;
