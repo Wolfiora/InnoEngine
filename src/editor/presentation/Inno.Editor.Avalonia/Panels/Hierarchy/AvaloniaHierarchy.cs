@@ -157,9 +157,17 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             && e.Source is Visual source
             && source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is null
             && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is null
-            && SelectedItems!.Count != 0
+            && m_interactions.GetSelection().references.Count != 0
         ) {
-            SelectedItems.Clear();
+            if (SelectedItems!.Count != 0)
+            {
+                SelectedItems.Clear();
+            }
+            else
+            {
+                // Selected objects under a collapsed parent have no rows, so the list reports no change.
+                QueueSelection(null);
+            }
         }
     }
 
