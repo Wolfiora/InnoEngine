@@ -29,7 +29,8 @@ internal sealed class PlayModeStateQuery(
             ? queries.GetScenes(count: 1000).Select(static scene => scene.reference).ToArray()
             : [],
             playMode.outputGeneration
-        ) {
+        )
+        {
             sessionID = identity?.sessionID ?? System.Guid.Empty,
             outputUnavailableReason = playMode.outputUnavailableReason
         };
