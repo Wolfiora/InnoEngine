@@ -360,6 +360,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         m_syncingSelection = true;
         try
         {
+            Node? anchor = Selection.AnchorIndex is >= 0 and int anchored && anchored < m_rows.Count ? m_rows[anchored] : null;
             int kept = 0;
             int shared = Math.Min(m_rows.Count, visible.Count);
             while (kept < shared && m_rows[kept] == visible[kept])
@@ -389,6 +390,11 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             if (visible.Count - kept - trailing is > 0 and int added)
             {
                 m_rows.InsertRange(kept, visible.GetRange(kept, added));
+            }
+            // The selection model does not move its range anchor with the row it was set on.
+            if (anchor is { index: >= 0 } && Selection.AnchorIndex != anchor.index)
+            {
+                Selection.AnchorIndex = anchor.index;
             }
             RefreshVisibleRows();
         }
