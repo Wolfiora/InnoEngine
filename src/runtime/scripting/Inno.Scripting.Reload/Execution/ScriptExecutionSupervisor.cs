@@ -513,7 +513,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// <remarks>
     /// The standby holds an Execution place in the worker budget but no generation or artifact lease. The first
     /// staging adopts the process with its place; disposal retires an unused one. Nothing starts when the budget
-    /// has no free Execution place.
+    /// has no free Execution place or Jobs admits a single process.
     /// </remarks>
     public void PrepareStandby()
     {
@@ -524,6 +524,11 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 return;
             }
             m_standbyPrepared = true;
+            // One process unit must stay free for the SDK evaluation of the first script check.
+            if (JobResourceManager.instance.processCapacity == 1)
+            {
+                return;
+            }
             if (!m_workerBudget.TryReserveExecution(out IDisposable? claim))
             {
                 return;
