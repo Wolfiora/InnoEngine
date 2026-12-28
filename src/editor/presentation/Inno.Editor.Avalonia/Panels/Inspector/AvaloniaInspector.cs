@@ -64,6 +64,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private (EditorObjectReference reference, bool editable)[] m_inspectorSelection = [];
     private Guid m_inspectorGeneration;
     private SceneObjectSnapshot[] m_inspectorPresentation = [];
+    private long m_inspectorSettingsRevision;
     private bool m_inspectorWasVisible;
 
     internal AvaloniaInspector(
@@ -252,8 +253,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         (EditorObjectReference reference, bool editable)[] current = selection.Select(item => (item.reference, item.isEditable)).ToArray();
         bool sameSelection = m_inspectorSelection.SequenceEqual(current);
         SceneObjectSnapshot[] presentation = CapturePresentation(selection);
+        // Tag and layer choices come from project settings rather than the selected elements.
+        long settingsRevision = m_interactions.TryGetModule(out ProjectSettingsEditor? settings) && settings is not null
+                                ? settings.revision
+                                : 0;
         if (projectionOnly && sameSelection && m_inspectorGeneration == generation
-            && PresentsSameElements(presentation, m_inspectorPresentation)
+            && m_inspectorSettingsRevision == settingsRevision && PresentsSameElements(presentation, m_inspectorPresentation)
         ) {
             // Play publishes property values separately, so an unchanged structure keeps its controls.
             return;
@@ -296,6 +301,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_inspectorSelection = current;
         m_inspectorGeneration = generation;
         m_inspectorPresentation = presentation;
+        m_inspectorSettingsRevision = settingsRevision;
         m_typeIcons.Clear();
         m_inspectorInputs.Clear();
         m_inspectorProperties.Children.Clear();
