@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -29,6 +30,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     private readonly AvaloniaItemActions m_itemActions;
     private readonly Dictionary<EditorObjectReference, Node> m_items = [];
     private readonly List<Node> m_roots = [];
+    private readonly AvaloniaList<Node> m_rows = [];
     private ulong? m_projectionVersion;
     private SceneQueries? m_queries;
     private EditorTypeIcons? m_icons;
@@ -49,6 +51,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         Classes.Add("hierarchy");
         Margin = new Thickness(0, 0, 0, 4);
         SelectionMode = SelectionMode.Multiple;
+        ItemsSource = m_rows;
         SelectionChanged += OnHierarchySelectionChanged;
         ContextRequested += OnHierarchyContextRequested;
         m_itemActions.Bind(this, () => ItemActions(SelectedItem as Node), () => ContainerFromIndex(SelectedIndex));
@@ -357,22 +360,37 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         m_syncingSelection = true;
         try
         {
-            if (ItemsSource is List<Node> previous && previous.SequenceEqual(visible))
+            int kept = 0;
+            int shared = Math.Min(m_rows.Count, visible.Count);
+            while (kept < shared && m_rows[kept] == visible[kept])
             {
-                RefreshVisibleRows();
-                return;
+                kept++;
             }
-            if (ItemsSource is List<Node> old)
+            int trailing = 0;
+            while (trailing < shared - kept && m_rows[m_rows.Count - 1 - trailing] == visible[visible.Count - 1 - trailing])
             {
-                foreach (Node row in old)
+                trailing++;
+            }
+            int retired = m_rows.Count - kept - trailing;
+            for (int index = kept; index < kept + retired; index++)
+            {
+                Node row = m_rows[index];
+                if (row.index >= visible.Count || row.index >= 0 && visible[row.index] != row)
                 {
-                    if (row.index >= visible.Count || row.index >= 0 && visible[row.index] != row)
-                    {
-                        row.index = -1;
-                    }
+                    row.index = -1;
                 }
             }
-            ItemsSource = visible;
+
+            // Rows outside the changed range keep their containers; replacing the list would realize the viewport again.
+            if (retired != 0)
+            {
+                m_rows.RemoveRange(kept, retired);
+            }
+            if (visible.Count - kept - trailing is > 0 and int added)
+            {
+                m_rows.InsertRange(kept, visible.GetRange(kept, added));
+            }
+            RefreshVisibleRows();
         }
         finally
         {
