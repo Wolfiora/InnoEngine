@@ -92,6 +92,7 @@ public sealed class EditorProductSession : IDisposable
                 : null
             );
             _ = resources.Own(new ExecutionRetirement(execution));
+            execution.PrepareStandby();
         }
         IReadOnlyList<object> productServices = options.composeServices?.Invoke(
             new EditorProjectComposition

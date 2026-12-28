@@ -25,6 +25,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly Action<ScriptExecutionIdentity>? m_retirePresentation;
     private readonly SemaphoreSlim m_commands = new(1, 1);
     private readonly SemaphoreSlim m_changes = new(1, 1);
+    private readonly object m_standbySync = new();
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
     private (ScriptExecutionIdentity id, string reason)? m_lastFailure;
@@ -33,6 +34,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private ScriptExecutionIdentity? m_published;
     private bool m_candidateReady;
     private volatile bool m_closing;
+    private bool m_keepsStandby;
+    private ScriptExecutionProcess? m_standby;
 
     /// <summary>
     /// Creates the process owner for the installed Editor build.
@@ -505,6 +508,22 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         .ConfigureAwait(false)).state;
 
     /// <summary>
+    /// Starts one unauthenticated worker ahead of demand and keeps one available after every later staging.
+    /// </summary>
+    /// <remarks>
+    /// The standby holds no generation, artifact lease or budget claim until staging adopts it. At most one exists,
+    /// and disposal retires it.
+    /// </remarks>
+    public void PrepareStandby()
+    {
+        lock (m_standbySync)
+        {
+            m_keepsStandby = true;
+        }
+        ReplenishStandby();
+    }
+
+    /// <summary>
     /// Cancels an unpublished candidate or retires the previous generation after publication.
     /// </summary>
     /// <returns>
@@ -587,7 +606,17 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             try
             {
-                await RetireSecondaryAsync().ConfigureAwait(false);
+                try
+                {
+                    await RetireSecondaryAsync().ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (TakeStandby() is { } standby)
+                    {
+                        await standby.RetireAsync().ConfigureAwait(false);
+                    }
+                }
             }
             finally
             {
@@ -1050,7 +1079,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                 preparation.Token.ThrowIfCancellationRequested();
                 var slot = new ProcessSlot(
                     identity,
-                    ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup),
+                    await TakeLiveStandbyAsync().ConfigureAwait(false)
+                    ?? ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup),
                     artifactLease,
                     claim
                 )
@@ -1077,6 +1107,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     }
                     slot.channel = channel;
                     m_candidateReady = true;
+                    ReplenishStandby();
                     return true;
                 }
                 catch (Exception preparationFailure)
@@ -1379,6 +1410,41 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     {
         await RetireSlotAsync(active).ConfigureAwait(false);
         Volatile.Write(ref m_active, null);
+    }
+
+    private async ValueTask<ScriptExecutionProcess?> TakeLiveStandbyAsync()
+    {
+        if (TakeStandby() is not { } standby)
+        {
+            return null;
+        }
+        if (!standby.hasExited)
+        {
+            return standby;
+        }
+        await standby.RetireAsync().ConfigureAwait(false);
+        return null;
+    }
+
+    private void ReplenishStandby()
+    {
+        lock (m_standbySync)
+        {
+            if (m_keepsStandby && !m_closing && m_standby is null)
+            {
+                m_standby = ScriptExecutionProcess.Start(m_launch(), m_workerBudget.admissionGroup);
+            }
+        }
+    }
+
+    private ScriptExecutionProcess? TakeStandby()
+    {
+        lock (m_standbySync)
+        {
+            ScriptExecutionProcess? standby = m_standby;
+            m_standby = null;
+            return standby;
+        }
     }
 
     private async Task RetireSecondaryAsync()

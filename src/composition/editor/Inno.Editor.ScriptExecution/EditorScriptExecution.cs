@@ -107,7 +107,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
     ) {
         ArgumentNullException.ThrowIfNull(createHost);
         var worker = new ScriptExecutionWorker();
-        worker.Run(productBuildID, Serve, cancellationToken);
+        EngineHost? prepared = null;
+        try
+        {
+            // The host needs no generation, so a standby worker builds it before the Editor assigns one.
+            worker.Run(productBuildID, Serve, () => prepared = createHost(), cancellationToken);
+        }
+        finally
+        {
+            prepared?.Dispose();
+        }
 
         void Serve(
             ScriptExecutionIdentity identity,
@@ -115,7 +124,8 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             ScriptExecutionChannel recovery,
             CancellationToken cancellationToken
         ) {
-            using EngineHost host = createHost();
+            using EngineHost host = prepared!;
+            prepared = null;
             using DiagnosticLogSink? audioDiagnostics = createPlayAudio is null
                                                         ? null
                                                         : new DiagnosticLogSink(host.diagnostics, host.logs);

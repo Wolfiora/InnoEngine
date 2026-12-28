@@ -37,19 +37,38 @@ public sealed class ScriptExecutionWorker
     /// The caller-thread callback that receives the identity, control channel, independent recovery channel and cancellation.
     /// Both authenticated connections belong to this generation and close after the callback returns.
     /// </param>
+    /// <param name="prepare">
+    /// Optional caller-thread work that needs no generation. It runs after the private launch has connected to its
+    /// Editor and before authentication, so a worker started ahead of demand finishes it while it waits.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels startup and worker service.
     /// </param>
     public void Run(
         Guid productBuildID,
         Action<ScriptExecutionIdentity, ScriptExecutionChannel, ScriptExecutionChannel, CancellationToken> serve,
+        Action? prepare = null,
         CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(serve);
-        var (pipe, recoveryPipe, identity) = ConnectAsync(productBuildID, cancellationToken).GetAwaiter().GetResult();
+        var (pipe, pipeName, secret) = OpenAsync(cancellationToken).GetAwaiter().GetResult();
         using (pipe)
-        using (recoveryPipe)
         {
+            NamedPipeClientStream recoveryPipe;
+            ScriptExecutionIdentity identity;
+            try
+            {
+                prepare?.Invoke();
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(secret);
+                throw;
+            }
+            (recoveryPipe, identity) = AuthenticateAsync(productBuildID, pipe, pipeName, secret, cancellationToken)
+                .GetAwaiter()
+                .GetResult();
+            using NamedPipeClientStream recovery = recoveryPipe;
             serve(
                 identity,
                 new ScriptExecutionChannel(pipe, pipe),
@@ -108,16 +127,13 @@ public sealed class ScriptExecutionWorker
         return generation.contentPack is string file ? (Path.Combine(directory, file), generation.artifacts[file]) : null;
     }
 
-    private static async Task<(NamedPipeClientStream pipe, NamedPipeClientStream recovery, ScriptExecutionIdentity identity)> ConnectAsync(
-        Guid productBuildID,
-        CancellationToken cancellationToken
-    ) {
+    private static async Task<(NamedPipeClientStream pipe, string name, byte[] secret)> OpenAsync(CancellationToken cancellationToken)
+    {
         string? pipeName = Environment.GetEnvironmentVariable(PIPE_VARIABLE);
         string? encoded = Environment.GetEnvironmentVariable(SECRET_VARIABLE);
         Environment.SetEnvironmentVariable(PIPE_VARIABLE, null);
         Environment.SetEnvironmentVariable(SECRET_VARIABLE, null);
-        int size = HMACSHA256.HashSizeInBytes;
-        var secret = new byte[2 * size];
+        var secret = new byte[2 * HMACSHA256.HashSizeInBytes];
         if (!Guid.TryParseExact(pipeName, "N", out _)
             || encoded?.Length != secret.Length * 2
             || Convert.FromHexString(encoded, secret, out _, out _) != OperationStatus.Done
@@ -126,19 +142,42 @@ public sealed class ScriptExecutionWorker
             throw new InvalidDataException("Script execution requires a private launch from the Editor.");
         }
         var pipe = new NamedPipeClientStream(".", pipeName!, PipeDirection.InOut, PIPE_OPTIONS);
-        NamedPipeClientStream? recovery = null;
         try
         {
             using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             startup.CancelAfter(STARTUP_TIMEOUT);
             await pipe.ConnectAsync(startup.Token).ConfigureAwait(false);
+            return (pipe, pipeName!, secret);
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(secret);
+            pipe.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task<(NamedPipeClientStream recovery, ScriptExecutionIdentity identity)> AuthenticateAsync(
+        Guid productBuildID,
+        NamedPipeClientStream pipe,
+        string pipeName,
+        byte[] secret,
+        CancellationToken cancellationToken
+    ) {
+        int size = HMACSHA256.HashSizeInBytes;
+        NamedPipeClientStream? recovery = null;
+        try
+        {
             var handshake = new ScriptExecutionHandshake();
+            // A standby worker waits here for its generation; the Editor closing the pipe ends the wait.
             ScriptExecutionIdentity identity = await handshake.AcceptAsync(
                 new ScriptExecutionChannel(pipe, pipe),
                 productBuildID,
                 secret.AsMemory(0, size),
-                startup.Token
+                cancellationToken
             ).ConfigureAwait(false);
+            using CancellationTokenSource startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            startup.CancelAfter(STARTUP_TIMEOUT);
             recovery = new NamedPipeClientStream(".", pipeName + RECOVERY_SUFFIX, PipeDirection.InOut, PIPE_OPTIONS);
             await recovery.ConnectAsync(startup.Token).ConfigureAwait(false);
             ScriptExecutionIdentity peer = await handshake.AcceptAsync(
@@ -151,12 +190,11 @@ public sealed class ScriptExecutionWorker
             {
                 throw new InvalidDataException("The recovery connection belongs to a different worker generation.");
             }
-            return (pipe, recovery, identity);
+            return (recovery, identity);
         }
         catch
         {
             recovery?.Dispose();
-            pipe.Dispose();
             throw;
         }
         finally
