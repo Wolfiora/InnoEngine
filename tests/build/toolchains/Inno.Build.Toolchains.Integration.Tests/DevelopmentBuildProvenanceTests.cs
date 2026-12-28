@@ -39,14 +39,19 @@ public sealed class DevelopmentBuildProvenanceTests
             Directory.CreateDirectory(Path.Combine(root, "build", "msbuild"));
             File.Copy(Path.Combine(repository.FullName, "Directory.Build.props"), Path.Combine(root, "Directory.Build.props"));
             File.Copy(Path.Combine(repository.FullName, "Directory.Build.targets"), Path.Combine(root, "Directory.Build.targets"));
-            File.Copy(
-                Path.Combine(repository.FullName, "build", "msbuild", "Inno.Packages.props"),
-                Path.Combine(root, "build", "msbuild", "Inno.Packages.props")
-            );
-            File.Copy(
-                Path.Combine(repository.FullName, "build", "msbuild", "Inno.Build.Tasks.targets"),
-                Path.Combine(root, "build", "msbuild", "Inno.Build.Tasks.targets")
-            );
+            string[] imports = [
+                "Inno.Packages.props",
+                "Inno.Build.Tasks.targets",
+                "Inno.TaskBootstrap.targets",
+                "Inno.CompileInputs.targets"
+            ];
+            foreach (string import in imports)
+            {
+                File.Copy(
+                    Path.Combine(repository.FullName, "build", "msbuild", import),
+                    Path.Combine(root, "build", "msbuild", import)
+                );
+            }
             File.Copy(Path.Combine(repository.FullName, "global.json"), Path.Combine(root, "global.json"));
             await File.WriteAllTextAsync(Path.Combine(root, ".gitignore"), "bin/\nobj/\n");
             await File.WriteAllTextAsync(Path.Combine(root, "Fixture.csproj"), """
