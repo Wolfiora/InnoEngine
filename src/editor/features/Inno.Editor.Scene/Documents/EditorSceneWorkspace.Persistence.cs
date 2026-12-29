@@ -31,7 +31,9 @@ internal sealed partial class EditorSceneWorkspace
     ) {
         EnsureAvailable();
         EnsureAuthoringScene(scene);
-        return m_serialization.CaptureSnapshot(scene, m_assetSerializationContext.Create(m_assets), previous);
+        // Document rendering mirrors live instances. Computing authoring overrides here would also mutate the document.
+        SerializationContext context = SceneRecovery.PreserveInstanceState(m_assetSerializationContext.Create(m_assets));
+        return m_serialization.CaptureSnapshot(scene, context, previous);
     }
 
     /// <summary>

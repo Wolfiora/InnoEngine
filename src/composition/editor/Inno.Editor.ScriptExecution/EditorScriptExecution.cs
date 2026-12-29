@@ -373,7 +373,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     else
                     {
-                        documentPreparation.Restore(snapshot.scenes, snapshot.activeSceneID);
+                        documentPreparation.Restore(snapshot.scenes, snapshot.activeSceneID, sameDeployment: true);
                     }
                     if (!asset || layer is not null)
                     {
