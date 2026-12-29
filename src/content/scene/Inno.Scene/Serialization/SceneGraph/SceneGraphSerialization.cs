@@ -155,7 +155,16 @@ internal sealed class SceneGraphSerialization
                 for (int componentIndex = 0; componentIndex < entry.components.Count; componentIndex++)
                 {
                     GameBehavior component = entry.components[componentIndex];
-                    if (component is MissingGameBehavior || !key.TryAddProperties(component))
+                    if (component is MissingGameBehavior missing)
+                    {
+                        // Aliases are written separately. A dependency collector still needs the row's writes.
+                        bool collect = missing.dependencies.Count != 0 && key.context.TryGet(out AssetDependencyCollection? _);
+                        if (collect || !key.TryAddOwner(missing, missing.captureRevision))
+                        {
+                            return false;
+                        }
+                    }
+                    else if (!key.TryAddProperties(component))
                     {
                         return false;
                     }

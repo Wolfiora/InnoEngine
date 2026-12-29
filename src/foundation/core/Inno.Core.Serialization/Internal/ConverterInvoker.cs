@@ -77,7 +77,10 @@ internal sealed class ConverterInvoker<T> : ConverterInvoker
         }
 
         ObjectSerializationNode? prior = previous as ObjectSerializationNode;
-        operation.RecordConverterWrite();
+        if (m_converter.requiresCapture)
+        {
+            operation.RecordConverterWrite();
+        }
         long converterWrites = operation.converterWrites;
         SerializationCaptureAttempt attempt = SerializationCaptureAttempt.Capture(
             operation,

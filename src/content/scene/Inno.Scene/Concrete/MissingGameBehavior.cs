@@ -19,6 +19,7 @@ public sealed class MissingGameBehavior : GameBehavior
 {
     private byte[] m_serializedState;
     private AssetDependency[] m_dependencies;
+    private ulong? m_serializationRevision = 0;
 
     private IReadOnlyDictionary<Guid, Guid> m_referenceAliases = new Dictionary<Guid, Guid>();
 
@@ -65,7 +66,13 @@ public sealed class MissingGameBehavior : GameBehavior
     /// <param name="properties">
     /// Complete validated properties returned by the active authoring generation.
     /// </param>
-    public void ReplaceSerializedState(ReadOnlySpan<byte> properties) => m_serializedState = properties.ToArray();
+    public void ReplaceSerializedState(ReadOnlySpan<byte> properties)
+    {
+        m_serializedState = properties.ToArray();
+        AdvanceCaptureRevision();
+    }
+
+    internal ulong? captureRevision => m_serializationRevision;
 
     internal IReadOnlyDictionary<Guid, Guid> referenceAliases => m_referenceAliases;
 
@@ -77,6 +84,7 @@ public sealed class MissingGameBehavior : GameBehavior
     ) {
         m_serializedState = properties;
         m_dependencies = dependencies;
+        AdvanceCaptureRevision();
     }
 
     internal void RestoreState(SceneElementState state)
@@ -87,11 +95,20 @@ public sealed class MissingGameBehavior : GameBehavior
         m_serializedState = properties;
         m_dependencies = dependencies;
         m_referenceAliases = aliases;
+        AdvanceCaptureRevision();
     }
 
     internal void SetReferenceAliases(IReadOnlyDictionary<Guid, Guid> aliases)
     {
         ArgumentNullException.ThrowIfNull(aliases);
         m_referenceAliases = aliases;
+    }
+
+    private void AdvanceCaptureRevision()
+    {
+        if (m_serializationRevision is { } revision)
+        {
+            m_serializationRevision = revision == ulong.MaxValue ? null : revision + 1;
+        }
     }
 }

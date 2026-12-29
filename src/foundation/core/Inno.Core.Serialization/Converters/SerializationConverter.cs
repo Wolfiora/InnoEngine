@@ -63,6 +63,18 @@ public abstract class SerializationConverter<T> : SerializationConverter
     );
 
     /// <summary>
+    /// Gets whether a containing capture key can cover this value solely through its owner's revision.
+    /// </summary>
+    /// <remarks>
+    /// Only immutable value types may opt in. Writing must be deterministic, depend exclusively on the supplied
+    /// value and have no side effects. Context lookups, callbacks and reference resolution require the default false.
+    /// A nested converter that has not opted in still prevents reuse.
+    /// </remarks>
+    protected virtual bool isContextIndependent => false;
+
+    internal bool requiresCapture => !typeof(T).IsValueType || !isContextIndependent;
+
+    /// <summary>
     /// Optionally declares every input to a snapshot capture without writing data.
     /// </summary>
     /// <param name="value">

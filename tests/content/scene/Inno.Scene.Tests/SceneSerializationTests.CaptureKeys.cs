@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Xunit;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
+using Inno.Extensibility.Types;
 using Inno.Scene.Layers;
 
 namespace Inno.Scene.Tests;
@@ -56,6 +57,25 @@ public sealed partial class SceneSerializationTests
             Assert.Equal(m_serialization.Serialize(scene, m_serializationContext), snapshot.ToArray());
             Assert.Same(snapshot, m_serialization.CaptureSnapshot(scene, m_serializationContext, snapshot));
         }
+    }
+
+    [Fact]
+    public void DetachedComponentEditsInvalidateOnlyThePreviousSerializedState()
+    {
+        var scene = new GameScene("Detached behavior");
+        World.LoadScene(scene);
+        GameObject owner = scene.CreateObject("Player");
+        var type = new TypeRef(Guid.NewGuid());
+        MissingGameBehavior behavior = scene.AttachSerializedComponent(owner, type, "Player", [1, 2]);
+        SerializationSnapshot before = m_serialization.CaptureSnapshot(scene, m_serializationContext);
+        Assert.Same(before, m_serialization.CaptureSnapshot(scene, m_serializationContext, before));
+        behavior.ReplaceSerializedState([1, 3]);
+        SerializationSnapshot edited = m_serialization.CaptureSnapshot(scene, m_serializationContext, before);
+        Assert.NotEqual(before.ToArray(), edited.ToArray());
+        Assert.Equal(m_serialization.Serialize(scene, m_serializationContext), edited.ToArray());
+        behavior.ReplaceSerializedState([1, 2]);
+        SerializationSnapshot restored = m_serialization.CaptureSnapshot(scene, m_serializationContext, edited);
+        Assert.Equal(before.ToArray(), restored.ToArray());
     }
 
     [Fact]
