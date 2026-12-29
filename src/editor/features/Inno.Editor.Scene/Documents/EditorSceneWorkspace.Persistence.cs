@@ -25,8 +25,10 @@ namespace Inno.Editor.Scene;
 internal sealed partial class EditorSceneWorkspace
 {
     /// <inheritdoc/>
-    public SerializationSnapshot CapturePreview(GameScene scene, SerializationSnapshot? previous)
-    {
+    public SerializationSnapshot CapturePreview(
+        GameScene scene,
+        SerializationSnapshot? previous
+    ) {
         EnsureAvailable();
         EnsureAuthoringScene(scene);
         return m_serialization.CaptureSnapshot(scene, m_assetSerializationContext.Create(m_assets), previous);

@@ -81,7 +81,7 @@ public sealed class ScenePropertyObservation : IDisposable
             foreach (EditorObjectReference reference in m_leases.Keys)
             {
                 if (version.HasValue != m_version.HasValue
-                    || version is { } current && (current < m_version || m_queries.InspectionChanged(reference, m_version.GetValueOrDefault()))
+                    || version is { } current && (current < m_version || m_queries.InspectionChanged(reference, m_version ?? 0))
                     || version is null && m_queries.ConditionsChanged(reference, m_conditionVersion)
                 ) {
                     changed.Add(reference);

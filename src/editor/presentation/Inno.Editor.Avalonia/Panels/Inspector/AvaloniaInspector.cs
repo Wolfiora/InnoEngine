@@ -157,20 +157,6 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
     }
 
-    private static SceneObjectSnapshot[] ResolveSceneSelection(
-        SceneQueries? queries,
-        IReadOnlyList<EditorObjectReference> references
-    ) {
-        if (queries is null || references.Count == 0) return [];
-        var selection = new SceneObjectSnapshot[references.Count];
-        for (int index = 0; index < references.Count; index++)
-        {
-            if (queries.FindHierarchyTarget(references[index]) is not { } item) return [];
-            selection[index] = item;
-        }
-        return selection;
-    }
-
     internal void ResetSelectionLock()
     {
         m_selectionLock.Unlock();
@@ -1005,6 +991,20 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             "Inspector",
             isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect"
         );
+
+    private static SceneObjectSnapshot[] ResolveSceneSelection(
+        SceneQueries? queries,
+        IReadOnlyList<EditorObjectReference> references
+    ) {
+        if (queries is null || references.Count == 0) return [];
+        var selection = new SceneObjectSnapshot[references.Count];
+        for (int index = 0; index < references.Count; index++)
+        {
+            if (queries.FindHierarchyTarget(references[index]) is not { } item) return [];
+            selection[index] = item;
+        }
+        return selection;
+    }
 
     private static ComboBox CreateInspectorChoice(
         IReadOnlyList<string> items,

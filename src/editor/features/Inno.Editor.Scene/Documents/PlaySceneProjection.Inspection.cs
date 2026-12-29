@@ -28,8 +28,10 @@ internal sealed partial class PlaySceneProjection
 
     internal ulong inspectionVersion { get; private set; }
 
-    internal bool InspectionChanged(EditorObjectReference target, ulong previous)
-        => !m_inspections.TryGetValue(target, out InspectionInterest? interest) || interest.version > previous;
+    internal bool InspectionChanged(
+        EditorObjectReference target,
+        ulong previous
+    ) => !m_inspections.TryGetValue(target, out InspectionInterest? interest) || interest.version > previous;
 
     internal Task<IReadOnlyList<ScenePropertySnapshot>> ReadPropertiesAsync(
         EditorObjectReference reference,

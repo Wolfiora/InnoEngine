@@ -55,6 +55,8 @@ internal sealed class ScriptExecutionProcess
 
     internal ScriptExecutionChannel recovery { get; private set; } = null!;
 
+    internal bool hasExited => CheckProcess(out _) != ScriptExecutionFailure.None;
+
     internal ScriptExecutionFailure CheckProcess(out string? detail)
     {
         lock (m_exitSync)
@@ -72,8 +74,6 @@ internal sealed class ScriptExecutionProcess
             return ScriptExecutionFailure.ProcessExited;
         }
     }
-
-    internal bool hasExited => CheckProcess(out _) != ScriptExecutionFailure.None;
 
     internal async ValueTask<ScriptExecutionChannel> ConnectAsync(
         ScriptExecutionIdentity identity,

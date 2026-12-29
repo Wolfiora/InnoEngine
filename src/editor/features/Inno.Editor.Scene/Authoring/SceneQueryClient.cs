@@ -36,8 +36,10 @@ public sealed class SceneQueryClient
     {
         cancellationToken.ThrowIfCancellationRequested();
         var call = new SceneCall(SceneCall.SELECTED_COMPONENT, [], m_client.ComponentID<T>().ToString("D"));
-        SceneSelectionMatch match = await m_client.RequestAsync<SceneSelectionMatch>(call)
-            .WaitAsync(cancellationToken).ConfigureAwait(false);
+        SceneSelectionMatch match = await m_client
+            .RequestAsync<SceneSelectionMatch>(call)
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
         match.client = m_client;
         return match;
     }

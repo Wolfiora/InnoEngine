@@ -447,6 +447,8 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         if (evnt is EditorActionCompletedEvent completed)
         {
+            // Virtual input only queues a device event. The next worker publication owns any scene changes.
+            if (completed.action == "runtime/input") return;
             bool propertyEdit = completed.action is SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES;
             bool projectedHistory = m_inspector.hasPlayProjection && completed.action is AvaloniaInspector.UNDO or AvaloniaInspector.REDO;
             if (projectedHistory || propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
@@ -479,7 +481,7 @@ internal sealed partial class EditorWorkbench : UserControl
     ) {
         projectionOnly &= m_selectionVersion == m_interactions.selection.version;
         m_selectionVersion = m_interactions.selection.version;
-        m_menuNeedsRefresh = true;
+        m_menuNeedsRefresh |= !projectionOnly;
         m_hierarchy.SyncSelection();
         m_inspector.RefreshSelection(refreshLockedInspector, projectionOnly);
         RefreshHistoryButtons();

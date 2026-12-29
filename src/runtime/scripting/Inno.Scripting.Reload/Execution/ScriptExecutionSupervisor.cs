@@ -398,35 +398,6 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     public bool HasAuthority(ScriptExecutionIdentity identity)
         => CheckAuthority(identity).state == ScriptExecutionPublication.Published;
 
-    internal ScriptExecutionPublicationResult CheckAuthority(ScriptExecutionIdentity identity)
-    {
-        if (Volatile.Read(ref m_lastFailure) is { result: { } failure } && failure.identity == identity)
-        {
-            return failure;
-        }
-        if (m_closing)
-        {
-            return new(ScriptExecutionPublication.Superseded, identity, ScriptExecutionFailure.Retired);
-        }
-        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity)
-        {
-            return new(ScriptExecutionPublication.Superseded, identity, ScriptExecutionFailure.AuthorityLost);
-        }
-        ScriptExecutionFailure status = active.process.CheckProcess(out string? detail);
-        if (status == ScriptExecutionFailure.Retired)
-        {
-            return new(ScriptExecutionPublication.Superseded, identity, status);
-        }
-        if (status != ScriptExecutionFailure.None)
-        {
-            RecordFailure(identity, status, detail!);
-            return new(ScriptExecutionPublication.Failed, identity, status, detail);
-        }
-        return active.acceptsExchanges
-               ? new(ScriptExecutionPublication.Published, identity)
-               : new(ScriptExecutionPublication.Failed, identity, ScriptExecutionFailure.AdmissionClosed);
-    }
-
     /// <summary>
     /// Advances the published worker's world with at most one frame outstanding on its connection.
     /// </summary>
@@ -626,6 +597,35 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         {
             m_changes.Release();
         }
+    }
+
+    internal ScriptExecutionPublicationResult CheckAuthority(ScriptExecutionIdentity identity)
+    {
+        if (Volatile.Read(ref m_lastFailure) is { result: { } failure } && failure.identity == identity)
+        {
+            return failure;
+        }
+        if (m_closing)
+        {
+            return new(ScriptExecutionPublication.Superseded, identity, ScriptExecutionFailure.Retired);
+        }
+        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity)
+        {
+            return new(ScriptExecutionPublication.Superseded, identity, ScriptExecutionFailure.AuthorityLost);
+        }
+        ScriptExecutionFailure status = active.process.CheckProcess(out string? detail);
+        if (status == ScriptExecutionFailure.Retired)
+        {
+            return new(ScriptExecutionPublication.Superseded, identity, status);
+        }
+        if (status != ScriptExecutionFailure.None)
+        {
+            RecordFailure(identity, status, detail!);
+            return new(ScriptExecutionPublication.Failed, identity, status, detail);
+        }
+        return active.acceptsExchanges
+               ? new ScriptExecutionPublicationResult(ScriptExecutionPublication.Published, identity)
+               : new ScriptExecutionPublicationResult(ScriptExecutionPublication.Failed, identity, ScriptExecutionFailure.AdmissionClosed);
     }
 
     internal async Task<ScriptExecutionSceneSet?> CaptureRecoveryAsync(ScriptExecutionIdentity identity)
@@ -1005,18 +1005,22 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
            : default;
 
     internal string FailureReason(ScriptExecutionIdentity identity)
-        => CheckAuthority(identity).detail ?? "The execution worker exited.";
+    {
+        ScriptExecutionPublicationResult result = CheckAuthority(identity);
+        return result.detail ?? $"Execution generation {identity} lost authority ({result.reason}).";
+    }
 
     private void RecordFailure(
         ScriptExecutionIdentity identity,
         ScriptExecutionFailure reason,
         string detail
-    )
-    {
+    ) {
         // A delayed exchange on the displaced connection must not replace the active world's first failure.
         ScriptExecutionPublicationResultBox? previous = Volatile.Read(ref m_lastFailure);
         if (previous?.result.identity == identity || Volatile.Read(ref m_active)?.identity != identity) return;
-        var failure = new ScriptExecutionPublicationResultBox(new(ScriptExecutionPublication.Failed, identity, reason, detail));
+        var failure = new ScriptExecutionPublicationResultBox(
+            new ScriptExecutionPublicationResult(ScriptExecutionPublication.Failed, identity, reason, detail)
+        );
         Interlocked.CompareExchange(ref m_lastFailure, failure, previous);
     }
 

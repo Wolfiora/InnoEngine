@@ -362,6 +362,35 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         return snapshots;
     }
 
+    internal (SceneObjectSnapshot component, ulong version) GetSelectedComponent(Guid typeID)
+    {
+        EditorSelectionSnapshot selection = m_interactions.GetSelection();
+        if (selection.references.Count != 1 || FindHierarchyTarget(selection.references[0]) is not { kind: SceneObjectKind.Object } owner)
+        {
+            throw new InvalidOperationException("Select exactly one current scene object.");
+        }
+        SceneObjectSnapshot? match = null;
+        for (int offset = 0; ; offset += 100)
+        {
+            IReadOnlyList<SceneObjectSnapshot> page = GetComponents(owner.reference, offset, 100);
+            foreach (SceneObjectSnapshot member in page)
+            {
+                if (member.typeID != typeID) continue;
+                if (match is not null)
+                {
+                    throw new InvalidOperationException("Several components match the requested type.");
+                }
+                match = member;
+            }
+            if (page.Count < 100) break;
+        }
+        if (match is null || match.isMissing)
+        {
+            throw new InvalidOperationException("The requested component is absent or missing.");
+        }
+        return (match, selection.version);
+    }
+
     private void EnsureActive()
     {
         if (Environment.CurrentManagedThreadId != m_ownerThread || !m_active)
@@ -379,32 +408,6 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, 1000);
         return m_workspace.types.AcquireOperation("Editor scene query");
-    }
-
-    internal (SceneObjectSnapshot component, ulong version) GetSelectedComponent(Guid typeID)
-    {
-        EditorSelectionSnapshot selection = m_interactions.GetSelection();
-        if (selection.references.Count != 1 || FindHierarchyTarget(selection.references[0]) is not { kind: SceneObjectKind.Object } owner)
-        {
-            throw new InvalidOperationException("Select exactly one current scene object.");
-        }
-        SceneObjectSnapshot? match = null;
-        for (int offset = 0; ; offset += 100)
-        {
-            IReadOnlyList<SceneObjectSnapshot> page = GetComponents(owner.reference, offset, 100);
-            foreach (SceneObjectSnapshot member in page)
-            {
-                if (member.typeID != typeID) continue;
-                if (match is not null) throw new InvalidOperationException("Several components match the requested type.");
-                match = member;
-            }
-            if (page.Count < 100) break;
-        }
-        if (match is null || match.isMissing)
-        {
-            throw new InvalidOperationException("The requested component is absent or missing.");
-        }
-        return (match, selection.version);
     }
 
     private T? FindLocalTarget<T>(

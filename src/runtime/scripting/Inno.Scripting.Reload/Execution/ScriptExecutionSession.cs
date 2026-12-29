@@ -330,9 +330,8 @@ public sealed class ScriptExecutionSession : IDisposable
         }
         if (m_preparation is null)
         {
-            return m_active is { } current
-                   ? m_supervisor.CheckAuthority(current)
-                   : new(ScriptExecutionPublication.Failed, null, ScriptExecutionFailure.NoActiveGeneration);
+            if (m_active is { } current) return m_supervisor.CheckAuthority(current);
+            return new(ScriptExecutionPublication.Failed, null, ScriptExecutionFailure.NoActiveGeneration);
         }
         var pending = new ScriptExecutionPublicationResult(ScriptExecutionPublication.Preparing, next);
         if (m_rejection is { } rejected)

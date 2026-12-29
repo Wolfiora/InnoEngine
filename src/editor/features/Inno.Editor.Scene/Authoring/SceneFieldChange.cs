@@ -9,9 +9,9 @@ public sealed class SceneFieldChange
         SceneField field,
         ScenePropertyAssignment assignment
     ) {
-        target = field.target;
-        selection = field.selection;
-        client = field.client!;
+        this.target = field.target;
+        this.selection = field.selection;
+        this.client = field.client!;
         this.assignment = assignment;
     }
 

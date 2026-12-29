@@ -77,6 +77,9 @@ public sealed class SceneFieldEdit : IDisposable
         {
             return Task.FromResult(new SceneEditReceipt(Inno.Editor.Interactions.EditorActionStatus.Succeeded, string.Empty, []));
         }
-        return m_client.RequestAsync<SceneEditReceipt>(new SceneCall(id, [], gesture: m_id));
+        SceneSelectionMatch? selection = id == SceneCall.COMMIT ? m_field.selection : null;
+        return m_client.RequestAsync<SceneEditReceipt>(
+            new SceneCall(id, selection is null ? [] : [m_field.target], gesture: m_id, selection: selection)
+        );
     }
 }

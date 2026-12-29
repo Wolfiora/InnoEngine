@@ -74,7 +74,10 @@ public interface IEditorSceneWorkspace
     /// <returns>
     /// A generation-independent snapshot. Reference equality with the prior capture permits reuse of its encoding.
     /// </returns>
-    SerializationSnapshot CapturePreview(GameScene scene, SerializationSnapshot? previous);
+    SerializationSnapshot CapturePreview(
+        GameScene scene,
+        SerializationSnapshot? previous
+    );
 
     /// <summary>
     /// Opens a scene asset additively as the active editor scene.

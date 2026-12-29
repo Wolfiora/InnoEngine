@@ -426,11 +426,17 @@ public sealed class SceneEditClient
     /// </returns>
     public Task<SceneEditReceipt> SetPropertiesAsync(params SceneFieldChange[] assignments)
     {
-        if (assignments.Length == 0 || assignments.Any(change => change.client != m_client
-            || change.target != assignments[0].target || change.selection?.version != assignments[0].selection?.version)
-        )
+        ArgumentNullException.ThrowIfNull(assignments);
+        if (assignments.Length == 0) throw new ArgumentException("Provide at least one change.", nameof(assignments));
+        SceneFieldChange first = assignments[0];
+        foreach (SceneFieldChange change in assignments)
         {
-            throw new ArgumentException("Provide changes to one owner.", nameof(assignments));
+            ArgumentNullException.ThrowIfNull(change);
+            if (change.client != m_client || change.target != first.target
+                || change.selection?.version != first.selection?.version || change.selection?.component != first.selection?.component
+            ) {
+                throw new ArgumentException("Provide changes to one owner and selection.", nameof(assignments));
+            }
         }
         return SendAsync(
             SceneActionIDs.SET_PROPERTIES,

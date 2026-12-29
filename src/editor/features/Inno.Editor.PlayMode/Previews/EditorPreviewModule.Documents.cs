@@ -45,7 +45,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             return new(null, null, "No editable scenes are visible.");
         }
         Document document = GetDocument(context.viewportID, true);
-        var size = (context.pixelWidth, context.pixelHeight);
+        (int, int) size = (context.pixelWidth, context.pixelHeight);
         try
         {
             if (PrepareDocuments() is not { } execution)
@@ -65,7 +65,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             );
             byte[] description = document.request.Capture(context);
             bool current = document.Matches(execution, size, description, snapshot);
-            document.Poll(context.viewportID, renderer, document.identity == execution.active);
+            document.Poll(context.viewportID, renderer, current);
             if (!current && document.pending is null)
             {
                 document.Submit(execution, size, description, snapshot);
@@ -78,6 +78,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             {
                 return document.Wait(size, snapshot.activeSceneID, "The document has no matching frame.");
             }
+            ConfirmFrame();
             return new(document.view, document.image, null);
         }
         catch (Exception failure)
@@ -105,6 +106,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             }
             bool current = document.Matches(execution, size, description.Span, null);
             document.Poll(id, renderer, current);
+            if (current && document.view is not null) ConfirmFrame();
             if (!current && document.pending is null)
             {
                 document.Submit(execution, size, description.ToArray(), null);
@@ -132,8 +134,10 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         }
     }
 
-    private Document GetDocument(string id, bool isViewport)
-    {
+    private Document GetDocument(
+        string id,
+        bool isViewport
+    ) {
         if (!m_documents.TryGetValue(id, out Document? document))
         {
             document = new Document(isViewport);
@@ -180,15 +184,24 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         {
             return null;
         }
-        if (!m_assets.isInitialized || !m_interactions.TryGetModule(out IEditorLiveCompilation? scripting)
-            || scripting?.authoringCompilation is not { } compilation
-        ) {
-            m_documentError = !m_assets.isInitialized ? "Waiting for project assets." : "Waiting for authoring scripts.";
+        if (!m_assets.isInitialized)
+        {
+            m_documentError = "Waiting for project assets.";
+            return null;
+        }
+        if (!m_interactions.TryGetModule(out IEditorLiveCompilation? scripting) || scripting is null)
+        {
+            m_documentError = "Authoring script compilation is unavailable.";
+            return null;
+        }
+        if (scripting.authoringCompilation is not { } compilation)
+        {
+            m_documentError = $"Authoring scripts ({scripting.state}): {scripting.progress.status}";
             return null;
         }
 
         long now = Environment.TickCount64;
-        var version = (m_assets.revision, m_settings.revision, compilation.outputDirectory);
+        (long, long, string?) version = (m_assets.revision, m_settings.revision, compilation.outputDirectory);
         if (version != m_documentVersion)
         {
             // An import can publish several revisions. Close admission immediately and coalesce the replacements.
@@ -200,7 +213,12 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         }
         if (m_documentRestart != 0)
         {
-            if (m_previews.Count != 0 || now < m_documentRestart || !RetireExecution(false)) return null;
+            if (m_previews.Count != 0)
+            {
+                m_documentError ??= "Waiting for the active preview session to release its generation.";
+                return null;
+            }
+            if (now < m_documentRestart || !RetireExecution(false)) return null;
             if (m_documentFailures >= 2) return null;
             m_documentRestart = 0;
         }
@@ -244,8 +262,22 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         }
     }
 
-    private void FailDocuments(string reason, bool retry)
+    private void ConfirmFrame()
     {
+        if (m_documentFailures == 0) return;
+        m_engine.logs.CreateLogger<EditorPreviewModule>().Write(
+            LogLevel.Info,
+            "Document rendering recovered: {0}",
+            [m_execution?.active]
+        );
+        m_documentFailures = 0;
+        m_firstFailure = null;
+    }
+
+    private void FailDocuments(
+        string reason,
+        bool retry
+    ) {
         m_documentError = m_firstFailure is null ? reason : $"{m_firstFailure} Retry failed: {reason}";
         m_firstFailure ??= reason;
         m_documentFailures = retry ? m_documentFailures + 1 : 2;
@@ -255,7 +287,10 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
 
     private bool RetireDocuments(bool wait = true)
     {
-        foreach (Document document in m_documents.Values) Detach(document);
+        foreach (Document document in m_documents.Values)
+        {
+            Detach(document);
+        }
         m_documents.Clear();
         m_capture.Clear();
         m_documentVersion = null;
@@ -270,7 +305,10 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     {
         if (m_execution is null) return true;
         m_retiringDocuments = true;
-        foreach (Document document in m_documents.Values) Detach(document);
+        foreach (Document document in m_documents.Values)
+        {
+            Detach(document);
+        }
         m_capture.Clear();
         if (!DrainDocuments(wait) || !wait && !m_execution.TryRetire()) return false;
         m_execution.Dispose();

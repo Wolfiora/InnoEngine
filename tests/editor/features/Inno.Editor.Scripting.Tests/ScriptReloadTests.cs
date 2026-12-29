@@ -294,6 +294,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             using System.Threading.Tasks;
             using InnoEditor.Interactions;
             using InnoEditor.Scene;
+            using InnoEngine.Mathematics;
             using InnoEngine.Scene;
 
             [EditorModule("test.rename")]
@@ -310,7 +311,30 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                     var fields = await queries.ReadFieldsAsync(match, ["localPosition", "localScale"]);
                     if (match.component.parent != item.reference || !fields["localPosition"].canRead
                         || fields["localScale"].target != match.component.reference) return;
-                    await edits.RenameAsync(item.reference, "From module");
+                    var result = await edits.SetPropertiesAsync(
+                        edits.Assign(fields["localPosition"], new Vector3(1, 2, 3)),
+                        edits.Assign(fields["localScale"], new Vector3(4, 5, 6))
+                    );
+                    if (!result.succeeded) return;
+                    var updated = await queries.ReadFieldsAsync(match, ["localPosition"]);
+                    using var gesture = edits.BeginPropertyEdit(updated["localPosition"]);
+                    if (!(await gesture.UpdateAsync(new Vector3(7, 8, 9))).succeeded) return;
+                    try
+                    {
+                        await gesture.CommitAsync();
+                        return;
+                    }
+                    catch (System.InvalidOperationException)
+                    {
+                        try
+                        {
+                            await queries.ReadFieldsAsync(match, ["localPosition"]);
+                        }
+                        catch (System.InvalidOperationException)
+                        {
+                            await edits.RenameAsync(item.reference, "From module");
+                        }
+                    }
                 }
             }
             """);
@@ -323,9 +347,21 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         IScriptCompilationTicket ticket = runtime.context.modules.Get<IEditorScriptCompilation>().RequestCompilation();
         PumpEditorUntil(m_fixture, runtime, () => ticket.isCompleted, () => ticket.status, timeoutMilliseconds: 60_000);
         Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);
+        PumpEditorUntil(m_fixture, runtime, () => owner.transform.localPosition.x == 7, () => owner.name);
+        Assert.Equal(6f, owner.transform.localScale.z);
+        // Re-selecting the same object still invalidates its earlier selection sample.
+        runtime.interactions.SetSelection(null);
+        runtime.interactions.SetSelection(owner);
         PumpEditorUntil(m_fixture, runtime, () => owner.name == "From module", () => owner.name);
+        Assert.Equal(1f, owner.transform.localPosition.x);
         Assert.True(runtime.context.history.Undo().succeeded);
         Assert.Equal("Before", owner.name);
+        Assert.True(runtime.context.history.Undo().succeeded);
+        Assert.Equal(0f, owner.transform.localPosition.x);
+        Assert.Equal(1f, owner.transform.localScale.z);
+        Assert.True(runtime.context.history.Redo().succeeded);
+        Assert.Equal(1f, owner.transform.localPosition.x);
+        Assert.Equal(6f, owner.transform.localScale.z);
         RetireAuthoring(runtime);
     }
 

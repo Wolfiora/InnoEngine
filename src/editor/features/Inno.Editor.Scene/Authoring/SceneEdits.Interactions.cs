@@ -94,7 +94,7 @@ public sealed partial class SceneEdits
 
     private void ValidateSelection(SceneSelectionMatch selection)
     {
-        var current = m_queries.GetSelectedComponent(selection.component.typeID);
+        (SceneObjectSnapshot component, ulong version) current = m_queries.GetSelectedComponent(selection.component.typeID);
         SceneNode expected = selection.component;
         if (selection.version != current.version || expected.reference != SceneTarget.Capture(current.component.reference)
             || expected.scene != SceneTarget.Capture(current.component.scene)
@@ -108,7 +108,7 @@ public sealed partial class SceneEdits
     {
         if (call.id == SceneCall.SELECTED_COMPONENT)
         {
-            var selected = m_queries.GetSelectedComponent(Guid.Parse(call.argument!));
+            (SceneObjectSnapshot component, ulong version) selected = m_queries.GetSelectedComponent(Guid.Parse(call.argument!));
             var match = new SceneSelectionMatch(CaptureNode(selected.component), selected.version);
             return Task.FromResult(JsonSerializer.SerializeToUtf8Bytes(match));
         }

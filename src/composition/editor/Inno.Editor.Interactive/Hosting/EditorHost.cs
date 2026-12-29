@@ -394,6 +394,7 @@ internal sealed class EditorHost : ShellHost
 
         BootLog("EditorHost creation start.");
         InitializeAdapterResources();
+        BootLog("Adapter resources initialized.");
         if (primaryWindow.isFocused)
         {
             m_focusedWindowIDs.Add(primaryWindow.windowID);
@@ -436,6 +437,7 @@ internal sealed class EditorHost : ShellHost
             },
             composeServices = composition =>
             {
+                BootLog("Project opened. Composing Editor services.");
                 productEngine = composition.engine;
                 productProject = composition.project;
                 m_diagnostics = composition.engine.diagnostics;
@@ -498,6 +500,7 @@ internal sealed class EditorHost : ShellHost
             throw;
         }
         m_productSession = activeProduct;
+        BootLog("Editor product session opened.");
         using IDisposable sessionScope = activeProduct.EnterExecutionScope();
         EngineHost engineHost = productEngine ?? activeProduct.engine;
         EditorProject activeAuthoring = productProject ?? activeProduct.project;
@@ -580,6 +583,7 @@ internal sealed class EditorHost : ShellHost
             static context => context.Dispose()
         );
         m_presentation = presentation;
+        BootLog("Desktop presentation created.");
         m_resources.Register(() => m_presentation = null);
         EditorViewportInputs viewportInputs = m_resources.Acquire(
             () => new EditorViewportInputs(viewportID => (

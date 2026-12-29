@@ -22,10 +22,10 @@ public readonly record struct EditorDocumentRenderResult(
     /// </summary>
     public EditorDocumentRenderState state
         => (view, image, error) switch
-        {
-            (not null, not null, null) => EditorDocumentRenderState.Current,
-            (_, not null, _) => EditorDocumentRenderState.Stale,
-            (_, _, not null) => EditorDocumentRenderState.Unavailable,
-            _ => EditorDocumentRenderState.Waiting
-        };
+    {
+        (not null, not null, null) => EditorDocumentRenderState.Current,
+        (_, not null, _) => EditorDocumentRenderState.Stale,
+        (_, _, not null) => EditorDocumentRenderState.Unavailable,
+        _ => EditorDocumentRenderState.Waiting
+    };
 }

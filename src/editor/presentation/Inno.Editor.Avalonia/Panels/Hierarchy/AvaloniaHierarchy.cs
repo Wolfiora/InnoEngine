@@ -609,7 +609,9 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             Classes.Set("scene-row", item.kind == SceneObjectKind.Scene);
             AutomationProperties.SetName(this, item.name);
             m_caption.text = item.name;
-            var icon = (item.typeID, icons?.catalogVersion ?? -1, icons?.assetRevision ?? -1, icons?.revision ?? -1);
+            (Guid, long, long, long) icon = (
+                item.typeID, icons?.catalogVersion ?? -1, icons?.assetRevision ?? -1, icons?.revision ?? -1
+            );
             if (m_icon != icon)
             {
                 EditorIcon.SetGlyph(m_glyph, icons?.GetTypeIcon(item.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT));

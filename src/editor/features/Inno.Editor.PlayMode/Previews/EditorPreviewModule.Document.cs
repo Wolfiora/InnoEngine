@@ -74,7 +74,7 @@ internal sealed partial class EditorPreviewModule
             pending = null;
             try
             {
-                var result = completed.GetAwaiter().GetResult();
+                (ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image) result = completed.GetAwaiter().GetResult();
                 if (!current) return;
                 var response = new EditorDocumentView();
                 response.Read(result.metadata.Span);
