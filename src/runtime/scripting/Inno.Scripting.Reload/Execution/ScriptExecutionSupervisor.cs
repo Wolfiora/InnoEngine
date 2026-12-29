@@ -1229,7 +1229,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         try
         {
-            exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
+            // A document submission can prepare a complete offscreen world before rendering its first frame.
+            bool preparesWorld = frames > 1 || command == ScriptExecutionWorldCommand.RenderDocument;
+            exchange.CancelAfter(preparesWorld ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
             ScriptExecutionReceipt? receipt = null;
             bool changed = false;
             ScriptExecutionTextInput? textInput = null;
@@ -1266,8 +1268,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderDocument:
-                    (metadata, output) = await m_frames.RenderDocumentAsync(active.channel!, identity, document!, exchange.Token)
-                        .ConfigureAwait(false);
+                    (metadata, output) = await m_frames.RenderDocumentAsync(
+                        active.channel!,
+                        identity,
+                        document!,
+                        active.documentJournal,
+                        exchange.Token
+                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderPreview:
                     output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);
@@ -1503,6 +1510,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal ScriptExecutionSceneJournal journal { get; set; } = new();
         internal ScriptExecutionSceneJournal recoveryJournal { get; } = new();
+        internal ScriptExecutionSceneJournal documentJournal { get; } = new();
 
         internal object? checkpointSource { get; set; }
 

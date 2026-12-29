@@ -24,6 +24,8 @@ public sealed class ScriptExecutionFrameTests
         var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 1);
         var scenes = new ScriptExecutionSceneSet(Guid.NewGuid(), [new byte[] { 14 }]);
         var document = new ScriptExecutionDocument(1, 1, new byte[] { 9 }, scenes);
+        var sender = new ScriptExecutionSceneJournal();
+        var receiver = new ScriptExecutionSceneJournal();
         var frame = new ScriptExecutionRenderedFrame(identity, 1, 1, 1, new byte[] { 1, 2, 3, 255 });
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
         await worker.WriteAsync(new byte[] { 5 });
@@ -34,6 +36,7 @@ public sealed class ScriptExecutionFrameTests
             editor,
             identity,
             document,
+            sender,
             CancellationToken.None
         );
         Assert.Equal(new byte[] { 5 }, metadata.ToArray());
@@ -49,9 +52,17 @@ public sealed class ScriptExecutionFrameTests
         Assert.Equal(ScriptExecutionWorldCommand.RenderDocument, command);
         Assert.Equal((1, 1), size);
         Assert.Equal(document.description.ToArray(), input.ToArray());
-        ScriptExecutionSceneSet? captured = await ScriptExecutionSceneSet.ReceiveAsync(worker, null, CancellationToken.None);
+        ScriptExecutionSceneSet? captured = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
         Assert.Equal(scenes.activeSceneID, captured!.activeSceneID);
         Assert.Equal(scenes.scenes[0].ToArray(), Assert.Single(captured.scenes).ToArray());
+
+        response.Position = 0;
+        long next = request.Position;
+        await m_frames.RenderDocumentAsync(editor, identity, document, sender, CancellationToken.None);
+        request.Position = next;
+        _ = await m_frames.ReceiveAsync(worker, CancellationToken.None);
+        ScriptExecutionSceneSet? repeated = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
+        Assert.True(captured.scenes[0].Equals(Assert.Single(repeated!.scenes)));
     }
 
     [Fact]

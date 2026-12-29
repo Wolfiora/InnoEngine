@@ -264,7 +264,8 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
 
     private void ConfirmFrame()
     {
-        if (m_documentFailures == 0) return;
+        // A small asset thumbnail can finish while the failed viewport is still preparing its scene.
+        if (m_documentFailures == 0 || m_documents.Values.Any(static document => document.view is null)) return;
         m_engine.logs.CreateLogger<EditorPreviewModule>().Write(
             LogLevel.Info,
             "Document rendering recovered: {0}",

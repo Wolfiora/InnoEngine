@@ -182,6 +182,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             EditorExecutionRendering? rendering = null;
             RuntimeSession? editing = null;
             RuntimeScenePreparation? documentPreparation = null;
+            var documentJournal = new ScriptExecutionSceneJournal();
             Guid documentID = Guid.NewGuid();
             ScriptExecutionViewports requestedViewports = sceneSet.viewports;
             (int width, int height)? captureSize = null;
@@ -335,7 +336,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 ReadOnlyMemory<byte> description,
                 (int width, int height) size
             ) {
-                ScriptExecutionSceneSet snapshot = ScriptExecutionSceneSet.ReceiveAsync(channel, null, cancellationToken)
+                ScriptExecutionSceneSet snapshot = ScriptExecutionSceneSet.ReceiveAsync(channel, documentJournal, cancellationToken)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult() ?? throw new EndOfStreamException("Missing document scene set.");
