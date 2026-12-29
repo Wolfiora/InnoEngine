@@ -267,7 +267,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
             _ => throw new ArgumentOutOfRangeException(nameof(kind), "Only component and system declarations are extensible.")
         };
         AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
-        IEnumerable<SceneTypeSnapshot> remote = (authoring?.manifest?.types ?? [])
+        IEnumerable<SceneTypeSnapshot> remote = (authoringManifest?.types ?? [])
             .Where(item => item.kind == role)
             .Select(item => new SceneTypeSnapshot(item.id, item.name, kind));
         return Array.AsReadOnly(
@@ -335,6 +335,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     protected override void OnStop(EditorContext context)
     {
         m_active = false;
+        m_declarations = null;
         RetireConditions();
         foreach (WorldRegistration registration in m_worlds.Values)
         {

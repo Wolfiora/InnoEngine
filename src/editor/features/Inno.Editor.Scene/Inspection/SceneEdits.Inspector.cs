@@ -25,7 +25,7 @@ public sealed partial class SceneEdits
     [ScriptingApiIgnore]
     public PropertyEditor? OpenPropertyEditor(SceneObjectSnapshot target)
     {
-        if (authoring?.manifest is not { } manifest
+        if (m_queries.authoringManifest is not { } manifest
             || !manifest.types.Any(type => type.id == target.typeID && type.hasPropertyEditor)
             || m_queries.FindHierarchyTarget(target.reference) is not { isMissing: false } current
             || current.typeID != target.typeID
@@ -229,7 +229,7 @@ public sealed partial class SceneEdits
         private void EnsureCurrent(ElementEditorMode? expectedMode = null)
         {
             ObjectDisposedException.ThrowIf(m_disposed, this);
-            if (m_owner.authoring?.manifest?.revision != m_generation
+            if (m_owner.authoring?.revision != m_generation
                 || expectedMode.HasValue && expectedMode != CurrentMode()
                 || m_owner.m_queries.FindHierarchyTarget(m_target.reference)?.typeID != m_target.typeID
             ) {

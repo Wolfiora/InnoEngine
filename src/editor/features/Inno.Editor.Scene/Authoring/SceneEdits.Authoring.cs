@@ -29,7 +29,7 @@ public sealed partial class SceneEdits
     /// Whether a detached inspector can present this type.
     /// </returns>
     public bool HasElementEditor(Guid typeID)
-        => authoring?.manifest?.types.Any(item => item.id == typeID && item.editorSections is { Length: 0 }) == true;
+        => m_queries.authoringManifest?.types.Any(item => item.id == typeID && item.editorSections is { Length: 0 }) == true;
 
     /// <summary>
     /// Finds assets referenced by the selected script element or the inspected components of an object.
@@ -88,12 +88,12 @@ public sealed partial class SceneEdits
     /// </returns>
     public Guid GetElementRevision(EditorObjectReference target)
     {
-        if (authoring?.manifest is not { } manifest || m_queries.CaptureAuthoringTarget(target) is not { } current)
+        if (authoring?.revision is not { } generation || m_queries.CaptureAuthoringTarget(target) is not { } current)
         {
             throw new InvalidOperationException("The scene element is no longer available.");
         }
         Span<byte> revision = stackalloc byte[16];
-        BinaryPrimitives.WriteInt64LittleEndian(revision, manifest.revision);
+        BinaryPrimitives.WriteInt64LittleEndian(revision, generation);
         BinaryPrimitives.WriteInt64LittleEndian(revision[8..], current.revision);
         return new Guid(revision);
     }
@@ -269,7 +269,7 @@ public sealed partial class SceneEdits
         CancellationToken cancellationToken
     ) {
         if (!ReferenceEquals(authoring, command.session)
-            || command.session.manifest?.revision != command.query.generation
+            || command.session.revision != command.query.generation
             || m_queries.CaptureAuthoringTarget(command.target) is not { } snapshot
             || snapshot.document != command.query.document
         ) {

@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scripting;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -198,8 +197,8 @@ internal sealed partial class PlaySceneProjection
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {
                     AuthoringType? declaration = null;
-                    if (interactions?.TryGetModule(out IEditorAuthoring? scripts) == true
-                        && scripts?.authoring.manifest is { inspectors.Count: > 0 } manifest
+                    if (interactions?.TryGetModule(out SceneQueries? queries) == true
+                        && queries?.authoringManifest is { inspectors.Count: > 0 } manifest
                         && m_index.TryFind(pending.reference, out SceneObjectSnapshot? owner)
                     ) {
                         declaration = manifest.types.FirstOrDefault(type => type.id == owner.typeID);
