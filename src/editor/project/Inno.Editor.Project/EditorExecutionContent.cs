@@ -9,6 +9,7 @@ using Inno.Core.Execution;
 using Inno.Core.IO;
 using Inno.Core.Serialization;
 using Inno.Core.Settings;
+using Inno.Extensibility.Reload;
 using Inno.Plugins.Authoring;
 using Inno.Runtime;
 
@@ -20,6 +21,7 @@ internal sealed class EditorExecutionContent(
     ProjectSettingsStore settings,
     PluginEnvironment plugins,
     SerializationRegistry serialization,
+    GenerationCoordinator generations,
     IGameContentCompiler? targetCompiler
 ) : IDisposable
 {
@@ -108,6 +110,9 @@ internal sealed class EditorExecutionContent(
 
             try
             {
+                // Target compilation still reads the asset loader after the export's own lease ends.
+                // Release publication before handing the detached pack to the worker.
+                using IDisposable staging = generations.AcquireRead("stage execution content");
                 Task<string> export;
                 if (committedOnly)
                 {

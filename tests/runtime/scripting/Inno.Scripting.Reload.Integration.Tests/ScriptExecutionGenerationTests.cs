@@ -112,7 +112,7 @@ public sealed class ScriptExecutionGenerationTests
         try
         {
             using EngineHost host = ScriptExecutionTestHost.CreateHost();
-            var compiler = new PlayTargetCompiler();
+            var compiler = new PlayTargetCompiler(host.generations);
             using EditorProject authoring = EditorProject.Open(
                 project,
                 host,
@@ -125,8 +125,9 @@ public sealed class ScriptExecutionGenerationTests
                 ) => compiler,
                 CancellationToken.None
             );
-            string first = ReadOnAssetOwnerThread(authoring);
-            string second = ReadOnAssetOwnerThread(authoring);
+            string first = ReadOnAssetOwnerThread(authoring, committedOnly: true);
+            Assert.True(host.generations.TryEnsureReady("publish after preview staging"));
+            string second = ReadOnAssetOwnerThread(authoring, committedOnly: false);
             Assert.Equal(first, second);
             Assert.Equal(1, compiler.compilations);
         }
@@ -135,8 +136,15 @@ public sealed class ScriptExecutionGenerationTests
             Directory.Delete(project, recursive: true);
         }
 
-        static string ReadOnAssetOwnerThread(EditorProject project)
-            => project.UseRuntimeContentPackAsync(ReadPackAsync).GetAwaiter().GetResult();
+        static string ReadOnAssetOwnerThread(
+            EditorProject project,
+            bool committedOnly
+        ) {
+            Task<string> read = committedOnly
+                ? project.UseCommittedRuntimeContentPackAsync(ReadPackAsync)
+                : project.UseRuntimeContentPackAsync(ReadPackAsync);
+            return read.GetAwaiter().GetResult();
+        }
 
         static Task<string> ReadPackAsync(
             string path,
@@ -1131,7 +1139,7 @@ public sealed class ScriptExecutionGenerationTests
         );
     }
 
-    private sealed class PlayTargetCompiler : IGameContentCompiler
+    private sealed class PlayTargetCompiler(GenerationCoordinator generations) : IGameContentCompiler
     {
         internal const string ARTIFACT = "TargetArtifacts/Shaders/test.shader";
 
@@ -1142,6 +1150,7 @@ public sealed class ScriptExecutionGenerationTests
             CancellationToken cancellationToken
         ) {
             compilations++;
+            Assert.False(generations.TryEnsureReady("publish while staging target artifacts"));
             string artifact = Path.Combine(context.outputDirectory, ARTIFACT);
             Directory.CreateDirectory(Path.GetDirectoryName(artifact)!);
             await File.WriteAllTextAsync(artifact, "compiled", cancellationToken);

@@ -143,6 +143,7 @@ public sealed class EditorProject : IScriptExecutionProject, IDisposable
                     settings,
                     plugins,
                     engineHost.serialization,
+                    engineHost.generations,
                     createPlayContentCompiler?.Invoke(assets, engineHost)
                 )
             );
