@@ -343,6 +343,13 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
         m_worlds.Clear();
     }
 
+    internal bool HasAuthoringScenes()
+    {
+        using IDisposable operation = EnterQuery(0, 1);
+        // Menu availability only needs membership. Capturing a scene also checks its serialized content.
+        return m_workspace.authoringSession.scenes.loadedScenes.Count != 0;
+    }
+
     internal SceneObjectSnapshot? FindActiveAuthoringScene()
         => m_workspace.canPersist && m_workspace.activeScene is { } active
            ? FindHierarchyTarget(EditorObjectReference.Capture(active))

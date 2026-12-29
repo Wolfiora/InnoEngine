@@ -565,6 +565,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     private sealed class Row : ListBoxItem
     {
         private readonly Grid m_header;
+        private readonly Grid m_label;
         private readonly TextBlock m_glyph;
         private readonly InlineEditableCaption m_caption;
         private readonly ToggleButton m_toggle;
@@ -574,8 +575,8 @@ internal sealed partial class AvaloniaHierarchy : ListBox
 
         internal Row(AvaloniaHierarchy tree)
         {
-            Grid label = EditorIcon.Label(EditorIcon.Resolve(IconIDs.OBJECT), string.Empty, out m_glyph, out TextBlock caption);
-            m_caption = InlineEditableCaption.ReplaceLabel(label, caption);
+            m_label = EditorIcon.Label(EditorIcon.Resolve(IconIDs.OBJECT), string.Empty, out m_glyph, out TextBlock caption);
+            m_caption = InlineEditableCaption.ReplaceLabel(m_label, caption);
             tree.m_itemActions.BindRename(m_caption, () => IsSelected ? tree.ItemActions(DataContext as Node) : default);
             m_toggle = new ToggleButton { Classes = { "editor-disclosure" }, Focusable = false };
             m_toggle.Click += (
@@ -592,10 +593,9 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             m_guide = new EditorTreeGuide { IsHitTestVisible = false };
             m_header = new Grid();
             m_header.Children.Add(m_guide);
-            m_header.Children.Add(m_toggle);
-            m_header.Children.Add(label);
+            m_header.Children.Add(m_label);
             m_toggle.HorizontalAlignment = HorizontalAlignment.Left;
-            label.VerticalAlignment = VerticalAlignment.Center;
+            m_label.VerticalAlignment = VerticalAlignment.Center;
             // Recycling clears the local item value. Keep the visual tree with its container across bindings.
             SetValue(ContentProperty, m_header, BindingPriority.Template);
         }
@@ -619,17 +619,25 @@ internal sealed partial class AvaloniaHierarchy : ListBox
                 EditorIcon.SetGlyph(m_glyph, icons?.GetTypeIcon(item.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT));
                 m_icon = icon;
             }
-            m_toggle.IsVisible = node.hasChildren;
-            m_toggle.IsChecked = node.expanded;
+            // Recycled containers rejoin the logical tree. Only branches need a styled disclosure.
+            if (node.hasChildren)
+            {
+                m_toggle.IsChecked = node.expanded;
+                if (m_toggle.Parent is null) m_header.Children.Add(m_toggle);
+            }
+            else if (m_toggle.Parent is not null)
+            {
+                m_header.Children.Remove(m_toggle);
+            }
+            m_guide.InvalidateVisual();
             double unit = this.TryFindResource("TreeViewItemIndent", ActualThemeVariant, out object? resource)
                           && resource is double indent ? indent : 16;
             if (m_indent == (node.level, unit)) return;
             m_indent = (node.level, unit);
             m_toggle.Width = unit;
             m_toggle.Margin = new Thickness(node.level * unit, 0, 0, 0);
-            m_header.Children[2].Margin = new Thickness((node.level + 1) * unit + 4, 0, 0, 0);
+            m_label.Margin = new Thickness((node.level + 1) * unit + 4, 0, 0, 0);
             m_guide.indent = unit;
-            m_guide.InvalidateVisual();
         }
     }
 }

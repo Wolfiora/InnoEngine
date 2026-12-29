@@ -30,7 +30,7 @@ internal sealed class SaveCommand(
     /// </returns>
     protected override EditorActionAvailability Query(EditorActionContext context)
         => edits.canPersistDocuments
-           && (queries.GetAuthoringScenes(count: 1).Count != 0 || documents.documents.Any(static document => document.isDirty))
+           && (queries.HasAuthoringScenes() || documents.documents.Any(static document => document.isDirty))
            ? EditorActionAvailability.available
            : EditorActionAvailability.Unavailable("No open scene or unsaved document can be saved in this Editor session.");
 

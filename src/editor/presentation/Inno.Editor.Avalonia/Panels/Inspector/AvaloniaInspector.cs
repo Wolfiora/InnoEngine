@@ -303,6 +303,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             m_collapsedInspectorSections.Clear();
             m_collapsedPropertyGroups.Clear();
+            Offset = default;
         }
 
         m_inspectorSelection = current;
@@ -324,7 +325,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         else
         {
-            AddSingleInspector(selection[0], presentation.AsSpan(1));
+            AddSingleInspector(selection[0], presentation.AsSpan(1), focus?.target);
         }
 
         if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
@@ -365,7 +366,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     private void AddSingleInspector(
         SceneObjectSnapshot target,
-        ReadOnlySpan<SceneObjectSnapshot> members
+        ReadOnlySpan<SceneObjectSnapshot> members,
+        EditorObjectReference? focusedTarget
     ) {
         m_inspectorHeader.Content = CreateInspectorHeader(target);
         if (CreateSceneInspector(target, isTransform: false) is { } custom)
@@ -382,12 +384,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (target.kind == SceneObjectKind.Object)
         {
-            AddInspectorSections(members);
+            AddInspectorSections(members, focusedTarget);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
         {
-            AddInspectorSections(members);
+            AddInspectorSections(members, focusedTarget);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.System));
         }
     }
@@ -531,9 +533,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         return header;
     }
 
-    private void AddInspectorSections(ReadOnlySpan<SceneObjectSnapshot> sections)
-    {
-        bool first = true;
+    private void AddInspectorSections(
+        ReadOnlySpan<SceneObjectSnapshot> sections,
+        EditorObjectReference? focusedTarget
+    ) {
         foreach (SceneObjectSnapshot item in sections)
         {
             var rows = new StackPanel { Classes = { "inspector-fields" } };
@@ -542,10 +545,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
                 continue;
             }
-            if (first)
+            // Only focus restoration needs fields before the new selection has been arranged.
+            if (item.reference == focusedTarget)
             {
                 PopulateSection(rows, item);
-                first = false;
             }
             else
             {
