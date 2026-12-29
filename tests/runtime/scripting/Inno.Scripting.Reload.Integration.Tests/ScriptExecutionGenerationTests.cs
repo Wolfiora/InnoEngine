@@ -647,10 +647,10 @@ public sealed class ScriptExecutionGenerationTests
             using EngineHost source = ScriptExecutionTestHost.CreateHost();
             using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
             using var world = new ScriptExecutionSession(authoring, supervisor);
-            ScriptExecutionPublicationResult empty = world.AdvancePublication();
-            Assert.Equal(ScriptExecutionPublication.Failed, empty.state);
-            Assert.Equal(ScriptExecutionFailure.NoActiveGeneration, empty.reason);
-            Assert.Null(empty.identity);
+            ScriptExecutionPublicationResult beforePreparation = world.AdvancePublication();
+            Assert.Equal(ScriptExecutionPublication.Failed, beforePreparation.state);
+            Assert.Equal(ScriptExecutionFailure.NoActiveGeneration, beforePreparation.reason);
+            Assert.Null(beforePreparation.identity);
             string attempts = Path.Combine(project, "interrupted-edit.txt");
             ScriptCompilationResult initial = Compile(1);
             ScriptExecutionSceneSet sceneSet = CreateCompiledScene(initial, source, out Guid probe);
