@@ -6,7 +6,9 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Xunit;
 using Inno.Adapter.Modules.DotNet;
+using Inno.Assets;
 using Inno.Core.Identity;
+using Inno.Core.Serialization;
 using Inno.Extensibility.Modules;
 using Inno.Extensibility.Types;
 using Inno.References;
@@ -24,6 +26,9 @@ public sealed class PluginSceneReloadTests : IDisposable
     private readonly TypeCatalog m_types;
     private readonly SceneWorld m_world;
     private readonly SceneReloadService m_reload;
+    private readonly SerializationRegistry m_serialization;
+    private readonly IAssetReferenceResolver m_assets;
+    private readonly SerializationContext m_serializationContext;
     private readonly IDisposable m_sceneScope;
     private readonly string m_artifactRoot;
     private AssemblyModuleHandle? m_activeModule;
@@ -36,6 +41,9 @@ public sealed class PluginSceneReloadTests : IDisposable
         m_types = fixture.types;
         m_world = fixture.world;
         m_reload = new SceneReloadService(fixture.world, fixture.serialization, fixture.assets);
+        m_serialization = fixture.serialization;
+        m_assets = fixture.assets;
+        m_serializationContext = fixture.serializationContext;
         m_sceneScope = fixture.world.EnterScope();
     }
 
@@ -52,6 +60,37 @@ public sealed class PluginSceneReloadTests : IDisposable
         {
             Directory.Delete(m_artifactRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public void DuplicatingASubtreeKeepsItsMissingComponentUnderANewIdentity()
+    {
+        m_activeModule = m_modules.Load(CreateRequest());
+        GameScene scene = m_world.LoadNewScene("Plugin Duplicate");
+        GameObject owner = scene.CreateObject("Plugin Owner");
+        (Guid componentPersistentID, string typeName) = AttachPluginComponent(owner);
+        RemovePlugin();
+        m_modules.generations.Wait();
+        m_activeModule = null;
+
+        GameObject duplicate = new SceneSubtreeSerialization().Duplicate(owner, m_serialization, m_assets);
+
+        Assert.NotSame(owner, duplicate);
+        Assert.NotEqual(owner.identity.persistentID, duplicate.identity.persistentID);
+        MissingGameBehavior missing = Assert.IsType<MissingGameBehavior>(
+            duplicate.GetComponents().Single(component => component is not Transform)
+        );
+        Assert.NotEqual(componentPersistentID, missing.identity.persistentID);
+        Assert.Equal(typeName, missing.missingTypeName);
+        Assert.Equal(
+            componentPersistentID,
+            owner.GetComponents().Single(component => component is not Transform).identity.persistentID
+        );
+
+        byte[] saved = m_serialization.Serialize(scene, m_serializationContext);
+        m_world.UnloadAllScenes();
+        GameScene reopened = m_serialization.Deserialize<GameScene>(saved, m_serializationContext);
+        Assert.Equal(2, reopened.GetObjects().Count());
     }
 
     [Fact]
