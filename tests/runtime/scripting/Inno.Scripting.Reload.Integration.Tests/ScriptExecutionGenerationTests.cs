@@ -141,8 +141,8 @@ public sealed class ScriptExecutionGenerationTests
             bool committedOnly
         ) {
             Task<string> read = committedOnly
-                ? project.UseCommittedRuntimeContentPackAsync(ReadPackAsync)
-                : project.UseRuntimeContentPackAsync(ReadPackAsync);
+                                ? project.UseCommittedRuntimeContentPackAsync(ReadPackAsync)
+                                : project.UseRuntimeContentPackAsync(ReadPackAsync);
             return read.GetAwaiter().GetResult();
         }
 
