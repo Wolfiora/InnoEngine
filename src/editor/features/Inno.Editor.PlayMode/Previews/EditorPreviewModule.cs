@@ -888,6 +888,10 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         preview.presentationSuspension?.Dispose();
         preview.presentationSuspension = null;
         m_previews.Remove(preview.id);
+        if (m_previews.Count == 0 && m_documents.Count == 0)
+        {
+            _ = RetireDocuments(wait: false);
+        }
     }
 
     private void RetireCapture(Preview preview)

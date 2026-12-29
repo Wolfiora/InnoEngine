@@ -1157,6 +1157,9 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return false;
         }
+        // Withdraw the published world immediately. Its deployment stays pinned until process exit.
+        m_active = null;
+        ResetHierarchy();
         m_sessionExit ??= m_supervisor.RetireSessionAsync(m_sessionID).AsTask();
         if (!wait && !m_sessionExit.IsCompleted)
         {
@@ -1176,9 +1179,6 @@ public sealed class ScriptExecutionSession : IDisposable
         m_deployment?.Dispose();
         m_deployment = null;
         m_committed = null;
-        ClearPreview();
-        m_active = null;
-        ResetHierarchy();
         m_disposed = true;
         return true;
     }
