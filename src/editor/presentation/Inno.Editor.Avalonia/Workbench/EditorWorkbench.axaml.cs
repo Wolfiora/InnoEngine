@@ -57,6 +57,7 @@ internal sealed partial class EditorWorkbench : UserControl
     private Point m_titlePressPosition;
     private ulong m_selectionVersion;
     private bool m_refreshPending = true;
+    private bool m_projectionPending;
     private ulong? m_playHierarchyVersion;
     private PendingActionFeedback? m_pendingActionFeedback;
     private PendingActionSelection? m_pendingActionSelection;
@@ -283,8 +284,10 @@ internal sealed partial class EditorWorkbench : UserControl
             ulong? hierarchy = sceneQueries!.playHierarchyVersion;
             if (hierarchy != m_playHierarchyVersion)
             {
+                // Entering or leaving Play replaces the presented documents; later publications only revise them.
+                m_refreshPending |= !hierarchy.HasValue || !m_playHierarchyVersion.HasValue;
+                m_projectionPending = true;
                 m_playHierarchyVersion = hierarchy;
-                m_refreshPending = true;
             }
         }
         AdvanceWorkspaceToolbar();
@@ -302,7 +305,13 @@ internal sealed partial class EditorWorkbench : UserControl
         if (m_hierarchy.IsEnabled && m_refreshPending)
         {
             m_refreshPending = false;
+            m_projectionPending = false;
             RefreshHierarchy();
+        }
+        else if (m_hierarchy.IsEnabled && m_projectionPending)
+        {
+            m_projectionPending = false;
+            RefreshHierarchy(projectionOnly: true);
         }
         else if (m_hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
         {
@@ -444,6 +453,11 @@ internal sealed partial class EditorWorkbench : UserControl
                 // Play publishes hierarchy and property revisions separately. A local gesture refreshes on completion.
                 RefreshHistoryButtons();
             }
+            else if (m_inspector.hasPlayProjection && m_hierarchy.playState == EditorPlayModeState.Playing)
+            {
+                // The Worker publishes the outcome, so only a changed presentation rebuilds the Inspector.
+                m_projectionPending = true;
+            }
             else if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
             {
                 m_refreshPending = true;
@@ -452,17 +466,25 @@ internal sealed partial class EditorWorkbench : UserControl
         }
     }
 
-    private void RefreshHierarchy()
+    private void RefreshHierarchy(bool projectionOnly = false)
     {
         m_hierarchy.Refresh();
-        SyncSelection(refreshLockedInspector: true);
+        SyncSelection(refreshLockedInspector: true, projectionOnly);
     }
 
-    private void SyncSelection(bool refreshLockedInspector = false)
-    {
+    private void SyncSelection(
+        bool refreshLockedInspector = false,
+        bool projectionOnly = false
+    ) {
+        projectionOnly &= m_selectionVersion == m_interactions.selection.version;
         m_selectionVersion = m_interactions.selection.version;
         m_menuNeedsRefresh = true;
-        m_inspector.RefreshSelection(m_hierarchy.SyncSelection(), m_hierarchy.FindSceneSelection, refreshLockedInspector);
+        m_inspector.RefreshSelection(
+            m_hierarchy.SyncSelection(),
+            m_hierarchy.FindSceneSelection,
+            refreshLockedInspector,
+            projectionOnly
+        );
         RefreshHistoryButtons();
     }
 

@@ -82,6 +82,8 @@ public sealed class WindowsX64NativeToolchainProvider : INativeToolchainProvider
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0")
         );
+        // The telemetry step only reports usage; skipping it leaves the captured variables unchanged.
+        query.Environment["VSCMD_SKIP_SENDTELEMETRY"] = "1";
         string output = await m_toolchainEnvironment.CaptureOutputAsync(query, cancellationToken).ConfigureAwait(false);
         var selected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))

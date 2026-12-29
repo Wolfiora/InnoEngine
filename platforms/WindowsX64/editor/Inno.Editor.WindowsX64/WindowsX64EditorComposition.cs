@@ -186,7 +186,10 @@ public sealed class WindowsX64EditorComposition
             nativeDependencies: command.nativeDependencies
         );
         var presentationCompiler = new AvaloniaScriptPresentationCompiler(buildContext.dotnetHost);
-        var tools = new ToolRunner(buildContext.host.services.workspaces);
+        var tools = new ToolRunner(buildContext.host.services.workspaces)
+        {
+            artifactCacheDirectory = Path.Combine(project, "Library", "Artifacts", "BgfxTools")
+        };
         var launch = new EditorLaunchOptions
         {
             defaultBuildTarget = WindowsX64BuildModule.target.id,

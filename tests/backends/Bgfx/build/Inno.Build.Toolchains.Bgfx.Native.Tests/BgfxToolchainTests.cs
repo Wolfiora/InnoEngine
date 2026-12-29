@@ -162,11 +162,23 @@ public sealed class BgfxToolchainTests : IDisposable
         string sourcePath = Path.Combine(m_root, "checker.tga");
         File.WriteAllBytes(sourcePath, CreateTga());
 
-        using FileStream source = File.OpenRead(sourcePath);
-        byte[] artifact = await new BgfxTextureTargetCompiler().CompileKtxAsync(source, TextureColorSpace.Srgb);
+        string cache = Path.Combine(m_root, "Textures");
+
+        async Task<byte[]> CompileAsync(TextureColorSpace colorSpace)
+        {
+            using FileStream source = File.OpenRead(sourcePath);
+            return await new BgfxTextureTargetCompiler(new ToolRunner { artifactCacheDirectory = cache })
+                .CompileKtxAsync(source, colorSpace);
+        }
+
+        byte[] artifact = await CompileAsync(TextureColorSpace.Srgb);
 
         Assert.True(artifact.Length > KTX_IDENTIFIER.Length);
         Assert.Equal(KTX_IDENTIFIER, artifact[..KTX_IDENTIFIER.Length]);
+        Assert.Equal(artifact, await CompileAsync(TextureColorSpace.Srgb));
+        _ = Assert.Single(Directory.GetFiles(cache));
+        _ = await CompileAsync(TextureColorSpace.Linear);
+        Assert.Equal(2, Directory.GetFiles(cache).Length);
     }
 
     /// <summary>
@@ -233,6 +245,53 @@ public sealed class BgfxToolchainTests : IDisposable
             Assert.Contains("layout(location = 2) out vec4 inno_fragment_color_2", glsl);
             Assert.DoesNotContain("gl_FragData", glsl);
         }
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    [SupportedOSPlatform("macos")]
+    public async Task ShaderStageCacheReusesVerifiedBinariesAcrossToolchains()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+        var builder = new ShaderIrBuilder();
+        ShaderSourceType colorType = ShaderSourceType.Atomic("float4");
+        var stage = new ShaderIrStage(
+            ShaderStage.Fragment,
+            builder.Build(new Dictionary<string, ShaderIrValue> { ["color"] = builder.Input("tint", colorType) }),
+            [new ShaderIrStageInput("tint", colorType, ShaderIrInputKind.Uniform)],
+            [new ShaderIrStageOutput("color", ShaderIrOutputKind.Color)]
+        );
+        BgfxShaderTargetProfile platform = OperatingSystem.IsWindows() ? m_profiles.windows : m_profiles.mac;
+        string cache = Path.Combine(m_root, "ShaderStages");
+
+        async Task<byte[]> CompileAsync()
+        {
+            var compiler = new ShaderCompiler(
+                new BgfxShadercToolchain(platform, new ToolRunner { artifactCacheDirectory = cache })
+            );
+            ShaderStageToolResult result = await compiler.CompileAsync(
+                stage,
+                compiler.CreateTarget(ShaderProfileFixture.CreateCapabilities(GraphicsApi.openGL, GraphicsCapability.None))
+            );
+            Assert.True(result.succeeded);
+            return result.bytes.ToArray();
+        }
+
+        byte[] compiled = await CompileAsync();
+        string entry = Assert.Single(Directory.GetFiles(cache));
+        DateTime published = File.GetLastWriteTimeUtc(entry);
+
+        Assert.Equal(compiled, await CompileAsync());
+        Assert.Equal(entry, Assert.Single(Directory.GetFiles(cache)));
+        Assert.True(File.GetLastWriteTimeUtc(entry) >= published);
+
+        byte[] retained = File.ReadAllBytes(entry);
+        File.WriteAllBytes(entry, retained[..^1]);
+        Assert.Equal(compiled, await CompileAsync());
+        Assert.Equal(retained, File.ReadAllBytes(Assert.Single(Directory.GetFiles(cache))));
     }
 
     public void Dispose()

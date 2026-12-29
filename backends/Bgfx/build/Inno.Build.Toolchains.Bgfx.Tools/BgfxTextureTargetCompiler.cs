@@ -15,6 +15,7 @@ namespace Inno.Build.Toolchains.Bgfx.Tools;
 public sealed class BgfxTextureTargetCompiler : ITextureTargetCompiler
 {
     private readonly ToolRunner m_tools;
+    private readonly BgfxToolArtifactCache? m_cache;
 
     /// <summary>
     /// Creates a texture compiler using frozen host tools or the application's explicit native deployment.
@@ -25,6 +26,7 @@ public sealed class BgfxTextureTargetCompiler : ITextureTargetCompiler
     public BgfxTextureTargetCompiler(ToolRunner? tools = null)
     {
         m_tools = tools ?? new ToolRunner();
+        m_cache = m_tools.artifactCacheDirectory is { } directory ? new BgfxToolArtifactCache(directory) : null;
     }
 
     /// <summary>
@@ -53,6 +55,22 @@ public sealed class BgfxTextureTargetCompiler : ITextureTargetCompiler
             throw new ArgumentException("Texture compilation requires readable encoded input.", nameof(source));
         }
         cancellationToken.ThrowIfCancellationRequested();
+        List<string> options = ["-t", "RGBA8", "--mips", "--validate"];
+        if (colorSpace == TextureColorSpace.Linear)
+        {
+            options.Add("--linear");
+        }
+        using var encoded = new MemoryStream();
+        await source.CopyToAsync(encoded, cancellationToken).ConfigureAwait(false);
+        string? cacheKey = m_cache?.CreateTextureKey(
+            m_tools.ResolveToolPath(BgfxTool.Texturec),
+            encoded.GetBuffer().AsSpan(0, checked((int)encoded.Length)),
+            options
+        );
+        if (cacheKey is not null && m_cache!.TryRead(cacheKey, out byte[] cached))
+        {
+            return cached;
+        }
         string temporaryDirectory = Path.Combine(
             Path.GetTempPath(),
             "InnoEngine",
@@ -71,24 +89,11 @@ public sealed class BgfxTextureTargetCompiler : ITextureTargetCompiler
                 128 * 1024,
                 FileOptions.Asynchronous | FileOptions.SequentialScan
             )) {
-                await source.CopyToAsync(inputFile, cancellationToken).ConfigureAwait(false);
+                await inputFile.WriteAsync(encoded.GetBuffer().AsMemory(0, checked((int)encoded.Length)), cancellationToken)
+                    .ConfigureAwait(false);
             }
             string outputPath = Path.Combine(temporaryDirectory, "texture.ktx");
-            List<string> arguments =
-            [
-                "-f",
-                Path.GetFullPath(sourcePath),
-                "-o",
-                outputPath,
-                "-t",
-                "RGBA8",
-                "--mips",
-                "--validate"
-            ];
-            if (colorSpace == TextureColorSpace.Linear)
-            {
-                arguments.Add("--linear");
-            }
+            List<string> arguments = ["-f", Path.GetFullPath(sourcePath), "-o", outputPath, .. options];
 
             ToolRunResult result = await m_tools.RunAsync(
                 BgfxTool.Texturec,
@@ -112,6 +117,12 @@ public sealed class BgfxTextureTargetCompiler : ITextureTargetCompiler
             if (artifact.Length == 0)
             {
                 throw new InvalidOperationException("texturec produced an empty artifact.");
+            }
+            // Only a silent success is reusable: a cached entry replays no compiler output.
+            if (cacheKey is not null && string.IsNullOrWhiteSpace(result.standardOutput)
+                && string.IsNullOrWhiteSpace(result.standardError)
+            ) {
+                m_cache!.Write(cacheKey, artifact);
             }
             return artifact;
         }
