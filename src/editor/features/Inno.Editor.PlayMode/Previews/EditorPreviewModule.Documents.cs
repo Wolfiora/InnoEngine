@@ -106,7 +106,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             }
             bool current = document.Matches(execution, size, description.Span, null);
             document.Poll(id, renderer, current);
-            if (current && document.view is not null) ConfirmFrame();
+            if (current && document.view is not null && m_documentFailures != 0 && !hasViewports) ConfirmFrame();
             if (!current && document.pending is null)
             {
                 document.Submit(execution, size, description.ToArray(), null);
@@ -264,8 +264,12 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
 
     private void ConfirmFrame()
     {
-        // A small asset thumbnail can finish while the failed viewport is still preparing its scene.
-        if (m_documentFailures == 0 || m_documents.Values.Any(static document => document.view is null)) return;
+        if (m_documentFailures == 0) return;
+        // A pending scene transfer still needs its retry budget. Unrelated asset previews may fail independently.
+        bool preparing = m_documents.Values.Any(
+            static document => document.isViewport && document.view is null && document.error is null
+        );
+        if (preparing) return;
         m_engine.logs.CreateLogger<EditorPreviewModule>().Write(
             LogLevel.Info,
             "Document rendering recovered: {0}",
