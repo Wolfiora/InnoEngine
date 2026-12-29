@@ -169,6 +169,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     {
         m_engine = context.services.Get<EngineHost>();
         m_editing = context.services.Get<RuntimeSession>();
+        m_workspace = context.modules.Get<IEditorSceneWorkspace>();
         m_assets = context.services.Get<AssetPipeline>();
         m_options = context.services.Get<EditorPreviewOptions>();
         m_reloads = context.services.Get<EditorReloadCoordinator>();
@@ -195,11 +196,12 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     protected override void OnUpdate(EditorContext context)
     {
         bool playing = IsPlaying();
+        _ = DrainDocuments(false);
         if (playing || m_retiringDocuments || m_execution is not null && m_documents.Count == 0 && m_previews.Count == 0)
         {
             try
             {
-                if (!RetireDocuments(wait: false))
+                if (m_retiringDocuments ? !RetireExecution(false) : !RetireDocuments(wait: false))
                 {
                     return;
                 }
@@ -703,7 +705,7 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
                         return EditorActionResult.Pending(preview.start.completion.Task);
                     }
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!m_execution.TryPublish())
+                    if (!m_execution.AdvancePublication().IsPublished())
                     {
                         throw new InvalidOperationException("The preview generation did not publish.");
                     }
@@ -743,13 +745,9 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         try
         {
             pending.cancellationToken.ThrowIfCancellationRequested();
-            if (!m_execution!.TryPublish())
+            if (!m_execution!.AdvancePublication().IsPublished())
             {
-                if (m_execution.isPreparing)
-                {
-                    return;
-                }
-                throw new InvalidOperationException("The shared preview generation failed to start.");
+                return;
             }
             OpenWorker(preview, pending.request, pending.cancellationToken);
             pending.completion.SetResult(Publish(preview));
@@ -889,11 +887,6 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
         preview.resources.Dispose();
         preview.presentationSuspension?.Dispose();
         preview.presentationSuspension = null;
-        if (m_previews.Count == 1 && m_documents.Count == 0 && m_execution is not null)
-        {
-            m_execution.Dispose();
-            m_execution = null;
-        }
         m_previews.Remove(preview.id);
     }
 

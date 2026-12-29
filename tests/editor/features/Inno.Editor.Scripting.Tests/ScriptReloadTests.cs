@@ -294,6 +294,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
             using System.Threading.Tasks;
             using InnoEditor.Interactions;
             using InnoEditor.Scene;
+            using InnoEngine.Scene;
 
             [EditorModule("test.rename")]
             public sealed class Rename : EditorModule
@@ -305,6 +306,10 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
                 {
                     var scene = (await queries.GetScenesAsync()).Single();
                     var item = (await queries.GetObjectsAsync(scene.reference)).Single();
+                    var match = await queries.GetSelectedComponentAsync<Transform>();
+                    var fields = await queries.ReadFieldsAsync(match, ["localPosition", "localScale"]);
+                    if (match.component.parent != item.reference || !fields["localPosition"].canRead
+                        || fields["localScale"].target != match.component.reference) return;
                     await edits.RenameAsync(item.reference, "From module");
                 }
             }
@@ -314,6 +319,7 @@ public sealed class ScriptReloadTests : ScriptingPipelineFixture
         runtime.Start();
         using IDisposable scope = m_fixture.editorSession.EnterExecutionScope();
         GameObject owner = m_fixture.editorSession.scenes.LoadNewSceneAdditive().CreateObject("Before");
+        runtime.interactions.SetSelection(owner);
         IScriptCompilationTicket ticket = runtime.context.modules.Get<IEditorScriptCompilation>().RequestCompilation();
         PumpEditorUntil(m_fixture, runtime, () => ticket.isCompleted, () => ticket.status, timeoutMilliseconds: 60_000);
         Assert.True(ticket.state == ScriptCompilationTicketState.Succeeded, ticket.status);

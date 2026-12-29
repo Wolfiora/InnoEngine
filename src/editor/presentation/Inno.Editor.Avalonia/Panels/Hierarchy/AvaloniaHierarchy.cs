@@ -174,10 +174,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         }
     }
 
-    internal SceneObjectSnapshot? FindSceneSelection(EditorObjectReference reference)
-        => m_items.TryGetValue(reference, out var node) ? Current(node) : null;
-
-    internal SceneObjectSnapshot[] SyncSelection()
+    internal void SyncSelection()
     {
         EditorSelectionSnapshot selection = m_interactions.GetSelection();
         Node[] items = selection.references.Select(reference => m_items.GetValueOrDefault(reference)).OfType<Node>().ToArray();
@@ -207,7 +204,6 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         {
             m_syncingSelection = false;
         }
-        return items.Length == selection.references.Count ? items.Select(Current).ToArray() : [];
     }
 
     internal void Refresh()
@@ -278,11 +274,6 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         m_icons = icons;
         RefreshVisibleRows();
     }
-
-    private SceneObjectSnapshot Current(Node node)
-        => m_projectionVersion.HasValue && m_queries?.FindHierarchyTarget(node.snapshot.reference) is { } current
-           ? current
-           : node.snapshot;
 
     private bool ApplyHierarchyChange(SceneHierarchyChange change)
     {
@@ -533,6 +524,11 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         }
     }
 
+    private SceneObjectSnapshot Current(Node node)
+        => m_projectionVersion.HasValue && m_queries?.FindHierarchyTarget(node.snapshot.reference) is { } current
+           ? current
+           : node.snapshot;
+
     private AvaloniaItemActions.Selection ItemActions(Node? item)
     {
         if (item?.snapshot is not SceneObjectSnapshot { isEditable: true } target)
@@ -572,6 +568,8 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         private readonly InlineEditableCaption m_caption;
         private readonly ToggleButton m_toggle;
         private readonly EditorTreeGuide m_guide;
+        private (Guid type, long catalog, long assets, long registration)? m_icon;
+        private (int level, double unit)? m_indent;
 
         internal Row(AvaloniaHierarchy tree)
         {
@@ -611,11 +609,18 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             Classes.Set("scene-row", item.kind == SceneObjectKind.Scene);
             AutomationProperties.SetName(this, item.name);
             m_caption.text = item.name;
-            EditorIcon.SetGlyph(m_glyph, icons?.GetTypeIcon(item.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT));
+            var icon = (item.typeID, icons?.catalogVersion ?? -1, icons?.assetRevision ?? -1, icons?.revision ?? -1);
+            if (m_icon != icon)
+            {
+                EditorIcon.SetGlyph(m_glyph, icons?.GetTypeIcon(item.typeID, IconIDs.OBJECT) ?? EditorIcon.Resolve(IconIDs.OBJECT));
+                m_icon = icon;
+            }
             m_toggle.IsVisible = node.hasChildren;
             m_toggle.IsChecked = node.expanded;
             double unit = this.TryFindResource("TreeViewItemIndent", ActualThemeVariant, out object? resource)
                           && resource is double indent ? indent : 16;
+            if (m_indent == (node.level, unit)) return;
+            m_indent = (node.level, unit);
             m_toggle.Width = unit;
             m_toggle.Margin = new Thickness(node.level * unit, 0, 0, 0);
             m_header.Children[2].Margin = new Thickness((node.level + 1) * unit + 4, 0, 0, 0);

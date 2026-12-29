@@ -42,7 +42,7 @@ public sealed class SceneFieldEdit : IDisposable
         string argument = m_client.Encode(assignment, typeof(ScenePropertyAssignment));
         m_started = true;
         return m_client.RequestAsync<SceneEditReceipt>(
-            new SceneCall(SceneActionIDs.SET_PROPERTY, [m_field.target], argument, gesture: m_id)
+            new SceneCall(SceneActionIDs.SET_PROPERTY, [m_field.target], argument, gesture: m_id, selection: m_field.selection)
         );
     }
 

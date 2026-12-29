@@ -20,6 +20,9 @@ public sealed partial class SceneQueries
 {
     private readonly ScenePropertySerialization m_scenePropertySerialization = new();
 
+    internal bool InspectionChanged(EditorObjectReference target, ulong previous)
+        => m_workspace.playHierarchy?.InspectionChanged(target, previous) == true;
+
     /// <summary>
     /// Gets the current revision for presentation invalidation, or null when no Play world is presented.
     /// </summary>

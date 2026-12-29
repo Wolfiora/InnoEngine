@@ -84,4 +84,5 @@ public sealed class SceneField
     internal string? value { get; }
 
     internal SceneAuthoringClient? client { get; set; }
+    internal SceneSelectionMatch? selection { get; set; }
 }

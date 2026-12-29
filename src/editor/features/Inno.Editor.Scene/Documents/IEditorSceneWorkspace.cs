@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Inno.Core.Serialization;
 using Inno.Scene;
 
 namespace Inno.Editor.Scene;
@@ -60,6 +61,20 @@ public interface IEditorSceneWorkspace
     /// return <see langword="false"/> because they cannot be persisted.
     /// </returns>
     bool IsDirty(GameScene scene);
+
+    /// <summary>
+    /// Captures immutable authored values on the workspace owner thread for a detached document preview.
+    /// </summary>
+    /// <param name="scene">
+    /// A loaded authoring scene.
+    /// </param>
+    /// <param name="previous">
+    /// Optional previous capture of this scene. Unchanged values reuse its immutable nodes.
+    /// </param>
+    /// <returns>
+    /// A generation-independent snapshot. Reference equality with the prior capture permits reuse of its encoding.
+    /// </returns>
+    SerializationSnapshot CapturePreview(GameScene scene, SerializationSnapshot? previous);
 
     /// <summary>
     /// Opens a scene asset additively as the active editor scene.

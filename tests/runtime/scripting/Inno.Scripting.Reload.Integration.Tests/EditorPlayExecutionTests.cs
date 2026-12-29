@@ -201,7 +201,7 @@ public sealed class EditorPlayExecutionTests
             {
                 Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
                 candidate.Prepare(live.authoringCompilation!, new ScriptExecutionSceneSet(null, []));
-                Assert.True(SpinWait.SpinUntil(candidate.TryPublish, TimeSpan.FromSeconds(30)));
+                Assert.True(SpinWait.SpinUntil(() => candidate.AdvancePublication().IsPublished(), TimeSpan.FromSeconds(30)));
                 IDisposable previous = live.BindExecution(candidate);
                 Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
                 previous.Dispose();

@@ -860,7 +860,9 @@ internal sealed class EditorHost : ShellHost
         string bootLogPath,
         string message
     ) {
-        string line = $"[{DateTime.Now:O}] {message}{Environment.NewLine}";
+        long timestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        string line = $"[{DateTime.Now:O}] [pid={Environment.ProcessId} tick={timestamp} hz={System.Diagnostics.Stopwatch.Frequency}] "
+                      + message + Environment.NewLine;
         Console.Write(line);
         File.AppendAllText(bootLogPath, line);
     }

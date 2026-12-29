@@ -32,10 +32,10 @@ internal sealed partial class AvaloniaInspector
         {
             return;
         }
-        ILookup<Guid, SceneObjectSnapshot>[] components = selection.Select(item => m_panelQuery.Capture<SceneObjectSnapshot>(
-            "scene/components",
-            [item.reference]
-        ).ToLookup(component => component.typeID)).ToArray();
+        var members = m_inspectorPresentation.Where(item => item.kind == SceneObjectKind.Component).ToLookup(item => item.parent);
+        ILookup<Guid, SceneObjectSnapshot>[] components = selection
+            .Select(item => members[item.reference].ToLookup(component => component.typeID))
+            .ToArray();
         foreach (IGrouping<Guid, SceneObjectSnapshot> group in components[0])
         {
             if (components.Any(owner => owner[group.Key].Count() != 1))

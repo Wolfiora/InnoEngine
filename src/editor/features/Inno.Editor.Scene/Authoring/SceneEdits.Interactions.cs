@@ -14,6 +14,7 @@ public sealed partial class SceneEdits
     private ScriptAuthoringSession? m_clientSession;
     private long? m_clientRevision;
     private Task<byte[]>? m_clientReply;
+    private SceneSelectionMatch? m_pendingRead;
     private EditorEditGesture? m_clientGesture;
     private Guid m_gestureID;
     private Guid m_requestGesture;
@@ -35,6 +36,7 @@ public sealed partial class SceneEdits
             {
                 SceneCall call = JsonSerializer.Deserialize<SceneCall>(bytes) ?? throw new InvalidDataException("Empty Scene interaction.");
                 m_requestGesture = call.gesture;
+                m_pendingRead = call.id == "scene/properties" ? call.selection : null;
                 m_clientReply = DispatchAsync(call);
             }
             catch (Exception failure)
@@ -48,6 +50,11 @@ public sealed partial class SceneEdits
         try
         {
             byte[] result = reply.GetAwaiter().GetResult();
+            if (m_pendingRead is { } selection)
+            {
+                m_pendingRead = null;
+                ValidateSelection(selection);
+            }
             if (result.Length > 8_388_608)
             {
                 throw new InvalidDataException("The requested Scene page is too large. Reduce the page size.");
@@ -63,6 +70,7 @@ public sealed partial class SceneEdits
     private void RetireInteractions()
     {
         m_clientSession = null;
+        m_pendingRead = null;
         m_clientRevision = null;
         m_clientReply = null;
         ReleaseGesture();
@@ -84,8 +92,34 @@ public sealed partial class SceneEdits
         m_gestureID = Guid.Empty;
     }
 
+    private void ValidateSelection(SceneSelectionMatch selection)
+    {
+        var current = m_queries.GetSelectedComponent(selection.component.typeID);
+        SceneNode expected = selection.component;
+        if (selection.version != current.version || expected.reference != SceneTarget.Capture(current.component.reference)
+            || expected.scene != SceneTarget.Capture(current.component.scene)
+            || expected.hierarchyRevision != current.component.hierarchyRevision
+        ) {
+            throw new InvalidOperationException("The selected component changed. Read the selection again.");
+        }
+    }
+
     private Task<byte[]> DispatchAsync(SceneCall call)
     {
+        if (call.id == SceneCall.SELECTED_COMPONENT)
+        {
+            var selected = m_queries.GetSelectedComponent(Guid.Parse(call.argument!));
+            var match = new SceneSelectionMatch(CaptureNode(selected.component), selected.version);
+            return Task.FromResult(JsonSerializer.SerializeToUtf8Bytes(match));
+        }
+        if (call.selection is { } selection)
+        {
+            if (call.targets.Length != 1 || call.targets[0] != selection.component.reference)
+            {
+                throw new InvalidOperationException("Expected the sampled component target.");
+            }
+            ValidateSelection(selection);
+        }
         if (call.targets.Length > 1000) throw new ArgumentException("Too many Scene targets.");
         var targets = new EditorObjectReference[call.targets.Length];
         for (int index = 0; index < targets.Length; index++)

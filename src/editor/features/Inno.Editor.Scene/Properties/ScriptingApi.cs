@@ -7,6 +7,7 @@ using Inno.Scripting.Api;
 [assembly: ScriptingApiExport(typeof(SceneEditClient), "SceneEdits", ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneFieldEdit), "ScenePropertyEdit", ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneNode), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(SceneSelectionMatch), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneTarget), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneField), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(SceneFieldChange), ScriptingApiScope.Editor)]

@@ -9,6 +9,12 @@ namespace Inno.Editor.Interactions;
 public interface IEditorHistory
 {
     /// <summary>
+    /// Gets the owner-local invalidation stamp for applied changes, including merged edits,
+    /// successful Undo, Redo and transaction rollback. Compare for equality within this history only.
+    /// </summary>
+    ulong revision { get; }
+
+    /// <summary>
     /// Gets whether a separately admitted edit can record an independent entry rather than join a local transaction.
     /// </summary>
     bool canRecordIndependentChange { get; }

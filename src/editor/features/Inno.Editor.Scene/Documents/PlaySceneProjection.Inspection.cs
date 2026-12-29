@@ -28,6 +28,9 @@ internal sealed partial class PlaySceneProjection
 
     internal ulong inspectionVersion { get; private set; }
 
+    internal bool InspectionChanged(EditorObjectReference target, ulong previous)
+        => !m_inspections.TryGetValue(target, out InspectionInterest? interest) || interest.version > previous;
+
     internal Task<IReadOnlyList<ScenePropertySnapshot>> ReadPropertiesAsync(
         EditorObjectReference reference,
         int offset,
@@ -158,7 +161,7 @@ internal sealed partial class PlaySceneProjection
             interest.snapshot = Array.AsReadOnly(rows);
             interest.fingerprint = null;
             interest.sampled = 0;
-            inspectionVersion++;
+            interest.version = ++inspectionVersion;
         }
     }
 
@@ -169,6 +172,10 @@ internal sealed partial class PlaySceneProjection
         {
             m_running = execution.isRunning;
             inspectionVersion++;
+            foreach (InspectionInterest interest in m_inspections.Values)
+            {
+                interest.version = inspectionVersion;
+            }
         }
         UpdateHistoryTargets();
         CompleteReads();
@@ -202,7 +209,7 @@ internal sealed partial class PlaySceneProjection
                     );
                     interest.fingerprint = result?.fingerprint;
                     interest.received = true;
-                    inspectionVersion++;
+                    interest.version = ++inspectionVersion;
                 }
             }
         }
@@ -345,6 +352,7 @@ internal sealed partial class PlaySceneProjection
             if (!m_index.Contains(reference))
             {
                 m_inspections.Remove(reference);
+                inspectionVersion++;
             }
         }
     }
@@ -441,6 +449,7 @@ internal sealed partial class PlaySceneProjection
 
     private sealed class InspectionInterest
     {
+        internal ulong version;
         internal int consumers;
         internal long sampled;
         internal long frame;

@@ -23,8 +23,15 @@ using Inno.Scene.Components;
 namespace Inno.Editor.Scene;
 
 internal sealed partial class EditorSceneWorkspace
-
 {
+    /// <inheritdoc/>
+    public SerializationSnapshot CapturePreview(GameScene scene, SerializationSnapshot? previous)
+    {
+        EnsureAvailable();
+        EnsureAuthoringScene(scene);
+        return m_serialization.CaptureSnapshot(scene, m_assetSerializationContext.Create(m_assets), previous);
+    }
+
     /// <summary>
     /// Gets whether a scene contains unsaved serialized changes.
     /// </summary>

@@ -647,11 +647,19 @@ public sealed class ScriptExecutionGenerationTests
             using EngineHost source = ScriptExecutionTestHost.CreateHost();
             using EditorProject authoring = EditorProject.Open(project, source, ScriptExecutionTestHost.CreateLaunch().FileName);
             using var world = new ScriptExecutionSession(authoring, supervisor);
+            ScriptExecutionPublicationResult empty = world.AdvancePublication();
+            Assert.Equal(ScriptExecutionPublication.Failed, empty.state);
+            Assert.Equal(ScriptExecutionFailure.NoActiveGeneration, empty.reason);
+            Assert.Null(empty.identity);
             string attempts = Path.Combine(project, "interrupted-edit.txt");
             ScriptCompilationResult initial = Compile(1);
             ScriptExecutionSceneSet sceneSet = CreateCompiledScene(initial, source, out Guid probe);
             world.Prepare(initial, sceneSet);
             Assert.True(SpinWaitForPublication());
+            ScriptExecutionPublicationResult published = world.AdvancePublication();
+            Assert.Equal(ScriptExecutionPublication.Published, published.state);
+            Assert.Equal(world.active, published.identity);
+            Assert.Equal(ScriptExecutionFailure.None, published.reason);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             world.Pause();
             using var inputIdentities = new IdentityAllocator();
@@ -715,7 +723,7 @@ public sealed class ScriptExecutionGenerationTests
                 )]
             );
             Task<ScriptExecutionSceneEditReceipt> admitted = world.ExchangeSceneEditAsync(first, edit, handoff.Token).AsTask();
-            Assert.False(world.TryPublish());
+            Assert.Equal(ScriptExecutionPublication.Preparing, world.AdvancePublication().state);
             Assert.Equal(first, world.active);
             Assert.False(world.canSubmitSceneEdit);
             Assert.Equal(ScriptExecutionSceneEditState.Applied, admitted.GetAwaiter().GetResult().state);
@@ -838,7 +846,8 @@ public sealed class ScriptExecutionGenerationTests
             Assert.Equal("No committed checkpoint is available.", missing.Message);
             return world.retirement;
 
-            bool SpinWaitForPublication() => SpinWait.SpinUntil(world.TryPublish, TimeSpan.FromSeconds(30));
+            bool SpinWaitForPublication()
+                => SpinWait.SpinUntil(() => world.AdvancePublication().IsPublished(), TimeSpan.FromSeconds(30));
 
             ScriptCompilationResult Compile(
                 int revision,

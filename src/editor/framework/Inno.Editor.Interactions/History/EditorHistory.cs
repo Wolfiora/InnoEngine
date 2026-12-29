@@ -63,6 +63,9 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
     public int capacity { get; }
 
     /// <inheritdoc/>
+    public ulong revision { get; private set; }
+
+    /// <inheritdoc/>
     public bool canRecordIndependentChange
         => !m_isDisposed && !m_isFaulted && !m_isTransitioning
            && m_transactions.Count == 0 && m_independentChange is null;
@@ -486,6 +489,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
         if (result.succeeded)
         {
             _ = PopTransaction(transaction.id);
+            if (operation.count != 0) revision++;
             operation.Dispose();
         }
         else
@@ -517,6 +521,7 @@ internal sealed partial class EditorHistory : IEditorHistory, IDisposable
 
     private void Record(EditorHistoryOperation operation)
     {
+        revision++;
         if (m_transactions.TryPeek(out TransactionOperation? transaction))
         {
             transaction.Add(operation);
