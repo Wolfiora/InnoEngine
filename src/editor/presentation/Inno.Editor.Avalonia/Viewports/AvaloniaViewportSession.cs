@@ -87,9 +87,10 @@ internal sealed class AvaloniaViewportSession : EditorModule
         string viewportID,
         ulong generation,
         int width,
-        int height
+        int height,
+        string? unavailableReason = null
     ) {
-        m_inputs.ReportOutput(viewportID, generation, width, height);
+        m_inputs.ReportOutput(viewportID, generation, width, height, unavailableReason);
         if (playing)
         {
             m_rendering.ReportPresentation(viewportID, generation, width, height);

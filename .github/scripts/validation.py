@@ -761,6 +761,8 @@ def verify_route():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=["plan", "run", "join", "summary"])
     parser.add_argument("--backend-tests", action="store_true")

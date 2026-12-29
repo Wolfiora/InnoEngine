@@ -373,6 +373,13 @@ public sealed partial class CliWorkflowTests
         Succeeded(elements);
         Assert.Equal(JsonValueKind.Array, elements.GetProperty("data").ValueKind);
         ulong playGeneration = playData.GetProperty("outputGeneration").GetUInt64();
+        if (playGeneration == 0)
+        {
+            // Without an output there is no generation to address virtual input to; the stated reason is the contract.
+            Assert.False(string.IsNullOrWhiteSpace(OutputUnavailableReason(playData)));
+            await FinishOwnerAsync();
+            return;
+        }
         object[] playTargets = [Target(playData.GetProperty("scenes")[0])];
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/pause" }));
         Succeeded(
@@ -406,23 +413,34 @@ public sealed partial class CliWorkflowTests
         );
         Succeeded(await owner.SendAsync(new { operation = "execute", action = "play-mode/step" }));
         await AssertGameInputMarkerAsync("PlayTest key up");
-        string stderr = await owner.FinishAsync(expectedExit: 1);
-        Assert.False(
-            stderr.Contains("Exception", StringComparison.OrdinalIgnoreCase),
-            $"Unexpected CLI exception: {stderr}"
-        );
-        Assert.False(
-            stderr.Contains("dispose", StringComparison.OrdinalIgnoreCase),
-            $"Unexpected CLI disposal diagnostic: {stderr}"
-        );
-        Assert.False(
-            stderr.Contains("retirement", StringComparison.OrdinalIgnoreCase),
-            $"Unexpected CLI retirement diagnostic: {stderr}"
-        );
-        Assert.False(
-            stderr.Contains("cleanup", StringComparison.OrdinalIgnoreCase),
-            $"Unexpected CLI cleanup diagnostic: {stderr}"
-        );
+        await FinishOwnerAsync();
+        return;
+
+        async Task FinishOwnerAsync()
+        {
+            string stderr = await owner.FinishAsync(expectedExit: 1);
+            Assert.False(
+                stderr.Contains("Exception", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected CLI exception: {stderr}"
+            );
+            Assert.False(
+                stderr.Contains("dispose", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected CLI disposal diagnostic: {stderr}"
+            );
+            Assert.False(
+                stderr.Contains("retirement", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected CLI retirement diagnostic: {stderr}"
+            );
+            Assert.False(
+                stderr.Contains("cleanup", StringComparison.OrdinalIgnoreCase),
+                $"Unexpected CLI cleanup diagnostic: {stderr}"
+            );
+        }
+
+        static string? OutputUnavailableReason(JsonElement data)
+            => data.TryGetProperty("outputUnavailableReason", out JsonElement reason) && reason.ValueKind == JsonValueKind.String
+               ? reason.GetString()
+               : null;
 
         async Task<JsonElement> WaitForGameOutputAsync()
         {
@@ -437,7 +455,7 @@ public sealed partial class CliWorkflowTests
                 {
                     Assert.Fail($"Play failed before the first Game output: {failure.GetString()}");
                 }
-                if (data.GetProperty("outputGeneration").GetUInt64() != 0)
+                if (data.GetProperty("outputGeneration").GetUInt64() != 0 || OutputUnavailableReason(data) is not null)
                 {
                     return data;
                 }

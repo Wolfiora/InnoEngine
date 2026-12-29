@@ -21,6 +21,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaViewport : Border
 {
     internal const string SCENE_VIEW_ID = "scene-view";
+    private const string UNSUPPORTED_PLAY_VIEWPORT = "This platform does not support this Play viewport.";
     private static readonly EditorViewportKindID GAME = new("inno.editor.viewport.game");
     private static readonly EngineColor BACKGROUND = new(0.026f, 0.03f, 0.037f, 1f);
     private readonly IEditorInteractionHost m_interactions;
@@ -147,7 +148,8 @@ internal sealed partial class AvaloniaViewport : Border
             if (!m_presentation.SupportsOutput(id))
             {
                 HideOutput(session);
-                ShowStatus("This platform does not support this Play viewport.");
+                session.ReportOutput(id, 0, 0, 0, UNSUPPORTED_PLAY_VIEWPORT);
+                ShowStatus(UNSUPPORTED_PLAY_VIEWPORT);
                 return;
             }
             session.RequestOutput(id, width, height);
@@ -168,14 +170,15 @@ internal sealed partial class AvaloniaViewport : Border
                 }
                 return;
             }
-            session.ReportOutput(id, 0, 0, 0);
+            string? unavailable = retainingImage ? null : m_presentation.GetOutputUnavailableReason(id);
+            session.ReportOutput(id, 0, 0, 0, unavailable);
             SetPlaySceneInput(default);
             if (retainingImage)
             {
                 RevealImage();
                 return;
             }
-            ShowStatus(m_presentation.GetOutputUnavailableReason(id) ?? "Waiting for the Play viewport…");
+            ShowStatus(unavailable ?? "Waiting for the Play viewport…");
             return;
         }
         SetPlaySceneInput(default);

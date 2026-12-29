@@ -167,6 +167,8 @@ public sealed class TaskRegistrationBuildTests
                             evaluatedIdentity,
                             registeredIdentity = completed.GetPropertyValue("InnoTaskLoadId"),
                             publisher = completed.GetPropertyValue("InnoTaskPublisherAssembly"),
+                            // The next registration retires this directory once its worker has exited.
+                            publisherExists = File.Exists(completed.GetPropertyValue("InnoTaskPublisherAssembly")),
                             privateCopyTasks = copies.count
                         });
                     }
@@ -253,7 +255,7 @@ public sealed class TaskRegistrationBuildTests
                 Assert.True(Guid.TryParseExact(identity, "N", out _));
                 Assert.NotEqual(result.GetProperty("evaluatedIdentity").GetString(), identity);
                 Assert.NotEqual(previous, identity);
-                Assert.True(File.Exists(publisher), publisher);
+                Assert.True(result.GetProperty("publisherExists").GetBoolean(), publisher);
                 Assert.Equal(0, result.GetProperty("privateCopyTasks").GetInt32());
                 Assert.Equal(identity, Directory.GetParent(Path.GetDirectoryName(publisher)!)!.Name);
                 previous = identity;
