@@ -6,6 +6,7 @@ using Avalonia.Automation;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -595,6 +596,8 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             m_header.Children.Add(label);
             m_toggle.HorizontalAlignment = HorizontalAlignment.Left;
             label.VerticalAlignment = VerticalAlignment.Center;
+            // Recycling clears the local item value. Keep the visual tree with its container across bindings.
+            SetValue(ContentProperty, m_header, BindingPriority.Template);
         }
 
         /// <inheritdoc/>
@@ -604,7 +607,6 @@ internal sealed partial class AvaloniaHierarchy : ListBox
             Node node,
             EditorTypeIcons? icons
         ) {
-            Content = m_header;
             SceneObjectSnapshot item = node.snapshot;
             Classes.Set("scene-row", item.kind == SceneObjectKind.Scene);
             AutomationProperties.SetName(this, item.name);
