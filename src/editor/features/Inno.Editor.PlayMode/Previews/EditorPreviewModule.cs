@@ -101,6 +101,12 @@ internal sealed partial class EditorPreviewModule : EditorModule, IEditorPreview
     ) {
         ArgumentNullException.ThrowIfNull(test);
         cancellationToken.ThrowIfCancellationRequested();
+        // Synchronous Play tests run back to back without an update to finish the previous retirement.
+        if (m_retiringDocuments)
+        {
+            RetireExecution(wait: true);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
         Guid clientID = Guid.NewGuid();
         EditorActionResult started = Start(
             source,
