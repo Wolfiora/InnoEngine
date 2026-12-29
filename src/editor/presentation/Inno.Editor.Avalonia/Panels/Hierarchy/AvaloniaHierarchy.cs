@@ -150,6 +150,30 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         base.OnKeyDown(e);
     }
 
+    /// <inheritdoc/>
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        // A plain press below the rows targets no object, so it clears the selection.
+        if (e.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed
+            && e.KeyModifiers == KeyModifiers.None
+            && e.Source is Visual source
+            && source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is null
+            && source.FindAncestorOfType<ScrollBar>(includeSelf: true) is null
+            && m_interactions.GetSelection().references.Count != 0
+        ) {
+            if (SelectedItems!.Count != 0)
+            {
+                SelectedItems.Clear();
+            }
+            else
+            {
+                // Selected objects under a collapsed parent have no rows, so the list reports no change.
+                QueueSelection(null);
+            }
+        }
+    }
+
     internal SceneObjectSnapshot? FindSceneSelection(EditorObjectReference reference)
         => m_items.TryGetValue(reference, out var node) ? Current(node) : null;
 
