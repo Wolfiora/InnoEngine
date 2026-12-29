@@ -120,6 +120,8 @@ internal sealed class SceneDocumentTool(
 
     internal string? error { get; private set; }
 
+    internal bool hasInteraction => m_target is not null || m_pending is not null;
+
     private Vector2 ToScreen(Vector2 point) => new(point.x * m_size.x, point.y * m_size.y);
 
     private AssetEditorPoint ToLocal(

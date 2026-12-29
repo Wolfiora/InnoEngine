@@ -137,7 +137,10 @@ public sealed class SceneViewport : IDisposable
         EditorDocumentView? frame = rendering.GetDocumentView(m_viewportID);
         if (m_selection != m_host.selection.version || m_frame != frame)
         {
-            if (m_selection != m_host.selection.version || m_frame?.modeID != frame?.modeID)
+            // Camera input belongs to the mode. Only document tools depend on a particular frame.
+            bool modeChanged = frame is not null && frame.modeID != m_current.mode;
+            bool toolLostFrame = frame is null && m_tool?.hasInteraction == true;
+            if (m_selection != m_host.selection.version || modeChanged || toolLostFrame)
             {
                 m_session.Cancel(EditorSceneCancelReason.PreviewRetired);
             }
