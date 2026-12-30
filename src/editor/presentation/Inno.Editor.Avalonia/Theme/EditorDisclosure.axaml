@@ -71,6 +71,10 @@
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
   </Style>
+  <Style Selector="Path.editor-dropdown-glyph">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="8" />
+  </Style>
   <Style Selector="ToggleButton.editor-section-disclosure">
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="MinWidth" Value="0" />
