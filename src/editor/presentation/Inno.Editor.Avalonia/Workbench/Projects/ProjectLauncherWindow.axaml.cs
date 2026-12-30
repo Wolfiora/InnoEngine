@@ -142,7 +142,7 @@ internal sealed partial class ProjectLauncherWindow : Window
             Width = 28,
             Height = 28,
             CornerRadius = new CornerRadius(6),
-            Child = new TextBlock
+            Child = new EditorIconText
             {
                 Text = StringInfo.GetNextTextElement(name).ToUpperInvariant(),
                 Foreground = Brushes.White,
@@ -154,9 +154,9 @@ internal sealed partial class ProjectLauncherWindow : Window
         badge.Bind(Border.BackgroundProperty, this.GetResourceObservable("EditorProjectBadgeBrush"));
         bool exists = Directory.Exists(project);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new EditorIconText { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
         text.Children.Add(
-            new TextBlock { Classes = { "project-path" }, Text = exists ? Abbreviate(project) : $"{Abbreviate(project)} (missing)" }
+            new EditorIconText { Classes = { "project-path" }, Text = exists ? Abbreviate(project) : $"{Abbreviate(project)} (missing)" }
         );
         var remove = new Button
         {

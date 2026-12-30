@@ -273,7 +273,7 @@ internal readonly record struct EditorIcon(
         out TextBlock text
     ) {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Classes = { "editor-icon-label" } };
-        text = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
+        text = new EditorIconText { Text = label, TextTrimming = TextTrimming.CharacterEllipsis };
         Grid.SetColumn(text, 1);
         glyph = Create(icon);
         row.Children.Add(glyph);

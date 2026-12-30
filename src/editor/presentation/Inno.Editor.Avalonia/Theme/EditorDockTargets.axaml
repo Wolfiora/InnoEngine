@@ -112,6 +112,14 @@
   <Style Selector="dock|GlobalDockTarget /template/ Image">
     <Setter Property="Source" Value="{x:Null}" />
   </Style>
+  <Style Selector="dock|DocumentControl">
+    <Setter Property="HeaderTemplate">
+      <DataTemplate DataType="core:IDockable">
+        <editor:EditorIconText Text="{Binding Title}" VerticalAlignment="Center"
+                               Padding="{DynamicResource DockHeaderContentPadding}" />
+      </DataTemplate>
+    </Setter>
+  </Style>
   <Style Selector="dock|DocumentControl /template/ ContentControl#PART_EmptyContentHost">
     <Setter Property="IsVisible" Value="False" />
   </Style>

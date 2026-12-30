@@ -26,7 +26,7 @@
                 ToolTip.Tip="Back to the calling Shader graph" AutomationProperties.Name="Back to parent graph">
           <StackPanel Orientation="Horizontal" Spacing="4">
             <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CHEVRON_LEFT}" />
-            <TextBlock Text="Back" />
+            <editor:EditorIconText Text="Back" />
           </StackPanel>
         </Button>
         <UniformGrid Grid.Column="1" Rows="1" ColumnSpacing="8">

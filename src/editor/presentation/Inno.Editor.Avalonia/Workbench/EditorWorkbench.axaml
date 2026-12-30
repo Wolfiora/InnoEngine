@@ -43,10 +43,10 @@
             <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6" MaxWidth="184">
               <Border Width="20" Height="20" VerticalAlignment="Center" CornerRadius="{DynamicResource ControlCornerRadius}"
                       Background="{DynamicResource EditorProjectBadgeBrush}">
-                <TextBlock x:Name="ProjectInitial" FontSize="11" Foreground="White" FontWeight="SemiBold"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <editor:EditorIconText x:Name="ProjectInitial" FontSize="11" Foreground="White" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
-              <TextBlock x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <editor:EditorIconText x:Name="ProjectName" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               <TextBlock Grid.Column="2" Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CHEVRON_DOWN}" />
             </Grid>
           </Button>

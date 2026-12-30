@@ -981,7 +981,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         TextBlock icon,
         string name,
         string? details = null
-    ) => CreateInspectorTitleHeader(icon, InspectorLabel(name), details);
+    ) => CreateInspectorTitleHeader(icon, new EditorIconText { Text = name }, details);
 
     private Control CreateInspectorTitleHeader(
         TextBlock icon,
@@ -989,6 +989,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         string? details = null
     ) {
         title.FontWeight = FontWeight.SemiBold;
+        title.VerticalAlignment = VerticalAlignment.Center;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         return CreateInspectorHeaderSurface(icon, title, details: details);
     }

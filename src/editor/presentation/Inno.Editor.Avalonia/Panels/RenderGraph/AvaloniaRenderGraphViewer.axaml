@@ -176,7 +176,7 @@
                 <Grid RowDefinitions="Auto,*">
                     <Border Classes="matrix-rule" BorderThickness="0,0,0,1" Padding="10,3,4,3">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <TextBlock x:Name="DetailsHeading" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <editor:EditorIconText x:Name="DetailsHeading" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <Button Grid.Column="1" x:Name="CloseDetails" Classes="toolbar"
                                     AutomationProperties.Name="Close details"
                                     ToolTip.Tip="Close details">

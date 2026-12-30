@@ -17,9 +17,9 @@ internal sealed class AvaloniaConsole : Grid
     private readonly CheckBox m_collapse = new() { Content = "Collapse", Padding = new Thickness(6, 0, 0, 0) };
     private readonly ListBox m_records = new() { Classes = { "console-records" } };
     private readonly AvaloniaConsoleDetails m_details = new();
-    private readonly TextBlock m_messageCount = new() { Text = "0" };
-    private readonly TextBlock m_warningCount = new() { Text = "0" };
-    private readonly TextBlock m_errorCount = new() { Text = "0" };
+    private readonly EditorIconText m_messageCount = new() { Text = "0" };
+    private readonly EditorIconText m_warningCount = new() { Text = "0" };
+    private readonly EditorIconText m_errorCount = new() { Text = "0" };
 
     private EditorConsoleSnapshot? m_snapshot;
     private float m_nextRefresh;
@@ -208,7 +208,7 @@ internal sealed class AvaloniaConsole : Grid
         TextBlock icon = EditorIcon.Create(glyph);
         icon.Classes.Add(severityClass);
         preview.Children.Add(icon);
-        var level = new TextBlock
+        var level = new EditorIconText
         {
             Text = $"[{row.entry.level}]",
             Classes = { severityClass },
@@ -218,7 +218,7 @@ internal sealed class AvaloniaConsole : Grid
         preview.Children.Add(level);
         string message = row.entry.displayMessage;
         int breakIndex = message.AsSpan().IndexOfAny('\r', '\n');
-        var summary = new TextBlock
+        var summary = new EditorIconText
         {
             Text = breakIndex < 0 ? message : message[..breakIndex],
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -228,7 +228,7 @@ internal sealed class AvaloniaConsole : Grid
         preview.Children.Add(summary);
         if (row.group is { count: > 1 } group)
         {
-            var count = new TextBlock
+            var count = new EditorIconText
             {
                 Text = $"×{group.count}",
                 Classes = { "secondary" },

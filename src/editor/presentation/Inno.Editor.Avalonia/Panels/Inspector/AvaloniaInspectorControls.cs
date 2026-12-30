@@ -232,7 +232,7 @@ public sealed class AvaloniaInspectorControls
         }
         else
         {
-            label = new TextBlock
+            label = new EditorIconText
             {
                 Classes = { "inspector-section-title" },
                 Text = title,

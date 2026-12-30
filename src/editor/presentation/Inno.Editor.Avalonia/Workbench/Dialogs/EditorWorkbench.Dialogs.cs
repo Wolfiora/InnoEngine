@@ -93,7 +93,7 @@ internal sealed partial class EditorWorkbench
     {
         if (dialog.Content is Control content)
         {
-            var title = new TextBlock
+            var title = new EditorIconText
             {
                 Text = dialog.Title,
                 VerticalAlignment = VerticalAlignment.Center,
