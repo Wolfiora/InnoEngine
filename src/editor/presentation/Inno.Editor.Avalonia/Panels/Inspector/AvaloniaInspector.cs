@@ -384,7 +384,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (target.kind == SceneObjectKind.Object)
         {
-            AddInspectorSections(members, focusedTarget);
+            // Only an empty object body or a single Play status line has bounded height before layout.
+            bool compactBody = rows.Children.Count == 0
+                               || rows.Children.Count == 1 && m_playSections is [{ status: not null }];
+            AddInspectorSections(members, focusedTarget, compactBody);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
@@ -535,8 +538,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     private void AddInspectorSections(
         ReadOnlySpan<SceneObjectSnapshot> sections,
-        EditorObjectReference? focusedTarget
+        EditorObjectReference? focusedTarget,
+        bool compactBody = false
     ) {
+        // Reserve room for the Play status, component band and first row in logical pixels.
+        const int FIRST_ROW_HEIGHT = 96;
         foreach (SceneObjectSnapshot item in sections)
         {
             var rows = new StackPanel { Classes = { "inspector-fields" } };
@@ -545,8 +551,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
                 continue;
             }
-            // Only focus restoration needs fields before the new selection has been arranged.
-            if (item.reference == focusedTarget)
+            bool firstTransform = compactBody && item.reference == sections[0].reference
+                                  && item.typeName == typeof(SceneTransform).FullName
+                                  && Offset.Y == 0 && Viewport.Height >= FIRST_ROW_HEIGHT && IsInspectorVisible();
+            if (item.reference == focusedTarget || firstTransform)
             {
                 PopulateSection(rows, item);
             }

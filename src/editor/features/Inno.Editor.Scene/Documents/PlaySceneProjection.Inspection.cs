@@ -17,7 +17,8 @@ internal sealed partial class PlaySceneProjection
     private const int INSPECTION_TARGET_LIMIT = 64;
     private static readonly TimeSpan RESAMPLE_INTERVAL = TimeSpan.FromMilliseconds(250);
 
-    private readonly Dictionary<EditorObjectReference, InspectionInterest> m_inspections = [];
+    // First reads have the same sample time. Preserve registration order across lease turnover.
+    private readonly OrderedDictionary<EditorObjectReference, InspectionInterest> m_inspections = [];
     private readonly HashSet<HistoryInspectionLease> m_historyInspections = [];
     private readonly List<PropertyRead> m_reads = [];
     private HashSet<EditorObjectReference> m_historyTargets = [];

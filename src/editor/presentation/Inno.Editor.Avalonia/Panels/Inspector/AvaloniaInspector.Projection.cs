@@ -46,7 +46,15 @@ internal sealed partial class AvaloniaInspector
             return;
         }
         m_propertyProjection ??= queries.ObserveProperties();
-        m_propertyProjection.SetTargets(m_propertyProjectionTargets);
+        // Request the first expanded Transform before optional object fields on a fresh presentation.
+        if (m_refreshFields && m_playSections is [_, { isTransform: true, targets: [var transform] }, ..])
+        {
+            m_propertyProjection.SetTargets(m_propertyProjectionTargets.OrderByDescending(target => target == transform).ToArray());
+        }
+        else
+        {
+            m_propertyProjection.SetTargets(m_propertyProjectionTargets);
+        }
         if (queries.playPropertyVersion is null)
         {
             if (selectionIsCurrent && m_inspectorGesture is null)
