@@ -449,6 +449,9 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             // Virtual input only queues a device event. The next worker publication owns any scene changes.
             if (completed.action == "runtime/input") return;
+            m_menuNeedsRefresh = true;
+            // SyncSelection consumes the selection version. Selecting a row does not change the Play hierarchy.
+            if (completed.action is AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION) return;
             bool propertyEdit = completed.action is SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES;
             bool projectedHistory = m_inspector.hasPlayProjection && completed.action is AvaloniaInspector.UNDO or AvaloniaInspector.REDO;
             if (projectedHistory || propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
@@ -461,11 +464,10 @@ internal sealed partial class EditorWorkbench : UserControl
                 // The Worker publishes the outcome, so only a changed presentation rebuilds the Inspector.
                 m_projectionPending = true;
             }
-            else if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
+            else
             {
                 m_refreshPending = true;
             }
-            m_menuNeedsRefresh = true;
         }
     }
 
@@ -479,11 +481,12 @@ internal sealed partial class EditorWorkbench : UserControl
         bool refreshLockedInspector = false,
         bool projectionOnly = false
     ) {
-        projectionOnly &= m_selectionVersion == m_interactions.selection.version;
+        bool selectionChanged = m_selectionVersion != m_interactions.selection.version;
         m_selectionVersion = m_interactions.selection.version;
-        m_menuNeedsRefresh |= !projectionOnly;
+        m_menuNeedsRefresh |= !projectionOnly || selectionChanged;
         m_hierarchy.SyncSelection();
-        m_inspector.RefreshSelection(refreshLockedInspector, projectionOnly);
+        // A concurrent hierarchy publication still needs to validate the locked target.
+        m_inspector.RefreshSelection(refreshLockedInspector, projectionOnly && (!selectionChanged || m_inspector.isSelectionLocked));
         RefreshHistoryButtons();
     }
 
