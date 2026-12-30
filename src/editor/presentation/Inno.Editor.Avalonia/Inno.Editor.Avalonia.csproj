@@ -81,13 +81,13 @@
     <AvaloniaResource Include="../../../../assets/branding/logo.png" Link="Branding/logo.png" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/FA-Solid-900.ttf" Link="Icons/FA-Solid-900.ttf" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/InnoEngine-Icons.ttf" Link="Icons/InnoEngine-Icons.ttf" />
-    <AvaloniaResource Include="../../../../assets/fonts/MochiMono-*.otf" Link="Fonts/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../../../../assets/fonts/JetBrainsMapleMono-*.ttf" Link="Fonts/%(Filename)%(Extension)" />
     <InnoValidationInput Include="@(AvaloniaXaml);@(AvaloniaResource)" />
     <None Include="../../../../assets/branding/LICENSE.txt" Link="Theme/LICENSE-InnoEngine-Branding.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../../../assets/fonts/icons/LICENSE-FontAwesome.txt" Link="Theme/LICENSE-FontAwesome.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../../../assets/fonts/LICENSE-MochiMono.txt" Link="Theme/LICENSE-MochiMono.txt"
+    <None Include="../../../../assets/fonts/LICENSE-JetBrainsMapleMono.txt" Link="Theme/LICENSE-JetBrainsMapleMono.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Theme/LICENSE-Dock.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(PkgAvalonia)/tools/netstandard2.0/Avalonia.Build.Tasks.dll" Link="ScriptPresentation/Avalonia.Build.Tasks.dll"

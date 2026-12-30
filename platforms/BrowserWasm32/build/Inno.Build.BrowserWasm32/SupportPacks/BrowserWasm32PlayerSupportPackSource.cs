@@ -252,8 +252,8 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         return [
             Path.Combine(webRoot, "index.html"),
             Path.Combine(webRoot, "main.js"),
-            Path.Combine(fonts, "MochiMono-Regular.otf"),
-            Path.Combine(fonts, "LICENSE-MochiMono.txt")
+            Path.Combine(fonts, "JetBrainsMapleMono-Regular.ttf"),
+            Path.Combine(fonts, "LICENSE-JetBrainsMapleMono.txt")
         ];
     }
 

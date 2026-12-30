@@ -15,7 +15,7 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class EditorIconFonts(Logger log) : IDisposable
 {
-    internal const string TEXT_FAMILY = "avares://Inno.Editor.Avalonia/Fonts#Mochi Mono";
+    internal const string TEXT_FAMILY = "avares://Inno.Editor.Avalonia/Fonts#JetBrains Maple Mono";
 
     private readonly Dictionary<string, IconFont?> m_fonts = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_used = new(StringComparer.Ordinal);
