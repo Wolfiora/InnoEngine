@@ -275,7 +275,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
         Control? handle = m_canReorder ? CreateHandle(index, caption.Text!) : null;
         var content = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("12,*"),
+            ColumnDefinitions = new ColumnDefinitions("14,*"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 2
         };
@@ -392,7 +392,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
     ) {
         TextBlock grip = EditorIcon.Create(EditorIcon.GRIP);
         grip.MinWidth = 0;
-        grip.FontSize = 11;
+        grip.FontSize = 14;
         grip.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("EditorSecondaryTextBrush"));
         var handle = new Border
         {
@@ -400,7 +400,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
             Background = Brushes.Transparent,
             Cursor = new Cursor(StandardCursorType.SizeAll),
             Focusable = true,
-            Width = 12,
+            Width = 14,
             Height = 24,
             VerticalAlignment = VerticalAlignment.Top,
             Padding = new Thickness(2, 0)

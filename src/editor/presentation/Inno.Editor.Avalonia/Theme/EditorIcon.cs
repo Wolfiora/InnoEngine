@@ -21,119 +21,119 @@ internal readonly record struct EditorIcon(
     /// <summary>
     /// The downward disclosure glyph.
     /// </summary>
-    public const string CHEVRON_DOWN = "\uf078";
+    public const string CHEVRON_DOWN = "\U000F0140";
 
     /// <summary>
     /// The save glyph.
     /// </summary>
-    public const string SAVE = "\uf0c7";
+    public const string SAVE = "\U000F0193";
 
     /// <summary>
     /// The undo glyph.
     /// </summary>
-    public const string UNDO = "\uf2ea";
+    public const string UNDO = "\U000F054C";
 
     /// <summary>
     /// The redo glyph.
     /// </summary>
-    public const string REDO = "\uf2f9";
+    public const string REDO = "\U000F044E";
 
     /// <summary>
     /// The play glyph.
     /// </summary>
-    public const string PLAY = "\uf04b";
+    public const string PLAY = "\U000F040A";
 
     /// <summary>
     /// The pause glyph.
     /// </summary>
-    public const string PAUSE = "\uf04c";
+    public const string PAUSE = "\U000F03E4";
 
     /// <summary>
     /// The single-frame step glyph.
     /// </summary>
-    public const string STEP_FORWARD = "\uf051";
+    public const string STEP_FORWARD = "\U000F04D7";
 
     /// <summary>
     /// The stop glyph.
     /// </summary>
-    public const string STOP = "\uf04d";
+    public const string STOP = "\U000F04DB";
 
     /// <summary>
     /// The Hierarchy panel glyph.
     /// </summary>
-    public const string HIERARCHY = "\uf0e8";
+    public const string HIERARCHY = "\U000F0645";
 
     /// <summary>
     /// The Inspector panel glyph.
     /// </summary>
-    public const string INSPECTOR = "\uf1de";
+    public const string INSPECTOR = "\U000F062E";
 
     /// <summary>
     /// The folder glyph.
     /// </summary>
-    public const string FOLDER = "\uf07b";
+    public const string FOLDER = "\U000F024B";
 
     /// <summary>
     /// The Console panel glyph.
     /// </summary>
-    public const string CONSOLE = "\uf120";
+    public const string CONSOLE = "\U000F018D";
 
     /// <summary>
     /// The Stats panel glyph.
     /// </summary>
-    public const string STATS = "\uf201";
+    public const string STATS = "\U000F0128";
 
     /// <summary>
     /// The Scene glyph.
     /// </summary>
-    public const string SCENE = "\uf1b3";
+    public const string SCENE = "\U000F0F58";
 
     /// <summary>
     /// The Game panel glyph.
     /// </summary>
-    public const string GAMEPAD = "\uf11b";
+    public const string GAMEPAD = "\U000F0297";
 
     /// <summary>
     /// The GameObject glyph.
     /// </summary>
-    public const string OBJECT = "\uf1b2";
+    public const string OBJECT = "\U000F01A6";
 
     /// <summary>
     /// The left navigation glyph.
     /// </summary>
-    public const string CHEVRON_LEFT = "\uf053";
+    public const string CHEVRON_LEFT = "\U000F0141";
 
     /// <summary>
     /// The window close glyph.
     /// </summary>
-    public const string CLOSE = "\uf00d";
+    public const string CLOSE = "\U000F0156";
 
     /// <summary>
     /// The window minimize glyph.
     /// </summary>
-    public const string MINIMIZE = "\uf2d1";
+    public const string MINIMIZE = "\U000F05B0";
 
-    internal const string MAXIMIZE = "\uf2d0";
-    internal const string RESTORE = "\uf2d2";
-    internal const string CHEVRON_RIGHT = "\uf054";
-    internal const string NEW_FOLDER = "\uf65e";
-    internal const string PLUS = "\uf067";
-    internal const string MINUS = "\uf068";
-    internal const string GRIP = "\uf58e";
-    internal const string FILE = "\uf15b";
-    internal const string FOLDER_OPEN = "\uf07c";
-    internal const string TRANSFORM = "\uf047";
-    internal const string SHADER = "\uf542";
-    internal const string COMPONENT = "\uf12e";
-    internal const string MORE = "\uf142";
-    internal const string BUG = "\uf188";
-    internal const string CIRCLE_INFO = "\uf05a";
-    internal const string TRIANGLE_EXCLAMATION = "\uf071";
-    internal const string CIRCLE_XMARK = "\uf057";
-    internal const string SKULL_CROSSBONES = "\uf714";
-    internal const string IMAGE = "\uf03e";
-    internal const string MATERIAL = "\uf5fd";
-    internal const string CODE_FILE = "\uf1c9";
+    internal const string MAXIMIZE = "\U000F05AF";
+    internal const string RESTORE = "\U000F05B2";
+    internal const string CHEVRON_RIGHT = "\U000F0142";
+    internal const string NEW_FOLDER = "\U000F0257";
+    internal const string PLUS = "\U000F0415";
+    internal const string MINUS = "\U000F0374";
+    internal const string GRIP = "\U000F01DD";
+    internal const string FILE = "\U000F0214";
+    internal const string FOLDER_OPEN = "\U000F0770";
+    internal const string TRANSFORM = "\U000F0D49";
+    internal const string SHADER = "\U000F1049";
+    internal const string COMPONENT = "\U000F0431";
+    internal const string MORE = "\U000F01D9";
+    internal const string BUG = "\U000F00E4";
+    internal const string CIRCLE_INFO = "\U000F02FC";
+    internal const string TRIANGLE_EXCLAMATION = "\U000F0026";
+    internal const string CIRCLE_XMARK = "\U000F0159";
+    internal const string SKULL_CROSSBONES = "\U000F0BC6";
+    internal const string IMAGE = "\U000F02E9";
+    internal const string MATERIAL = "\U000F1954";
+    internal const string CODE_FILE = "\U000F022E";
 
     private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
         new EditorIcon(IconIDs.FILE, "File", FILE),
@@ -143,66 +143,66 @@ internal readonly record struct EditorIcon(
         new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),
         new EditorIcon(IconIDs.OBJECT, "Object", OBJECT),
         new EditorIcon(IconIDs.CODE, "Code", CODE_FILE),
-        new EditorIcon(IconIDs.CODE_EDITOR, "Code Editor", "\uf573"),
+        new EditorIcon(IconIDs.CODE_EDITOR, "Code Editor", "\U000F10F7"),
         new EditorIcon(IconIDs.COMPONENT, "Component", COMPONENT),
         new EditorIcon(IconIDs.TRANSFORM, "Transform", TRANSFORM),
-        new EditorIcon(IconIDs.AUDIO, "Audio", "\uf028"),
-        new EditorIcon(IconIDs.CAMERA, "Camera", "\uf030"),
-        new EditorIcon(IconIDs.LIGHT, "Light", "\uf0eb"),
-        new EditorIcon(IconIDs.ANIMATION, "Animation", "\uf008"),
-        new EditorIcon(IconIDs.FONT, "Font", "\uf031"),
-        new EditorIcon(IconIDs.VIDEO, "Video", "\uf03d"),
-        new EditorIcon(IconIDs.ARCHIVE, "Archive", "\uf187"),
-        new EditorIcon(IconIDs.DATA, "Data", "\uf1c0"),
+        new EditorIcon(IconIDs.AUDIO, "Audio", "\U000F057E"),
+        new EditorIcon(IconIDs.CAMERA, "Camera", "\U000F0567"),
+        new EditorIcon(IconIDs.LIGHT, "Light", "\U000F06E8"),
+        new EditorIcon(IconIDs.ANIMATION, "Animation", "\U000F093A"),
+        new EditorIcon(IconIDs.FONT, "Font", "\U000F06D6"),
+        new EditorIcon(IconIDs.VIDEO, "Video", "\U000F0381"),
+        new EditorIcon(IconIDs.ARCHIVE, "Archive", "\U000F003C"),
+        new EditorIcon(IconIDs.DATA, "Data", "\U000F01BC"),
         new EditorIcon(IconIDs.FOLDER, "Folder", FOLDER),
-        new EditorIcon(IconIDs.PREFAB, "Prefab", "\uf49e"),
-        new EditorIcon(IconIDs.SYSTEM, "System", "\uf085"),
-        new EditorIcon(IconIDs.GEOMETRY, "Geometry", "\uf5ee"),
-        new EditorIcon(IconIDs.TEXTURE, "Texture", "\uf009"),
-        new EditorIcon(IconIDs.SPRITE, "Sprite", "\uf1c5"),
-        new EditorIcon(IconIDs.SPRITE_ATLAS, "Sprite Atlas", "\uf302"),
-        new EditorIcon(IconIDs.TILEMAP, "Tilemap", "\uf84c"),
-        new EditorIcon(IconIDs.SHADER_FUNCTION, "Shader Function", "\uf121"),
-        new EditorIcon(IconIDs.RENDER_PIPELINE, "Render Pipeline", "\uf0e8"),
-        new EditorIcon(IconIDs.RENDER_TARGET, "Render Target", "\uf140"),
-        new EditorIcon(IconIDs.POST_PROCESSING, "Post-Processing", "\uf0d0"),
-        new EditorIcon(IconIDs.PARTICLES, "Particles", "\uf72b"),
-        new EditorIcon(IconIDs.UI_DOCUMENT, "UI Document", "\uf108"),
-        new EditorIcon(IconIDs.CANVAS, "Canvas", "\uf5cb"),
-        new EditorIcon(IconIDs.BUTTON, "Button", "\uf152"),
-        new EditorIcon(IconIDs.CURSOR, "Cursor", "\uf245"),
-        new EditorIcon(IconIDs.AUDIO_MIXER, "Audio Mixer", "\uf1de"),
-        new EditorIcon(IconIDs.MICROPHONE, "Microphone", "\uf130"),
-        new EditorIcon(IconIDs.MUSIC, "Music", "\uf001"),
-        new EditorIcon(IconIDs.ANIMATION_CLIP, "Animation Clip", "\uf144"),
-        new EditorIcon(IconIDs.BONE, "Bone", "\uf5d7"),
-        new EditorIcon(IconIDs.PHYSICS, "Physics", "\uf24e"),
-        new EditorIcon(IconIDs.COLLIDER, "Collider", "\uf546"),
-        new EditorIcon(IconIDs.RIGID_BODY, "Rigid Body", "\uf496"),
-        new EditorIcon(IconIDs.JOINT, "Joint", "\uf0c1"),
-        new EditorIcon(IconIDs.TRIGGER, "Trigger", "\uf0e7"),
-        new EditorIcon(IconIDs.TERRAIN, "Terrain", "\uf6fc"),
-        new EditorIcon(IconIDs.NAVIGATION, "Navigation", "\uf14e"),
-        new EditorIcon(IconIDs.WAYPOINT, "Waypoint", "\uf3c5"),
-        new EditorIcon(IconIDs.GRID, "Grid", "\uf00a"),
-        new EditorIcon(IconIDs.LAYER, "Layer", "\uf5fd"),
-        new EditorIcon(IconIDs.INPUT, "Input", "\uf11c"),
+        new EditorIcon(IconIDs.PREFAB, "Prefab", "\U000F03D7"),
+        new EditorIcon(IconIDs.SYSTEM, "System", "\U000F0493"),
+        new EditorIcon(IconIDs.GEOMETRY, "Geometry", "\U000F0831"),
+        new EditorIcon(IconIDs.TEXTURE, "Texture", "\U000F0FE6"),
+        new EditorIcon(IconIDs.SPRITE, "Sprite", "\U000F02F5"),
+        new EditorIcon(IconIDs.SPRITE_ATLAS, "Sprite Atlas", "\U000F02F9"),
+        new EditorIcon(IconIDs.TILEMAP, "Tilemap", "\U000F0570"),
+        new EditorIcon(IconIDs.SHADER_FUNCTION, "Shader Function", "\U000F0871"),
+        new EditorIcon(IconIDs.RENDER_PIPELINE, "Render Pipeline", "\U000F11DF"),
+        new EditorIcon(IconIDs.RENDER_TARGET, "Render Target", "\U000F04FE"),
+        new EditorIcon(IconIDs.POST_PROCESSING, "Post-Processing", "\U000F0068"),
+        new EditorIcon(IconIDs.PARTICLES, "Particles", "\U000F00B5"),
+        new EditorIcon(IconIDs.UI_DOCUMENT, "UI Document", "\U000F0A07"),
+        new EditorIcon(IconIDs.CANVAS, "Canvas", "\U000F1B9A"),
+        new EditorIcon(IconIDs.BUTTON, "Button", "\U000F12A8"),
+        new EditorIcon(IconIDs.CURSOR, "Cursor", "\U000F01C0"),
+        new EditorIcon(IconIDs.AUDIO_MIXER, "Audio Mixer", "\U000F066A"),
+        new EditorIcon(IconIDs.MICROPHONE, "Microphone", "\U000F036C"),
+        new EditorIcon(IconIDs.MUSIC, "Music", "\U000F0387"),
+        new EditorIcon(IconIDs.ANIMATION_CLIP, "Animation Clip", "\U000F127A"),
+        new EditorIcon(IconIDs.BONE, "Bone", "\U000F00B9"),
+        new EditorIcon(IconIDs.PHYSICS, "Physics", "\U000F0768"),
+        new EditorIcon(IconIDs.COLLIDER, "Collider", "\U000F0B84"),
+        new EditorIcon(IconIDs.RIGID_BODY, "Rigid Body", "\U000F05A1"),
+        new EditorIcon(IconIDs.JOINT, "Joint", "\U000F0339"),
+        new EditorIcon(IconIDs.TRIGGER, "Trigger", "\U000F140B"),
+        new EditorIcon(IconIDs.TERRAIN, "Terrain", "\U000F0509"),
+        new EditorIcon(IconIDs.NAVIGATION, "Navigation", "\U000F018B"),
+        new EditorIcon(IconIDs.WAYPOINT, "Waypoint", "\U000F034E"),
+        new EditorIcon(IconIDs.GRID, "Grid", "\U000F02C1"),
+        new EditorIcon(IconIDs.LAYER, "Layer", "\U000F0328"),
+        new EditorIcon(IconIDs.INPUT, "Input", "\U000F030C"),
         new EditorIcon(IconIDs.GAMEPAD, "Gamepad", GAMEPAD),
         new EditorIcon(IconIDs.SCRIPT, "Script", CODE_FILE),
-        new EditorIcon(IconIDs.SCRIPT_ASSEMBLY, "Script Assembly", "\uf247"),
-        new EditorIcon(IconIDs.TEXT, "Text", "\uf15c"),
-        new EditorIcon(IconIDs.BINARY, "Binary", "\uf0a0"),
-        new EditorIcon(IconIDs.PACKAGE, "Package", "\uf466"),
-        new EditorIcon(IconIDs.SETTINGS, "Settings", "\uf013"),
-        new EditorIcon(IconIDs.BUILD, "Build", "\uf0ad"),
-        new EditorIcon(IconIDs.PLUGIN, "Plugin", "\uf1e6"),
+        new EditorIcon(IconIDs.SCRIPT_ASSEMBLY, "Script Assembly", "\U000F107B"),
+        new EditorIcon(IconIDs.TEXT, "Text", "\U000F0219"),
+        new EditorIcon(IconIDs.BINARY, "Binary", "\U000F03A0"),
+        new EditorIcon(IconIDs.PACKAGE, "Package", "\U000F03D3"),
+        new EditorIcon(IconIDs.SETTINGS, "Settings", "\U000F0494"),
+        new EditorIcon(IconIDs.BUILD, "Build", "\U000F05B7"),
+        new EditorIcon(IconIDs.PLUGIN, "Plugin", "\U000F06A5"),
         new EditorIcon(IconIDs.HIERARCHY, "Hierarchy", HIERARCHY),
         new EditorIcon(IconIDs.INSPECTOR, "Inspector", INSPECTOR),
         new EditorIcon(IconIDs.STATISTICS, "Statistics", STATS),
         new EditorIcon(IconIDs.INNO, "InnoEngine", INNO),
-        new EditorIcon(IconIDs.GRAPH, "Graph", "\uf126"),
+        new EditorIcon(IconIDs.GRAPH, "Graph", "\U000F04AA"),
         new EditorIcon(IconIDs.CONSOLE, "Console", CONSOLE),
-        new EditorIcon(IconIDs.PROFILER, "Profiler", "\uf625"),
+        new EditorIcon(IconIDs.PROFILER, "Profiler", "\U000F0430"),
         new EditorIcon(IconIDs.DEBUG, "Debug", BUG),
         new EditorIcon(IconIDs.INFO, "Info", CIRCLE_INFO),
         new EditorIcon(IconIDs.WARNING, "Warning", TRIANGLE_EXCLAMATION),

@@ -28,7 +28,7 @@ internal sealed class EditorIconFonts(Logger log) : IDisposable
     /// <summary>
     /// Gets the bundled solid icon family.
     /// </summary>
-    public static FontFamily icons { get; } = new("avares://Inno.Editor.Avalonia/Icons#Font Awesome 6 Free");
+    public static FontFamily icons { get; } = new("avares://Inno.Editor.Avalonia/Icons#Material Design Icons");
 
     /// <summary>
     /// Gets the separate family containing the engine logo.

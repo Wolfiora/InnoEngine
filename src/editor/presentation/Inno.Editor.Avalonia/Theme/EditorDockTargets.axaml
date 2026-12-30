@@ -130,7 +130,7 @@
         <Panel Background="Transparent">
           <Ellipse x:Name="CloseHoverBackground" IsHitTestVisible="False" />
           <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CLOSE}"
-                     FontSize="11" Foreground="{DynamicResource EditorSecondaryTextBrush}" />
+                     MinWidth="0" FontSize="16" Foreground="{DynamicResource EditorSecondaryTextBrush}" />
         </Panel>
       </ControlTemplate>
     </Setter>

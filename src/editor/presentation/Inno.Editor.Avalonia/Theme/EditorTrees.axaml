@@ -103,8 +103,8 @@
   </Style>
   <Style Selector="ToggleButton.editor-disclosure /template/ Path#PART_DisclosureGlyph">
     <Setter Property="Fill" Value="{DynamicResource EditorSecondaryTextBrush}" />
-    <Setter Property="Width" Value="8" />
-    <Setter Property="Height" Value="8" />
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
     <Setter Property="Data" Value="{DynamicResource EditorTreeCollapsedGeometry}" />
   </Style>
   <Style Selector="ToggleButton.editor-disclosure:checked /template/ Path#PART_DisclosureGlyph">

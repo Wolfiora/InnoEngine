@@ -96,7 +96,7 @@ internal sealed partial class AvaloniaFileBrowser
         icon.Bind(TextBlock.FontSizeProperty, new ReflectionBinding(nameof(Slider.Value))
         {
             Source = m_tileSize,
-            Converter = new FuncValueConverter<double, double>(static width => Math.Round(width / 3))
+            Converter = new FuncValueConverter<double, double>(static width => Math.Round(width * 0.4))
         });
         tile.Children.Add(icon);
         var caption = new TextBlock

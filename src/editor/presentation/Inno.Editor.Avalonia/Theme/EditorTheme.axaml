@@ -456,8 +456,21 @@
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
   </Style>
-  <Style Selector="TextBox[AcceptsReturn=False]">
+  <Style Selector=":is(TextBox)[AcceptsReturn=False]">
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector=":is(NumericUpDown)">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector=":is(ComboBox)">
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- Maple's digit and cap centers sit one DIP above the line center. Move the caret and
+       placeholder with the text. Editable combos and numeric fields use the TextBox path. -->
+  <Style Selector=":is(TextBox)[AcceptsReturn=False] /template/ ScrollViewer#PART_ScrollViewer,
+                   :is(ComboBox)[IsEditable=False] /template/ ContentControl#ContentPresenter,
+                   :is(ComboBox)[IsEditable=False] /template/ TextBlock#PlaceholderTextBlock">
+    <Setter Property="RenderTransform" Value="translateY(1px)" />
   </Style>
   <Style Selector="ComboBox[IsEditable=False]">
     <Setter Property="Padding" Value="12,2,0,2" />
@@ -494,9 +507,9 @@
   </Style>
   <Style Selector="TextBlock.editor-glyph">
     <Setter Property="FontFamily" Value="{x:Static editor:EditorIconFonts.icons}" />
-    <Setter Property="FontWeight" Value="Black" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="MinWidth" Value="16" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="MinWidth" Value="18" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextAlignment" Value="Center" />
@@ -505,13 +518,14 @@
   </Style>
   <Style Selector="TextBlock.editor-glyph.engine-brand">
     <Setter Property="FontFamily" Value="{x:Static editor:EditorIconFonts.brand}" />
-    <Setter Property="FontWeight" Value="Normal" />
   </Style>
   <Style Selector="TextBlock.editor-glyph.object-icon">
-    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontSize" Value="24" />
   </Style>
-  <Style Selector="TextBlock.editor-glyph.inspector-lock-icon">
-    <Setter Property="FontSize" Value="17" />
+  <Style Selector="Button.toolbar.icon TextBlock.editor-glyph,
+                   ToggleButton.tool-window.rail TextBlock.editor-glyph,
+                   TextBlock.editor-glyph.inspector-lock-icon">
+    <Setter Property="FontSize" Value="20" />
   </Style>
   <Style Selector="Grid.editor-icon-label">
     <Setter Property="ColumnSpacing" Value="6" />
@@ -805,7 +819,7 @@
 
   <Style Selector="Button.toolbar.icon">
     <Setter Property="Width" Value="30" />
-    <Setter Property="Padding" Value="7" />
+    <Setter Property="Padding" Value="4" />
   </Style>
   <Style Selector="Button.toolbar.inspector-lock">
     <Setter Property="MinWidth" Value="24" />
@@ -817,7 +831,7 @@
   </Style>
   <Style Selector="Button.asset-navigation">
     <Setter Property="Width" Value="28" />
-    <Setter Property="Padding" Value="6" />
+    <Setter Property="Padding" Value="4" />
   </Style>
   <Style Selector="TextBox.asset-location">
     <Setter Property="MinWidth" Value="0" />
@@ -897,7 +911,7 @@
     <Setter Property="MinWidth" Value="30" />
     <Setter Property="Width" Value="30" />
     <Setter Property="Height" Value="30" />
-    <Setter Property="Padding" Value="7" />
+    <Setter Property="Padding" Value="4" />
     <Setter Property="CornerRadius" Value="{DynamicResource EditorToolCornerRadius}" />
   </Style>
   <Style Selector="Button.tool-window.rail.active">

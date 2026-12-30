@@ -3,9 +3,55 @@
         xmlns:dock="using:Dock.Avalonia.Controls">
   <Styles.Resources>
     <ControlTemplate x:Key="EditorDropdownPathIconTemplate" TargetType="PathIcon">
-      <Path Classes="editor-dropdown-glyph" Data="{DynamicResource DockIconMenuGeometry}" Fill="{TemplateBinding Foreground}" />
+      <Path Classes="editor-dropdown-glyph" Data="{DynamicResource EditorDisclosureExpandedGeometry}" Fill="{TemplateBinding Foreground}" />
     </ControlTemplate>
   </Styles.Resources>
+  <Style Selector="CheckBox:checked /template/ Path#CheckGlyph">
+    <Setter Property="Data" Value="{DynamicResource EditorCheckGeometry}" />
+    <Setter Property="Width" Value="12" />
+  </Style>
+  <Style Selector="CheckBox:indeterminate /template/ Path#CheckGlyph">
+    <Setter Property="Data" Value="{DynamicResource EditorIndeterminateGeometry}" />
+    <Setter Property="Width" Value="10" />
+  </Style>
+  <Style Selector="MenuItem:checked:toggle /template/ ContentControl#PART_ToggleIconPresenter">
+    <Setter Property="Content">
+      <Template>
+        <Path Data="{DynamicResource EditorCheckGeometry}" Fill="{Binding $parent[MenuItem].Foreground}"
+              Stretch="Uniform" Width="14" Height="14" />
+      </Template>
+    </Setter>
+  </Style>
+  <Style Selector="ButtonSpinner /template/ RepeatButton#PART_IncreaseButton > PathIcon,
+                   ScrollBar[Orientation=Vertical] /template/ RepeatButton#PART_LineUpButton > PathIcon">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Path Data="{DynamicResource EditorUpGeometry}" Fill="{TemplateBinding Foreground}" Stretch="Uniform" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ButtonSpinner /template/ RepeatButton#PART_DecreaseButton > PathIcon,
+                   ScrollBar[Orientation=Vertical] /template/ RepeatButton#PART_LineDownButton > PathIcon">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Path Data="{DynamicResource EditorDisclosureExpandedGeometry}" Fill="{TemplateBinding Foreground}" Stretch="Uniform" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollBar[Orientation=Horizontal] /template/ RepeatButton#PART_LineUpButton > PathIcon">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Path Data="{DynamicResource EditorLeftGeometry}" Fill="{TemplateBinding Foreground}" Stretch="Uniform" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ScrollBar[Orientation=Horizontal] /template/ RepeatButton#PART_LineDownButton > PathIcon">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Path Data="{DynamicResource EditorDisclosureCollapsedGeometry}" Fill="{TemplateBinding Foreground}" Stretch="Uniform" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
   <Style Selector="Path.editor-chevron,
                    Path.editor-dropdown-glyph,
                    MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
@@ -15,8 +61,8 @@
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:flyout-open Path#PART_ToolMenuPath,
                    Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron,
                    Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
-    <Setter Property="Width" Value="12" />
-    <Setter Property="Height" Value="12" />
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="UseLayoutRounding" Value="False" />
@@ -94,8 +140,7 @@
                    SplitButton /template/ Button#PART_SecondaryButton > PathIcon">
     <Setter Property="Template" Value="{StaticResource EditorDropdownPathIconTemplate}" />
   </Style>
-  <Style Selector="Path.editor-dropdown-glyph,
-                   dock|ToolChromeControl /template/ Button#PART_MenuButton Path#PART_MenuPath,
+  <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton Path#PART_MenuPath,
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton Path#PART_ToolMenuPath">
     <Setter Property="Data" Value="{DynamicResource DockIconMenuGeometry}" />
   </Style>

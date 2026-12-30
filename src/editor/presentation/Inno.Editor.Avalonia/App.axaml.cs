@@ -28,15 +28,19 @@ internal sealed partial class App(
         AvaloniaXamlLoader.Load(this);
 
         // Fluent and Dock expose Path template parts. Share each font outline for this application's lifetime.
-        var icons = new Typeface(EditorIconFonts.icons, weight: FontWeight.Black);
+        var icons = new Typeface(EditorIconFonts.icons);
         Resources["EditorDisclosureCollapsedGeometry"] = Outline(EditorIcon.CHEVRON_RIGHT);
         Resources["EditorDisclosureExpandedGeometry"] = Outline(EditorIcon.CHEVRON_DOWN);
-        Resources["EditorTreeCollapsedGeometry"] = Outline("\uf0da");
-        Resources["EditorTreeExpandedGeometry"] = Outline("\uf0d7");
-        Resources["DockIconMenuGeometry"] = Outline("\uf0c9");
+        Resources["EditorUpGeometry"] = Outline("\U000F0143");
+        Resources["EditorLeftGeometry"] = Outline(EditorIcon.CHEVRON_LEFT);
+        Resources["EditorCheckGeometry"] = Outline("\U000F0E1E");
+        Resources["EditorIndeterminateGeometry"] = Outline(EditorIcon.MINUS);
+        Resources["EditorTreeCollapsedGeometry"] = Outline("\U000F035F");
+        Resources["EditorTreeExpandedGeometry"] = Outline("\U000F035D");
+        Resources["DockIconMenuGeometry"] = Outline("\U000F035C");
         Resources["DockToolIconCloseGeometry"] = Outline(EditorIcon.CLOSE);
-        Resources["DockIconPinGeometry"] = Outline("\uf08d");
-        Resources["DockIconPinnedGeometry"] = Outline("\ue68f");
+        Resources["DockIconPinGeometry"] = Outline("\U000F0404");
+        Resources["DockIconPinnedGeometry"] = Outline("\U000F0403");
         Resources["DockIconMaximizeGeometry"] = Outline(EditorIcon.MAXIMIZE);
         Resources["DockIconRestoreGeometry"] = Outline(EditorIcon.RESTORE);
 

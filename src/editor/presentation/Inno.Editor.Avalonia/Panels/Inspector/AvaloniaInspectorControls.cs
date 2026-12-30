@@ -17,7 +17,7 @@ namespace Inno.Editor.Avalonia;
 public sealed class AvaloniaInspectorControls
 {
     internal const string LABEL_SCOPE = "inspector-label-scope";
-    private const double DEFAULT_LABEL_FRACTION = 0.4;
+    private const double DEFAULT_LABEL_FRACTION = 0.45;
     private const double DIVIDER_WIDTH = 8;
     private const double MINIMUM_LABEL_WIDTH = 72;
 
@@ -598,7 +598,8 @@ public sealed class AvaloniaInspectorControls
 
     internal sealed class MultiField : Grid
     {
-        private const double MINIMUM_MEMBER_WIDTH = 46;
+        // Reserve eleven monospaced characters at 13 px plus the axis label, gap and input padding.
+        private const double MINIMUM_MEMBER_WIDTH = 108;
 
         internal double minimumInlineWidth
             => ColumnDefinitions.Count * MINIMUM_MEMBER_WIDTH + Math.Max(0, ColumnDefinitions.Count - 1) * ColumnSpacing;
@@ -620,7 +621,7 @@ public sealed class AvaloniaInspectorControls
         ) : base(label, field)
         {
             Classes.Add("inspector-property-row");
-            ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
+            ColumnDefinitions = new ColumnDefinitions("45*,8,55*");
             if (field is MultiField)
             {
                 RowDefinitions = new RowDefinitions("Auto,Auto");

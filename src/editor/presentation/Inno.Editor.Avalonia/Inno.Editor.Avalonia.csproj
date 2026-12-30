@@ -79,13 +79,13 @@
 
   <ItemGroup>
     <AvaloniaResource Include="../../../../assets/branding/logo.png" Link="Branding/logo.png" />
-    <AvaloniaResource Include="../../../../assets/fonts/icons/FA-Solid-900.ttf" Link="Icons/FA-Solid-900.ttf" />
+    <AvaloniaResource Include="../../../../assets/fonts/icons/materialdesignicons-webfont.ttf" Link="Icons/materialdesignicons-webfont.ttf" />
     <AvaloniaResource Include="../../../../assets/fonts/icons/InnoEngine-Icons.ttf" Link="Icons/InnoEngine-Icons.ttf" />
     <AvaloniaResource Include="../../../../assets/fonts/JetBrainsMapleMono-*.ttf" Link="Fonts/%(Filename)%(Extension)" />
     <InnoValidationInput Include="@(AvaloniaXaml);@(AvaloniaResource)" />
     <None Include="../../../../assets/branding/LICENSE.txt" Link="Theme/LICENSE-InnoEngine-Branding.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../../../assets/fonts/icons/LICENSE-FontAwesome.txt" Link="Theme/LICENSE-FontAwesome.txt"
+    <None Include="../../../../assets/fonts/icons/LICENSE-MaterialDesignIcons.txt" Link="Theme/LICENSE-MaterialDesignIcons.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../../../assets/fonts/LICENSE-JetBrainsMapleMono.txt" Link="Theme/LICENSE-JetBrainsMapleMono.txt"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

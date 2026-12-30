@@ -8,7 +8,7 @@ Scope
 This license applies to the InnoEngine logo artwork in this directory,
 including its SVG, PNG, ICO and ICNS versions, and to the derived
 InnoEngine-Icons.ttf font distributed from assets/fonts/icons.
-It does not apply to JetBrains Maple Mono or Font Awesome.
+It does not apply to JetBrains Maple Mono or Material Design Icons.
 
 Permitted use
 
