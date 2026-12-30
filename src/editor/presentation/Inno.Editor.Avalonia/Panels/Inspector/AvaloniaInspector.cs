@@ -377,16 +377,13 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         var rows = new StackPanel { Classes = { "inspector-fields" } };
         AddPropertyRows(rows, [target], isTransform: false);
-        AddAuthoringCommands(rows, target);
-        if (rows.Children.Count != 0)
-        {
-            m_inspectorProperties.Children.Add(rows);
-        }
+        m_inspectorProperties.Children.Add(rows);
+        // Commands must survive replacement of the projected property rows.
+        AddAuthoringCommands(m_inspectorProperties, target);
         if (target.kind == SceneObjectKind.Object)
         {
-            // Play keeps a body even when it contains only a status line or no fields after a lock change.
-            bool compactBody = rows.Children.Count == 0
-                               || rows.Children.Count == 1 && m_playSections is [{ fields.Count: 0 }];
+            bool compactBody = m_inspectorProperties.Children.Count == 1
+                               && (rows.Children.Count == 0 || m_playSections is [{ fields.Count: 0 }]);
             AddInspectorSections(members, focusedTarget, compactBody);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }

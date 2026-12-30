@@ -44,6 +44,8 @@
     </Setter>
   </Style>
   <Style Selector="ListBox.hierarchy ListBoxItem">
+    <!-- Keep repeated punctuation on one baseline in both the caption and inline rename. -->
+    <Setter Property="FontFeatures" Value="calt=0" />
     <Setter Property="Margin" Value="8,0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Height" Value="24" />
