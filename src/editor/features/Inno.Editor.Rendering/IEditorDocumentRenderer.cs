@@ -21,9 +21,9 @@ public interface IEditorDocumentRenderer
     /// Current document, camera and target dimensions. The context may only be used in this call.
     /// </param>
     /// <returns>
-    /// The latest complete view, its reusable image and any diagnostic, or empty values during startup.
+    /// The current view or a display-only image while the requested revision is unavailable.
     /// </returns>
-    (EditorDocumentView? view, EditorViewportComposition? image, string? error) Render(EditorViewportContext context);
+    EditorDocumentRenderResult Render(EditorViewportContext context);
 
     /// <summary>
     /// Polls a detached asset preview or a request for the generation's creation templates.

@@ -15,16 +15,45 @@ namespace Inno.Editor.Scene;
 
 public sealed partial class SceneQueries
 {
-    internal long authoringRevision => authoring?.manifest?.revision ?? 0;
+    private (ScriptAuthoringSession session, AuthoringManifest manifest)? m_declarations;
+
+    internal long authoringRevision => authoring?.revision ?? 0;
+
+    internal AuthoringManifest? authoringManifest
+    {
+        get
+        {
+            EnsureActive();
+            ScriptAuthoringSession? session = authoring;
+            if (session?.revision is not { } revision)
+            {
+                m_declarations = null;
+                return null;
+            }
+            // The public getter deserializes a detached copy. Keep one for scene reads per publication.
+            if (m_declarations is { } current && ReferenceEquals(session, current.session)
+                && current.manifest.revision == revision
+            ) {
+                return current.manifest;
+            }
+            m_declarations = null;
+            if (session.manifest is not { } manifest || manifest.revision != revision)
+            {
+                return null;
+            }
+            m_declarations = (session, manifest);
+            return manifest;
+        }
+    }
 
     internal AuthoringType? FindDeclaration(
         TypeRef reference,
         SceneObjectKind kind
-    ) => FindDeclaration(authoring?.manifest, reference, kind);
+    ) => FindDeclaration(authoringManifest, reference, kind);
 
     internal IEnumerable<AuthoringCommandSnapshot> Commands(EditorObjectReference target)
     {
-        if (authoring?.manifest is not { } manifest || CaptureAuthoringTarget(target) is not { } snapshot)
+        if (authoringManifest is not { commands.Count: > 0 } manifest || CaptureAuthoringTarget(target) is not { } snapshot)
         {
             return [];
         }

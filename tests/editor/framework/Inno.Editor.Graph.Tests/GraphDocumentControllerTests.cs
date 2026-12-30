@@ -374,6 +374,8 @@ public sealed class GraphDocumentControllerTests : IDisposable
 
     private sealed class RecordingHistory : IEditorHistory
     {
+        public ulong revision => 0;
+
         public List<EditorHistoryChange> changes { get; } = [];
         public bool canRecordIndependentChange => true;
         public bool canUndo => false;

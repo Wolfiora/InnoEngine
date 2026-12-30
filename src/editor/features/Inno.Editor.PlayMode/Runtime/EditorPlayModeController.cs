@@ -684,7 +684,7 @@ public sealed class EditorPlayModeController :
                 m_execution = services.createSession();
                 m_execution.PrepareInitial(result, m_scenes.CaptureStartSceneSet, m_randomSeed);
             }
-            if (!m_execution.TryPublish())
+            if (!m_execution.AdvancePublication().IsPublished())
             {
                 return;
             }

@@ -200,6 +200,11 @@ public sealed partial class SceneQueries
                && !(kind == SceneObjectKind.Object && name is "tag" or "layer");
     }
 
+    internal bool InspectionChanged(
+        EditorObjectReference target,
+        ulong previous
+    ) => m_workspace.playHierarchy?.InspectionChanged(target, previous) == true;
+
     internal Type ResolveDetachedProperty(
         EngineObject target,
         string property,

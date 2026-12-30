@@ -393,7 +393,7 @@ public sealed class SceneEditClient
     public Task<SceneEditReceipt> SetPropertyAsync<T>(
         SceneField field,
         T value
-    ) => SendAsync(SceneActionIDs.SET_PROPERTY, [field.target], m_client.Assign(field, value));
+    ) => SendAsync(SceneActionIDs.SET_PROPERTY, [field.target], m_client.Assign(field, value), field.selection);
 
     /// <summary>
     /// Prepares a typed assignment for an atomic edit.
@@ -413,7 +413,7 @@ public sealed class SceneEditClient
     public SceneFieldChange Assign<T>(
         SceneField field,
         T value
-    ) => new(field.target, m_client.Assign(field, value));
+    ) => new(field, m_client.Assign(field, value));
 
     /// <summary>
     /// Replaces several properties on the same owner as one history entry.
@@ -426,14 +426,23 @@ public sealed class SceneEditClient
     /// </returns>
     public Task<SceneEditReceipt> SetPropertiesAsync(params SceneFieldChange[] assignments)
     {
-        if (assignments.Length == 0 || assignments.Any(change => change.target != assignments[0].target))
+        ArgumentNullException.ThrowIfNull(assignments);
+        if (assignments.Length == 0) throw new ArgumentException("Provide at least one change.", nameof(assignments));
+        SceneFieldChange first = assignments[0];
+        foreach (SceneFieldChange change in assignments)
         {
-            throw new ArgumentException("Provide changes to one owner.", nameof(assignments));
+            ArgumentNullException.ThrowIfNull(change);
+            if (change.client != m_client || change.target != first.target
+                || change.selection?.version != first.selection?.version || change.selection?.component != first.selection?.component
+            ) {
+                throw new ArgumentException("Provide changes to one owner and selection.", nameof(assignments));
+            }
         }
         return SendAsync(
             SceneActionIDs.SET_PROPERTIES,
             [assignments[0].target],
-            new ScenePropertyAssignments { assignments = assignments.Select(static change => change.assignment).ToArray() }
+            new ScenePropertyAssignments { assignments = assignments.Select(static change => change.assignment).ToArray() },
+            assignments[0].selection
         );
     }
 
@@ -506,9 +515,10 @@ public sealed class SceneEditClient
     private Task<SceneEditReceipt> SendAsync(
         string id,
         SceneTarget[] targets,
-        object? argument = null
+        object? argument = null,
+        SceneSelectionMatch? selection = null
     ) {
         string? value = argument is null ? null : m_client.Encode(argument, argument.GetType());
-        return m_client.RequestAsync<SceneEditReceipt>(new SceneCall(id, targets, value));
+        return m_client.RequestAsync<SceneEditReceipt>(new SceneCall(id, targets, value, selection: selection));
     }
 }

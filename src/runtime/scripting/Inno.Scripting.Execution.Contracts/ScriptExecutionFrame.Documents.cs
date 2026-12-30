@@ -20,6 +20,9 @@ public sealed partial class ScriptExecutionFrame
     /// <param name="document">
     /// Detached view parameters, scene sources and output dimensions.
     /// </param>
+    /// <param name="journal">
+    /// Ordered document transfers for this worker generation. Keep acknowledged scene buffers immutable.
+    /// </param>
     /// <param name="cancellationToken">
     /// Cancels the entire exchange and invalidates the connection.
     /// </param>
@@ -30,17 +33,19 @@ public sealed partial class ScriptExecutionFrame
         ScriptExecutionChannel channel,
         ScriptExecutionIdentity identity,
         ScriptExecutionDocument document,
+        ScriptExecutionSceneJournal journal,
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(journal);
         var header = new byte[1 + 2 * sizeof(int)];
         header[0] = RENDER_DOCUMENT;
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1), document.width);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(1 + sizeof(int)), document.height);
         await channel.WriteAsync(header, cancellationToken).ConfigureAwait(false);
         await channel.WriteAsync(document.description, cancellationToken).ConfigureAwait(false);
-        await document.scenes.RestoreAsync(channel, cancellationToken).ConfigureAwait(false);
+        await document.scenes.RestoreAsync(channel, journal, cancellationToken).ConfigureAwait(false);
         byte[] metadata = await channel.ReadAsync(cancellationToken).ConfigureAwait(false)
                           ?? throw new EndOfStreamException("Missing document metadata.");
         (

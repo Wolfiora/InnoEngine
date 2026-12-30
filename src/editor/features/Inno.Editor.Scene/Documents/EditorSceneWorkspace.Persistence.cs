@@ -23,8 +23,19 @@ using Inno.Scene.Components;
 namespace Inno.Editor.Scene;
 
 internal sealed partial class EditorSceneWorkspace
-
 {
+    /// <inheritdoc/>
+    public SerializationSnapshot CapturePreview(
+        GameScene scene,
+        SerializationSnapshot? previous
+    ) {
+        EnsureAvailable();
+        EnsureAuthoringScene(scene);
+        // Document rendering mirrors live instances. Computing authoring overrides here would also mutate the document.
+        SerializationContext context = SceneRecovery.PreserveInstanceState(m_assetSerializationContext.Create(m_assets));
+        return m_serialization.CaptureSnapshot(scene, context, previous);
+    }
+
     /// <summary>
     /// Gets whether a scene contains unsaved serialized changes.
     /// </summary>

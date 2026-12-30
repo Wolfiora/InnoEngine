@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
+using Inno.Extensibility.Types;
 
 namespace Inno.Editor.Scene;
 
@@ -22,6 +23,7 @@ public sealed class SceneAuthoringClient : IEditorModules, IDisposable
     private readonly SceneEditClient m_edits;
     private readonly EditorValueCodec m_codec = new();
     private readonly SerializationRegistry m_serialization;
+    private readonly TypeCatalog m_types;
     private Pending? m_active;
     private Guid m_gestureID;
     private bool m_disposed;
@@ -32,8 +34,14 @@ public sealed class SceneAuthoringClient : IEditorModules, IDisposable
     /// <param name="serialization">
     /// The worker's current metadata registry.
     /// </param>
-    public SceneAuthoringClient(SerializationRegistry serialization)
-    {
+    /// <param name="types">
+    /// The current worker type catalog used to translate component declarations to stable identities.
+    /// </param>
+    public SceneAuthoringClient(
+        SerializationRegistry serialization,
+        TypeCatalog types
+    ) {
+        m_types = types;
         m_serialization = serialization;
         m_queries = new SceneQueryClient(this);
         m_edits = new SceneEditClient(this);
@@ -110,6 +118,8 @@ public sealed class SceneAuthoringClient : IEditorModules, IDisposable
 
     internal T Decode<T>(string value) => (T)m_codec.ReadJson(value, typeof(T), m_serialization)!;
 
+    internal Guid ComponentID<T>() => m_types.GetTypeRef(typeof(T)).stableID;
+
     internal ScenePropertyAssignment Assign<T>(
         SceneField field,
         T value
@@ -172,8 +182,10 @@ internal sealed record SceneCall(
     string? argument = null,
     int offset = 0,
     int count = 100,
-    Guid gesture = default
+    Guid gesture = default,
+    SceneSelectionMatch? selection = null
 ) {
+    internal const string SELECTED_COMPONENT = "scene/selected-component";
     internal const string COMMIT = "commit";
     internal const string CANCEL = "cancel";
 }

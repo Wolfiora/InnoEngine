@@ -985,13 +985,16 @@ public sealed class EditorRenderingModule : EditorModule
     ) {
         string id = context.viewportID;
         output = default;
-        var (view, image, error) = documents.Render(context);
+        EditorDocumentRenderResult result = documents.Render(context);
+        var (view, image, error) = result;
         if (view is { scene: true } && (view.sceneID != context.content.activeContent || view.requestedMode != context.requestedMode))
         {
+            m_documents.Remove(id);
+            m_manipulationSpaces.Remove(id);
             SetCompositionFailures(id, ["Waiting for the active Scene view…"]);
             return false;
         }
-        if (view is not null && image is not null)
+        if (result.state == EditorDocumentRenderState.Current && view is not null && image is not null)
         {
             m_documents[id] = view;
             if (!context.navigation.isInitialized && view.navigation is { } navigation)
@@ -1013,6 +1016,10 @@ public sealed class EditorRenderingModule : EditorModule
         {
             m_documents.Remove(id);
             m_manipulationSpaces.Remove(id);
+            if (image is not null)
+            {
+                output = m_host.Submit(image);
+            }
             SetCompositionFailures(id, [error ?? "Waiting for the document renderer…"]);
         }
         PublishViewportStatistics(
@@ -1020,7 +1027,13 @@ public sealed class EditorRenderingModule : EditorModule
             id,
             context.pixelWidth,
             context.pixelHeight,
-            error is not null ? "Unavailable" : output.isReady ? "Ready" : "Preparing",
+            result.state switch
+            {
+                EditorDocumentRenderState.Unavailable => "Unavailable",
+                EditorDocumentRenderState.Stale => "Stale",
+                EditorDocumentRenderState.Current when output.isReady => "Ready",
+                _ => "Preparing"
+            },
             view?.contributor ?? "Isolated document"
         );
         return image is not null;

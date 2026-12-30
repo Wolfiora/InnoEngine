@@ -66,22 +66,30 @@ public sealed class ScenePropertyObservation : IDisposable
     /// Consumes a new local publication without waiting for worker input. Read rows and per-target
     /// availability through the owning queries during this Editor update.
     /// </summary>
-    /// <returns>
-    /// Whether this consumer should refresh its selection.
-    /// </returns>
-    public bool TryReadChanges()
+    /// <param name="changed">
+    /// Caller-owned list replaced with the affected exact targets. No worker request is started.
+    /// </param>
+    public void ReadChanges(List<EditorObjectReference> changed)
     {
         EnsureOwnerThread();
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        ArgumentNullException.ThrowIfNull(changed);
+        changed.Clear();
         ulong? version = m_queries.playPropertyVersion;
-        bool changed = version != m_version;
-        if (!version.HasValue && m_conditionVersion != m_queries.conditionVersion)
+        if (version != m_version || !version.HasValue && m_conditionVersion != m_queries.conditionVersion)
         {
-            changed |= m_leases.Keys.Any(reference => m_queries.ConditionsChanged(reference, m_conditionVersion));
+            foreach (EditorObjectReference reference in m_leases.Keys)
+            {
+                if (version.HasValue != m_version.HasValue
+                    || version is { } current && (current < m_version || m_queries.InspectionChanged(reference, m_version ?? 0))
+                    || version is null && m_queries.ConditionsChanged(reference, m_conditionVersion)
+                ) {
+                    changed.Add(reference);
+                }
+            }
         }
         m_version = version;
         m_conditionVersion = m_queries.conditionVersion;
-        return changed;
     }
 
     /// <summary>

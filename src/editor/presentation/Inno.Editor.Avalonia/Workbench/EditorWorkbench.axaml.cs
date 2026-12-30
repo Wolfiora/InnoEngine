@@ -299,27 +299,28 @@ internal sealed partial class EditorWorkbench : UserControl
             if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
             if (selected is not null || locked is not null) m_refreshPending = true;
         }
+        bool worldReady = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
         m_inspector.AdvancePropertyDrawers(
-            m_hierarchy.IsEnabled && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
+            worldReady && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
         );
-        if (m_hierarchy.IsEnabled && m_refreshPending)
+        if (worldReady && m_refreshPending)
         {
             m_refreshPending = false;
             m_projectionPending = false;
             RefreshHierarchy();
         }
-        else if (m_hierarchy.IsEnabled && m_projectionPending)
+        else if (worldReady && m_projectionPending)
         {
             m_projectionPending = false;
             RefreshHierarchy(projectionOnly: true);
         }
-        else if (m_hierarchy.IsEnabled && m_selectionVersion != m_interactions.selection.version)
+        else if (worldReady && m_selectionVersion != m_interactions.selection.version)
         {
             SyncSelection();
         }
         AdvanceActionFeedback();
         AdvanceActionSelection(sceneQueries);
-        m_inspector.UpdatePropertyProjection(sceneQueries, m_hierarchy.IsEnabled);
+        m_inspector.UpdatePropertyProjection(sceneQueries, worldReady);
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
@@ -446,6 +447,8 @@ internal sealed partial class EditorWorkbench : UserControl
     {
         if (evnt is EditorActionCompletedEvent completed)
         {
+            // Virtual input only queues a device event. The next worker publication owns any scene changes.
+            if (completed.action == "runtime/input") return;
             bool propertyEdit = completed.action is SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES;
             bool projectedHistory = m_inspector.hasPlayProjection && completed.action is AvaloniaInspector.UNDO or AvaloniaInspector.REDO;
             if (projectedHistory || propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
@@ -478,13 +481,9 @@ internal sealed partial class EditorWorkbench : UserControl
     ) {
         projectionOnly &= m_selectionVersion == m_interactions.selection.version;
         m_selectionVersion = m_interactions.selection.version;
-        m_menuNeedsRefresh = true;
-        m_inspector.RefreshSelection(
-            m_hierarchy.SyncSelection(),
-            m_hierarchy.FindSceneSelection,
-            refreshLockedInspector,
-            projectionOnly
-        );
+        m_menuNeedsRefresh |= !projectionOnly;
+        m_hierarchy.SyncSelection();
+        m_inspector.RefreshSelection(refreshLockedInspector, projectionOnly);
         RefreshHistoryButtons();
     }
 

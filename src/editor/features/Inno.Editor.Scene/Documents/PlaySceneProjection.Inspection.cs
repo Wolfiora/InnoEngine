@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
-using Inno.Editor.Scripting;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -27,6 +26,11 @@ internal sealed partial class PlaySceneProjection
     private bool m_running;
 
     internal ulong inspectionVersion { get; private set; }
+
+    internal bool InspectionChanged(
+        EditorObjectReference target,
+        ulong previous
+    ) => !m_inspections.TryGetValue(target, out InspectionInterest? interest) || interest.version > previous;
 
     internal Task<IReadOnlyList<ScenePropertySnapshot>> ReadPropertiesAsync(
         EditorObjectReference reference,
@@ -158,7 +162,7 @@ internal sealed partial class PlaySceneProjection
             interest.snapshot = Array.AsReadOnly(rows);
             interest.fingerprint = null;
             interest.sampled = 0;
-            inspectionVersion++;
+            interest.version = ++inspectionVersion;
         }
     }
 
@@ -169,6 +173,10 @@ internal sealed partial class PlaySceneProjection
         {
             m_running = execution.isRunning;
             inspectionVersion++;
+            foreach (InspectionInterest interest in m_inspections.Values)
+            {
+                interest.version = inspectionVersion;
+            }
         }
         UpdateHistoryTargets();
         CompleteReads();
@@ -189,8 +197,8 @@ internal sealed partial class PlaySceneProjection
                 if (!string.Equals(interest.fingerprint, result?.fingerprint, StringComparison.Ordinal) || !interest.received)
                 {
                     AuthoringType? declaration = null;
-                    if (interactions?.TryGetModule(out IEditorAuthoring? scripts) == true
-                        && scripts?.authoring.manifest is { inspectors.Count: > 0 } manifest
+                    if (interactions?.TryGetModule(out SceneQueries? queries) == true
+                        && queries?.authoringManifest is { inspectors.Count: > 0 } manifest
                         && m_index.TryFind(pending.reference, out SceneObjectSnapshot? owner)
                     ) {
                         declaration = manifest.types.FirstOrDefault(type => type.id == owner.typeID);
@@ -202,7 +210,7 @@ internal sealed partial class PlaySceneProjection
                     );
                     interest.fingerprint = result?.fingerprint;
                     interest.received = true;
-                    inspectionVersion++;
+                    interest.version = ++inspectionVersion;
                 }
             }
         }
@@ -345,6 +353,7 @@ internal sealed partial class PlaySceneProjection
             if (!m_index.Contains(reference))
             {
                 m_inspections.Remove(reference);
+                inspectionVersion++;
             }
         }
     }
@@ -441,6 +450,7 @@ internal sealed partial class PlaySceneProjection
 
     private sealed class InspectionInterest
     {
+        internal ulong version;
         internal int consumers;
         internal long sampled;
         internal long frame;

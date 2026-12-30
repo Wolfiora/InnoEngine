@@ -26,6 +26,7 @@ public sealed class ScriptExecutionSession : IDisposable
     private ScriptCompilationResult? m_pendingCompilation;
     private Task<bool>? m_preparation;
     private Task<bool>? m_discard;
+    private ScriptExecutionPublicationResult? m_rejection;
     private Task<bool>? m_sessionExit;
     private CancellationTokenSource? m_cancellation;
     private ScriptExecutionIdentity? m_active;
@@ -172,7 +173,7 @@ public sealed class ScriptExecutionSession : IDisposable
 
     /// <summary>
     /// Waits for worker preparation when the caller must enter a synchronous Play test scope.
-    /// Ordinary actions poll <see cref="TryPublish"/> at the frame boundary instead.
+    /// Ordinary actions poll <see cref="AdvancePublication"/> at the frame boundary instead.
     /// </summary>
     /// <param name="cancellationToken">
     /// Cancels this wait. Other pending previews may still need the same preparation.
@@ -319,19 +320,30 @@ public sealed class ScriptExecutionSession : IDisposable
     /// changed that state during preparation.
     /// </summary>
     /// <returns>
-    /// False while preparation continues. True when the requested generation is authoritative.
+    /// The exact pending, published or displaced generation, or a failure after candidate retirement.
     /// </returns>
-    public bool TryPublish()
+    public ScriptExecutionPublicationResult AdvancePublication()
     {
-        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_disposed || m_sessionExit is not null)
+        {
+            return new(ScriptExecutionPublication.Superseded, m_active, ScriptExecutionFailure.Retired);
+        }
         if (m_preparation is null)
         {
-            return m_active is { } current && m_supervisor.HasAuthority(current);
+            if (m_active is { } current) return m_supervisor.CheckAuthority(current);
+            return new(ScriptExecutionPublication.Failed, null, ScriptExecutionFailure.NoActiveGeneration);
         }
-        if (!m_preparation.IsCompleted)
+        var pending = new ScriptExecutionPublicationResult(ScriptExecutionPublication.Preparing, next);
+        if (m_rejection is { } rejected)
         {
-            return false;
+            return Discard(wait: false) ? rejected : pending;
         }
+        if (m_discard is not null)
+        {
+            return new(ScriptExecutionPublication.Superseded, next, ScriptExecutionFailure.Retired);
+        }
+        if (!m_preparation.IsCompleted) return pending;
+        ScriptExecutionFailure reason = ScriptExecutionFailure.PreparationFailed;
         try
         {
             if (!m_preparation.GetAwaiter().GetResult())
@@ -339,10 +351,11 @@ public sealed class ScriptExecutionSession : IDisposable
                 throw new InvalidOperationException("The project worker slot was unavailable.");
             }
             m_cancellation!.Token.ThrowIfCancellationRequested();
+            reason = ScriptExecutionFailure.PublicationFailed;
             m_sceneAdmissionClosed = true;
             if (HasPendingSceneExchange())
             {
-                return false;
+                return pending;
             }
             ObserveSceneEdit();
             ObserveHierarchy();
@@ -353,11 +366,11 @@ public sealed class ScriptExecutionSession : IDisposable
                 m_sample = ChangeClockAsync(source, ScriptExecutionOperation.Pause, m_sample);
                 m_refreshes++;
                 m_preparation = RefreshAsync(source, next, m_sample, m_cancellation.Token);
-                return false;
+                return pending;
             }
             if (m_sample is { IsCompleted: false } || m_backgroundCapture is { IsCompleted: false })
             {
-                return false;
+                return pending;
             }
             CompleteCapture();
             CompleteSample();
@@ -372,7 +385,7 @@ public sealed class ScriptExecutionSession : IDisposable
                     throw new InvalidOperationException("The active world exceeded the checkpoint catch-up budget.");
                 }
                 m_preparation = RefreshAsync(RequireActive(), next, null, m_cancellation.Token);
-                return false;
+                return pending;
             }
             if (m_pendingHierarchy is null)
             {
@@ -401,12 +414,21 @@ public sealed class ScriptExecutionSession : IDisposable
                 // The worker has already acknowledged its first surface. Poll observes the clock receipt.
                 StartClock();
             }
-            return true;
+            return new(ScriptExecutionPublication.Published, m_active);
         }
-        catch
+        catch (Exception failure)
         {
-            Discard();
-            throw;
+            if (failure is TimeoutException || m_cancellation?.IsCancellationRequested == true)
+            {
+                reason = ScriptExecutionFailure.DeadlineExceeded;
+            }
+            var result = new ScriptExecutionPublicationResult(ScriptExecutionPublication.Failed, next, reason, failure.Message)
+            {
+                failure = failure
+            };
+            if (m_preparation is null) return result;
+            m_rejection = result;
+            return Discard(wait: false) ? result : pending;
         }
     }
 
@@ -1135,6 +1157,9 @@ public sealed class ScriptExecutionSession : IDisposable
         {
             return false;
         }
+        // Withdraw the published world immediately. Its deployment stays pinned until process exit.
+        m_active = null;
+        ResetHierarchy();
         m_sessionExit ??= m_supervisor.RetireSessionAsync(m_sessionID).AsTask();
         if (!wait && !m_sessionExit.IsCompleted)
         {
@@ -1154,9 +1179,6 @@ public sealed class ScriptExecutionSession : IDisposable
         m_deployment?.Dispose();
         m_deployment = null;
         m_committed = null;
-        ClearPreview();
-        m_active = null;
-        ResetHierarchy();
         m_disposed = true;
         return true;
     }
@@ -1421,6 +1443,7 @@ public sealed class ScriptExecutionSession : IDisposable
 
     private void ClearPreparation()
     {
+        m_rejection = null;
         m_cancellation!.Dispose();
         m_cancellation = null;
         m_preparation = null;

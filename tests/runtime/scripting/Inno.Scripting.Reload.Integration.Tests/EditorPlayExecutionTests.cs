@@ -201,7 +201,7 @@ public sealed class EditorPlayExecutionTests
             {
                 Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
                 candidate.Prepare(live.authoringCompilation!, new ScriptExecutionSceneSet(null, []));
-                Assert.True(SpinWait.SpinUntil(candidate.TryPublish, TimeSpan.FromSeconds(30)));
+                Assert.True(SpinWait.SpinUntil(() => candidate.AdvancePublication().IsPublished(), TimeSpan.FromSeconds(30)));
                 IDisposable previous = live.BindExecution(candidate);
                 Assert.Throws<InvalidOperationException>(() => live.BindExecution(candidate));
                 previous.Dispose();
@@ -2082,6 +2082,14 @@ public sealed class EditorPlayExecutionTests
                 Assert.True(sibling.Execute(new EditorActionRequest(EditorPreviewActionIDs.STOP, second.objects)).succeeded);
                 Assert.False(routing.Contains(viewport));
                 Assert.Null(world.active);
+                Assert.Empty(sessions.Capture());
+
+                // A Play test batch has no editor update between isolated scopes.
+                Assert.True(actions.TryGetModule(out IEditorPlayTestScope? scope));
+                int runs = 0;
+                scope!.Run(scene, 1, _ => runs++, CancellationToken.None);
+                scope.Run(scene, 2, _ => runs++, CancellationToken.None);
+                Assert.Equal(2, runs);
                 Assert.Empty(sessions.Capture());
 
                 EditorActionResult InjectPreview(EditorRuntimeInputKind kind)

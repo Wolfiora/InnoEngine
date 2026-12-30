@@ -14,6 +14,7 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class AvaloniaInspector
 {
     private readonly List<PropertySection> m_playSections = [];
+    private readonly List<EditorObjectReference> m_changedTargets = [];
     private bool m_refreshFields;
     private bool m_playPaused;
 
@@ -48,9 +49,10 @@ internal sealed partial class AvaloniaInspector
         m_propertyProjection.SetTargets(m_propertyProjectionTargets);
         if (queries.playPropertyVersion is null)
         {
-            if (selectionIsCurrent && m_inspectorGesture is null && m_propertyProjection.TryReadChanges())
+            if (selectionIsCurrent && m_inspectorGesture is null)
             {
-                m_requestRefresh();
+                m_propertyProjection.ReadChanges(m_changedTargets);
+                if (m_changedTargets.Count != 0) m_requestRefresh();
             }
             return;
         }
@@ -66,18 +68,17 @@ internal sealed partial class AvaloniaInspector
             m_requestRefresh();
             return;
         }
-        if (m_inspectorEditInput is not null || m_colorFlyout is not null
-            || !m_propertyProjection.TryReadChanges() && !m_refreshFields
-        ) {
-            return;
-        }
+        if (m_inspectorEditInput is not null || m_colorFlyout is not null) return;
+        m_propertyProjection.ReadChanges(m_changedTargets);
+        if (m_changedTargets.Count == 0 && !m_refreshFields) return;
 
         // Consume one publication across all displayed targets, including mixed selections.
-        m_refreshFields = false;
         foreach (PropertySection section in m_playSections)
         {
+            if (!m_refreshFields && !section.targets.Any(m_changedTargets.Contains)) continue;
             RefreshPropertySection(section, queries);
         }
+        m_refreshFields = false;
     }
 
     private bool InvalidatePlayInput(TextBox input)
@@ -119,6 +120,7 @@ internal sealed partial class AvaloniaInspector
     private void ClearPropertyProjectionTargets()
     {
         m_propertyProjectionTargets.Clear();
+        m_changedTargets.Clear();
         m_playSections.Clear();
         m_refreshFields = true;
     }

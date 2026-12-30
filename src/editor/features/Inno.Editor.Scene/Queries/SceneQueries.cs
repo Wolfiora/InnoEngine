@@ -267,7 +267,7 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
             _ => throw new ArgumentOutOfRangeException(nameof(kind), "Only component and system declarations are extensible.")
         };
         AuthoringElementKind role = kind == SceneObjectKind.Component ? AuthoringElementKind.Component : AuthoringElementKind.System;
-        IEnumerable<SceneTypeSnapshot> remote = (authoring?.manifest?.types ?? [])
+        IEnumerable<SceneTypeSnapshot> remote = (authoringManifest?.types ?? [])
             .Where(item => item.kind == role)
             .Select(item => new SceneTypeSnapshot(item.id, item.name, kind));
         return Array.AsReadOnly(
@@ -335,12 +335,20 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
     protected override void OnStop(EditorContext context)
     {
         m_active = false;
+        m_declarations = null;
         RetireConditions();
         foreach (WorldRegistration registration in m_worlds.Values)
         {
             registration.Revoke();
         }
         m_worlds.Clear();
+    }
+
+    internal bool HasAuthoringScenes()
+    {
+        using IDisposable operation = EnterQuery(0, 1);
+        // Menu availability only needs membership. Capturing a scene also checks its serialized content.
+        return m_workspace.authoringSession.scenes.loadedScenes.Count != 0;
     }
 
     internal SceneObjectSnapshot? FindActiveAuthoringScene()
@@ -360,6 +368,35 @@ public sealed partial class SceneQueries : EditorModule, IEditorPreviewWorlds
             snapshots[index] = snapshot;
         }
         return snapshots;
+    }
+
+    internal (SceneObjectSnapshot component, ulong version) GetSelectedComponent(Guid typeID)
+    {
+        EditorSelectionSnapshot selection = m_interactions.GetSelection();
+        if (selection.references.Count != 1 || FindHierarchyTarget(selection.references[0]) is not { kind: SceneObjectKind.Object } owner)
+        {
+            throw new InvalidOperationException("Select exactly one current scene object.");
+        }
+        SceneObjectSnapshot? match = null;
+        for (int offset = 0; ; offset += 100)
+        {
+            IReadOnlyList<SceneObjectSnapshot> page = GetComponents(owner.reference, offset, 100);
+            foreach (SceneObjectSnapshot member in page)
+            {
+                if (member.typeID != typeID) continue;
+                if (match is not null)
+                {
+                    throw new InvalidOperationException("Several components match the requested type.");
+                }
+                match = member;
+            }
+            if (page.Count < 100) break;
+        }
+        if (match is null || match.isMissing)
+        {
+            throw new InvalidOperationException("The requested component is absent or missing.");
+        }
+        return (match, selection.version);
     }
 
     private void EnsureActive()

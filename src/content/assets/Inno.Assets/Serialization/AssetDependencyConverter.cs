@@ -45,4 +45,7 @@ internal sealed class AssetDependencyConverter : SerializationConverter<AssetDep
             reader.Read<string>("lastKnownPath")
         );
     }
+
+    /// <inheritdoc/>
+    protected override bool isContextIndependent => true;
 }

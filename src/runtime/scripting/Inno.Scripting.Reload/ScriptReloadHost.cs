@@ -541,7 +541,7 @@ public sealed class ScriptReloadHost : IDisposable
                 if (ReferenceEquals(m_pendingCompilation, pending) && pending.operationID == m_progress.operationID
                     && m_requestedReload == ScriptReloadRequest.None && !isCompiling
                 ) {
-                    if (!session.TryPublish()) return ScriptExecutionPublication.Preparing;
+                    if (!session.AdvancePublication().IsPublished()) return ScriptExecutionPublication.Preparing;
 
                     m_pendingCompilation = null;
                     SetCompilationProgress(1f, "Play generation published.", pending.operationID);

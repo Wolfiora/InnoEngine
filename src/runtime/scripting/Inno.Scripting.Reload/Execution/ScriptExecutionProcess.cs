@@ -55,14 +55,23 @@ internal sealed class ScriptExecutionProcess
 
     internal ScriptExecutionChannel recovery { get; private set; } = null!;
 
-    internal bool hasExited
+    internal bool hasExited => CheckProcess(out _) != ScriptExecutionFailure.None;
+
+    internal ScriptExecutionFailure CheckProcess(out string? detail)
     {
-        get
+        lock (m_exitSync)
         {
-            lock (m_exitSync)
+            detail = null;
+            if (m_retiring)
             {
-                return m_retiring || m_process.exit.IsCompleted || m_process.process.HasExited;
+                return ScriptExecutionFailure.Retired;
             }
+            if (!m_process.exit.IsCompleted && !m_process.process.HasExited)
+            {
+                return ScriptExecutionFailure.None;
+            }
+            detail = $"Worker PID {m_process.process.Id} exited with code {m_process.process.ExitCode}.";
+            return ScriptExecutionFailure.ProcessExited;
         }
     }
 

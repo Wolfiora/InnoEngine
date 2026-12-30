@@ -185,6 +185,7 @@ internal sealed partial class EditorHistory
         }
         source.RemoveAt(source.Count - 1);
         destination.Add(operation);
+        revision++;
         return result;
     }
 

@@ -27,7 +27,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     private readonly SemaphoreSlim m_changes = new(1, 1);
     private readonly Guid m_productBuildID;
     private ProcessSlot? m_active;
-    private (ScriptExecutionIdentity id, string reason)? m_lastFailure;
+    private ScriptExecutionPublicationResultBox? m_lastFailure;
     private ProcessSlot? m_secondary;
     private Task? m_secondaryRetirement;
     private ScriptExecutionIdentity? m_published;
@@ -396,11 +396,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
     /// True if the identity is published and its process remains live.
     /// </returns>
     public bool HasAuthority(ScriptExecutionIdentity identity)
-        => !m_closing
-           && Volatile.Read(ref m_active) is { } active
-           && active.identity == identity
-           && active.acceptsExchanges
-           && !active.process.hasExited;
+        => CheckAuthority(identity).state == ScriptExecutionPublication.Published;
 
     /// <summary>
     /// Advances the published worker's world with at most one frame outstanding on its connection.
@@ -603,6 +599,35 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
     }
 
+    internal ScriptExecutionPublicationResult CheckAuthority(ScriptExecutionIdentity identity)
+    {
+        if (Volatile.Read(ref m_lastFailure) is { result: { } failure } && failure.identity == identity)
+        {
+            return failure;
+        }
+        if (m_closing)
+        {
+            return new(ScriptExecutionPublication.Superseded, identity, ScriptExecutionFailure.Retired);
+        }
+        if (Volatile.Read(ref m_active) is not { } active || active.identity != identity)
+        {
+            return new(ScriptExecutionPublication.Superseded, identity, ScriptExecutionFailure.AuthorityLost);
+        }
+        ScriptExecutionFailure status = active.process.CheckProcess(out string? detail);
+        if (status == ScriptExecutionFailure.Retired)
+        {
+            return new(ScriptExecutionPublication.Superseded, identity, status);
+        }
+        if (status != ScriptExecutionFailure.None)
+        {
+            RecordFailure(identity, status, detail!);
+            return new(ScriptExecutionPublication.Failed, identity, status, detail);
+        }
+        return active.acceptsExchanges
+               ? new ScriptExecutionPublicationResult(ScriptExecutionPublication.Published, identity)
+               : new ScriptExecutionPublicationResult(ScriptExecutionPublication.Failed, identity, ScriptExecutionFailure.AdmissionClosed);
+    }
+
     internal async Task<ScriptExecutionSceneSet?> CaptureRecoveryAsync(ScriptExecutionIdentity identity)
         => (await ExchangeWorldAsync(identity, ScriptExecutionWorldCommand.CaptureRecovery).ConfigureAwait(false)).checkpoint?.sceneSet;
 
@@ -748,7 +773,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         catch (Exception failure)
         {
             // A broken stream cannot be reused. Retire only the generation that issued this sample.
-            m_lastFailure = (identity, $"Recovery transfer failed. {failure.Message}");
+            RecordFailure(identity, ScriptExecutionFailure.ExchangeFailed, $"Recovery transfer failed. {failure.Message}");
             await RetireFailedAsync(active, failure).ConfigureAwait(false);
             throw;
         }
@@ -980,7 +1005,24 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
            : default;
 
     internal string FailureReason(ScriptExecutionIdentity identity)
-        => m_lastFailure is { } last && last.id == identity ? last.reason : "The execution worker exited.";
+    {
+        ScriptExecutionPublicationResult result = CheckAuthority(identity);
+        return result.detail ?? $"Execution generation {identity} lost authority ({result.reason}).";
+    }
+
+    private void RecordFailure(
+        ScriptExecutionIdentity identity,
+        ScriptExecutionFailure reason,
+        string detail
+    ) {
+        // A delayed exchange on the displaced connection must not replace the active world's first failure.
+        ScriptExecutionPublicationResultBox? previous = Volatile.Read(ref m_lastFailure);
+        if (previous?.result.identity == identity || Volatile.Read(ref m_active)?.identity != identity) return;
+        var failure = new ScriptExecutionPublicationResultBox(
+            new ScriptExecutionPublicationResult(ScriptExecutionPublication.Failed, identity, reason, detail)
+        );
+        Interlocked.CompareExchange(ref m_lastFailure, failure, previous);
+    }
 
     private bool IsStale(ScriptExecutionIdentity identity)
         => m_published is { } published
@@ -1187,7 +1229,9 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         }
         try
         {
-            exchange.CancelAfter(frames > 1 ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
+            // A document submission can prepare a complete offscreen world before rendering its first frame.
+            bool preparesWorld = frames > 1 || command == ScriptExecutionWorldCommand.RenderDocument;
+            exchange.CancelAfter(preparesWorld ? PREPARATION_TIMEOUT : FRAME_TIMEOUT);
             ScriptExecutionReceipt? receipt = null;
             bool changed = false;
             ScriptExecutionTextInput? textInput = null;
@@ -1224,8 +1268,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
                     ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderDocument:
-                    (metadata, output) = await m_frames.RenderDocumentAsync(active.channel!, identity, document!, exchange.Token)
-                        .ConfigureAwait(false);
+                    (metadata, output) = await m_frames.RenderDocumentAsync(
+                        active.channel!,
+                        identity,
+                        document!,
+                        active.documentJournal,
+                        exchange.Token
+                    ).ConfigureAwait(false);
                     break;
                 case ScriptExecutionWorldCommand.RenderPreview:
                     output = await m_frames.RenderPreviewAsync(active.channel!, identity, size, exchange.Token).ConfigureAwait(false);
@@ -1342,7 +1391,13 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
             string reason = exchangeFailure is OperationCanceledException && !cancellationToken.IsCancellationRequested
                             ? "Worker exchange timed out."
                             : exchangeFailure.Message;
-            m_lastFailure = (identity, $"{command} {operation}: {reason}");
+            RecordFailure(
+                identity,
+                exchangeFailure is OperationCanceledException && !cancellationToken.IsCancellationRequested
+                ? ScriptExecutionFailure.DeadlineExceeded
+                : ScriptExecutionFailure.ExchangeFailed,
+                $"{command} {operation}: {reason}"
+            );
             _ = active.EndExchange(failed: true, advanced: false);
             await RetireFailedAsync(active, exchangeFailure).ConfigureAwait(false);
             if (command == ScriptExecutionWorldCommand.SceneEdit && exchangeFailure is OperationCanceledException)
@@ -1424,6 +1479,8 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
         ReadOnlyMemory<byte> metadata
     );
 
+    private sealed record ScriptExecutionPublicationResultBox(ScriptExecutionPublicationResult result);
+
     private sealed class ProcessSlot(
         ScriptExecutionIdentity identity,
         ScriptExecutionProcess process,
@@ -1453,6 +1510,7 @@ public sealed class ScriptExecutionSupervisor : IAsyncDisposable
 
         internal ScriptExecutionSceneJournal journal { get; set; } = new();
         internal ScriptExecutionSceneJournal recoveryJournal { get; } = new();
+        internal ScriptExecutionSceneJournal documentJournal { get; } = new();
 
         internal object? checkpointSource { get; set; }
 

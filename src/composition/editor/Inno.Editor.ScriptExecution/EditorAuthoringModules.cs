@@ -35,7 +35,7 @@ public sealed class EditorAuthoringModules(
 {
     private readonly InspectionMetadata m_inspection = new();
     private readonly EditorValueCodec m_codec = new();
-    private readonly SceneAuthoringClient m_scenes = new(host.serialization);
+    private readonly SceneAuthoringClient m_scenes = new(host.serialization, host.types);
     private readonly UpdateErrors m_errors = new();
     private EditorInteractionRuntime? m_runtime;
 

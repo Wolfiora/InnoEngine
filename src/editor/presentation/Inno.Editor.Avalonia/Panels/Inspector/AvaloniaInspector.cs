@@ -58,6 +58,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
     private readonly HashSet<EditorObjectReference> m_propertyProjectionTargets = [];
+    private readonly List<(StackPanel rows, SceneObjectSnapshot item)> m_deferredSections = [];
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
     private ScenePropertyObservation? m_propertyProjection;
@@ -116,8 +117,6 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     }
 
     internal void RefreshSelection(
-        SceneObjectSnapshot[] sceneSelection,
-        Func<EditorObjectReference, SceneObjectSnapshot?> findScene,
         bool refreshLockedSelection,
         bool projectionOnly = false
     ) {
@@ -127,13 +126,19 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             m_activeShaderSelection = null;
         }
         int count = m_interactions.selection.count;
+        _ = m_interactions.TryGetModule(out SceneQueries? queries);
+        SceneObjectSnapshot[] sceneSelection;
         if (m_selectionLock.target is { } locked)
         {
             if (!refreshLockedSelection)
             {
                 return;
             }
-            (selected, count, sceneSelection) = ResolveLockedSelection(locked, findScene);
+            (selected, count, sceneSelection) = ResolveLockedSelection(locked, reference => queries?.FindHierarchyTarget(reference));
+        }
+        else
+        {
+            sceneSelection = ResolveSceneSelection(queries, m_interactions.GetSelection().references);
         }
         if (projectionOnly && sceneSelection.Length == 0 && m_inspectorSelection.Length == 0)
         {
@@ -171,6 +176,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             ClearPropertyDrawers();
             return;
         }
+        RealizeVisibleSections();
         foreach ((EditorPanelContent content, StackPanel field) in m_propertyDrawers)
         {
             if (field.IsEffectivelyVisible && !m_interactions.AdvancePropertyDrawer(content))
@@ -185,6 +191,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal void ClearPropertyDrawers()
     {
+        m_deferredSections.Clear();
         m_updateNativeDocumentActions = null;
         m_audioClipPreview?.Release();
         m_audioClipPreview = null;
@@ -296,6 +303,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             m_collapsedInspectorSections.Clear();
             m_collapsedPropertyGroups.Clear();
+            Offset = default;
         }
 
         m_inspectorSelection = current;
@@ -317,7 +325,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         else
         {
-            AddSingleInspector(selection[0]);
+            AddSingleInspector(selection[0], presentation.AsSpan(1), focus?.target);
         }
 
         if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
@@ -356,8 +364,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         return presentation.ToArray();
     }
 
-    private void AddSingleInspector(SceneObjectSnapshot target)
-    {
+    private void AddSingleInspector(
+        SceneObjectSnapshot target,
+        ReadOnlySpan<SceneObjectSnapshot> members,
+        EditorObjectReference? focusedTarget
+    ) {
         m_inspectorHeader.Content = CreateInspectorHeader(target);
         if (CreateSceneInspector(target, isTransform: false) is { } custom)
         {
@@ -373,12 +384,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (target.kind == SceneObjectKind.Object)
         {
-            AddInspectorSections("scene/components", target.reference);
+            AddInspectorSections(members, focusedTarget);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
         {
-            AddInspectorSections("scene/systems", target.reference);
+            AddInspectorSections(members, focusedTarget);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.System));
         }
     }
@@ -523,10 +534,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     }
 
     private void AddInspectorSections(
-        string query,
-        EditorObjectReference owner
+        ReadOnlySpan<SceneObjectSnapshot> sections,
+        EditorObjectReference? focusedTarget
     ) {
-        List<SceneObjectSnapshot> sections = m_panelQuery.Capture<SceneObjectSnapshot>(query, [owner]);
         foreach (SceneObjectSnapshot item in sections)
         {
             var rows = new StackPanel { Classes = { "inspector-fields" } };
@@ -535,27 +545,61 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
                 continue;
             }
-            if (item.isMissing)
+            // Only focus restoration needs fields before the new selection has been arranged.
+            if (item.reference == focusedTarget)
             {
-                rows.Children.Add(new TextBlock { Text = "Missing type", TextWrapping = TextWrapping.Wrap });
+                PopulateSection(rows, item);
             }
             else
             {
-                bool isTransform = item.typeName == typeof(SceneTransform).FullName;
-                if (CreateSceneInspector(item, isTransform) is { } custom)
-                {
-                    rows.Children.Add(custom);
-                }
-                else
-                {
-                    AddPropertyRows(rows, [item], isTransform);
-                }
-            }
-            if (!rows.Children.Any(static child => child is AvaloniaAssetEditor))
-            {
-                AddAuthoringCommands(rows, item);
+                m_deferredSections.Add((rows, item));
             }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
+        }
+    }
+
+    private void RealizeVisibleSections()
+    {
+        if (m_deferredSections.Count == 0 || !IsArrangeValid) return;
+        for (int index = 0; index < m_deferredSections.Count; index++)
+        {
+            var (rows, item) = m_deferredSections[index];
+            if (!rows.IsEffectivelyVisible || !rows.IsArrangeValid || rows.TranslatePoint(default, this) is not { } origin)
+            {
+                continue;
+            }
+            if (origin.Y > Bounds.Height) break;
+            if (origin.Y + rows.Bounds.Height < 0) continue;
+            m_deferredSections.RemoveAt(index);
+            PopulateSection(rows, item);
+            // Wait for the new height before deciding which following sections intersect the viewport.
+            break;
+        }
+    }
+
+    private void PopulateSection(
+        StackPanel rows,
+        SceneObjectSnapshot item
+    ) {
+        if (item.isMissing)
+        {
+            rows.Children.Add(new TextBlock { Text = "Missing type", TextWrapping = TextWrapping.Wrap });
+        }
+        else
+        {
+            bool isTransform = item.typeName == typeof(SceneTransform).FullName;
+            if (CreateSceneInspector(item, isTransform) is { } custom)
+            {
+                rows.Children.Add(custom);
+            }
+            else
+            {
+                AddPropertyRows(rows, [item], isTransform);
+            }
+        }
+        if (!rows.Children.Any(static child => child is AvaloniaAssetEditor))
+        {
+            AddAuthoringCommands(rows, item);
         }
     }
 
@@ -950,6 +994,20 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             "Inspector",
             isSelectionLocked ? "The locked selection is unavailable" : "Select an item to inspect"
         );
+
+    private static SceneObjectSnapshot[] ResolveSceneSelection(
+        SceneQueries? queries,
+        IReadOnlyList<EditorObjectReference> references
+    ) {
+        if (queries is null || references.Count == 0) return [];
+        var selection = new SceneObjectSnapshot[references.Count];
+        for (int index = 0; index < references.Count; index++)
+        {
+            if (queries.FindHierarchyTarget(references[index]) is not { } item) return [];
+            selection[index] = item;
+        }
+        return selection;
+    }
 
     private static ComboBox CreateInspectorChoice(
         IReadOnlyList<string> items,

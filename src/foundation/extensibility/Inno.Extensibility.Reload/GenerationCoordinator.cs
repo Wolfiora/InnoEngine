@@ -181,6 +181,20 @@ public sealed class GenerationCoordinator
     /// Build, Export or a new generation transaction; those owners must still use their strict admission boundary.
     /// </remarks>
     public IDisposable AcquireOperation(string operation)
+        => TryAcquireOperation(operation)
+           ?? throw new InvalidOperationException($"Cannot {operation}: another thread is publishing a generation.");
+
+    /// <summary>
+    /// Pins the published generation for a synchronous operation that can defer to the next frame.
+    /// Terminal owner and retirement failures still propagate.
+    /// </summary>
+    /// <param name="operation">
+    /// Operation name for admission diagnostics.
+    /// </param>
+    /// <returns>
+    /// A caller-owned lease, or null only while another thread holds the publication boundary.
+    /// </returns>
+    public IDisposable? TryAcquireOperation(string operation)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         EnsureRetirementSafe();
@@ -194,7 +208,7 @@ public sealed class GenerationCoordinator
             {
                 if (m_publicationThread != Environment.CurrentManagedThreadId)
                 {
-                    throw new InvalidOperationException($"Cannot {operation}: another thread is publishing a generation.");
+                    return null;
                 }
                 return new ReadLease(null);
             }

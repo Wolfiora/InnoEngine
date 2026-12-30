@@ -6,13 +6,17 @@ namespace Inno.Editor.Scene;
 public sealed class SceneFieldChange
 {
     internal SceneFieldChange(
-        SceneTarget target,
+        SceneField field,
         ScenePropertyAssignment assignment
     ) {
-        this.target = target;
+        this.target = field.target;
+        this.selection = field.selection;
+        this.client = field.client!;
         this.assignment = assignment;
     }
 
     internal SceneTarget target { get; }
+    internal SceneSelectionMatch? selection { get; }
+    internal SceneAuthoringClient client { get; }
     internal ScenePropertyAssignment assignment { get; }
 }
