@@ -384,9 +384,9 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         if (target.kind == SceneObjectKind.Object)
         {
-            // Only an empty object body or a single Play status line has bounded height before layout.
+            // Play keeps a body even when it contains only a status line or no fields after a lock change.
             bool compactBody = rows.Children.Count == 0
-                               || rows.Children.Count == 1 && m_playSections is [{ status: not null }];
+                               || rows.Children.Count == 1 && m_playSections is [{ fields.Count: 0 }];
             AddInspectorSections(members, focusedTarget, compactBody);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
