@@ -61,8 +61,11 @@
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:flyout-open Path#PART_ToolMenuPath,
                    Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron,
                    Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
-    <Setter Property="Width" Value="14" />
-    <Setter Property="Height" Value="14" />
+    <!-- Uniform paths draw from their top left. Center the measured outline within the fixed button cell. -->
+    <Setter Property="Width" Value="NaN" />
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MaxWidth" Value="14" />
+    <Setter Property="MaxHeight" Value="14" />
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="UseLayoutRounding" Value="False" />
@@ -72,8 +75,8 @@
     <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
   </Style>
   <Style Selector="Path.editor-dropdown-glyph">
-    <Setter Property="Width" Value="12" />
-    <Setter Property="Height" Value="8" />
+    <Setter Property="MaxWidth" Value="12" />
+    <Setter Property="MaxHeight" Value="8" />
   </Style>
   <Style Selector="ToggleButton.editor-section-disclosure">
     <Setter Property="MinHeight" Value="0" />
