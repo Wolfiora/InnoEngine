@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -397,6 +398,7 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
     ) {
         Button button = Button(title, clicked);
         button.Content = EditorIcon.Label(EditorIcon.CHEVRON_LEFT, title);
+        AutomationProperties.SetName(button, $"Back to {title}");
         return button;
     }
 

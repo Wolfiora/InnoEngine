@@ -15,7 +15,6 @@ using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
-
 namespace Inno.Editor.Avalonia;
 
 internal sealed partial class AvaloniaFileBrowser

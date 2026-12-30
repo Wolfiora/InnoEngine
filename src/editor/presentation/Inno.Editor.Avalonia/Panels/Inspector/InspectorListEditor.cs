@@ -34,6 +34,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
     private readonly AvaloniaInspectorControls.InspectorSection m_section;
     private readonly StackPanel m_rows = new() { Spacing = 1 };
     private readonly TextBlock m_size = new() { Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center };
+
     private readonly Button m_add = new()
     {
         Content = EditorIcon.Create(EditorIcon.PLUS),
@@ -45,6 +46,7 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
         Content = EditorIcon.Create(EditorIcon.MINUS),
         Classes = { "inspector-list-button" }
     };
+
     private int m_selected = -1;
     private int m_nextValueOrder;
 

@@ -12,7 +12,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 
-
 namespace Inno.Editor.Avalonia;
 
 /// <summary>
