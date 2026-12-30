@@ -17,6 +17,7 @@ public sealed class BrowserSupportPackAbiTests : IDisposable
             "Player.csproj", "Program.cs", "BrowserWasm32PlayerComposition.cs", "HttpPlayerContentSource.cs",
             "BrowserWasm32Bridge.cs", "global.json", "Analyzers/Inno.Runtime.Generators.dll",
             "Analyzers/Inno.Core.Serialization.Generators.dll", "wwwroot/index.html", "wwwroot/main.js",
+            "wwwroot/MochiMono-Regular.otf", "wwwroot/LICENSE-MochiMono.txt",
             "Native/wasm_sjlj_shim.c", "References/Inno.Player.Runtime.dll"
         }) {
             Write("PlayerLink/" + input);

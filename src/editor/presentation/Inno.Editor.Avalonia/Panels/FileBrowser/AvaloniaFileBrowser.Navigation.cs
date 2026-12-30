@@ -8,7 +8,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -16,7 +15,6 @@ using Inno.Editor.Annotations;
 using Inno.Editor.Assets;
 using Inno.Editor.Interactions;
 
-using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace Inno.Editor.Avalonia;
 
@@ -339,15 +337,15 @@ internal sealed partial class AvaloniaFileBrowser
     }
 
     private static Button CreateNavigationButton(
-        Geometry geometry,
+        string glyph,
         string label
     ) {
-        var icon = new ShapePath
+        var button = new Button
         {
-            Classes = { "asset-navigation-icon" },
-            Data = geometry
+            Classes = { "toolbar", "asset-navigation" },
+            Content = EditorIcon.Create(glyph),
+            IsEnabled = false
         };
-        var button = new Button { Classes = { "toolbar", "asset-navigation" }, Content = icon, IsEnabled = false };
         ToolTip.SetTip(button, label);
         AutomationProperties.SetName(button, label);
         return button;

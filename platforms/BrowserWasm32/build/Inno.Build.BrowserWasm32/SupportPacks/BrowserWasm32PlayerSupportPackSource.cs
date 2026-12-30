@@ -142,8 +142,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
             properties,
             [
                 template,
-                Path.Combine(Path.GetDirectoryName(project)!, "wwwroot", "index.html"),
-                Path.Combine(Path.GetDirectoryName(project)!, "wwwroot", "main.js"),
+                .. WebAssets(context.engineRoot, project),
                 Path.Combine(owner, "Native", "BrowserWasm32NativeProductExecutor.cs"),
                 Path.Combine(owner, "Native", "CMakeLists.txt"),
                 Path.Combine(owner, "Native", "wasm_sjlj_shim.c"),
@@ -244,6 +243,20 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         await execution.VerifyAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    private static string[] WebAssets(
+        string engineRoot,
+        string project
+    ) {
+        string webRoot = Path.Combine(Path.GetDirectoryName(project)!, "wwwroot");
+        string fonts = Path.Combine(engineRoot, "assets", "fonts");
+        return [
+            Path.Combine(webRoot, "index.html"),
+            Path.Combine(webRoot, "main.js"),
+            Path.Combine(fonts, "MochiMono-Regular.otf"),
+            Path.Combine(fonts, "LICENSE-MochiMono.txt")
+        ];
+    }
+
     private static void CopyLinkTemplate(
         string engineRoot,
         string staging,
@@ -260,9 +273,9 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         Directory.CreateDirectory(webRoot);
         string owner = BrowserWasm32NativeProductExecutor.componentDescriptor.GetToolchainRoot(engineRoot);
         CopyRequired(Path.Combine(owner, "Templates", "BrowserWasm32Player.project.xml"), Path.Combine(template, "Player.csproj"));
-        foreach (string asset in new[] { "index.html", "main.js" })
+        foreach (string asset in WebAssets(engineRoot, productProject))
         {
-            CopyRequired(Path.Combine(Path.GetDirectoryName(productProject)!, "wwwroot", asset), Path.Combine(webRoot, asset));
+            CopyRequired(asset, Path.Combine(webRoot, Path.GetFileName(asset)));
         }
         foreach (string archive in Directory.EnumerateFiles(artifacts.aggregateDirectory!, "*.a", SearchOption.AllDirectories))
         {

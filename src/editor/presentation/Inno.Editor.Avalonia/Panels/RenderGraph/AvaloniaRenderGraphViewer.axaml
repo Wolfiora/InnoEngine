@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:editor="using:Inno.Editor.Avalonia"
              xmlns:converters="using:Avalonia.Data.Converters"
              x:Class="Inno.Editor.Avalonia.AvaloniaRenderGraphViewer">
     <UserControl.Styles>
@@ -177,8 +178,10 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                             <TextBlock x:Name="DetailsHeading" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <Button Grid.Column="1" x:Name="CloseDetails" Classes="toolbar"
-                                    Content="×" FontSize="15" AutomationProperties.Name="Close details"
-                                    ToolTip.Tip="Close details" />
+                                    AutomationProperties.Name="Close details"
+                                    ToolTip.Tip="Close details">
+                                <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CLOSE}" />
+                            </Button>
                         </Grid>
                     </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">

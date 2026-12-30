@@ -38,6 +38,8 @@ public sealed class BrowserWasm32SupportPackValidator : IPlayerSupportPackValida
             Path.Combine("Analyzers", "Inno.Core.Serialization.Generators.dll"),
             Path.Combine("wwwroot", "index.html"),
             Path.Combine("wwwroot", "main.js"),
+            Path.Combine("wwwroot", "MochiMono-Regular.otf"),
+            Path.Combine("wwwroot", "LICENSE-MochiMono.txt"),
             Path.Combine("Native", "wasm_sjlj_shim.c"),
             Path.Combine("References", "Inno.Player.Runtime.dll")
         }) {

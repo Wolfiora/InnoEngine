@@ -391,6 +391,15 @@ internal sealed partial class AnimationWorkspace : DockPanel, IDisposable
         return tools;
     }
 
+    private static Button BackButton(
+        string title,
+        Action clicked
+    ) {
+        Button button = Button(title, clicked);
+        button.Content = EditorIcon.Label(EditorIcon.CHEVRON_LEFT, title);
+        return button;
+    }
+
     private static Button Button(
         string title,
         Action clicked

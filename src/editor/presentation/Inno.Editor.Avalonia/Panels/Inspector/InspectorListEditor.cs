@@ -5,8 +5,6 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -36,8 +34,17 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
     private readonly AvaloniaInspectorControls.InspectorSection m_section;
     private readonly StackPanel m_rows = new() { Spacing = 1 };
     private readonly TextBlock m_size = new() { Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button m_add = new() { Content = "+", Classes = { "inspector-list-button" } };
-    private readonly Button m_remove = new() { Content = "−", Classes = { "inspector-list-button" } };
+    private readonly Button m_add = new()
+    {
+        Content = EditorIcon.Create(EditorIcon.PLUS),
+        Classes = { "inspector-list-button" }
+    };
+
+    private readonly Button m_remove = new()
+    {
+        Content = EditorIcon.Create(EditorIcon.MINUS),
+        Classes = { "inspector-list-button" }
+    };
     private int m_selected = -1;
     private int m_nextValueOrder;
 
@@ -381,19 +388,10 @@ internal sealed class InspectorListEditor<T> : ContentControl, AvaloniaInspector
         int index,
         string label
     ) {
-        var grip = new UniformGrid
-        {
-            Columns = 2,
-            Rows = 3,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        for (int dotIndex = 0; dotIndex < 6; dotIndex++)
-        {
-            var dot = new Ellipse { Width = 2, Height = 2, Margin = new Thickness(1) };
-            dot.Bind(Shape.FillProperty, new DynamicResourceExtension("EditorSecondaryTextBrush"));
-            grip.Children.Add(dot);
-        }
+        TextBlock grip = EditorIcon.Create(EditorIcon.GRIP);
+        grip.MinWidth = 0;
+        grip.FontSize = 11;
+        grip.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("EditorSecondaryTextBrush"));
         var handle = new Border
         {
             Child = grip,

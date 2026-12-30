@@ -22,8 +22,13 @@
             </Setter>
           </Style>
         </Grid.Styles>
-        <Button x:Name="BackToParent" Content="‹ Back" IsVisible="False" Margin="0,0,6,0"
-                ToolTip.Tip="Back to the calling Shader graph" AutomationProperties.Name="Back to parent graph" />
+        <Button x:Name="BackToParent" IsVisible="False" Margin="0,0,6,0"
+                ToolTip.Tip="Back to the calling Shader graph" AutomationProperties.Name="Back to parent graph">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CHEVRON_LEFT}" />
+            <TextBlock Text="Back" />
+          </StackPanel>
+        </Button>
         <UniformGrid Grid.Column="1" Rows="1" ColumnSpacing="8">
           <ComboBox x:Name="Documents" Classes="shader-picker" PlaceholderText="Open a shader"
                     AutomationProperties.Name="Shader document" />

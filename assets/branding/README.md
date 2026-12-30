@@ -17,7 +17,7 @@ The original logo, derived formats and `InnoEngine-Icons.ttf` use the [separate 
 | `logo-edge.svg` | Outline design reference retaining the former glyph's eight inner/outer contours. Not the current font source. |
 | `logo.ico` | Windows ApplicationIcon, containing 16, 20, 24, 32, 40, 48, 64, 128 and 256 px entries. |
 | `logo.icns` | macOS application icon, containing 16, 32, 64, 128, 256 and 512 px plus corresponding @2x entries. |
-| [InnoEngine-Icons.ttf](../fonts/icons/InnoEngine-Icons.ttf) | Separate glyph file merged into the default font. |
+| [InnoEngine-Icons.ttf](../fonts/icons/InnoEngine-Icons.ttf) | The Editor selects the InnoEngine Icons family explicitly for U+E000. |
 
 This directory owns design sources and build icons. Windows entries and the macOS Editor publish target consume `logo.ico`/`logo.icns` directly. Desktop Player Support Packs stage the target icon and this license for publication. Windows embeds the icon into the generated executable, and macOS places it in `.app/Contents/Resources`. The Avalonia Editor embeds `logo.png` and the icon font in its presentation assembly.
 
@@ -30,7 +30,7 @@ The recorded production used FontTools 4.68.0 for TrueType, Sharp 0.35.5 / librs
 3. Scan the Unicode cmap of every default text and Font Awesome font. The first shared unused BMP private-use code point was **U+E000**, permanently mapped to `innoengine`. Preserve that code point and check conflicts on updates.
 4. Font family: `InnoEngine Icons`; style: `Regular`; units/em: 512; advance width: 512; ascender: 459; descender: -75; line gap: 0. Vertical metrics follow the current Font Awesome Solid font.
 5. The current glyph consumes the four implicitly closed polylines in `logo-fill-simple.svg`. Visible source bounds are x=39.48…472.84 and y=21.04…490.96. Apply `s=480/469.92`, `x'=256+(x-256)*s`, `y'=432+(21.04-y)*s`. TrueType rounding and duplicate-point removal produce four equally wound contours, 24 points, bounds (35,-48)…(477,432), left bearing 35 and advance width 512. The detailed solid reference uses y=20.88 and 60 points. The outline reference uses `s=480/469.93`, `y'=432+(16.62-y)*s` and eight contours. Runtime icon loading remains 14 px.
-6. Keep the `.notdef` and `innoengine` glyphs. Font designer metadata identifies `xdzzyq` and the GitHub URL above. Its accompanying branding license deploys as `BuiltIn/Icons/LICENSE-InnoEngine.txt`.
+6. Keep the `.notdef` and `innoengine` glyphs. Font designer metadata identifies `xdzzyq` and the GitHub URL above. The Editor ships the branding license as `Theme/LICENSE-InnoEngine-Branding.txt`.
 7. Pillow generates the ICO from `logo.png`, preserving alpha and grayscale. Each size is resampled from the 512 px source and stored as a PNG entry, supported by Windows Vista and later:
 
    ```sh

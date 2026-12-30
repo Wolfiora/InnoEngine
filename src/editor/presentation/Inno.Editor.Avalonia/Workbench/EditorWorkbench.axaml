@@ -56,15 +56,15 @@
                     HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button x:Name="WindowMinimize" Classes="toolbar icon" AutomationProperties.Name="Minimize"
                   ToolTip.Tip="Minimize" Click="OnWindowMinimize" chrome:WindowDecorationProperties.ElementRole="MinimizeButton">
-            <Path Classes="window-control-icon" Data="M 3 8 H 13" />
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.MINIMIZE}" />
           </Button>
           <Button x:Name="WindowMaximize" Classes="toolbar icon" Click="OnWindowMaximize"
                   chrome:WindowDecorationProperties.ElementRole="MaximizeButton">
-            <Path x:Name="WindowMaximizeIcon" Classes="window-control-icon" />
+            <TextBlock x:Name="WindowMaximizeIcon" Classes="editor-glyph" />
           </Button>
           <Button Classes="toolbar icon" AutomationProperties.Name="Close" ToolTip.Tip="Close" Click="OnWindowClose"
                   chrome:WindowDecorationProperties.ElementRole="CloseButton">
-            <Path Classes="window-control-icon" Data="M 3 3 L 13 13 M 13 3 L 3 13" />
+            <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CLOSE}" />
           </Button>
         </StackPanel>
       </Grid>

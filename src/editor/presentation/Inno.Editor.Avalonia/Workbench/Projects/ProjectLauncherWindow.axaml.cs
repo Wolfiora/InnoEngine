@@ -12,7 +12,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 
-using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace Inno.Editor.Avalonia;
 
@@ -163,11 +162,7 @@ internal sealed partial class ProjectLauncherWindow : Window
         var remove = new Button
         {
             Classes = { "toolbar", "icon", "remove" },
-            Content = new ShapePath
-            {
-                Classes = { "window-control-icon" },
-                Data = Geometry.Parse("M 4 4 L 12 12 M 12 4 L 4 12")
-            },
+            Content = EditorIcon.Create(EditorIcon.CLOSE),
             Focusable = false
         };
         ToolTip.SetTip(remove, "Remove from Recent Projects");

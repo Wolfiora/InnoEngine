@@ -98,6 +98,28 @@ internal readonly record struct EditorIcon(
     /// </summary>
     public const string OBJECT = "\uf1b2";
 
+    /// <summary>
+    /// The left navigation glyph.
+    /// </summary>
+    public const string CHEVRON_LEFT = "\uf053";
+
+    /// <summary>
+    /// The window close glyph.
+    /// </summary>
+    public const string CLOSE = "\uf00d";
+
+    /// <summary>
+    /// The window minimize glyph.
+    /// </summary>
+    public const string MINIMIZE = "\uf2d1";
+
+    internal const string MAXIMIZE = "\uf2d0";
+    internal const string RESTORE = "\uf2d2";
+    internal const string CHEVRON_RIGHT = "\uf054";
+    internal const string NEW_FOLDER = "\uf65e";
+    internal const string PLUS = "\uf067";
+    internal const string MINUS = "\uf068";
+    internal const string GRIP = "\uf58e";
     internal const string FILE = "\uf15b";
     internal const string FOLDER_OPEN = "\uf07c";
     internal const string TRANSFORM = "\uf047";
@@ -112,11 +134,6 @@ internal readonly record struct EditorIcon(
     internal const string IMAGE = "\uf03e";
     internal const string MATERIAL = "\uf5fd";
     internal const string CODE_FILE = "\uf1c9";
-
-    /// <summary>
-    /// The forward navigation icon.
-    /// </summary>
-    public static readonly Geometry FORWARD_CHEVRON = Geometry.Parse("M 6 4 L 10 8 L 6 12");
 
     private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
         new EditorIcon(IconIDs.FILE, "File", FILE),
@@ -208,11 +225,11 @@ internal readonly record struct EditorIcon(
         string fallbackID = IconIDs.FILE
     ) => id is not null && ICONS_BY_ID.TryGetValue(id, out EditorIcon icon) ? icon : ICONS_BY_ID[fallbackID];
 
-    internal static TextBlock Create(string glyph) => new() { Text = glyph, Classes = { "editor-glyph" } };
+    internal static TextBlock Create(string glyph) => Create(new EditorIcon(string.Empty, string.Empty, glyph));
 
     internal static TextBlock Create(EditorIcon icon)
     {
-        TextBlock text = Create(icon.glyph);
+        var text = new TextBlock { Classes = { "editor-glyph" } };
         SetGlyph(text, icon);
         return text;
     }
@@ -222,6 +239,7 @@ internal readonly record struct EditorIcon(
         EditorIcon icon
     ) {
         text.Text = icon.glyph;
+        text.Classes.Set("engine-brand", icon.font is null && icon.glyph == INNO);
         if (icon.font is { } font)
         {
             text.FontFamily = font;

@@ -113,21 +113,16 @@ internal sealed partial class AvaloniaViewport
                 context.DrawLine(SHADOW, start + SHADOW_OFFSET, end + SHADOW_OFFSET);
                 context.DrawLine(LINE, start, end);
             }
-            if (
-                m_icons.Count == 0
-                || !this.TryFindResource("EditorIconFont", ActualThemeVariant, out object? resource)
-                || resource is not FontFamily font
-            ) {
-                return;
-            }
-            var typeface = new Typeface(font, weight: FontWeight.Black);
+            if (m_icons.Count == 0) return;
+            var icons = new Typeface(EditorIconFonts.icons, weight: FontWeight.Black);
+            var brand = new Typeface(EditorIconFonts.brand);
             foreach ((Point center, _, string glyph) in m_icons)
             {
                 var text = new FormattedText(
                     glyph,
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
-                    typeface,
+                    glyph == EditorIcon.INNO ? brand : icons,
                     ICON_SIZE,
                     Brushes.White
                 );

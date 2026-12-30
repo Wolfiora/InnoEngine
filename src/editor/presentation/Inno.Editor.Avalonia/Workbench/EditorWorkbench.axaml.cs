@@ -9,7 +9,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using Inno.Core.Events;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -24,8 +23,6 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class EditorWorkbench : UserControl
 {
     private const double TITLE_DRAG_THRESHOLD = 4;
-    private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
-    private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
 
     /// <summary>
     /// Width or height of a workbench region separator when both adjacent regions are visible.
@@ -663,7 +660,7 @@ internal sealed partial class EditorWorkbench : UserControl
         bool restore = window.WindowState is WindowState.Maximized or WindowState.FullScreen;
         string label = restore ? "Restore" : "Maximize";
         WindowMaximize.IsEnabled = window.CanMaximize || restore;
-        WindowMaximizeIcon.Data = restore ? RESTORE_ICON : MAXIMIZE_ICON;
+        WindowMaximizeIcon.Text = restore ? EditorIcon.RESTORE : EditorIcon.MAXIMIZE;
         ToolTip.SetTip(WindowMaximize, label);
         AutomationProperties.SetName(WindowMaximize, label);
     }

@@ -2,11 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:dock="using:Dock.Avalonia.Controls">
   <Styles.Resources>
-    <StreamGeometry x:Key="EditorDisclosureCollapsedGeometry">M 4.5,3 L 7.5,6 L 4.5,9</StreamGeometry>
-    <StreamGeometry x:Key="EditorDisclosureExpandedGeometry">M 3,4.5 L 6,7.5 L 9,4.5</StreamGeometry>
-    <StreamGeometry x:Key="EditorDropdownGeometry">M 2.5,3 L 9.5,3 M 2.5,6 L 9.5,6 M 2.5,9 L 9.5,9</StreamGeometry>
     <ControlTemplate x:Key="EditorDropdownPathIconTemplate" TargetType="PathIcon">
-      <Path Classes="editor-dropdown-glyph" Data="{StaticResource EditorDropdownGeometry}" Stroke="{TemplateBinding Foreground}" />
+      <Path Classes="editor-dropdown-glyph" Data="{DynamicResource DockIconMenuGeometry}" Fill="{TemplateBinding Foreground}" />
     </ControlTemplate>
   </Styles.Resources>
   <Style Selector="Path.editor-chevron,
@@ -23,10 +20,8 @@
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="UseLayoutRounding" Value="False" />
-    <Setter Property="Stretch" Value="None" />
-    <Setter Property="StrokeThickness" Value="2" />
-    <Setter Property="StrokeLineCap" Value="Round" />
-    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Stroke" Value="{x:Null}" />
     <Setter Property="IsHitTestVisible" Value="False" />
     <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
   </Style>
@@ -39,7 +34,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Border Background="Transparent">
-          <Path Classes="editor-chevron" Stroke="{DynamicResource EditorSecondaryTextBrush}" />
+          <Path Classes="editor-chevron" Fill="{DynamicResource EditorSecondaryTextBrush}" />
         </Border>
       </ControlTemplate>
     </Setter>
@@ -60,7 +55,7 @@
       <ControlTemplate>
         <Border Background="Transparent" TemplatedControl.IsTemplateFocusTarget="True">
           <Grid ColumnDefinitions="16,*">
-            <Path Classes="editor-chevron" Stroke="{DynamicResource EditorSecondaryTextBrush}" />
+            <Path Classes="editor-chevron" Fill="{DynamicResource EditorSecondaryTextBrush}" />
             <!-- Keep the field label out of the Fluent toggle button's checked background style. -->
             <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" />
           </Grid>
@@ -72,33 +67,27 @@
     <Setter Property="RenderTransform" Value="none" />
   </Style>
   <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath">
-    <!-- Center the 12-DIP geometry in the existing submenu column. -->
-    <Setter Property="Width" Value="16" />
-    <Setter Property="Height" Value="16" />
-    <Setter Property="RenderTransform" Value="translate(2px, 2px)" />
-    <Setter Property="Fill" Value="Transparent" />
-    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource EditorToolbarIconBrush}" />
   </Style>
   <Style Selector="MenuItem:disabled /template/ Path#PART_ChevronPath">
-    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton:not(:flyout-open) Path#PART_MenuPath,
                    dock|ToolChromeControl /template/ Button#PART_MenuButton:flyout-open Path#PART_MenuPath">
-    <Setter Property="Fill" Value="Transparent" />
-    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarIconBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource EditorToolbarIconBrush}" />
   </Style>
   <Style Selector="dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:not(:flyout-open) Path#PART_ToolMenuPath,
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:flyout-open Path#PART_ToolMenuPath">
-    <Setter Property="Fill" Value="Transparent" />
-    <Setter Property="Stroke" Value="{DynamicResource DockChromeButtonForegroundBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource DockChromeButtonForegroundBrush}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_MenuButton:disabled Path#PART_MenuPath,
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton:disabled Path#PART_ToolMenuPath">
-    <Setter Property="Stroke" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource EditorToolbarDisabledIconBrush}" />
   </Style>
   <Style Selector="Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron,
                    Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
     <Setter Property="RenderTransform" Value="{x:Null}" />
+    <Setter Property="Fill" Value="{DynamicResource EditorSecondaryTextBrush}" />
   </Style>
   <Style Selector="ComboBox /template/ PathIcon#DropDownGlyph,
                    DropDownButton /template/ PathIcon#DropDownGlyph,
@@ -108,7 +97,6 @@
   <Style Selector="Path.editor-dropdown-glyph,
                    dock|ToolChromeControl /template/ Button#PART_MenuButton Path#PART_MenuPath,
                    dock|MdiDocumentWindow /template/ Button#PART_ToolMenuButton Path#PART_ToolMenuPath">
-    <Setter Property="Data" Value="{StaticResource EditorDropdownGeometry}" />
-    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="Data" Value="{DynamicResource DockIconMenuGeometry}" />
   </Style>
 </Styles>

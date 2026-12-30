@@ -3,7 +3,6 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
@@ -104,9 +103,7 @@ internal sealed partial class EditorWorkbench
             var close = new Button { Width = 30, Height = 28 };
             close.Classes.Add("toolbar");
             close.Classes.Add("icon");
-            var icon = new Path { Data = Geometry.Parse("M 3 3 L 13 13 M 13 3 L 3 13") };
-            icon.Classes.Add("window-control-icon");
-            close.Content = icon;
+            close.Content = EditorIcon.Create(EditorIcon.CLOSE);
             AutomationProperties.SetName(close, "Close");
             close.Click += (
                 _,
