@@ -252,6 +252,7 @@ internal sealed partial class AvaloniaInspector
                     $"Change {label}",
                     text => Submit(textInput, JsonSerializer.Serialize(text)),
                     submitOnCommit: property.isProjected || property.requiresAuthoring,
+                    deferScrub: property.requiresAuthoring,
                     mixed: mixed
                 );
                 return textInput;
@@ -288,6 +289,7 @@ internal sealed partial class AvaloniaInspector
                         }
                     },
                     submitOnCommit: property.isProjected || property.requiresAuthoring,
+                    deferScrub: property.requiresAuthoring,
                     mixed: mixed
                 );
                 return numberInput;
@@ -491,74 +493,86 @@ internal sealed partial class AvaloniaInspector
                 input.IsReadOnly = true;
                 continue;
             }
-            input.finishScrub = ConnectInspectorInput(input, $"Change {label}", text =>
-            {
-                if (!TryInspectorNumber(input, property.inspection, kind, text, out string number)
-                    || (number == current[name] && !mixedAxes.Contains(name))
-                ) {
-                    return;
-                }
-                JsonObject replacement = JsonNode.Parse(originalJson)!.AsObject();
-                if (showEuler)
+            input.finishScrub = ConnectInspectorInput(
+                input,
+                $"Change {label}",
+                text =>
                 {
-                    float Angle(string member) => float.Parse(member == name ? number : current[member], CultureInfo.InvariantCulture);
-                    var euler = new Vector3(Angle("x"), Angle("y"), Angle("z"));
-                    if (!float.IsFinite(euler.x) || !float.IsFinite(euler.y) || !float.IsFinite(euler.z))
-                    {
-                        SetInspectorError(input, "Enter a rotation within the supported range.");
+                    if (!TryInspectorNumber(input, property.inspection, kind, text, out string number)
+                        || (number == current[name] && !mixedAxes.Contains(name))
+                    ) {
                         return;
                     }
-                    Quaternion quaternion = batch
-                                            ? Quaternion.FromEulerAnglesXYZDegrees(euler).normalized
-                                            : Quaternion.FromEulerAnglesZYXDegrees(euler).normalized;
-                    replacement["x"] = quaternion.x;
-                    replacement["y"] = quaternion.y;
-                    replacement["z"] = quaternion.z;
-                    replacement["w"] = quaternion.w;
-                }
-                else
-                {
-                    foreach ((string key, string prior) in current)
+                    JsonObject replacement = JsonNode.Parse(originalJson)!.AsObject();
+                    if (showEuler)
                     {
-                        replacement[key] = JsonNode.Parse(name == key ? number : prior);
+                        float Angle(string member) => float.Parse(member == name ? number : current[member], CultureInfo.InvariantCulture);
+                        var euler = new Vector3(Angle("x"), Angle("y"), Angle("z"));
+                        if (!float.IsFinite(euler.x) || !float.IsFinite(euler.y) || !float.IsFinite(euler.z))
+                        {
+                            SetInspectorError(input, "Enter a rotation within the supported range.");
+                            return;
+                        }
+                        Quaternion quaternion = batch
+                                                ? Quaternion.FromEulerAnglesXYZDegrees(euler).normalized
+                                                : Quaternion.FromEulerAnglesZYXDegrees(euler).normalized;
+                        replacement["x"] = quaternion.x;
+                        replacement["y"] = quaternion.y;
+                        replacement["z"] = quaternion.z;
+                        replacement["w"] = quaternion.w;
                     }
-                }
-                string memberName = showEuler ? $"euler.{name}" : name;
-                string ReplacePeer(ScenePropertySnapshot peer)
-                {
-                    JsonObject result = JsonNode.Parse(peer.json!)!.AsObject();
-                    if (!showEuler)
+                    else
                     {
-                        result[name] = JsonNode.Parse(number);
+                        foreach ((string key, string prior) in current)
+                        {
+                            replacement[key] = JsonNode.Parse(name == key ? number : prior);
+                        }
+                    }
+                    string memberName = showEuler ? $"euler.{name}" : name;
+                    string ReplacePeer(ScenePropertySnapshot peer)
+                    {
+                        JsonObject result = JsonNode.Parse(peer.json!)!.AsObject();
+                        if (!showEuler)
+                        {
+                            result[name] = JsonNode.Parse(number);
+                            return result.ToJsonString();
+                        }
+                        using JsonDocument document = JsonDocument.Parse(peer.json!);
+                        Vector3 prior = ReadInspectorEuler(document.RootElement, batch: true);
+                        float angle = float.Parse(number, CultureInfo.InvariantCulture);
+                        var angles = new Vector3(
+                            name == "x" ? angle : prior.x,
+                            name == "y" ? angle : prior.y,
+                            name == "z" ? angle : prior.z
+                        );
+                        Quaternion rotationValue = Quaternion.FromEulerAnglesXYZDegrees(angles).normalized;
+                        result["x"] = rotationValue.x;
+                        result["y"] = rotationValue.y;
+                        result["z"] = rotationValue.z;
+                        result["w"] = rotationValue.w;
                         return result.ToJsonString();
                     }
-                    using JsonDocument document = JsonDocument.Parse(peer.json!);
-                    Vector3 prior = ReadInspectorEuler(document.RootElement, batch: true);
-                    float angle = float.Parse(number, CultureInfo.InvariantCulture);
-                    var angles = new Vector3(name == "x" ? angle : prior.x, name == "y" ? angle : prior.y, name == "z" ? angle : prior.z);
-                    Quaternion rotationValue = Quaternion.FromEulerAnglesXYZDegrees(angles).normalized;
-                    result["x"] = rotationValue.x;
-                    result["y"] = rotationValue.y;
-                    result["z"] = rotationValue.z;
-                    result["w"] = rotationValue.w;
-                    return result.ToJsonString();
-                }
-                bool applied = ApplyPropertyEdit(
-                    input,
-                    targets,
-                    binding?.property ?? property,
-                    replacement.ToJsonString(),
-                    memberName,
-                    isDraftCurrent,
-                    binding?.peers,
-                    ReplacePeer
-                );
-                if (applied)
-                {
-                    current[name] = number;
-                    mixedAxes.Remove(name);
-                }
-            }, submitOnCommit: property.isProjected || property.requiresAuthoring, mixed: mixedAxes.Contains(name));
+                    bool applied = ApplyPropertyEdit(
+                        input,
+                        targets,
+                        binding?.property ?? property,
+                        replacement.ToJsonString(),
+                        memberName,
+                        isDraftCurrent,
+                        binding?.peers,
+                        ReplacePeer
+                    );
+                    if (applied)
+                    {
+                        current[name] = number;
+                        mixedAxes.Remove(name);
+                    }
+                },
+                submitOnCommit: property.isProjected
+                                || property.requiresAuthoring,
+                deferScrub: property.requiresAuthoring,
+                mixed: mixedAxes.Contains(name)
+            );
             input.ConfigureLabel(axis);
         }
         return fields;
@@ -633,6 +647,7 @@ internal sealed partial class AvaloniaInspector
         string editName,
         Action<string> change,
         bool submitOnCommit = false,
+        bool deferScrub = false,
         bool mixed = false
     ) {
         string original = input.Text ?? string.Empty;
@@ -677,7 +692,7 @@ internal sealed partial class AvaloniaInspector
                             m_inspectorEditInput = input;
                         }
                         SetInspectorError(input, null);
-                        if (!submitOnCommit || scrub)
+                        if (!submitOnCommit || scrub && !deferScrub)
                         {
                             m_previewingProperty = submitOnCommit;
                             try
@@ -728,8 +743,12 @@ internal sealed partial class AvaloniaInspector
             bool scrub = input is ScrubbableNumberInput { isScrubbing: true };
             m_enqueue(() =>
             {
-                bool submit = submitOnCommit && !scrub && !cancel && (mixed || value != original)
+                bool submit = submitOnCommit && (!scrub || deferScrub) && !cancel && (mixed || value != original)
                               && m_inspectorEditInput == input && m_inspectorInputs.ContainsValue(input);
+                if (deferScrub && cancel && m_inspectorEditInput == input)
+                {
+                    SetProjectedText(input, original, mixed);
+                }
                 CompleteInspectorInput(input, cancel);
                 if (submit)
                 {
