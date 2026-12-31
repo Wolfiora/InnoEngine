@@ -79,7 +79,7 @@ internal sealed class AuthoringImportTable
         var menuPaths = new HashSet<string>(StringComparer.Ordinal);
         foreach (AuthoringAssetTemplate template in source.templates)
         {
-            if (!templateIDs.Add(template.id) || !menuPaths.Add(template.menuPath))
+            if (!templateIDs.Add(template.id) || (template.showInCreateMenu && !menuPaths.Add(template.menuPath)))
             {
                 throw new InvalidOperationException($"Duplicate asset creation template '{template.id}' at '{template.menuPath}'.");
             }
