@@ -55,17 +55,10 @@ public abstract class AssetCreationTemplate : IAuthoringAssetTemplate
         return context.EncodeNative(asset);
     }
 
-    AuthoringAssetTemplate IAuthoringAssetTemplate.Capture(
-        AssetSerializationServices services,
-        Guid typeID
-    ) {
+    AuthoringAssetTemplate IAuthoringAssetTemplate.Describe(Guid typeID)
+    {
         AssetCreationMenuAttribute menu = GetType().GetCustomAttribute<AssetCreationMenuAttribute>(false)
                                           ?? throw new InvalidOperationException($"Template '{GetType().FullName}' has no creation menu.");
-        AssetObject value = Create();
-        if (value.GetType() != assetType)
-        {
-            throw new InvalidOperationException($"Asset creation template '{menu.id}' returned an incompatible asset.");
-        }
         return new AuthoringAssetTemplate(
             menu.id,
             menu.menuPath,
@@ -75,9 +68,18 @@ public abstract class AssetCreationTemplate : IAuthoringAssetTemplate
             menu.itemOrder,
             menu.separatorBeforeGroup,
             menu.showInCreateMenu,
-            typeID,
-            Encode(new AssetCreationContext(services), value)
+            typeID
         );
+    }
+
+    byte[] IAuthoringAssetTemplate.CreateSource(AssetSerializationServices services)
+    {
+        AssetObject value = Create();
+        if (value.GetType() != assetType)
+        {
+            throw new InvalidOperationException($"Asset creation template '{GetType().FullName}' returned an incompatible asset.");
+        }
+        return Encode(new AssetCreationContext(services), value);
     }
 }
 

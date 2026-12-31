@@ -591,6 +591,7 @@ public sealed class ScriptReloadHost : IDisposable
             m_stagingCancellation = CancellationTokenSource.CreateLinkedTokenSource(m_lifetimeToken);
             CancellationToken token = m_stagingCancellation.Token;
             SetCompilationProgress(STAGING_PROGRESS, "Staging authoring worker...", pending.operationID, canCancel: true);
+            m_authoring.PublishInputs(m_assets);
             m_stagingRequest = pending;
             m_staging = JobResourceManager.instance.RunIOAsync(
                 () => m_authoring.StageAsync(deployment, plan.requests, token),
@@ -651,6 +652,7 @@ public sealed class ScriptReloadHost : IDisposable
                             && m_progress.operationID == pending.operationID
                         )
                     );
+                    m_authoring.PublishInputs(m_assets);
                     m_activeModules = plan.requests.ToArray();
                     if (pending.unavailability is null)
                     {
@@ -1043,6 +1045,10 @@ public sealed class ScriptReloadHost : IDisposable
 
     private void OnAssetDatabaseChanged(AssetChangeSet changeSet)
     {
+        if (!m_disposed)
+        {
+            m_authoring.PublishInputs(m_assets);
+        }
         if (m_disposed || !m_options.autoCompile)
         {
             return;

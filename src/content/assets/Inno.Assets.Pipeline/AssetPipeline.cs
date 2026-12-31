@@ -371,6 +371,33 @@ public sealed partial class AssetPipeline : AssetResidencyProvider,
     }
 
     /// <summary>
+    /// Runs the selected template before committing a new file.
+    /// </summary>
+    /// <param name="template">
+    /// Menu declaration supplied by the active authoring generation.
+    /// </param>
+    /// <returns>
+    /// Encoded bytes from the current template and catalog.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public byte[] CreateTemplateSource(AuthoringAssetTemplate template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        IAuthoringImportSource source = authoringSource ?? throw new InvalidOperationException("Authoring is unavailable.");
+        if (!source.templates.Contains(template))
+        {
+            throw new InvalidOperationException("The selected template is unavailable.");
+        }
+        long version = revision;
+        byte[] bytes = source.CreateTemplateAsync(template.id).GetAwaiter().GetResult();
+        if (source != authoringSource || version != revision)
+        {
+            throw new InvalidOperationException("The selected template or its inputs changed during creation.");
+        }
+        return bytes;
+    }
+
+    /// <summary>
     /// Checks remote declarations against built-in importers before the generation transaction starts.
     /// </summary>
     /// <param name="declarations">

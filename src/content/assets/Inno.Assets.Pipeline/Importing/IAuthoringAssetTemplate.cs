@@ -13,21 +13,26 @@ public interface IAuthoringAssetTemplate
     Type assetType { get; }
 
     /// <summary>
-    /// Encodes the initial asset using the current generation.
+    /// Declares the creation menu without executing project asset creation code.
     /// </summary>
-    /// <param name="services">
-    /// Worker-local serialization and reference resolution.
-    /// </param>
     /// <param name="typeID">
     /// Stable identity of the template's asset type.
     /// </param>
     /// <returns>
-    /// A detached menu declaration and ready-to-write source.
+    /// A detached menu declaration.
     /// </returns>
-    AuthoringAssetTemplate Capture(
-        AssetSerializationServices services,
-        Guid typeID
-    );
+    AuthoringAssetTemplate Describe(Guid typeID);
+
+    /// <summary>
+    /// Creates and encodes a new asset against the inputs of this invocation.
+    /// </summary>
+    /// <param name="services">
+    /// Worker-local serialization and reference resolution.
+    /// </param>
+    /// <returns>
+    /// Complete source bytes for the selected template.
+    /// </returns>
+    byte[] CreateSource(AssetSerializationServices services);
 }
 
 /// <summary>
@@ -60,9 +65,6 @@ public interface IAuthoringAssetTemplate
 /// <param name="typeID">
 /// Stable identity of the template's asset type.
 /// </param>
-/// <param name="source">
-/// Encoded source containing the template's defaults.
-/// </param>
 public sealed record AuthoringAssetTemplate(
     string id,
     string menuPath,
@@ -72,6 +74,5 @@ public sealed record AuthoringAssetTemplate(
     int itemOrder,
     bool separatorBeforeGroup,
     bool showInCreateMenu,
-    Guid typeID,
-    byte[] source
+    Guid typeID
 );

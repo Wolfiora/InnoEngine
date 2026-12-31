@@ -28,6 +28,7 @@ public sealed class ScriptAuthoringSession : IDisposable
     private Task m_retirement = Task.CompletedTask;
     private string? m_stopError;
     private volatile Worker? m_active;
+    private volatile Func<Guid, string, AuthoringDependency?>? m_inputs;
     private (string fingerprint, string message)? m_workerFailure;
     private long m_nextRevision;
     private volatile bool m_disposed;
@@ -343,6 +344,7 @@ public sealed class ScriptAuthoringSession : IDisposable
                 return;
             }
             m_disposed = true;
+            m_inputs = null;
             Worker? previous = m_active;
             m_active = null;
             Retire(previous);
@@ -367,6 +369,13 @@ public sealed class ScriptAuthoringSession : IDisposable
         );
     }
 
+    internal void PublishInputs(AssetPipeline assets)
+    {
+        // Capture before dispatch. Re-entering the live loader from a pipe continuation can deadlock
+        // with an import waiting for this worker's admission slot.
+        m_inputs = assets.CaptureEditorInputs();
+    }
+
     internal async Task<Worker> StageAsync(
         ScriptCompilationResult compilation,
         IReadOnlyList<ScriptCodeDeployment> modules,
@@ -384,7 +393,8 @@ public sealed class ScriptAuthoringSession : IDisposable
                 new ScriptRoleClient(ScriptWorkerRole.Authoring, m_directory, m_sessionID, m_entryAssembly, workerBudget.admissionGroup),
                 revision,
                 lease,
-                claim
+                claim,
+                this
             );
             var deployment = new AuthoringDeployment(
                 compilation.outputDirectory ?? throw new InvalidOperationException("Missing authoring artifacts."),
@@ -543,6 +553,7 @@ public sealed class ScriptAuthoringSession : IDisposable
         private readonly TaskCompletionSource m_revoked = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly IDisposable m_lease;
         private readonly IDisposable m_claim;
+        private readonly ScriptAuthoringSession m_session;
         private byte[]? m_manifest;
         private int m_pendingFrames;
         private byte[]? m_interaction;
@@ -555,12 +566,14 @@ public sealed class ScriptAuthoringSession : IDisposable
             ScriptRoleClient client,
             long revision,
             IDisposable lease,
-            IDisposable claim
+            IDisposable claim,
+            ScriptAuthoringSession session
         ) {
             this.client = client;
             this.revision = revision;
             m_lease = lease;
             m_claim = claim;
+            m_session = session;
 
             // Reserve shutdown admission before launch so publication can always revoke a live worker.
             this.retirement = JobResourceManager.instance.RunShutdownAsync(RetireAsync);
@@ -584,6 +597,10 @@ public sealed class ScriptAuthoringSession : IDisposable
         /// <inheritdoc/>
         public Task<byte[]> CreateDataAsync(Guid typeID)
             => RequestAsync(new AuthoringRequest(createData: typeID), CancellationToken.None);
+
+        /// <inheritdoc/>
+        public Task<byte[]> CreateTemplateAsync(string id)
+            => RequestAsync(new AuthoringRequest(createTemplate: id), CancellationToken.None);
 
         /// <inheritdoc/>
         public async Task<AssetEditorPage> EditAsync(
@@ -653,13 +670,7 @@ public sealed class ScriptAuthoringSession : IDisposable
             AuthoringDeployment deployment,
             CancellationToken cancellationToken
         ) {
-            byte[] response = await RequestAsync(new AuthoringRequest(deployment), cancellationToken).ConfigureAwait(false);
-            AuthoringActivation? activation = JsonSerializer.Deserialize<AuthoringActivation>(response);
-            if (activation?.failure is { } failure)
-            {
-                throw new AuthoringActivationException(failure);
-            }
-            m_manifest = activation?.manifest ?? throw new InvalidDataException("No authoring activation result.");
+            m_manifest = await RequestAsync(new AuthoringRequest(deployment), cancellationToken).ConfigureAwait(false);
             byte[] artifacts = JsonSerializer.SerializeToUtf8Bytes(
                 deployment.artifacts.OrderBy(static item => item.Key, StringComparer.Ordinal)
             );
@@ -752,15 +763,12 @@ public sealed class ScriptAuthoringSession : IDisposable
             using CancellationTokenSource? admission = interactive.CanBeCanceled
                                                        ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, interactive)
                                                        : null;
+            Func<Guid, string, AuthoringDependency?>? inputs = m_session.m_inputs;
             await m_requests.WaitAsync(admission?.Token ?? cancellationToken).ConfigureAwait(false);
             try
             {
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
                 byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request);
-                if (request.deployment is not null)
-                {
-                    return await client.RequestAsync(revision, bytes, cancellationToken).ConfigureAwait(false);
-                }
                 // Canceling the transport tears down the process. Drain an admitted call and discard its
                 // reply on caller cancellation so other extensions in the same generation stay available.
                 cancellationToken.ThrowIfCancellationRequested();
@@ -768,17 +776,41 @@ public sealed class ScriptAuthoringSession : IDisposable
                 using CancellationTokenSource? deadline = request.frame.HasValue
                                                           ? new CancellationTokenSource(TimeSpan.FromSeconds(INTERACTIVE_TIMEOUT_SECONDS))
                                                           : null;
-                CancellationToken transport = deadline?.Token ?? interactive;
-                byte[] result = await client.RequestAsync(revision, bytes, transport).WaitAsync(transport).ConfigureAwait(false);
+                CancellationToken transport = request.deployment is not null ? cancellationToken : deadline?.Token ?? interactive;
+                AuthoringResponse? response = null;
+                bool accessedInputs = false;
+                await client.RequestInteractiveAsync(revision, bytes, Answer, transport).WaitAsync(transport).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
-                AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(result);
+                if (response?.failure is { } activation)
+                {
+                    throw new AuthoringActivationException(activation);
+                }
+                if (accessedInputs && !ReferenceEquals(inputs, m_session.m_inputs))
+                {
+                    if (request.frame.HasValue) return [];
+                    throw new InvalidOperationException("The editor inputs changed during the operation.");
+                }
                 if (request.frame.HasValue && response?.error is { } message)
                 {
                     Interlocked.CompareExchange(ref m_updateError, message, null);
                     return [];
                 }
                 return response?.payload ?? throw new InvalidOperationException(response?.error ?? "Missing authoring response.");
+
+                byte[]? Answer(byte[] result)
+                {
+                    response = JsonSerializer.Deserialize<AuthoringResponse>(result)
+                               ?? throw new InvalidDataException("Missing authoring response.");
+                    if (response.input is not { } input) return null;
+                    if (request.source is not null || (input.id == Guid.Empty) == string.IsNullOrEmpty(input.path))
+                    {
+                        throw new InvalidDataException("Invalid editor asset request.");
+                    }
+                    accessedInputs = true;
+                    AuthoringDependency? dependency = m_revoked.Task.IsCompleted ? null : inputs?.Invoke(input.id, input.path);
+                    return dependency is null ? [] : JsonSerializer.SerializeToUtf8Bytes(dependency);
+                }
             }
             catch (Exception failure) when ((request.frame.HasValue || interactive.IsCancellationRequested) && !m_revoked.Task.IsCompleted)
             {

@@ -12,6 +12,7 @@ using Inno.Adapter.Storage;
 using Inno.Animation;
 using Inno.Animation.Runtime;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Audio;
 using Inno.Audio.Runtime;
 using Inno.Content;
@@ -35,6 +36,7 @@ using Inno.Rendering.Runtime;
 using Inno.Runtime;
 using Inno.Runtime.Contracts;
 using Inno.Scene;
+using Inno.Scripting.Api;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 using Inno.Storage.Runtime;
@@ -354,6 +356,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     editing ??= CreateWorld(RuntimeSessionKind.Edit, new FrameInputBackend(), null);
                     documentPreparation ??= editing.BeginScenePreparation();
                     using IDisposable editScope = editing.EnterExecutionScope();
+                    using var inputs = new AuthoringAssetScope(host.types, host.serialization, editing.assets, ReadInput);
                     bool asset = !document.asset.IsEmpty;
                     using var diagnostics = new DiagnosticHub();
                     using DiagnosticReporter reporter = diagnostics.CreateReporter(
@@ -366,8 +369,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             document,
                             host.types,
                             host.serialization,
-                            editing.assets,
-                            ReadInput,
+                            new AssetSerializationContext().Create(inputs),
                             reporter,
                             size
                         );
@@ -401,10 +403,16 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 m_frames.ReplyDocumentAsync(channel, document.Encode(error), cancellationToken).AsTask().GetAwaiter().GetResult();
                 m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken).AsTask().GetAwaiter().GetResult();
 
-                ReadOnlyMemory<byte> ReadInput(
+                AuthoringDependency? ReadInput(
                     Guid id,
                     string path
-                ) => m_frames.ReadDocumentInputAsync(channel, id, path, cancellationToken).AsTask().GetAwaiter().GetResult();
+                ) {
+                    ReadOnlyMemory<byte> bytes = m_frames.ReadDocumentInputAsync(channel, id, path, cancellationToken)
+                        .AsTask()
+                        .GetAwaiter()
+                        .GetResult();
+                    return bytes.IsEmpty ? null : JsonSerializer.Deserialize<AuthoringDependency>(bytes.Span);
+                }
             }
 
             ScriptExecutionWorldState? OpenPreview(Guid id)

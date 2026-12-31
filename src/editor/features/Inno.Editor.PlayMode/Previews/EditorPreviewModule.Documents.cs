@@ -26,6 +26,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     private (long assets, long settings, string? compilation)? m_documentVersion;
     private (long assets, long settings, string? compilation)? m_authoringInputs;
     private ScriptExecutionIdentity? m_authoringIdentity;
+    private Func<Guid, string, ReadOnlyMemory<byte>>? m_readInput;
     private long m_authoringGeneration;
     private long m_documentRestart;
     private int m_documentFailures;
@@ -81,7 +82,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             document.Poll(context.viewportID, renderer, current);
             if (!current && document.pending is null)
             {
-                document.Submit(execution, size, description, snapshot);
+                document.Submit(execution, size, description, snapshot, DocumentInputs(execution));
             }
             if (!current || document.pending is not null || document.error is not null)
             {
@@ -104,8 +105,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     public (ReadOnlyMemory<byte> result, EditorViewportComposition? image, string? error) RenderAsset(
         string id,
         (int width, int height) size,
-        ReadOnlyMemory<byte> description,
-        bool includeAuthoringInputs = false
+        ReadOnlyMemory<byte> description
     ) {
         if (!m_interactions.TryGetModule(out EditorRenderingModule? renderer) || renderer is null)
         {
@@ -118,38 +118,17 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             {
                 return (default, null, m_documentError);
             }
-            using IDisposable? admission = includeAuthoringInputs
-                                           ? m_engine.generations.TryAcquireOperation("resolve document inputs")
-                                           : null;
-            if (includeAuthoringInputs && (admission is null || m_documentVersion is not { } inputs || !IsCurrent(inputs)))
+            using IDisposable? admission = m_engine.generations.TryAcquireOperation("resolve document inputs");
+            if (admission is null || m_documentVersion is not { } inputs || !IsCurrent(inputs))
             {
                 return default;
             }
-            bool current = document.Matches(execution, size, description.Span, null, includeAuthoringInputs);
+            bool current = document.Matches(execution, size, description.Span, null);
             document.Poll(id, renderer, current);
             if (current && document.view is not null && m_documentFailures != 0 && !hasViewports) ConfirmFrame();
             if (!current && document.pending is null)
             {
-                Func<Guid, string, ReadOnlyMemory<byte>>? readInput = null;
-                if (includeAuthoringInputs)
-                {
-                    Func<Guid, string, AuthoringDependency?> lookup = m_assets.CaptureAuthoringInputs();
-                    readInput = (
-                        key,
-                        path
-                    ) =>
-                    {
-                        AuthoringDependency? input = lookup(key, path);
-                        return input is null ? default : JsonSerializer.SerializeToUtf8Bytes(input);
-                    };
-                    if (m_authoringIdentity != execution.active || m_authoringInputs != m_documentVersion)
-                    {
-                        m_authoringIdentity = execution.active;
-                        m_authoringInputs = m_documentVersion;
-                        m_authoringGeneration++;
-                    }
-                }
-                document.Submit(execution, size, description.ToArray(), null, readInput);
+                document.Submit(execution, size, description.ToArray(), null, DocumentInputs(execution));
             }
             return current && document.pending is null
                    ? (document.view?.asset ?? default, document.image, document.error)
@@ -172,6 +151,26 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             Detach(document);
             if (document.isViewport && !hasViewports) m_capture.Clear();
         }
+    }
+
+    private Func<Guid, string, ReadOnlyMemory<byte>> DocumentInputs(ScriptExecutionSession execution)
+    {
+        if (m_readInput is null || m_authoringIdentity != execution.active || m_authoringInputs != m_documentVersion)
+        {
+            Func<Guid, string, AuthoringDependency?> lookup = m_assets.CaptureAuthoringInputs();
+            m_readInput = (
+                key,
+                path
+            ) =>
+            {
+                AuthoringDependency? input = lookup(key, path);
+                return input is null ? default : JsonSerializer.SerializeToUtf8Bytes(input);
+            };
+            m_authoringIdentity = execution.active;
+            m_authoringInputs = m_documentVersion;
+            m_authoringGeneration++;
+        }
+        return m_readInput;
     }
 
     private bool IsCurrent((long assets, long settings, string? compilation) inputs)
@@ -346,6 +345,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         m_documents.Clear();
         m_capture.Clear();
         m_documentVersion = null;
+        m_readInput = null;
         m_firstFailure = null;
         m_documentFailures = 0;
         m_documentError = null;

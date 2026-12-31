@@ -218,8 +218,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
         (ReadOnlyMemory<byte> result, _, string? error) = documents.RenderAsset(
             TEMPLATE_VIEW,
             (1, 1),
-            EditorShaderDocuments.templateRequest,
-            includeAuthoringInputs: true
+            EditorShaderDocuments.templateRequest
         );
         if (!result.IsEmpty || error is not null)
         {

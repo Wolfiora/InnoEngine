@@ -48,6 +48,17 @@ public interface IAuthoringImportSource
     Task<byte[]> CreateDataAsync(Guid typeID);
 
     /// <summary>
+    /// Executes a published creation template with current project inputs.
+    /// </summary>
+    /// <param name="id">
+    /// Stable template identifier from this generation.
+    /// </param>
+    /// <returns>
+    /// Encoded source bytes for the host's create transaction.
+    /// </returns>
+    Task<byte[]> CreateTemplateAsync(string id);
+
+    /// <summary>
     /// Requests serialized child assets from the declaring worker.
     /// </summary>
     /// <param name="id">

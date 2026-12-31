@@ -470,6 +470,8 @@ public sealed class AssetImporterDiscoveryTests : AssetLoaderFixture
 
         public Task<byte[]> CreateDataAsync(Guid typeID) => Task.FromResult(state);
 
+        public Task<byte[]> CreateTemplateAsync(string id) => throw new NotSupportedException();
+
         public Task<AuthoringChildResult[]> ContributeAsync(
             string id,
             AuthoringSource source,

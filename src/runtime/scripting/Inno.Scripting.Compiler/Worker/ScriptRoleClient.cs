@@ -118,10 +118,35 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
     /// <exception cref="OperationCanceledException">
     /// The exchange was canceled or exceeded its three-minute budget.
     /// </exception>
-    public async Task<byte[]> RequestAsync(
+    public Task<byte[]> RequestAsync(
         long revision,
         byte[] payload,
         CancellationToken cancellationToken = default
+    ) => RequestInteractiveAsync(revision, payload, null, cancellationToken);
+
+    /// <summary>
+    /// Keeps a worker and its deadline reserved while it requests inputs for one operation.
+    /// </summary>
+    /// <param name="revision">
+    /// The generation that owns the operation and every continuation.
+    /// </param>
+    /// <param name="payload">
+    /// Initial request bytes.
+    /// </param>
+    /// <param name="answer">
+    /// Supplies a continuation for an input request or null when the worker has finished.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the entire operation and retires its connection.
+    /// </param>
+    /// <returns>
+    /// The final reply from the original worker.
+    /// </returns>
+    public async Task<byte[]> RequestInteractiveAsync(
+        long revision,
+        byte[] payload,
+        Func<byte[], byte[]?>? answer,
+        CancellationToken cancellationToken
     ) {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(revision);
         ArgumentNullException.ThrowIfNull(payload);
@@ -181,14 +206,21 @@ public sealed class ScriptRoleClient : IDisposable, IAsyncDisposable
 
             long deadline = DateTime.UtcNow.AddSeconds(ScriptRoleConnection.TIMEOUT_SECONDS).Ticks;
             var ticket = new ScriptRoleConnection.Ticket(revision, deadline);
-            await connection.SendAsync(ticket, payload, response: false, timeout.Token).ConfigureAwait(false);
-            ScriptRoleConnection.Message? reply = await connection.ReceiveAsync(true, timeout.Token).ConfigureAwait(false);
-            timeout.Token.ThrowIfCancellationRequested();
-            if (reply is null || reply.ticket != ticket)
+            while (true)
             {
-                throw new InvalidDataException("The worker reply is missing or belongs to a different request.");
+                await connection.SendAsync(ticket, payload, response: false, timeout.Token).ConfigureAwait(false);
+                ScriptRoleConnection.Message? reply = await connection.ReceiveAsync(true, timeout.Token).ConfigureAwait(false);
+                timeout.Token.ThrowIfCancellationRequested();
+                if (reply is null || reply.ticket != ticket)
+                {
+                    throw new InvalidDataException("The worker reply is missing or belongs to a different request.");
+                }
+                if (answer?.Invoke(reply.payload) is not { } continuation)
+                {
+                    return reply.payload;
+                }
+                payload = continuation;
             }
-            return reply.payload;
         }
         catch
         {

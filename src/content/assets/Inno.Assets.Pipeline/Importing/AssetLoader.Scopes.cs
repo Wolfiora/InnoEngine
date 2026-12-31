@@ -9,7 +9,7 @@ public sealed partial class AssetLoader
 {
     private readonly AssetScopeRules m_assetScopeRules = new();
 
-    internal Func<Guid, string, AuthoringDependency?> CaptureAuthoringInputs()
+    internal Func<Guid, string, AuthoringDependency?> CaptureAuthoringInputs(Func<AssetDeploymentScope, bool> visible)
         => Execute<Func<Guid, string, AuthoringDependency?>>(() =>
         {
             var byID = new Dictionary<Guid, AuthoringDependency>();
@@ -22,10 +22,9 @@ public sealed partial class AssetLoader
                     continue;
                 }
                 AssetPath path = AssetPath.Parse(record.relativePath);
-                if (m_assetScopeRules.GetEffectiveScope(path, (AssetDeploymentScope)meta.deploymentScope)
-                    != AssetDeploymentScope.AuthoringOnly
-                    || FindScopeViolationLocked(record.persistentID, path, AssetDeploymentScope.AuthoringOnly) is not null
-                ) {
+                AssetDeploymentScope scope = m_assetScopeRules.GetEffectiveScope(path, (AssetDeploymentScope)meta.deploymentScope);
+                if (!visible(scope) || FindScopeViolationLocked(record.persistentID, path, scope) is not null)
+                {
                     continue;
                 }
                 var input = new AuthoringDependency(

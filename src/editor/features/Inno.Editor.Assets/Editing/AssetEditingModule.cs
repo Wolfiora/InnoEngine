@@ -188,7 +188,7 @@ public sealed partial class AssetEditingModule : EditorModule
         {
             if (template is not null)
             {
-                return CreateSource(path, template.source);
+                return CreateSource(path, m_pipeline.CreateTemplateSource(template));
             }
             AuthoringDataType type = m_pipeline.dataTypes.Single(item => $"inno.data.{item.id:D}" == templateID);
             return CreateSource(path, m_pipeline.CreateDataSource(type.id));

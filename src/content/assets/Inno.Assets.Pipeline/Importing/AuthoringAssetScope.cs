@@ -18,12 +18,13 @@ namespace Inno.Assets.Pipeline;
 public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
 {
     private readonly AssetRuntimeOwner m_owner = new();
-    private readonly IdentityAllocator m_identities = new();
     private readonly Dictionary<Guid, AssetObject> m_assets = [];
     private readonly Dictionary<Guid, AuthoringDependency> m_dependencies;
     private readonly ISet<Guid>? m_unavailable;
-    private readonly DocumentLookup? m_document;
+    private readonly InputLookup? m_lookup;
     private readonly IDisposable? m_binding;
+    private IdentityAllocator? m_identities;
+    private bool m_loadingInput;
     private bool m_disposed;
 
     /// <summary>
@@ -54,8 +55,7 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
     }
 
     /// <summary>
-    /// Binds synchronous asset reads to one isolated document and its matching runtime deployment.
-    /// Dispose on the calling thread before returning the document response.
+    /// Binds synchronous asset reads for one editing operation. Dispose on the calling thread before returning its response.
     /// </summary>
     /// <param name="types">
     /// Current worker type catalog.
@@ -64,22 +64,29 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
     /// Serializers for the same generation.
     /// </param>
     /// <param name="deployment">
-    /// Borrowed runtime database that owns deployed objects and leases.
+    /// Borrowed runtime database for a rendered document. Standalone editing tools use detached inputs only.
     /// </param>
     /// <param name="read">
     /// Reads detached authoring properties by ID or by path when the ID is empty.
     /// </param>
+    /// <param name="dependencies">
+    /// References supplied with a draft or selected by the user.
+    /// </param>
+    /// <param name="unavailable">
+    /// Collects missing element references during the host's reference discovery pass.
+    /// </param>
     public AuthoringAssetScope(
         TypeCatalog types,
         SerializationRegistry serialization,
-        AssetDatabase deployment,
-        Func<Guid, string, AuthoringDependency?> read
-    ) : this(types, serialization, [])
+        AssetDatabase? deployment,
+        Func<Guid, string, AuthoringDependency?> read,
+        IReadOnlyList<AuthoringDependency>? dependencies = null,
+        ISet<Guid>? unavailable = null
+    ) : this(types, serialization, dependencies ?? [], unavailable)
     {
-        ArgumentNullException.ThrowIfNull(deployment);
         ArgumentNullException.ThrowIfNull(read);
-        m_document = new DocumentLookup(this, deployment, read);
-        m_binding = new AssetExecutionContext().EnterScope(m_document);
+        m_lookup = new InputLookup(this, deployment, read);
+        m_binding = new AssetExecutionContext().EnterScope(m_lookup);
     }
 
     /// <summary>
@@ -101,21 +108,77 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
     /// </returns>
     public TAsset? Find<TAsset>(Guid id)
         where TAsset : AssetObject
+            => ResolveInput<TAsset>(id, m_lookup?.deployment is not null);
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (m_disposed)
+        {
+            return;
+        }
+        m_binding?.Dispose();
+        m_disposed = true;
+        foreach (AssetObject asset in m_assets.Values)
+        {
+            m_owner.Release(asset);
+        }
+        m_assets.Clear();
+        m_dependencies.Clear();
+        m_identities?.Dispose();
+    }
+
+    AssetObject IAssetReferenceResolver.Resolve(
+        Guid persistentID,
+        Guid stableTypeID,
+        string lastKnownPath,
+        Type expectedType,
+        string propertyPath
+    ) {
+        // The host discovers element references before dispatching edits. Preserve that pass even when
+        // the same worker can load additional resources explicitly from an editor callback.
+        AssetObject? asset = ResolveInput<AssetObject>(persistentID, m_unavailable is null || m_loadingInput);
+        if (asset is null && m_unavailable is not null && persistentID != Guid.Empty)
+        {
+            m_unavailable.Add(persistentID);
+            if (!m_assets.TryGetValue(persistentID, out asset))
+            {
+                Type type = new TypeRef(stableTypeID).Resolve(services.types.current);
+                asset = (AssetObject)services.types.current.CreateInstance(type);
+                m_identities ??= new IdentityAllocator();
+                m_identities.InitializePersistentIdentity(asset, persistentID);
+                m_identities.Register(asset, persistentID);
+                m_assets.Add(persistentID, asset);
+                AssetPath path = lastKnownPath.Length > 0 ? AssetPath.Parse(lastKnownPath) : AssetPath.Project(string.Empty);
+                m_owner.Initialize(asset, path, string.Empty, ReadOnlyMemory<byte>.Empty, true, 1);
+            }
+        }
+        if (asset is null || !expectedType.IsInstanceOfType(asset) || services.types.GetTypeRef(asset.GetType()).stableID != stableTypeID)
+        {
+            throw new InvalidDataException($"Invalid authoring reference '{lastKnownPath}' at '{propertyPath}'.");
+        }
+        return asset;
+    }
+
+    private TAsset? ResolveInput<TAsset>(
+        Guid id,
+        bool allowLookup
+    ) where TAsset : AssetObject
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
-        m_document?.EnsureActive();
+        m_lookup?.EnsureActive();
         if (!m_dependencies.TryGetValue(id, out AuthoringDependency? dependency))
         {
-            if (m_document is null || id == Guid.Empty)
+            if (!allowLookup || m_lookup is null || id == Guid.Empty)
             {
                 return null;
             }
             // The verified deployment and the authoring snapshot are disjoint in this generation.
-            if (m_document.deployment.TryLoad(id, out TAsset? runtime))
+            if (m_lookup.deployment is { } database && database.TryLoad(id, out TAsset? runtime))
             {
                 return runtime;
             }
-            dependency = m_document.Read(id, string.Empty);
+            dependency = m_lookup.Read(id, string.Empty);
             if (dependency is null)
             {
                 return null;
@@ -132,10 +195,13 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             return null;
         }
         TAsset asset = (TAsset)services.types.current.CreateInstance(assetType);
+        m_identities ??= new IdentityAllocator();
         m_identities.InitializePersistentIdentity(asset, id);
         m_identities.Register(asset, id);
         // Publish the shell before restoring its references so cycles resolve to the same identity.
         m_assets.Add(id, asset);
+        bool previous = m_loadingInput;
+        m_loadingInput = allowLookup;
         try
         {
             _ = services.serialization.Decode(dependency.properties, reader =>
@@ -153,58 +219,15 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             m_owner.Release(asset);
             throw;
         }
+        finally
+        {
+            m_loadingInput = previous;
+        }
     }
 
-    /// <inheritdoc/>
-    public void Dispose()
-    {
-        if (m_disposed)
-        {
-            return;
-        }
-        m_binding?.Dispose();
-        m_disposed = true;
-        foreach (AssetObject asset in m_assets.Values)
-        {
-            m_owner.Release(asset);
-        }
-        m_assets.Clear();
-        m_dependencies.Clear();
-        m_identities.Dispose();
-    }
-
-    AssetObject IAssetReferenceResolver.Resolve(
-        Guid persistentID,
-        Guid stableTypeID,
-        string lastKnownPath,
-        Type expectedType,
-        string propertyPath
-    ) {
-        AssetObject? asset = Find<AssetObject>(persistentID);
-        if (asset is null && m_unavailable is not null && persistentID != Guid.Empty)
-        {
-            m_unavailable.Add(persistentID);
-            if (!m_assets.TryGetValue(persistentID, out asset))
-            {
-                Type type = new TypeRef(stableTypeID).Resolve(services.types.current);
-                asset = (AssetObject)services.types.current.CreateInstance(type);
-                m_identities.InitializePersistentIdentity(asset, persistentID);
-                m_identities.Register(asset, persistentID);
-                m_assets.Add(persistentID, asset);
-                AssetPath path = lastKnownPath.Length > 0 ? AssetPath.Parse(lastKnownPath) : AssetPath.Project(string.Empty);
-                m_owner.Initialize(asset, path, string.Empty, ReadOnlyMemory<byte>.Empty, true, 1);
-            }
-        }
-        if (asset is null || !expectedType.IsInstanceOfType(asset) || services.types.GetTypeRef(asset.GetType()).stableID != stableTypeID)
-        {
-            throw new InvalidDataException($"Invalid authoring reference '{lastKnownPath}' at '{propertyPath}'.");
-        }
-        return asset;
-    }
-
-    private sealed class DocumentLookup(
+    private sealed class InputLookup(
         AuthoringAssetScope owner,
-        AssetDatabase runtime,
+        AssetDatabase? runtime,
         Func<Guid, string, AuthoringDependency?> read
     ) : IAssetLookup, IAssetResidency
     {
@@ -214,11 +237,11 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
         TAsset IAssetLookup.Load<TAsset>(AssetPath path)
             => ((IAssetLookup)this).TryLoad(path, out TAsset? value)
                ? value!
-               : throw new InvalidOperationException($"Document asset '{path}' is unavailable as '{typeof(TAsset)}'.");
+               : throw new InvalidOperationException($"Editor asset '{path}' is unavailable as '{typeof(TAsset)}'.");
 
         TAsset IAssetLookup.Load<TAsset>(Guid persistentID)
-            => owner.Find<TAsset>(persistentID)
-               ?? throw new InvalidOperationException($"Document asset '{persistentID}' is unavailable as '{typeof(TAsset)}'.");
+            => owner.ResolveInput<TAsset>(persistentID, true)
+               ?? throw new InvalidOperationException($"Editor asset '{persistentID}' is unavailable as '{typeof(TAsset)}'.");
 
         bool IAssetLookup.TryLoad<TAsset>(
             AssetPath path,
@@ -226,7 +249,8 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
         ) where TAsset : class
         {
             EnsureActive();
-            if (runtime.TryLoad(path, out asset))
+            asset = null;
+            if (runtime is not null && runtime.TryLoad(path, out asset))
             {
                 return true;
             }
@@ -250,7 +274,7 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             out TAsset? asset
         ) where TAsset : class
         {
-            asset = owner.Find<TAsset>(persistentID);
+            asset = owner.ResolveInput<TAsset>(persistentID, true);
             return asset is not null;
         }
 
@@ -259,7 +283,7 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             CancellationToken cancellationToken
         ) {
             EnsureActive();
-            return runtime.AcquireAsync<TAsset>(path, cancellationToken);
+            return residency.AcquireAsync<TAsset>(path, cancellationToken);
         }
 
         ValueTask<AssetLease<TAsset>> IAssetResidency.AcquireAsync<TAsset>(
@@ -267,7 +291,7 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             CancellationToken cancellationToken
         ) {
             EnsureActive();
-            return runtime.AcquireAsync<TAsset>(persistentID, cancellationToken);
+            return residency.AcquireAsync<TAsset>(persistentID, cancellationToken);
         }
 
         ArtifactLease IAssetResidency.AcquireArtifact(
@@ -275,17 +299,17 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             string outputName
         ) {
             EnsureActive();
-            return runtime.AcquireArtifact(persistentID, outputName);
+            return residency.AcquireArtifact(persistentID, outputName);
         }
 
-        internal AssetDatabase deployment => runtime;
+        internal AssetDatabase? deployment => runtime;
 
         internal void EnsureActive()
         {
             ObjectDisposedException.ThrowIf(owner.m_disposed, owner);
             if (Environment.CurrentManagedThreadId != m_thread)
             {
-                throw new InvalidOperationException("Document inputs must be read on the owning worker thread.");
+                throw new InvalidOperationException("Editor inputs must be read on the owning worker thread.");
             }
         }
 
@@ -297,9 +321,11 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             if (value is not null && (value.persistentID == Guid.Empty || value.typeID == Guid.Empty
                 || (id != Guid.Empty ? value.persistentID != id : !StringComparer.OrdinalIgnoreCase.Equals(path, value.path)))
             ) {
-                throw new InvalidDataException("The authoring input does not match the document request.");
+                throw new InvalidDataException("The authoring input does not match the requested asset.");
             }
             return value;
         }
+
+        private AssetDatabase residency => runtime ?? throw new InvalidOperationException("Editing tools have no runtime deployment.");
     }
 }

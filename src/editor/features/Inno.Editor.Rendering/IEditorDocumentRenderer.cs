@@ -43,17 +43,13 @@ public interface IEditorDocumentRenderer
     /// <param name="description">
     /// Immutable asset descriptor for the published provider.
     /// </param>
-    /// <param name="includeAuthoringInputs">
-    /// Allow the current provider to request detached authoring properties during this exchange.
-    /// </param>
     /// <returns>
     /// The last matching receipt, optional pixels and any provider error.
     /// </returns>
     (ReadOnlyMemory<byte> result, EditorViewportComposition? image, string? error) RenderAsset(
         string id,
         (int width, int height) size,
-        ReadOnlyMemory<byte> description,
-        bool includeAuthoringInputs = false
+        ReadOnlyMemory<byte> description
     );
 
     /// <summary>

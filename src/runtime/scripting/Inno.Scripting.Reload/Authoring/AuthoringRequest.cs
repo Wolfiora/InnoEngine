@@ -19,6 +19,7 @@ internal sealed record AuthoringRequest(
     bool captureText = false,
     bool contribute = false,
     Guid createData = default,
+    string? createTemplate = null,
     AssetEditorRequest? editor = null,
     AuthoringFrame? frame = null
 );
@@ -32,18 +33,20 @@ internal readonly record struct AuthoringFrame(
 
 internal sealed record AuthoringResponse(
     byte[]? payload,
-    string? error
+    string? error,
+    AuthoringInput? input = null,
+    AuthoringFailure? failure = null
+);
+
+internal sealed record AuthoringInput(
+    Guid id,
+    string path
 );
 
 internal sealed record AuthoringDeployment(
     string directory,
     IReadOnlyDictionary<string, string> artifacts,
     ScriptExecutionModule[] modules
-);
-
-internal sealed record AuthoringActivation(
-    byte[]? manifest,
-    AuthoringFailure? failure
 );
 
 internal sealed record AuthoringFailure(
