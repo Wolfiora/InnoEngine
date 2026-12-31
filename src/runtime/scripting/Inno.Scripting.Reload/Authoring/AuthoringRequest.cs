@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
 using Inno.Assets.Pipeline;
 using Inno.Scripting.Api;
 using Inno.Scripting.Execution;
@@ -36,7 +38,28 @@ internal sealed record AuthoringResponse(
     string? error,
     AuthoringInput? input = null,
     AuthoringFailure? failure = null
-);
+) {
+    // Successful operations can return the entire asset. Reserve a non-JSON prefix for raw bytes.
+    private const byte SUCCESS = 0;
+
+    internal byte[] Encode()
+    {
+        if (payload is null) return JsonSerializer.SerializeToUtf8Bytes(this);
+        if (payload.Length >= ScriptExecutionChannel.MESSAGE_LIMIT)
+        {
+            throw new InvalidDataException("The authoring result exceeds the 64 MiB transfer limit.");
+        }
+        var result = new byte[1 + payload.Length];
+        result[0] = SUCCESS;
+        payload.CopyTo(result, 1);
+        return result;
+    }
+
+    internal static AuthoringResponse Decode(byte[] bytes)
+        => bytes is [SUCCESS, ..]
+           ? new AuthoringResponse(bytes[1..], null)
+           : JsonSerializer.Deserialize<AuthoringResponse>(bytes) ?? throw new InvalidDataException("Missing authoring response.");
+}
 
 internal sealed record AuthoringInput(
     Guid id,

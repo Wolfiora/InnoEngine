@@ -411,7 +411,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                         .AsTask()
                         .GetAwaiter()
                         .GetResult();
-                    return bytes.IsEmpty ? null : JsonSerializer.Deserialize<AuthoringDependency>(bytes.Span);
+                    return new AuthoringInputCodec().Decode(bytes.Span);
                 }
             }
 

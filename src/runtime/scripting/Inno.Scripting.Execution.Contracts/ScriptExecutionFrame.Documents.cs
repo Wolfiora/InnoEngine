@@ -9,7 +9,6 @@ namespace Inno.Scripting.Execution;
 
 public sealed partial class ScriptExecutionFrame
 {
-    private const int DOCUMENT_INPUT_LIMIT = 64 * 1024 * 1024;
     private const int DOCUMENT_KEY_LIMIT = 16 + 32 * 1024;
 
     /// <summary>
@@ -81,7 +80,7 @@ public sealed partial class ScriptExecutionFrame
             var size = new byte[sizeof(int)];
             BinaryPrimitives.WriteInt32LittleEndian(size, input.Length);
             await channel.WriteAsync(size, cancellationToken).ConfigureAwait(false);
-            if (input.Length <= DOCUMENT_INPUT_LIMIT)
+            if (input.Length <= ScriptExecutionChannel.MESSAGE_LIMIT)
             {
                 await channel.WritePayloadAsync(input, cancellationToken).ConfigureAwait(false);
             }
@@ -134,7 +133,7 @@ public sealed partial class ScriptExecutionFrame
         var header = new byte[sizeof(int)];
         await channel.ReadFrameIntoAsync(header, cancellationToken).ConfigureAwait(false);
         int size = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (size is < 0 or > DOCUMENT_INPUT_LIMIT)
+        if (size is < 0 or > ScriptExecutionChannel.MESSAGE_LIMIT)
         {
             throw new InvalidDataException("The authoring input exceeds the document transfer limit.");
         }

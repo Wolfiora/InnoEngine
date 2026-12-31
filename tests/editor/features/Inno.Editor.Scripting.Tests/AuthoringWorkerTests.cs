@@ -18,6 +18,28 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void EditorAssetTransfersFitLargeBinaryInputsAndRejectOversizeWithoutSendingThem()
+    {
+        var codec = new AuthoringInputCodec();
+        var properties = new byte[49 * 1024 * 1024];
+        properties[0] = 0xFF;
+        properties[^1] = 0x7F;
+        var input = new AuthoringDependency(Guid.NewGuid(), Guid.NewGuid(), "plugin::预设.editor.txt", properties);
+        byte[] encoded = codec.Encode(input);
+        Assert.True(encoded.Length <= ScriptExecutionChannel.MESSAGE_LIMIT);
+        AuthoringDependency result = Assert.IsType<AuthoringDependency>(codec.Decode(encoded));
+        Assert.Equal(input.persistentID, result.persistentID);
+        Assert.Equal(input.typeID, result.typeID);
+        Assert.Equal(input.path, result.path);
+        Assert.True(properties.AsSpan().SequenceEqual(result.properties));
+
+        byte[] rejection = codec.Encode(input with { properties = new byte[ScriptExecutionChannel.MESSAGE_LIMIT] });
+        Assert.True(rejection.Length <= ScriptExecutionChannel.MESSAGE_LIMIT);
+        Assert.Throws<InvalidDataException>(() => codec.Decode(rejection));
+        Assert.Null(codec.Decode(codec.Encode(null)));
+    }
+
+    [Fact]
     public void CancelingAStagedReplacementPreservesThePublishedGeneration()
     {
         using ScriptReloadHost reload = m_fixture.CreateReloadHost();

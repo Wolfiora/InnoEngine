@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Threading.Tasks;
 using Inno.Core.Identity;
 using Inno.Core.Logging;
@@ -158,14 +157,11 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         if (m_readInput is null || m_authoringIdentity != execution.active || m_authoringInputs != m_documentVersion)
         {
             Func<Guid, string, AuthoringDependency?> lookup = m_assets.CaptureAuthoringInputs();
+            var codec = new AuthoringInputCodec();
             m_readInput = (
                 key,
                 path
-            ) =>
-            {
-                AuthoringDependency? input = lookup(key, path);
-                return input is null ? default : JsonSerializer.SerializeToUtf8Bytes(input);
-            };
+            ) => codec.Encode(lookup(key, path));
             m_authoringIdentity = execution.active;
             m_authoringInputs = m_documentVersion;
             m_authoringGeneration++;

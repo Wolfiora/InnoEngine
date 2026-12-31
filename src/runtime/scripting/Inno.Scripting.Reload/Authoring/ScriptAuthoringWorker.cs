@@ -163,7 +163,7 @@ public sealed class ScriptAuthoringWorker
                     IReadOnlyList<AuthoringModule> active = editorModules.Start();
                     manifest = manifest with { modules = [..manifest.modules, ..active] };
                     var activation = new AuthoringResponse(JsonSerializer.SerializeToUtf8Bytes(manifest), null);
-                    return JsonSerializer.SerializeToUtf8Bytes(activation);
+                    return activation.Encode();
                 }
                 catch (TypeActivationException exception)
                 {
@@ -178,7 +178,7 @@ public sealed class ScriptAuthoringWorker
                         failure.affectedTypes,
                         message[..Math.Min(message.Length, 4096)]
                     );
-                    return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse(null, null, failure: report));
+                    return new AuthoringResponse(null, null, failure: report).Encode();
                 }
             }
             if (revision == m_revision && request.retire)
@@ -186,13 +186,13 @@ public sealed class ScriptAuthoringWorker
                 try
                 {
                     ReleaseOwners();
-                    return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse([], null));
+                    return new AuthoringResponse([], null).Encode();
                 }
                 catch (AggregateException error)
                 {
                     string message = error.Flatten().Message;
                     var failure = new AuthoringResponse(null, message[..Math.Min(message.Length, 4096)]);
-                    return JsonSerializer.SerializeToUtf8Bytes(failure);
+                    return failure.Encode();
                 }
             }
             if (revision != m_revision || request.deployment is not null)
@@ -215,13 +215,13 @@ public sealed class ScriptAuthoringWorker
                                                    )
                                                    : new AuthoringAssetScope(types, serialization, request.source.dependencies ?? []);
                 byte[] result = Execute(request, inputs, unavailable);
-                return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse(result, null));
+                return new AuthoringResponse(result, null).Encode();
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 string message = exception.Message;
                 var failure = new AuthoringResponse(null, message[..Math.Min(message.Length, 4096)]);
-                return JsonSerializer.SerializeToUtf8Bytes(failure);
+                return failure.Encode();
             }
 
             AuthoringDependency? ReadInput(
@@ -229,8 +229,8 @@ public sealed class ScriptAuthoringWorker
                 string path
             ) {
                 var question = new AuthoringResponse(null, null, new AuthoringInput(id, path));
-                byte[] reply = exchange(JsonSerializer.SerializeToUtf8Bytes(question)).GetAwaiter().GetResult();
-                return reply.Length == 0 ? null : JsonSerializer.Deserialize<AuthoringDependency>(reply);
+                byte[] reply = exchange(question.Encode()).GetAwaiter().GetResult();
+                return new AuthoringInputCodec().Decode(reply);
             }
         }
 

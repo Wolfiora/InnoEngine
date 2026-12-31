@@ -800,8 +800,7 @@ public sealed class ScriptAuthoringSession : IDisposable
 
                 byte[]? Answer(byte[] result)
                 {
-                    response = JsonSerializer.Deserialize<AuthoringResponse>(result)
-                               ?? throw new InvalidDataException("Missing authoring response.");
+                    response = AuthoringResponse.Decode(result);
                     if (response.input is not { } input) return null;
                     if (request.source is not null || (input.id == Guid.Empty) == string.IsNullOrEmpty(input.path))
                     {
@@ -809,7 +808,7 @@ public sealed class ScriptAuthoringSession : IDisposable
                     }
                     accessedInputs = true;
                     AuthoringDependency? dependency = m_revoked.Task.IsCompleted ? null : inputs?.Invoke(input.id, input.path);
-                    return dependency is null ? [] : JsonSerializer.SerializeToUtf8Bytes(dependency);
+                    return new AuthoringInputCodec().Encode(dependency);
                 }
             }
             catch (Exception failure) when ((request.frame.HasValue || interactive.IsCancellationRequested) && !m_revoked.Task.IsCompleted)
@@ -860,7 +859,7 @@ public sealed class ScriptAuthoringSession : IDisposable
 
                     byte[] release = JsonSerializer.SerializeToUtf8Bytes(new AuthoringRequest(retire: true));
                     byte[] bytes = await client.RequestAsync(revision, release, timeout.Token).ConfigureAwait(false);
-                    AuthoringResponse? response = JsonSerializer.Deserialize<AuthoringResponse>(bytes);
+                    AuthoringResponse response = AuthoringResponse.Decode(bytes);
                     if (response?.payload is null)
                     {
                         string reason = response?.error ?? "Missing retirement response.";

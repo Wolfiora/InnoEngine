@@ -14,6 +14,11 @@ namespace Inno.Scripting.Execution;
 /// </summary>
 public sealed class ScriptExecutionChannel
 {
+    /// <summary>
+    /// Maximum encoded size of one editor message, including metadata, across transport frames.
+    /// </summary>
+    public const int MESSAGE_LIMIT = 64 * 1024 * 1024;
+
     internal const int FRAME_LIMIT = 4 * 1024 * 1024;
     private const int CHUNK_SIZE = 256 * 1024;
     private const int PRESENTATION_LIMIT = 128;
