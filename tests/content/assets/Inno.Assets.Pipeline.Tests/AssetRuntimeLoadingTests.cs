@@ -361,7 +361,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using var workspace = new TestWorkspace();
         workspace.WriteText("value.hookasset", "leased payload");
         using AssetLoader loader = workspace.CreateLoader(m_types, m_serialization, m_identities, m_diagnostics, m_logs);
-        Assert.NotNull(loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
+        HookAsset source = Assert.IsType<HookAsset>(loader.Load(AssetPath.Project("value.hookasset"), typeof(HookAsset)));
         string contentRoot = Path.Combine(workspace.libraryRoot, "Runtime");
         loader.ExportRuntimeArtifacts(contentRoot);
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
@@ -374,6 +374,18 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
             identities,
             residencyBudgetBytes: 0
         );
+        Guid id = source.identity.persistentID;
+        Guid stableType = m_types.GetTypeRef(typeof(HookAsset)).stableID;
+        Assert.Throws<InvalidDataException>(() => database.AcquireReference(id, Guid.NewGuid(), typeof(AssetObject)));
+        Assert.Throws<InvalidDataException>(() => database.AcquireReference(id, stableType, typeof(TextAsset)));
+        using (AssetLease<AssetObject> reference = database.AcquireReference(id, stableType, typeof(AssetObject)))
+        {
+            Assert.Same(reference.asset, identities.Get<AssetObject>(id));
+            Assert.Equal(0, database.TrimToBudget());
+        }
+        Assert.Null(identities.Get<AssetObject>(id));
+        Assert.Equal(0, database.residencyStatistics.residentAssetCount);
+
         Task<AssetLease<HookAsset>> pending = database.AcquireAsync<HookAsset>(
             AssetPath.Project("value.hookasset")
         ).AsTask();

@@ -116,7 +116,6 @@ public sealed partial class AssetDatabase
         if (record.asset is not null)
         {
             TAsset loaded = LoadRecord<TAsset>(record, pin: false);
-            record.leaseCount++;
             return ValueTask.FromResult(CreateResidencyLease(record, loaded));
         }
         if (m_pendingLoads.Count >= MAX_PENDING_LOADS)
@@ -182,7 +181,6 @@ public sealed partial class AssetDatabase
                 payloads =>
                 {
                     TAsset asset = LoadRecord<TAsset>(record, pin: false, payloads);
-                    record.leaseCount++;
                     completion.SetResult(CreateResidencyLease(record, asset));
                 },
                 exception => completion.TrySetException(exception),
@@ -203,6 +201,7 @@ public sealed partial class AssetDatabase
     ) where TAsset : AssetObject
     {
         bool released = false;
+        record.leaseCount++;
         return CreateAssetLease(asset, () => ReleaseLease(record, ref released));
     }
 

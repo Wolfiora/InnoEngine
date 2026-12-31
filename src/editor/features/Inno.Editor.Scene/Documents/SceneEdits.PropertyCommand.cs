@@ -87,7 +87,9 @@ public sealed partial class SceneEdits
             throw new ArgumentException("The proposed value does not match a readable field.", nameof(value));
         }
         using IDisposable? scope = PlayOwnerFor(property.target) is null ? m_workspace.EnterSceneExecutionScope() : null;
-        string json = m_editorValueCodec.WriteJson(value, type, m_workspace.serialization);
+        // Detached assignments can carry deployed asset IDs, but never borrow a live scene object.
+        var references = new ScenePropertyReferences(null, m_workspace, m_interactions);
+        string json = m_editorValueCodec.WriteJson(value, type, m_workspace.serialization, references);
         ScenePropertyAssignment assignment = ScenePropertySelection.PropertyAssignment(property, json);
         assignment.expectedJson = property.json;
         return assignment;
