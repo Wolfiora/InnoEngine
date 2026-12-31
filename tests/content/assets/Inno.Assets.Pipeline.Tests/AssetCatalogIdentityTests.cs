@@ -50,8 +50,17 @@ public sealed class AssetCatalogIdentityTests : AssetLoaderFixture
         Guid replacementAssetID = Guid.NewGuid();
         metadata.persistentId = replacementAssetID;
         File.WriteAllBytes(sidecarPath, m_serialization.Serialize(metadata));
+        long revision = pipeline.revision;
+        AssetChangeSet? published = null;
+        pipeline.changed += changes => published = changes;
         pipeline.Rescan();
 
+        Assert.Equal(revision + 1, pipeline.revision);
+        Assert.NotNull(published);
+        Assert.Equal(pipeline.revision, published.revision);
+        AssetChange change = Assert.Single(published.changes);
+        Assert.Equal(AssetChangeKind.StatusChanged, change.kind);
+        Assert.Equal(Guid.Empty, change.persistentID);
         Assert.True(pipeline.TryGetFileSystemEntry(path, out AssetFileEntry replacement));
         Assert.NotEqual(originalRuntime, replacement.identity.runtimeIdentity);
         Assert.True(pipeline.TryGetPersistentID(path, out Guid currentAssetID));
