@@ -23,8 +23,8 @@ internal sealed class AssetReferenceChoices
         foreach (AssetFileEntry entry in pipeline.GetFileSystemEntries(includeDirectories: false))
         {
             AssetPath path = entry.assetPath;
-            if (!scoped.CanAccess(path) || !pipeline.TryGetInfo(path, out AssetInfo? info) || info is null)
-            {
+            if (!scoped.CanAccess(path) || !pipeline.TryGetInfo(path, out AssetInfo? info) || info?.status != AssetImportStatus.Imported
+            ) {
                 continue;
             }
             if (info.stableAssetTypeID != Guid.Empty
@@ -35,6 +35,10 @@ internal sealed class AssetReferenceChoices
             }
             foreach (AssetChildInfo child in scoped.GetChildren(info.persistentID))
             {
+                if (!pipeline.TryGetInfo(child.persistentID, out AssetInfo? childInfo) || childInfo?.status != AssetImportStatus.Imported)
+                {
+                    continue;
+                }
                 if (scriptTypes.Contains(child.stableTypeID)
                     || pipeline.TryGetAssetType(child.persistentID, out Type? childType) && childType is not null && matches(childType)
                 ) {
