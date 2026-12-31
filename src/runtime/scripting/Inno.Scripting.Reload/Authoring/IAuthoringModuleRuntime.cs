@@ -94,11 +94,19 @@ public interface IAuthoringModuleRuntime : IDisposable
     /// <param name="request">
     /// Captured fields and control input.
     /// </param>
+    /// <param name="assets">
+    /// Scoped asset resolver for typed script properties.
+    /// </param>
+    /// <param name="frame">
+    /// Presentation services for this dispatch.
+    /// </param>
     /// <returns>
     /// The page and any proposed property changes.
     /// </returns>
     AssetEditorPage PresentInspector(
-        IElementPropertyEditor editor,
-        AssetEditorRequest request
+        IElementPropertyEditor? editor,
+        AssetEditorRequest request,
+        AuthoringAssetScope assets,
+        AssetEditorFrame frame
     );
 }

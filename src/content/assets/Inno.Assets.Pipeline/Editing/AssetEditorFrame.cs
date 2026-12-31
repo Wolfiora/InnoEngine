@@ -44,6 +44,10 @@ public sealed class AssetEditorFrame
         m_request = request;
         m_scope = scope;
         m_readSetting = readSetting;
+        if (request.fields is not null)
+        {
+            return;
+        }
         if (element is null)
         {
             m_asset = Decode<AssetObject>(request.data);
@@ -215,4 +219,7 @@ public sealed class AssetEditorFrame
     /// </returns>
     public TAsset? Find<TAsset>(Guid id)
         where TAsset : AssetObject => id == Guid.Empty ? null : m_scope.Find<TAsset>(id);
+
+    internal IReadOnlyList<SerializedProperty> GetDraftProperties()
+        => m_scope.services.serialization.GetProperties(m_element ?? asset);
 }

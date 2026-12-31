@@ -16,7 +16,7 @@ public sealed partial class SceneEdits
 {
     private PendingProperties? m_pendingProperties;
 
-    private bool IsConvertedProperty(
+    private bool RequiresAuthoring(
         EngineObject target,
         string name
     ) {
@@ -25,7 +25,8 @@ public sealed partial class SceneEdits
             return false;
         }
         SceneObjectKind kind = target is MissingGameBehavior ? SceneObjectKind.Component : SceneObjectKind.System;
-        return m_queries.FindDeclaration(GetElementType(target), kind)?.fields.GetValueOrDefault(name)?.usesConverter == true;
+        return m_queries.FindDeclaration(GetElementType(target), kind) is { } declaration
+               && m_queries.RequiresAuthoring(declaration, name);
     }
 
     private ValueTask<SceneEditResult> PrepareLocalPropertiesAsync(
@@ -34,7 +35,7 @@ public sealed partial class SceneEdits
         string? mergeKey,
         CancellationToken cancellationToken
     ) {
-        if (!targets.Any(target => assignments.Any(item => IsConvertedProperty(target, item.property))))
+        if (!targets.Any(target => assignments.Any(item => RequiresAuthoring(target, item.property))))
         {
             return ValueTask.FromResult(ApplyLocalProperties(targets, assignments, mergeKey, null, cancellationToken));
         }
@@ -53,7 +54,7 @@ public sealed partial class SceneEdits
             var changes = new Dictionary<string, string?>(StringComparer.Ordinal);
             foreach (ScenePropertyAssignment item in assignments)
             {
-                if (IsConvertedProperty(target, item.property))
+                if (RequiresAuthoring(target, item.property))
                 {
                     string? json = item.json;
                     if (item.componentName is { } name)

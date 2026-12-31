@@ -10,14 +10,14 @@ namespace Inno.Assets.Pipeline;
 /// Builds a custom Inspector for one input sample. Recreate the same controls with stable names on each call.
 /// The Editor owns gesture rollback, permission checks and publication to History.
 /// </summary>
-public sealed class InspectorContext
+public sealed partial class InspectorContext
 {
     private readonly ElementEditorProperty[] m_fields;
     private readonly List<AssetEditorItem> m_items = [];
     private readonly Dictionary<string, string> m_changes = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_controls = new(StringComparer.Ordinal);
-    private readonly Func<string, Type, object?> m_read;
-    private readonly Func<object?, Type, string> m_write;
+    private readonly Func<string, Type, object?>? m_read;
+    private readonly Func<object?, Type, string>? m_write;
     private bool m_finished;
 
     private InspectorContext(
@@ -40,7 +40,12 @@ public sealed class InspectorContext
     /// <summary>
     /// Gets the current content width in logical units.
     /// </summary>
-    public float width => input.width;
+    public float width => Math.Max(90, input.width);
+
+    /// <summary>
+    /// Gets the interaction that produced this sample.
+    /// </summary>
+    public AssetEditorInput input { get; }
 
     /// <summary>
     /// Resolves a declared property using its exact serialized name.
@@ -296,6 +301,26 @@ public sealed class InspectorContext
     }
 
     /// <summary>
+    /// Appends a document drawing command. Unnamed primitives receive a frame-local identity.
+    /// </summary>
+    /// <param name="item">
+    /// One command in painting order.
+    /// </param>
+    public void Add(AssetEditorItem item)
+    {
+        EnsureActive();
+        if (item.id.Length == 0)
+        {
+            item = item with { id = NextID("primitive") };
+        }
+        if (!m_controls.Add(item.id))
+        {
+            throw new InvalidOperationException($"Duplicate Inspector control '{item.id}'.");
+        }
+        m_items.Add(item);
+    }
+
+    /// <summary>
     /// Runs a single isolated presentation and transfers detached output to the Editor.
     /// </summary>
     /// <param name="editor">
@@ -310,6 +335,9 @@ public sealed class InspectorContext
     /// <param name="write">
     /// The worker's typed value writer.
     /// </param>
+    /// <param name="frame">
+    /// Scoped services for property controls.
+    /// </param>
     /// <returns>
     /// The controls and proposed field changes.
     /// </returns>
@@ -318,9 +346,10 @@ public sealed class InspectorContext
         IElementPropertyEditor editor,
         AssetEditorRequest request,
         Func<string, Type, object?> read,
-        Func<object?, Type, string> write
+        Func<object?, Type, string> write,
+        AssetEditorFrame? frame = null
     ) {
-        var context = new InspectorContext(request, read, write);
+        var context = new InspectorContext(request, read, write) { m_frame = frame };
         try
         {
             editor.Edit(context);
@@ -335,27 +364,23 @@ public sealed class InspectorContext
         }
     }
 
-    internal AssetEditorInput input { get; }
-
     internal T Read<T>(ElementEditorProperty field)
     {
         EnsureActive();
+        if (m_read is null) return (T)DraftField(field.name).GetValue()!;
         return (T)m_read(field.json ?? throw new InvalidOperationException(field.reason), typeof(T))!;
     }
 
     internal void Set<T>(
         ElementEditorProperty field,
         T value
-    ) => Set(field, m_write(value, typeof(T)));
-
-    internal void Add(AssetEditorItem item)
-    {
-        EnsureActive();
-        if (!m_controls.Add(item.id))
+    ) {
+        if (m_write is null)
         {
-            throw new InvalidOperationException($"Duplicate Inspector control '{item.id}'.");
+            SetDraft(field, value);
+            return;
         }
-        m_items.Add(item);
+        Set(field, m_write(value, typeof(T)));
     }
 
     private void Set(
@@ -380,6 +405,10 @@ public sealed class InspectorContext
             throw new ArgumentException("The field belongs to another Inspector.", nameof(property));
         }
         ElementEditorProperty field = property.sample;
+        if (isDocument)
+        {
+            throw new InvalidOperationException("Use typed document controls for a draft.");
+        }
         if (field.json is null)
         {
             Label(field.label + ": " + field.reason);

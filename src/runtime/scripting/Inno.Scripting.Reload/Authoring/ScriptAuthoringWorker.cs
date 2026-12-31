@@ -202,7 +202,7 @@ public sealed class ScriptAuthoringWorker
             {
                 // Imports can consume only declared dependencies. Interactive tools may also request
                 // project assets by path or ID without holding the host's import lock.
-                HashSet<Guid>? unavailable = request.editor?.section is null ? null : [];
+                HashSet<Guid>? unavailable = request.editor is { section: not null, fields: null } ? [] : null;
                 using AuthoringAssetScope inputs = request.source is null
                                                    ? new AuthoringAssetScope(
                                                        types,
@@ -253,7 +253,13 @@ public sealed class ScriptAuthoringWorker
             {
                 if (editor.fields is not null)
                 {
-                    return JsonSerializer.SerializeToUtf8Bytes(editorModules.PresentInspector(m_propertyEditors[editor.typeID], editor));
+                    var controls = new AssetEditorFrame(
+                        editor,
+                        scope,
+                        readSetting: type => ReadSetting(type, scope, types, serialization, directory)
+                    );
+                    IElementPropertyEditor? inspector = editor.section == string.Empty ? m_propertyEditors[editor.typeID] : null;
+                    return JsonSerializer.SerializeToUtf8Bytes(editorModules.PresentInspector(inspector, editor, scope, controls));
                 }
                 AssetEditorPage page;
                 if (editor.section is null)
@@ -914,7 +920,8 @@ public sealed class ScriptAuthoringWorker
                     )
                 ),
                 editorSections = m_elementEditors.GetValueOrDefault(item.id)?.sections.ToArray(),
-                hasPropertyEditor = m_propertyEditors.ContainsKey(item.id)
+                hasPropertyEditor = m_propertyEditors.ContainsKey(item.id),
+                presentsInspector = m_elementEditors.GetValueOrDefault(item.id)?.presentsInspector == true
             }).ToArray(),
             m_panels.Values.ToArray(),
             languages,

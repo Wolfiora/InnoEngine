@@ -37,6 +37,7 @@ public sealed partial class EditorAuthoringModules(
     private readonly EditorValueCodec m_codec = new();
     private readonly SceneAuthoringClient m_scenes = new(host.serialization, host.types);
     private readonly UpdateErrors m_errors = new();
+    private Dictionary<(Type owner, string name), EditorPropertyDrawer>? m_drawers;
     private EditorInteractionRuntime? m_runtime;
 
     /// <inheritdoc/>
@@ -105,7 +106,14 @@ public sealed partial class EditorAuthoringModules(
         InspectionPropertyState state = instance is null
                                         ? m_inspection.DescribeDeclaration(owner, name)
                                         : m_inspection.Describe(instance, name);
-        var field = new AuthoringField(state.label, state.tooltip, state.isVisible, state.isReadOnly, state.minimum, state.maximum);
+        var field = new AuthoringField(state.label, state.tooltip, state.isVisible, state.isReadOnly, state.minimum, state.maximum)
+        {
+            hasDrawer = Drawers().ContainsKey((owner, name)),
+            headers = m_inspection.GetAttributes(member)
+                .OfType<HeaderAttribute>()
+                .Select(header => KeyValuePair.Create(header.title, header.description))
+                .ToArray()
+        };
         if (instance is not null || state.conditionMembers.Count == 0) return field;
 
         List<AuthoringCondition> conditions = [];
@@ -125,20 +133,35 @@ public sealed partial class EditorAuthoringModules(
 
     /// <inheritdoc/>
     public AssetEditorPage PresentInspector(
-        IElementPropertyEditor editor,
-        AssetEditorRequest request
-    ) => InspectorContext.Present(
-        editor,
-        request,
-        (
-            json,
-            type
-        ) => m_codec.ReadJson(json, type, host.serialization),
-        (
-            value,
-            type
-        ) => m_codec.WriteJson(value, type, host.serialization)
-    );
+        IElementPropertyEditor? editor,
+        AssetEditorRequest request,
+        AuthoringAssetScope assets,
+        AssetEditorFrame frame
+    ) {
+        if (editor is null)
+        {
+            Type owner = new TypeRef(request.typeID).Resolve(host.types.current);
+            if (request.fields is not [var field] || field.name != request.section)
+            {
+                throw new InvalidOperationException("A property drawer requires one matching field.");
+            }
+            editor = new FieldEditor(Drawers()[(owner, field.name)], field.name);
+        }
+        var references = new AuthoringReferences(assets, host.types);
+        return InspectorContext.Present(
+            editor,
+            request,
+            (
+                json,
+                type
+            ) => m_codec.ReadJson(json, type, host.serialization, references),
+            (
+                value,
+                type
+            ) => m_codec.WriteJson(value, type, host.serialization, references),
+            frame
+        );
+    }
 
     /// <inheritdoc/>
     public byte[] Update(
@@ -166,6 +189,24 @@ public sealed partial class EditorAuthoringModules(
         host.logs.UnregisterSink(m_errors);
         m_runtime.Dispose();
         m_runtime = null;
+    }
+
+    private Dictionary<(Type owner, string name), EditorPropertyDrawer> Drawers()
+    {
+        if (m_drawers is not null) return m_drawers;
+        TypeCacheSnapshot types = host.types.current;
+        var drawers = new Dictionary<(Type, string), EditorPropertyDrawer>();
+        foreach (TypeRef reference in types.GetTypesWithAttribute<EditorPropertyDrawerAttribute>())
+        {
+            Type type = reference.Resolve(types);
+            if (type.IsAbstract || type.ContainsGenericParameters) continue;
+            foreach (EditorPropertyDrawerAttribute registration in type.GetCustomAttributes<EditorPropertyDrawerAttribute>(false))
+            {
+                EditorPropertyDrawer drawer = (EditorPropertyDrawer)types.CreateInstance(type);
+                drawers.Add((registration.targetType, registration.property), drawer);
+            }
+        }
+        return m_drawers = drawers;
     }
 
     private AuthoringCondition CaptureCondition(
@@ -196,6 +237,15 @@ public sealed partial class EditorAuthoringModules(
             hide,
             type?.IsEnum == true
         );
+    }
+
+    private sealed class FieldEditor(
+        EditorPropertyDrawer drawer,
+        string name
+    ) : IElementPropertyEditor
+    {
+        /// <inheritdoc/>
+        public void Edit(InspectorContext context) => drawer.Draw(context, context.Property(name));
     }
 
     private sealed class UpdateErrors : ILogSink

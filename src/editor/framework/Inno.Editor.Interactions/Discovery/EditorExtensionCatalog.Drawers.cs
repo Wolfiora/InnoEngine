@@ -212,10 +212,16 @@ internal sealed partial class EditorExtensionCatalog
             {
                 continue;
             }
-            EditorPropertyDrawerAttribute declaration = type.GetCustomAttribute<EditorPropertyDrawerAttribute>(false)
-                ?? throw new InvalidOperationException($"Editor '{type.FullName}' requires an EditorPropertyDrawerAttribute.");
-            targets.Declare<EditorPropertyDrawer>(type, declaration.targetType, declaration.property);
-            providers.Add((declaration.targetType, declaration.property), type);
+            EditorPropertyDrawerAttribute[] declarations = [.. type.GetCustomAttributes<EditorPropertyDrawerAttribute>(false)];
+            if (declarations.Length == 0)
+            {
+                throw new InvalidOperationException($"Editor '{type.FullName}' requires an EditorPropertyDrawerAttribute.");
+            }
+            foreach (EditorPropertyDrawerAttribute declaration in declarations)
+            {
+                targets.Declare<EditorPropertyDrawer>(type, declaration.targetType, declaration.property);
+                providers.Add((declaration.targetType, declaration.property), type);
+            }
         }
         return providers.ToDictionary(
             static pair => pair.Key,

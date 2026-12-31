@@ -28,7 +28,7 @@ public sealed class InspectorProperty
     /// <summary>
     /// Gets whether this field can be read.
     /// </summary>
-    public bool canRead => sample.json is not null;
+    public bool canRead => owner.isDocument ? owner.DraftField(name).canRead : sample.json is not null;
 
     /// <summary>
     /// Gets whether this field accepts a replacement in the current mode.

@@ -39,7 +39,7 @@ internal sealed partial class AvaloniaInspector
         }
 
         if (target.kind is SceneObjectKind.Component or SceneObjectKind.System
-            && m_interactions.TryGetModule(out SceneEdits? edits) && edits?.HasElementEditor(target.typeID) == true
+            && m_interactions.TryGetModule(out SceneEdits? edits) && edits?.HasElementEditor(target.typeID, inspector: true) == true
             && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
         ) {
             EditorObjectReference reference = target.reference;

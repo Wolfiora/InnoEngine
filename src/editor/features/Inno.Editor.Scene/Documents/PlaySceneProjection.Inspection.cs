@@ -390,7 +390,7 @@ internal sealed partial class PlaySceneProjection
         readOnlyReason: property.readOnlyReason,
         isProjected: true,
         requiresPause: property.requiresPause
-    );
+    ) { headers = declaration?.fields.GetValueOrDefault(property.name)?.headers ?? [] };
 
     private sealed record PropertyRead(
         EditorObjectReference target,

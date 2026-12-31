@@ -25,7 +25,7 @@ public sealed partial class SceneEdits
         {
             throw new InvalidOperationException("Worker properties require an exact projected target.");
         }
-        if (IsConvertedProperty(target, assignment.property))
+        if (RequiresAuthoring(target, assignment.property))
         {
             ScenePropertySnapshot? row = m_queries.GetProperties(EditorObjectReference.Capture(target), count: 1000)
                 .FirstOrDefault(item => item.inspection.name == assignment.property);
@@ -89,7 +89,7 @@ public sealed partial class SceneEdits
                     ValidatePropertyAssignment(target, assignment);
                     if (target is MissingGameBehavior or MissingGameSystem)
                     {
-                        if (IsConvertedProperty(target, assignment.property))
+                        if (RequiresAuthoring(target, assignment.property))
                         {
                             if (candidate is null)
                             {

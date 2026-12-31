@@ -254,6 +254,12 @@ public sealed partial class SceneQueries
         return types;
     }
 
+    internal bool RequiresAuthoring(
+        AuthoringType declaration,
+        string name
+    ) => declaration.fields.TryGetValue(name, out AuthoringField? field)
+         && (field.usesConverter || DetachedType(declaration.properties[name]) is null);
+
     private IDisposable? ObservePropertyProjection(EditorObjectReference reference)
     {
         EnsureActive();
@@ -273,7 +279,7 @@ public sealed partial class SceneQueries
         ConditionResult? conditions = null;
         bool readOnly = !m_workspace.CanEdit(OwnerScene(target));
         List<ScenePropertySnapshot> properties = [];
-        Dictionary<string, string?> requests = declaration.fields.Where(pair => pair.Value.usesConverter)
+        Dictionary<string, string?> requests = declaration.fields.Where(pair => RequiresAuthoring(declaration, pair.Key))
             .ToDictionary(pair => pair.Key, _ => (string?)null, StringComparer.Ordinal);
         foreach (string name in declaration.properties.Keys.Where(IsSupported).Skip(offset).Take(count))
         {
@@ -296,7 +302,7 @@ public sealed partial class SceneQueries
                     row?.json,
                     reason,
                     readOnlyReason: row?.readOnlyReason ?? reason
-                ) { requiresAuthoring = true });
+                ) { requiresAuthoring = true, headers = declaration.fields[name].headers });
                 continue;
             }
             object? value = values[name];
@@ -311,7 +317,7 @@ public sealed partial class SceneQueries
                 string.Empty,
                 captured,
                 inspection.isReadOnly ? $"Property '{name}' is read-only." : string.Empty
-            );
+            ) { headers = declaration.fields[name].headers };
             properties.Add(property);
         }
         return properties;

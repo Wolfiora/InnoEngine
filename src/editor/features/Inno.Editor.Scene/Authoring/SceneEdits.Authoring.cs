@@ -25,11 +25,19 @@ public sealed partial class SceneEdits
     /// <param name="typeID">
     /// Stable component or system type identity.
     /// </param>
+    /// <param name="inspector">
+    /// Require a custom layout in addition to accepting Scene tool input.
+    /// </param>
     /// <returns>
     /// Whether a detached inspector can present this type.
     /// </returns>
-    public bool HasElementEditor(Guid typeID)
-        => m_queries.authoringManifest?.types.Any(item => item.id == typeID && item.editorSections is { Length: 0 }) == true;
+    public bool HasElementEditor(
+        Guid typeID,
+        bool inspector = false
+    ) => m_queries.authoringManifest?.types.Any(item => (
+        item.id == typeID && item.editorSections is { Length: 0 }
+        && (!inspector || item.presentsInspector)
+    )) == true;
 
     /// <summary>
     /// Finds assets referenced by the selected script element or the inspected components of an object.

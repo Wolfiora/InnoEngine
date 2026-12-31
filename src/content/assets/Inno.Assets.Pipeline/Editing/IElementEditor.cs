@@ -14,6 +14,12 @@ public interface IElementEditor
     IReadOnlyList<string> sections => [];
 
     /// <summary>
+    /// Gets whether this scene contribution replaces the default Inspector.
+    /// Return false for viewport-only tools.
+    /// </summary>
+    bool presentsInspector => true;
+
+    /// <summary>
     /// Presents one snapshot and handles at most one interaction.
     /// </summary>
     /// <param name="frame">

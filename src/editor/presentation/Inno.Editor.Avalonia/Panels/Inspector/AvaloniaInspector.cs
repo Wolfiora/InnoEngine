@@ -814,6 +814,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             return drawer;
         }
         bool canEdit = CanEdit() && (binding?.editable ?? true);
+        if (canEdit && binding is { peers: null } && property.canWrite && property.json is not null
+            && m_interactions.TryGetModule(out SceneEdits? edits)
+            && m_interactions.TryGetModule(out DataAssetDocuments? assets) && assets is not null
+            && edits?.OpenPropertyEditor(target, property.inspection.name) is { } editor
+        ) {
+            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision);
+            view.DetachedFromVisualTree += (
+                _,
+                _
+            ) => editor.Dispose();
+            return view;
+        }
         Control field = CreatePropertyField(
             binding?.targets ?? [target.reference],
             property,

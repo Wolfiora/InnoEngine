@@ -62,6 +62,12 @@ public sealed class ScenePropertySnapshot
     public bool requiresAuthoring { get; internal init; }
 
     /// <summary>
+    /// Gets ordered section titles and descriptions supplied by the active script declaration.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public IReadOnlyList<KeyValuePair<string, string>> headers { get; internal init; } = [];
+
+    /// <summary>
     /// Gets whether an otherwise writable field requires a paused world.
     /// </summary>
     public bool requiresPause { get; }
