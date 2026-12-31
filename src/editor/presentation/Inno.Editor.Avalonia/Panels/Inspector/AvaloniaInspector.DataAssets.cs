@@ -599,6 +599,7 @@ internal sealed partial class AvaloniaInspector
             return key.kind switch
             {
                 EditorActionValueKind.Boolean => encoded.GetValue<bool>().ToString(),
+                EditorActionValueKind.Reference => ReadAssetLabel(encoded.GetValue<string>()),
                 EditorActionValueKind.Integer or EditorActionValueKind.Number => encoded.ToJsonString(),
                 EditorActionValueKind.Enum or EditorActionValueKind.Text or EditorActionValueKind.Guid => encoded.GetValue<string>(),
                 _ => null
