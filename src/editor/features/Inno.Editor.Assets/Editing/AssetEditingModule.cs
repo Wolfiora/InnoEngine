@@ -97,7 +97,7 @@ public sealed partial class AssetEditingModule : EditorModule
         ArgumentNullException.ThrowIfNull(assetType);
         if (owner is { } path)
         {
-            AssetDeploymentScope ownerScope = m_assetScopeRules.ReadPathScope(path);
+            AssetDeploymentScope ownerScope = m_assetScopeRules.ReadReferenceScope(path);
             if (AssetScopeRules.CanReference(scope, ownerScope))
             {
                 scope = ownerScope;

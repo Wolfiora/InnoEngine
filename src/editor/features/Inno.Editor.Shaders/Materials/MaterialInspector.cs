@@ -130,7 +130,7 @@ internal sealed class MaterialInspector : EditorInspector
             ) {
                 return null;
             }
-            IAssetReferenceResolver assets = documents.assets.ForScope(m_assetScopeRules.ReadPathScope(path));
+            IAssetReferenceResolver assets = documents.assets.ForScope(m_assetScopeRules.ReadReferenceScope(path));
             return assets.Resolve(id, type, string.Empty, typeof(TAsset), "$editor") as TAsset;
         }
 
