@@ -34,7 +34,7 @@ public sealed partial class SceneEdits
     /// The addressed world's outcome. Retired snapshots are not rebound.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// Submit on the Editor owner thread. Play applies the change between simulation steps.
     /// </remarks>
     public ValueTask<SceneEditResult> MoveGameObjectsAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
@@ -64,7 +64,7 @@ public sealed partial class SceneEdits
     /// The authoritative outcome, including a conflict if the name changed.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// Submit on the Editor owner thread. Play applies the change between simulation steps.
     /// </remarks>
     public ValueTask<SceneEditResult> RenameSceneAsync(
         SceneObjectSnapshot target,
@@ -88,7 +88,7 @@ public sealed partial class SceneEdits
     /// The authoritative outcome, including a conflict if the name changed.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// Submit on the Editor owner thread. Play applies the change between simulation steps.
     /// </remarks>
     public ValueTask<SceneEditResult> RenameGameObjectAsync(
         SceneObjectSnapshot target,
@@ -141,7 +141,7 @@ public sealed partial class SceneEdits
         }
         return remote.session.canSubmitSceneEdit
                ? null
-               : new SceneEditResult(SceneEditStatus.Rejected, "Pause Play and wait for the worker to become idle.");
+               : new SceneEditResult(SceneEditStatus.Rejected, "Wait for the pending Play operation to finish.");
     }
 
     private ValueTask<SceneEditResult> ApplyMoveAsync(

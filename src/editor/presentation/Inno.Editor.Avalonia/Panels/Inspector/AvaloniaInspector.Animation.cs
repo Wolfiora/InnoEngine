@@ -321,7 +321,7 @@ internal sealed partial class AvaloniaInspector
                         update = null;
                     }
                 }
-                update?.Invoke(playback, mode?.isPaused == true);
+                update?.Invoke(playback, play);
             }
 
             void WriteParameter(AnimationParameter value)

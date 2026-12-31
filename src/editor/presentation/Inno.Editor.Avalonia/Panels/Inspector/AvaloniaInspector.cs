@@ -93,8 +93,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_reportStatus = reportStatus;
         m_panelQuery = new AvaloniaPanelQuery(interactions, reportStatus);
         m_resolveAssetDrag = resolveAssetDrag;
-        // Keep the scrollbar outside the content viewport so both Inspector gutters stay equal.
-        AllowAutoHide = false;
+        // Reserve only the collapsed overlay track while the Inspector can scroll.
+        ScrollChanged += (
+            _,
+            _
+        ) => m_inspectorProperties.Classes.Set("scrollable", Extent.Height > Viewport.Height);
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
         this.panel = CreatePanel();
@@ -421,7 +424,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                            : null;
         TextBox name = CreateInspectorInput(target.reference, "name", string.Empty, "Name", target.name);
         bool workerOwned = m_context.modules.Get<SceneQueries>().IsCurrentPlayReference(target.reference);
-        name.IsReadOnly = !target.isEditable || workerOwned && !m_context.modules.Get<IEditorPlayMode>().isPaused;
+        name.IsReadOnly = !target.isEditable;
         Func<bool> selectionIsCurrent = TrackInspectorSelection();
         ConnectInspectorInput(name, "Rename " + (target.kind == SceneObjectKind.Scene ? "Scene" : "GameObject"), text =>
         {
@@ -441,7 +444,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     text,
                     [target.reference],
                     () => (
-                        IsInspectorVisible() && selectionIsCurrent() && m_context.modules.Get<IEditorPlayMode>().isPaused
+                        IsInspectorVisible() && selectionIsCurrent()
                         && FindSceneInspectorTarget(target.reference) is { isEditable: true } current && current.name == target.name
                     )
                 );
@@ -839,7 +842,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             string reason = property.readOnlyReason;
             if (reason.Length == 0 && !canEdit)
             {
-                reason = "Pause Play to edit this property.";
+                reason = "This selection is read-only.";
             }
             if (reason.Length != 0)
             {
@@ -934,10 +937,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Control? toggle = null,
         string? details = null
     ) {
-        var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
+        var header = new StackPanel { Classes = { "inspector-header" } };
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "32,Auto,*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "*,24,Auto,Auto"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 4
         };
@@ -945,10 +948,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         row.Children.Add(icon);
         if (toggle is not null)
         {
-            Grid.SetColumn(toggle, 1);
+            Grid.SetColumn(icon, 1);
+            Grid.SetColumn(toggle, 2);
             row.Children.Add(toggle);
         }
-        int titleColumn = row.ColumnDefinitions.Count - 2;
+        int titleColumn = toggle is null ? 1 : 0;
         Grid.SetColumn(title, titleColumn);
         row.Children.Add(title);
         if (m_lockButton.Parent is Grid previous)
@@ -979,7 +983,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         detailsRow.Children.Add(m_inspectorHeaderActions);
         Grid.SetRow(detailsRow, 1);
         Grid.SetColumn(detailsRow, titleColumn);
-        Grid.SetColumnSpan(detailsRow, 2);
+        Grid.SetColumnSpan(detailsRow, row.ColumnDefinitions.Count - titleColumn);
         row.Children.Add(detailsRow);
         header.Children.Add(row);
         return header;

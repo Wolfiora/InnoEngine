@@ -6,7 +6,7 @@ namespace Inno.Editor.Animation;
 [EditorAction(
     "animation/set-playback-parameter",
     transactional = true,
-    description = "Sets one input of the addressed controller while Play is paused."
+    description = "Sets one input of the addressed controller during Play."
 )]
 internal sealed class SetPlaybackParameterAction(
     SceneEdits edits,

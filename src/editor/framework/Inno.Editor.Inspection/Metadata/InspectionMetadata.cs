@@ -68,7 +68,7 @@ public sealed class InspectionMetadata
     }
 
     /// <summary>
-    /// Checks whether the current declaration explicitly allows paused Play editing.
+    /// Checks whether the current declaration explicitly allows Play editing.
     /// </summary>
     /// <param name="ownerType">
     /// The current declaration owning the serialized member.

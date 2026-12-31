@@ -28,7 +28,7 @@ public sealed partial class SceneEdits
     /// The deletion outcome. An unavailable or stale target prevents every deletion.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. A paused Play selection must contain nonoverlapping roots in one scene.
+    /// Submit on the Editor owner thread. A Play selection must contain nonoverlapping roots in one scene.
     /// In Edit Mode, descendants covered by a selected ancestor are omitted.
     /// </remarks>
     public ValueTask<SceneEditResult> DeleteGameObjectsAsync(

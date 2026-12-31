@@ -19,7 +19,6 @@ public sealed class AvaloniaInspectorControls
     internal const string LABEL_SCOPE = "inspector-label-scope";
     private const double DEFAULT_LABEL_FRACTION = 0.4;
     private const double DIVIDER_WIDTH = 8;
-    private const double MINIMUM_LABEL_WIDTH = 72;
 
     private static readonly AttachedProperty<double> LABEL_FRACTION_PROPERTY = AvaloniaProperty.RegisterAttached<Control, double>(
         "LabelFraction",
@@ -646,19 +645,8 @@ public sealed class AvaloniaInspectorControls
         InspectorSection propertySection { get; }
     }
 
-    internal sealed class MultiField : Grid
-    {
-        private const double MINIMUM_MEMBER_WIDTH = 64;
-
-        internal double minimumInlineWidth
-            => ColumnDefinitions.Count * MINIMUM_MEMBER_WIDTH + Math.Max(0, ColumnDefinitions.Count - 1) * ColumnSpacing;
-    }
-
     private sealed class PropertyRow : FieldRow
     {
-        private const double CHILD_INDENT = 15;
-        private const double MINIMUM_NUMBER_WIDTH = 108;
-
         private readonly Border m_divider = new()
         {
             Classes = { "inspector-label-divider" },
@@ -672,17 +660,9 @@ public sealed class AvaloniaInspectorControls
         {
             Classes.Add("inspector-property-row");
             ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
-            if (field is MultiField or NumericUpDown)
-            {
-                RowDefinitions = new RowDefinitions("Auto,Auto");
-            }
             SetColumn(m_divider, 1);
             SetColumn(field, 2);
             Children.Insert(1, m_divider);
-            SizeChanged += (
-                _,
-                args
-            ) => ArrangeColumns(args.NewSize.Width);
             m_divider.PointerPressed += BeginResize;
             m_divider.PointerMoved += Resize;
             m_divider.PointerReleased += EndResize;
@@ -694,30 +674,9 @@ public sealed class AvaloniaInspectorControls
             base.OnPropertyChanged(change);
             if (change.Property == LABEL_FRACTION_PROPERTY)
             {
-                ArrangeColumns(Bounds.Width);
-            }
-        }
-
-        private void ArrangeColumns(double width)
-        {
-            double fraction = GetValue(LABEL_FRACTION_PROPERTY);
-            double contentWidth = Math.Max(0, width - DIVIDER_WIDTH);
-            double minimumLabelWidth = Math.Min(contentWidth / 2, MINIMUM_LABEL_WIDTH);
-            ColumnDefinitions[0].MinWidth = minimumLabelWidth;
-            ColumnDefinitions[0].Width = new GridLength(fraction, GridUnitType.Star);
-            ColumnDefinitions[2].Width = new GridLength(1 - fraction, GridUnitType.Star);
-            if (field is MultiField or NumericUpDown)
-            {
-                double minimum = field is MultiField multi ? multi.minimumInlineWidth : MINIMUM_NUMBER_WIDTH;
-                double inlineWidth = contentWidth - Math.Max(contentWidth * fraction, minimumLabelWidth);
-                bool compact = width > 0 && inlineWidth < minimum;
-                SetRow(field, compact ? 1 : 0);
-                SetColumn(field, compact ? 0 : 2);
-                SetColumnSpan(field, compact ? 3 : 1);
-                SetColumnSpan(label, compact ? 3 : 1);
-                field.Margin = compact && field is MultiField ? new Thickness(CHILD_INDENT, 0, 0, 0) : default;
-                m_divider.IsVisible = !compact;
-                RowSpacing = compact ? 2 : 0;
+                double fraction = GetValue(LABEL_FRACTION_PROPERTY);
+                ColumnDefinitions[0].Width = new GridLength(fraction, GridUnitType.Star);
+                ColumnDefinitions[2].Width = new GridLength(1 - fraction, GridUnitType.Star);
             }
         }
 
@@ -743,7 +702,7 @@ public sealed class AvaloniaInspectorControls
             Control scope = this.GetVisualAncestors()
                 .OfType<Control>()
                 .FirstOrDefault(static ancestor => ancestor.Classes.Contains(LABEL_SCOPE)) ?? this;
-            double fraction = Math.Clamp(args.GetPosition(this).X / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
+            double fraction = Math.Clamp((args.GetPosition(this).X - DIVIDER_WIDTH / 2) / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
             scope.SetValue(LABEL_FRACTION_PROPERTY, fraction);
             args.Handled = true;
         }

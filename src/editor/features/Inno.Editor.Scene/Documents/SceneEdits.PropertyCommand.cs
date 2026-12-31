@@ -239,10 +239,6 @@ public sealed partial class SceneEdits
                        ? null
                        : CheckOwnerAdmission(reference, property: true);
             }
-            if (row.requiresPause && remote.session.isRunning)
-            {
-                return new(SceneEditStatus.Rejected, "Pause Play to edit this property.");
-            }
             if (row.inspection.isReadOnly)
             {
                 return new(SceneEditStatus.Rejected, row.readOnlyReason);

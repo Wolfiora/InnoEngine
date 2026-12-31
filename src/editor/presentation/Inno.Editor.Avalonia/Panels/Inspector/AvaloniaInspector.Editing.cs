@@ -434,7 +434,7 @@ internal sealed partial class AvaloniaInspector
             ) => Array.IndexOf(axes, left.name).CompareTo(Array.IndexOf(axes, right.name)));
         }
         Grid fields = inline
-                      ? new AvaloniaInspectorControls.MultiField { ColumnSpacing = 3 }
+                      ? new Grid { ColumnSpacing = 2 }
                       : new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 5, RowSpacing = 2 };
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
         var mixedAxes = new HashSet<string>(StringComparer.Ordinal);
@@ -473,7 +473,7 @@ internal sealed partial class AvaloniaInspector
             ShowMixedValue(input, mixedAxes.Contains(name));
             if (inline)
             {
-                var member = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 3 };
+                var member = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 2 };
                 AddInspectorCell(member, axis, 0);
                 AddInspectorCell(member, input, 1);
                 fields.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));

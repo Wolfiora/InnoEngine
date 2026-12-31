@@ -74,7 +74,7 @@ public sealed partial class SceneEdits
         }
         if (!(data.properties.IsEmpty ? remote.session.canSubmitSceneEdit : remote.session.canSubmitPropertyEdit))
         {
-            return EditorHistoryAvailability.Unavailable("Pause Play and wait for the worker to become idle.");
+            return EditorHistoryAvailability.Unavailable("Wait for the pending Play operation to finish.");
         }
         bool undo = direction == EditorHistoryDirection.Undo;
         if (data.elementChange is { } element)

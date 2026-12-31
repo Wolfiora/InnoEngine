@@ -26,8 +26,6 @@ internal sealed class AvaloniaViewportSession : EditorModule
 
     internal bool playing => m_playMode.isPlaying;
 
-    internal bool paused => m_playMode.isPaused;
-
     internal Guid sessionID => m_loop.sessionID;
 
     internal long generation => m_loop.generation;

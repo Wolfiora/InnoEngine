@@ -14,7 +14,7 @@ namespace Inno.Editor.Scene;
 public sealed partial class SceneEdits
 {
     /// <summary>
-    /// Adds a component to the captured authoring or paused Play object.
+    /// Adds a component to the captured authoring or Play object.
     /// </summary>
     /// <param name="owner">
     /// The object snapshot returned by SceneQueries.
@@ -35,7 +35,7 @@ public sealed partial class SceneEdits
     ) => AddElementsAsync([owner], SceneObjectKind.Component, type, cancellationToken);
 
     /// <summary>
-    /// Adds a system to the captured authoring or paused Play scene.
+    /// Adds a system to the captured authoring or Play scene.
     /// </summary>
     /// <param name="scene">
     /// The scene snapshot returned by SceneQueries.
@@ -73,7 +73,7 @@ public sealed partial class SceneEdits
     ) => RemoveElementsAsync([component], SceneObjectKind.Component, cancellationToken);
 
     /// <summary>
-    /// Removes the captured system from its authoring or paused Play scene.
+    /// Removes the captured system from its authoring or Play scene.
     /// </summary>
     /// <param name="system">
     /// The system snapshot returned by SceneQueries.

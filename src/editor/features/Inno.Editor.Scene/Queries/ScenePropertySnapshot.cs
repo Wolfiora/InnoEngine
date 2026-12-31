@@ -20,8 +20,7 @@ public sealed class ScenePropertySnapshot
         string unavailableReason,
         EditorValueInspection? captured = null,
         string readOnlyReason = "",
-        bool isProjected = false,
-        bool requiresPause = false
+        bool isProjected = false
     ) {
         this.target = target;
         this.inspection = inspection;
@@ -31,7 +30,6 @@ public sealed class ScenePropertySnapshot
         this.captured = captured;
         this.readOnlyReason = readOnlyReason;
         this.isProjected = isProjected;
-        this.requiresPause = requiresPause;
     }
 
     /// <summary>
@@ -68,11 +66,6 @@ public sealed class ScenePropertySnapshot
     public IReadOnlyList<KeyValuePair<string, string>> headers { get; internal init; } = [];
 
     /// <summary>
-    /// Gets whether an otherwise writable field requires a paused world.
-    /// </summary>
-    public bool requiresPause { get; }
-
-    /// <summary>
     /// Gets the property key, display metadata, current editability and declared numeric bounds.
     /// </summary>
     public InspectionPropertyState inspection { get; }
@@ -99,25 +92,6 @@ public sealed class ScenePropertySnapshot
     /// </summary>
     [Inno.Scripting.Api.ScriptingApiIgnore]
     public EditorValueInspection? captured { get; }
-
-    internal ScenePropertySnapshot ForMode(bool running)
-    {
-        if (!running || !requiresPause || !canWrite)
-        {
-            return this;
-        }
-        return new ScenePropertySnapshot(
-            target,
-            inspection,
-            contracts,
-            json,
-            unavailableReason,
-            captured,
-            "Pause Play to edit this property.",
-            isProjected,
-            requiresPause
-        );
-    }
 
     internal static IReadOnlyList<EditorActionValueContract> ReadContracts(ScriptExecutionProperty property)
         => Array.AsReadOnly(

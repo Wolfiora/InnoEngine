@@ -26,7 +26,7 @@ public sealed partial class SceneEdits
     /// The authoritative outcome. An applied batch records one History entry.
     /// </returns>
     /// <remarks>
-    /// Call on the Editor owner thread. Only names can be assigned on scenes. Play requires a paused worker.
+    /// Call on the Editor owner thread. Only names can be assigned on scenes. Play applies the change between simulation steps.
     /// </remarks>
     public ValueTask<SceneEditResult> SetMetadataAsync(
         IReadOnlyList<SceneMetadataAssignment> assignments,

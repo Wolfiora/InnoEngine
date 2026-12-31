@@ -108,7 +108,7 @@ public sealed class SceneEditBatch
     /// Copies transform channels to apply together against the captured hierarchy revision.
     /// </summary>
     /// <param name="assignment">
-    /// The replacement channels. Paused Play supports local coordinates only.
+    /// The replacement channels. Play supports local coordinates only.
     /// </param>
     public void SetTransform(SceneTransformAssignment assignment)
     {

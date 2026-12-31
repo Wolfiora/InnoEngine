@@ -733,6 +733,22 @@ public sealed class EditorPlayExecutionTests
                 Assert.False(world.isEditingProperties);
                 _ = ReadProjectedProperty(counter, "limit", "0");
             }
+            EditorObjectReference livePlayer = playQueries.FindHierarchyTarget(counter)!.parent!.Value;
+            EditorObjectReference liveTransform = playQueries.GetComponents(livePlayer)
+                .Single(item => item.typeName == typeof(Transform).FullName).reference;
+            const string LIVE_START = """{"x":2,"y":0,"z":0}""";
+            const string LIVE_END = """{"x":3,"y":1,"z":0}""";
+            ScenePropertySnapshot livePosition = ReadProjectedProperty(liveTransform, "localPosition", LIVE_START);
+            Assert.True(livePosition.canWrite, livePosition.readOnlyReason);
+            SetProjectedProperty(livePosition, LIVE_END);
+            _ = ReadProjectedProperty(liveTransform, "localPosition", LIVE_END);
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            _ = ReadProjectedProperty(liveTransform, "localPosition", LIVE_START);
+            FinishEdit(actions.CreateRequest(SceneActionIDs.RENAME, "Live Player", [livePlayer]));
+            PumpUntil(() => playQueries.FindHierarchyTarget(livePlayer)?.name == "Live Player");
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            PumpUntil(() => playQueries.FindHierarchyTarget(livePlayer)?.name == PLAY_NAME);
+            Assert.True(world.isRunning);
             Execute("pause");
             long reloadedFrame = State().frameCount;
             Assert.True(reloadedFrame > before);

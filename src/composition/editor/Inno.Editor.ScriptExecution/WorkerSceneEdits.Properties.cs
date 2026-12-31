@@ -84,7 +84,7 @@ internal sealed partial class WorkerSceneEdits
                     references.transientCount != transientCount
                     ? "Runtime-only assets cannot be restored by Play history."
                     : ReadOnlyReason(type, member.name, member.visibility, state, value, descriptor.playEditable)
-                ) { requiresPause = !descriptor.playEditable };
+                );
             }
             catch (Exception failure) when (CanRejectProperty(failure))
             {
@@ -154,8 +154,7 @@ internal sealed partial class WorkerSceneEdits
 
     private ScriptExecutionSceneEditReceipt SetProperties(
         ScriptExecutionSceneEdit edit,
-        Action? preview = null,
-        bool running = false
+        Action? preview = null
     ) {
         SceneWorld world = owner.scenes;
         GameScene? activeScene = world.activeScene;
@@ -200,9 +199,8 @@ internal sealed partial class WorkerSceneEdits
                 }
                 InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(target.GetType(), property.name);
                 string before = Read(property);
-                if (references.transientCount != 0 || ReadOnlyReason(target, property, state, before).Length != 0
-                    || running && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
-                ) {
+                if (references.transientCount != 0 || ReadOnlyReason(target, property, state, before).Length != 0)
+                {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
                 if (valueCodec.Describe(property.propertyType, serialization).FirstOrDefault()?.contract != change.contract

@@ -20,7 +20,7 @@ public sealed partial class SceneEdits
     /// Duplicates captured object subtrees under their source parents as one History entry.
     /// </summary>
     /// <param name="targets">
-    /// Distinct object snapshots from one world. In paused Play, the roots must be nonoverlapping and in one scene.
+    /// Distinct object snapshots from one world. In Play, the roots must be nonoverlapping and in one scene.
     /// </param>
     /// <param name="cancellationToken">
     /// Cancels before the owner admits the edit.
@@ -29,7 +29,7 @@ public sealed partial class SceneEdits
     /// The outcome with the exact duplicate root references in source order on success.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. In paused Play, references between the copied subtrees resolve to the copied objects.
+    /// Submit on the Editor owner thread. In Play, references between the copied subtrees resolve to the copied objects.
     /// </remarks>
     public ValueTask<SceneEditResult> DuplicateGameObjectsAsync(
         IReadOnlyList<SceneObjectSnapshot> targets,
@@ -73,7 +73,7 @@ public sealed partial class SceneEdits
     /// The owning world's authoritative result.
     /// </returns>
     /// <remarks>
-    /// While Play is paused, each replacement requires an editable projected property and its exact observed value.
+    /// In Play, each replacement requires an editable projected property and its exact observed value.
     /// For mixed Play values, pair one replacement per selected target using ScenePropertyAssignment.targetID.
     /// Play accepts only whole values and does not reveal new properties within a batch.
     /// </remarks>
