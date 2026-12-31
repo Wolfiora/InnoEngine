@@ -93,6 +93,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_reportStatus = reportStatus;
         m_panelQuery = new AvaloniaPanelQuery(interactions, reportStatus);
         m_resolveAssetDrag = resolveAssetDrag;
+        // Keep the scrollbar outside the content viewport so both Inspector gutters stay equal.
+        AllowAutoHide = false;
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
         this.panel = CreatePanel();
