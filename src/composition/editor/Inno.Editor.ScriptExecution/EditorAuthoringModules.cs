@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Input;
 using Inno.Core.Logging;
@@ -91,6 +92,17 @@ public sealed partial class EditorAuthoringModules(
         }
         host.logs.RegisterSink(m_errors);
         return modules;
+    }
+
+    /// <inheritdoc/>
+    public string[] DescribeAssetReferences(Type type)
+    {
+        List<string> contracts = [];
+        for (Type? current = type; current is not null && typeof(AssetObject).IsAssignableFrom(current); current = current.BaseType)
+        {
+            contracts.Add(m_codec.Describe(current, null)[0].contract);
+        }
+        return [.. contracts];
     }
 
     /// <inheritdoc/>

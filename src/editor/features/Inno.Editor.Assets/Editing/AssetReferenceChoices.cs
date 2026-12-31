@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 
@@ -10,8 +11,13 @@ internal sealed class AssetReferenceChoices
     internal IReadOnlyList<AssetReferenceChoice> Read(
         AssetPipeline pipeline,
         AssetDeploymentScope scope,
-        Predicate<Type> matches
+        Predicate<Type> matches,
+        string? contract = null
     ) {
+        HashSet<Guid> scriptTypes = contract is null ? [] : pipeline.dataTypes
+            .Where(type => type.referenceContracts.Contains(contract))
+            .Select(type => type.id)
+            .ToHashSet();
         ScopedAssetLookup scoped = pipeline.ForScope(scope);
         List<AssetReferenceChoice> choices = [];
         foreach (AssetFileEntry entry in pipeline.GetFileSystemEntries(includeDirectories: false))
@@ -22,14 +28,16 @@ internal sealed class AssetReferenceChoices
                 continue;
             }
             if (info.stableAssetTypeID != Guid.Empty
-                && pipeline.TryGetAssetType(path, out Type? assetType) && assetType is not null && matches(assetType)
+                && (scriptTypes.Contains(info.stableAssetTypeID)
+                    || pipeline.TryGetAssetType(path, out Type? assetType) && assetType is not null && matches(assetType))
             ) {
                 choices.Add(new AssetReferenceChoice(path, info.persistentID, path.ToString(), DataAssetReferences.Format(info)));
             }
             foreach (AssetChildInfo child in scoped.GetChildren(info.persistentID))
             {
-                if (pipeline.TryGetAssetType(child.persistentID, out Type? childType) && childType is not null && matches(childType))
-                {
+                if (scriptTypes.Contains(child.stableTypeID)
+                    || pipeline.TryGetAssetType(child.persistentID, out Type? childType) && childType is not null && matches(childType)
+                ) {
                     choices.Add(
                         new AssetReferenceChoice(
                             path,

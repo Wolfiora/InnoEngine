@@ -59,7 +59,8 @@ public sealed class EditorModuleConfiguration : EditorModule
         => m_assetReferenceChoices.Read(
             m_pipeline,
             AssetDeploymentScope.AuthoringOnly,
-            type => DataAssetDocuments.MatchesType(type, contract)
+            type => DataAssetDocuments.MatchesType(type, contract),
+            contract
         );
 
     /// <inheritdoc/>

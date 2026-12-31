@@ -559,7 +559,10 @@ public sealed class ScriptAuthoringWorker
                         .Select(member => new AuthoringDataField(member.name, Shape(member.type), member.visibility))
                         .ToArray();
                     m_dataTypes.Add(reference.stableID, type);
-                    dataTypes.Add(new AuthoringDataType(reference.stableID, type.FullName ?? type.Name, editor, fields));
+                    dataTypes.Add(new AuthoringDataType(reference.stableID, type.FullName ?? type.Name, editor, fields)
+                    {
+                        referenceContracts = editorModules.DescribeAssetReferences(type)
+                    });
                 }
             }
             if (!editorTypes.Contains(reference)

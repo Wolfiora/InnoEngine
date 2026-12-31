@@ -35,6 +35,11 @@ public sealed record AuthoringDataType(
     public AssetCommand[] commands { get; init; } = [];
 
     /// <summary>
+    /// Gets the Editor value contracts accepting this asset, including declared asset base types.
+    /// </summary>
+    public string[] referenceContracts { get; init; } = [];
+
+    /// <summary>
     /// Gets the worker generation that declared these operations.
     /// </summary>
     public long commandGeneration { get; init; }

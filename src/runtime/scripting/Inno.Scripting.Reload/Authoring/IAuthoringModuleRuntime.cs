@@ -19,6 +19,17 @@ public interface IAuthoringModuleRuntime : IDisposable
     IReadOnlyList<AuthoringModule> Start();
 
     /// <summary>
+    /// Describes the asset reference contracts accepted by a script asset and its base types.
+    /// </summary>
+    /// <param name="type">
+    /// Concrete asset type owned by the current generation.
+    /// </param>
+    /// <returns>
+    /// Editor value contract names for asset reference pickers.
+    /// </returns>
+    string[] DescribeAssetReferences(Type type);
+
+    /// <summary>
     /// Reads the inspection restrictions of a detached script member.
     /// </summary>
     /// <param name="owner">
