@@ -43,11 +43,19 @@ public sealed partial class EditorAuthoringModules
         SerializationPropertyRestoreResult restored = serialization.RestoreProperties(
             target,
             snapshots.Where(snapshot => !links.Contains(snapshot.name)).ToArray(),
-            writing ? SerializationPropertyRestoreMode.Strict : SerializationPropertyRestoreMode.CollectFailures,
+            SerializationPropertyRestoreMode.CollectFailures,
             context
         );
         if (writing)
         {
+            // A failed old value is safe to replace before any other setter can observe it.
+            foreach (SerializationPropertyRestoreFailure failure in restored.failures)
+            {
+                if (failure.name != requests[0].name)
+                {
+                    throw new InvalidOperationException(failure.message);
+                }
+            }
             SerializationContext input = new AssetSerializationContext().Create(assets);
             foreach ((string name, string? json, byte[]? snapshot) in requests)
             {
