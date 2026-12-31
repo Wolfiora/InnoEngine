@@ -63,7 +63,13 @@ public sealed partial class EditorAuthoringModules
                 {
                     SerializationPropertySnapshot field = serialization.DecodePropertySnapshots(snapshot).Single();
                     if (field.name != name) throw new InvalidOperationException("Mismatched property snapshot.");
-                    if (!links.Contains(name)) serialization.RestoreProperties(target, [field], context: input);
+                    if (!links.Contains(name))
+                    {
+                        SerializedProperty scalar = members[name];
+                        var declaration = new Dictionary<string, Type> { [name] = scalar.propertyType };
+                        object? value = serialization.ReadDetachedProperties(snapshot, declaration, input)[name];
+                        scalar.SetValue(value);
+                    }
                     Replace(field);
                     continue;
                 }
