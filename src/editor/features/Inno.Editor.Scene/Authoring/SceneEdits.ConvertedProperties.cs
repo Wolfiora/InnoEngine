@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Assets.Pipeline;
+using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 using Inno.Scripting.Reload;
@@ -73,13 +74,22 @@ public sealed partial class SceneEdits
             if (changes.Count != 0)
             {
                 using IDisposable scope = m_workspace.EnterSceneExecutionScope();
+                List<AuthoringPropertyRequest> ordered = [];
                 byte[] state = snapshot.element!.properties;
                 foreach (ScenePropertyAssignment item in assignments)
                 {
-                    if (changes.ContainsKey(item.property)) continue;
+                    if (changes.TryGetValue(item.property, out string? replacement))
+                    {
+                        ordered.Add(new AuthoringPropertyRequest(item.property, replacement));
+                        continue;
+                    }
                     state = PrepareDetachedAssignment(target, item, state, m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime));
+                    SerializationPropertySnapshot field = m_workspace.serialization.DecodePropertySnapshots(state)
+                        .Single(value => value.name == item.property);
+                    byte[] encoded = m_workspace.serialization.EncodePropertySnapshots([field]);
+                    ordered.Add(new AuthoringPropertyRequest(item.property, snapshot: encoded));
                 }
-                element = snapshot.element with { properties = state, requests = changes };
+                element = snapshot.element with { requests = [.. ordered] };
             }
             edits.Add(new ConvertedTarget(reference, snapshot.revision, element));
         }

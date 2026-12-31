@@ -169,7 +169,10 @@ public sealed partial class SceneQueries
             {
                 return new(error: "The authoring inspection queue is full.");
             }
-            var element = new AuthoringElement(typeID, state, new Dictionary<string, string>()) { requests = requests };
+            var element = new AuthoringElement(typeID, state, new Dictionary<string, string>())
+            {
+                requests = requests?.Keys.Select(name => new AuthoringPropertyRequest(name)).ToArray()
+            };
             Task<AuthoringElement> request = session.PrepareElementAsync(generation, element);
             m_pendingConditions.Add(reference, new ConditionRead(session, generation, state, request, canEvaluate));
         }

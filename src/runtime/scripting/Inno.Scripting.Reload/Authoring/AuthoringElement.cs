@@ -28,9 +28,9 @@ public sealed record AuthoringElement(
 
     /// <summary>
     /// Gets the script-owned properties requested by the current document, with optional replacement JSON.
-    /// A null value requests a read.
+    /// Requests execute in caller order.
     /// </summary>
-    public IReadOnlyDictionary<string, string?>? requests { get; init; }
+    public AuthoringPropertyRequest[]? requests { get; init; }
 
     /// <summary>
     /// Gets the resulting detached property rows, including their converter-defined shapes.

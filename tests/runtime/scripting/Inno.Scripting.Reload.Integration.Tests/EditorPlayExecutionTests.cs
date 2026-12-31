@@ -261,6 +261,19 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
             Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
             Assert.Equal("20", ReadEditField("maximumDamage").json);
+            ScenePropertyAssignment raise = Assign(ReadEditField("maximumDamage"), "30");
+            ScenePropertyAssignment extend = Assign(ReadEditField("damage"), EXTENDED_RANGE);
+            EditorActionRequest Ordered(params ScenePropertyAssignment[] values) => actions.CreateRequest(
+                SceneActionIDs.SET_PROPERTIES,
+                new ScenePropertyAssignments { assignments = values },
+                [editCounter]
+            );
+            Assert.False(Finish(actions.Execute(Ordered(extend, raise))).succeeded);
+            EditorActionResult ordered = Finish(actions.Execute(Ordered(raise, extend)));
+            Assert.True(ordered.succeeded, ordered.message);
+            Assert.Equal(EXTENDED_RANGE, ReadEditField("damage").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
             TextAsset text = product.project.assets.Load<TextAsset>(textPath);
             Guid textType = product.engine.types.GetTypeRef(typeof(TextAsset)).stableID;
             string token = $"\"asset/{text.identity.persistentID:D}/{textType:D}\"";

@@ -33,33 +33,8 @@ public sealed partial class EditorAuthoringModules
             .ToDictionary(member => member.name, StringComparer.Ordinal);
         List<SerializationPropertySnapshot> snapshots = serialization.DecodePropertySnapshots(element.properties).ToList();
         List<ScriptExecutionProperty> rows = [];
-        bool writing = element.requests!.Values.Any(static value => value is not null);
-        if (writing)
-        {
-            // Restore exactly the proposed batch, so an old value cannot invalidate a replacement.
-            SerializationContext input = new AssetSerializationContext().Create(assets);
-            foreach ((string name, string? json) in element.requests!)
-            {
-                if (json is null) continue;
-                if (!members.TryGetValue(name, out SerializedProperty? member)
-                    || DescribeField(type, name).readOnly || !member.canWrite || !member.canRead
-                ) {
-                    throw new InvalidOperationException($"Property '{name}' is unavailable or read-only.");
-                }
-                object? candidate = m_codec.ReadJson(json, member.propertyType, serialization, references);
-                byte[] encoded = serialization.EncodeDetachedProperty(name, member.propertyType, candidate, input);
-                SerializationPropertySnapshot snapshot = serialization.DecodePropertySnapshots(encoded).Single();
-                int index = snapshots.FindIndex(item => item.name == name);
-                if (index < 0)
-                {
-                    snapshots.Add(snapshot);
-                }
-                else
-                {
-                    snapshots[index] = snapshot;
-                }
-            }
-        }
+        AuthoringPropertyRequest[] requests = element.requests!;
+        bool writing = requests.Any(item => item.json is not null || item.snapshot is not null);
         // Only the scene owner can resolve live object identities. Keep those bytes in the outgoing snapshot.
         HashSet<string> links = serialization.GetMetadata(type).members
             .Where(member => typeof(EngineObject).IsAssignableFrom(member.type))
@@ -73,19 +48,59 @@ public sealed partial class EditorAuthoringModules
         );
         if (writing)
         {
-            // The scene owner accounts for direct asset properties, including edits in this same batch.
-            // Recompute dependencies of the untouched opaque siblings from their exact saved bytes.
-            Dictionary<string, Type> siblings = serialization.GetMetadata(type).members
-                .Where(member => !links.Contains(member.name))
-                .Where(member => !element.requests!.ContainsKey(member.name) && !typeof(AssetObject).IsAssignableFrom(member.type))
-                .ToDictionary(member => member.name, member => member.type, StringComparer.Ordinal);
-            foreach ((string key, object? value) in serialization.ReadDetachedProperties(element.properties, siblings, context))
+            SerializationContext input = new AssetSerializationContext().Create(assets);
+            foreach ((string name, string? json, byte[]? snapshot) in requests)
             {
-                _ = serialization.EncodeDetachedProperty(key, siblings[key], value, context);
+                if (snapshot is not null)
+                {
+                    SerializationPropertySnapshot field = serialization.DecodePropertySnapshots(snapshot).Single();
+                    if (field.name != name) throw new InvalidOperationException("Mismatched property snapshot.");
+                    if (!links.Contains(name)) serialization.RestoreProperties(target, [field], context: input);
+                    Replace(field);
+                    continue;
+                }
+                if (json is null || !members.TryGetValue(name, out SerializedProperty? member)
+                    || DescribeField(type, name).readOnly || !member.canWrite || !member.canRead
+                ) {
+                    throw new InvalidOperationException($"Property '{name}' is unavailable or read-only.");
+                }
+                member.SetValue(m_codec.ReadJson(json, member.propertyType, serialization, references));
+                Replace(serialization.DecodePropertySnapshots(serialization.CapturePropertyData(target, name, input)).Single());
+            }
+
+            // A batch must also survive a fresh load in the persisted member order.
+            ISerializable check = (ISerializable)host.types.current.CreateInstance(type);
+            serialization.RestoreProperties(check, snapshots.Where(item => !links.Contains(item.name)).ToArray(), context: input);
+            byte[] state = serialization.EncodePropertySnapshots(snapshots);
+            Dictionary<string, Type> opaque = serialization.GetMetadata(type).members
+                .Where(member => !links.Contains(member.name) && !typeof(AssetObject).IsAssignableFrom(member.type))
+                .ToDictionary(member => member.name, member => member.type, StringComparer.Ordinal);
+            foreach ((string key, object? value) in serialization.ReadDetachedProperties(state, opaque, context))
+            {
+                _ = serialization.EncodeDetachedProperty(key, opaque[key], value, context);
+            }
+            return element with
+            {
+                requests = null,
+                properties = state,
+                assetTypes = dependencies.dependencies.ToDictionary(item => item.persistentID, item => item.type.stableID)
+            };
+
+            void Replace(SerializationPropertySnapshot field)
+            {
+                int index = snapshots.FindIndex(item => item.name == field.name);
+                if (index < 0)
+                {
+                    snapshots.Add(field);
+                }
+                else
+                {
+                    snapshots[index] = field;
+                }
             }
         }
         var visibility = new Dictionary<string, AuthoringField>(StringComparer.Ordinal);
-        if (!writing && restored.success)
+        if (restored.success)
         {
             foreach (string key in members.Keys)
             {
@@ -100,10 +115,10 @@ public sealed partial class EditorAuthoringModules
                 }
             }
         }
-        foreach ((string name, string? replacement) in element.requests!)
+        foreach (AuthoringPropertyRequest request in requests)
         {
+            string name = request.name;
             AuthoringField field = DescribeField(type, name);
-            int index = snapshots.FindIndex(item => item.name == name);
             try
             {
                 if (!members.TryGetValue(name, out SerializedProperty? member))
@@ -113,11 +128,6 @@ public sealed partial class EditorAuthoringModules
                 if (restored.failures.FirstOrDefault(item => item.name == name) is { } failure)
                 {
                     throw new InvalidOperationException(failure.message);
-                }
-                if (replacement is not null)
-                {
-                    byte[] encoded = serialization.CapturePropertyData(target, name, context);
-                    snapshots[index] = serialization.DecodePropertySnapshots(encoded).Single();
                 }
                 string json = m_codec.CaptureJson(member.GetValue(), member.propertyType, serialization, references, out var contracts);
                 contracts ??= m_codec.Describe(member.propertyType, serialization);
@@ -137,8 +147,7 @@ public sealed partial class EditorAuthoringModules
                     )
                 );
             }
-            catch (Exception error) when (replacement is null
-                                          && error is not OutOfMemoryException
+            catch (Exception error) when (error is not OutOfMemoryException
                                           && RetirementPendingException.Find(error) is null)
             {
                 rows.Add(
@@ -162,9 +171,7 @@ public sealed partial class EditorAuthoringModules
         {
             requests = null,
             projected = [.. rows],
-            visibility = visibility,
-            properties = writing ? serialization.EncodePropertySnapshots(snapshots) : element.properties,
-            assetTypes = writing ? dependencies.dependencies.ToDictionary(item => item.persistentID, item => item.type.stableID) : null
+            visibility = visibility
         };
     }
 
