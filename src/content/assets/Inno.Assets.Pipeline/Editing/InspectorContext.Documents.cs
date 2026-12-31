@@ -279,7 +279,7 @@ public sealed partial class InspectorContext
     ) {
         string id = NextID(label);
         Add(new AssetEditorItem(id, slider ? "slider" : "number", label, value.ToString(CultureInfo.InvariantCulture), [minimum, maximum]));
-        if (input.control != id) return false;
+        if (input.control != id || input.phase is "press" or "cancel") return false;
         float candidate = float.Parse(input.value, CultureInfo.InvariantCulture);
         if (!float.IsFinite(candidate)) return false;
         value = Math.Clamp(candidate, minimum, maximum);
