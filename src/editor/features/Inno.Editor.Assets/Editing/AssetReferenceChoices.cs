@@ -23,8 +23,9 @@ internal sealed class AssetReferenceChoices
         foreach (AssetFileEntry entry in pipeline.GetFileSystemEntries(includeDirectories: false))
         {
             AssetPath path = entry.assetPath;
-            if (!scoped.CanAccess(path) || !pipeline.TryGetInfo(path, out AssetInfo? info) || info is null)
-            {
+            if (!scoped.CanAccess(path) || !pipeline.TryGetInfo(path, out AssetInfo? info)
+                || info is null || info.persistentID == Guid.Empty
+            ) {
                 continue;
             }
             if (info.status == AssetImportStatus.Imported && info.stableAssetTypeID != Guid.Empty
