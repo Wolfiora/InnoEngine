@@ -23,11 +23,11 @@ internal sealed class AssetReferenceChoices
         foreach (AssetFileEntry entry in pipeline.GetFileSystemEntries(includeDirectories: false))
         {
             AssetPath path = entry.assetPath;
-            if (!scoped.CanAccess(path) || !pipeline.TryGetInfo(path, out AssetInfo? info) || info?.status != AssetImportStatus.Imported
-            ) {
+            if (!scoped.CanAccess(path) || !pipeline.TryGetInfo(path, out AssetInfo? info) || info is null)
+            {
                 continue;
             }
-            if (info.stableAssetTypeID != Guid.Empty
+            if (info.status == AssetImportStatus.Imported && info.stableAssetTypeID != Guid.Empty
                 && (scriptTypes.Contains(info.stableAssetTypeID)
                     || pipeline.TryGetAssetType(path, out Type? assetType) && assetType is not null && matches(assetType))
             ) {
