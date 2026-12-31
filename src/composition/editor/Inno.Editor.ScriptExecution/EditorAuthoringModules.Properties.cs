@@ -141,6 +141,10 @@ public sealed partial class EditorAuthoringModules
             AuthoringField field = DescribeField(type, name);
             try
             {
+                if (links.Contains(name))
+                {
+                    throw new InvalidOperationException("Scene references require the owning world to resolve the target.");
+                }
                 if (!members.TryGetValue(name, out SerializedProperty? member))
                 {
                     throw new InvalidOperationException($"Property '{name}' does not allow runtime reads.");
