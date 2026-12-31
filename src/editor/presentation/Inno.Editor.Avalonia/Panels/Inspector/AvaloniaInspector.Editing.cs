@@ -120,7 +120,9 @@ internal sealed partial class AvaloniaInspector
                               )
                           ));
         if (!mixed && (structured || property.contracts.Any(item => (
-            IsCollection(item.kind) || property.isProjected && item.kind == EditorActionValueKind.Reference
+            IsCollection(item.kind)
+            || (property.isProjected || property.requiresAuthoring || property.isAssetReference)
+               && item.kind == EditorActionValueKind.Reference
         )))
         ) {
             bool canEditCollection = canEdit && peers?.Any(peer => peer.captured?.isComplete == false) != true

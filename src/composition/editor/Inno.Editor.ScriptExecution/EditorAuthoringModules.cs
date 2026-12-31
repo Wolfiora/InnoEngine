@@ -37,7 +37,7 @@ public sealed partial class EditorAuthoringModules(
     private readonly EditorValueCodec m_codec = new();
     private readonly SceneAuthoringClient m_scenes = new(host.serialization, host.types);
     private readonly UpdateErrors m_errors = new();
-    private Dictionary<(Type owner, string name), Type>? m_drawers;
+    private Dictionary<(Type owner, string name), Lazy<FieldEditor>>? m_drawers;
     private EditorInteractionRuntime? m_runtime;
 
     /// <inheritdoc/>
@@ -145,8 +145,7 @@ public sealed partial class EditorAuthoringModules(
             {
                 throw new InvalidOperationException("A property drawer requires one matching field.");
             }
-            Type drawer = Drawers()[(owner, field.name)];
-            editor = new FieldEditor((EditorPropertyDrawer)host.types.current.CreateInstance(drawer), field.name);
+            editor = Drawers()[(owner, field.name)].Value;
         }
         var references = new AuthoringReferences(assets, host.types);
         return InspectorContext.Present(
@@ -192,11 +191,11 @@ public sealed partial class EditorAuthoringModules(
         m_runtime = null;
     }
 
-    private Dictionary<(Type owner, string name), Type> Drawers()
+    private Dictionary<(Type owner, string name), Lazy<FieldEditor>> Drawers()
     {
         if (m_drawers is not null) return m_drawers;
         TypeCacheSnapshot types = host.types.current;
-        var drawers = new Dictionary<(Type, string), Type>();
+        var drawers = new Dictionary<(Type, string), Lazy<FieldEditor>>();
         var classifier = new AssemblyClassifier();
         foreach (TypeRef reference in types.GetTypesWithAttribute<EditorPropertyDrawerAttribute>())
         {
@@ -209,7 +208,11 @@ public sealed partial class EditorAuthoringModules(
             }
             foreach (EditorPropertyDrawerAttribute registration in type.GetCustomAttributes<EditorPropertyDrawerAttribute>(false))
             {
-                drawers.Add((registration.targetType, registration.property), type);
+                // Preserve transient controls such as search text across samples within this generation.
+                var editor = new Lazy<FieldEditor>(
+                    () => new FieldEditor((EditorPropertyDrawer)types.CreateInstance(type), registration.property)
+                );
+                drawers.Add((registration.targetType, registration.property), editor);
             }
         }
         return m_drawers = drawers;

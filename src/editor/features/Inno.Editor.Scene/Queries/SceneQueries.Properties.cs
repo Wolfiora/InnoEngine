@@ -317,7 +317,11 @@ public sealed partial class SceneQueries
                 string.Empty,
                 captured,
                 inspection.isReadOnly ? $"Property '{name}' is read-only." : string.Empty
-            ) { headers = declaration.fields[name].headers };
+            )
+            {
+                headers = declaration.fields[name].headers,
+                isAssetReference = typeof(AssetObject).IsAssignableFrom(type)
+            };
             properties.Add(property);
         }
         return properties;

@@ -60,6 +60,12 @@ public sealed class ScenePropertySnapshot
     public bool requiresAuthoring { get; internal init; }
 
     /// <summary>
+    /// Gets whether the detached declaration exposes an asset reference through its value contract.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public bool isAssetReference { get; internal init; }
+
+    /// <summary>
     /// Gets ordered section titles and descriptions supplied by the active script declaration.
     /// </summary>
     [Inno.Scripting.Api.ScriptingApiIgnore]
