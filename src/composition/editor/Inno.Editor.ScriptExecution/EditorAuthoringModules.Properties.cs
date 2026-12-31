@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
@@ -18,7 +19,7 @@ public sealed partial class EditorAuthoringModules
     public AuthoringElement ProjectProperties(
         AuthoringElement element,
         Type type,
-        IAssetReferenceResolver assets
+        AuthoringAssetScope assets
     ) {
         SerializationRegistry serialization = host.serialization;
         using SerializationGeneration generation = serialization.CaptureGeneration();

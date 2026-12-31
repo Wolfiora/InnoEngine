@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Inno.Assets;
 using Inno.Assets.Pipeline;
 
 namespace Inno.Scripting.Reload;
@@ -58,7 +57,7 @@ public interface IAuthoringModuleRuntime : IDisposable
     AuthoringElement ProjectProperties(
         AuthoringElement element,
         Type type,
-        IAssetReferenceResolver assets
+        AuthoringAssetScope assets
     );
 
     /// <summary>
