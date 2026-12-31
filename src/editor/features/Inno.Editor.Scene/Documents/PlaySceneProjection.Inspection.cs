@@ -74,6 +74,10 @@ internal sealed partial class PlaySceneProjection
             m_inspections.Add(reference, interest = new InspectionInterest());
         }
         interest.consumers++;
+        if (interest.sampled == 0 && m_pendingInspection is null)
+        {
+            AdmitInspection();
+        }
         return new InspectionLease(this, reference, interest);
     }
 
@@ -215,6 +219,11 @@ internal sealed partial class PlaySceneProjection
                 }
             }
         }
+        AdmitInspection();
+    }
+
+    private void AdmitInspection()
+    {
         if (m_identity is not { } identity)
         {
             return;

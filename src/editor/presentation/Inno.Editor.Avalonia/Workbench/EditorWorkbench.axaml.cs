@@ -9,6 +9,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Inno.Core.Events;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -89,6 +90,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_hierarchy = new AvaloniaHierarchy(
             interactions,
             m_pending.Enqueue,
+            EnqueueSelection,
             (
                 request,
                 selectResult
@@ -276,48 +278,8 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
-        if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
-        {
-            ulong? hierarchy = sceneQueries!.playHierarchyVersion;
-            if (hierarchy != m_playHierarchyVersion)
-            {
-                // Entering or leaving Play replaces the presented documents; later publications only revise them.
-                m_refreshPending |= !hierarchy.HasValue || !m_playHierarchyVersion.HasValue;
-                m_projectionPending = true;
-                m_playHierarchyVersion = hierarchy;
-            }
-        }
         AdvanceWorkspaceToolbar();
-        string? selected = SelectedModule();
-        string? locked = m_inspector.lockedModule;
-        if (m_editorModules.Refresh(selected, locked is not null) || m_selectionVersion != m_interactions.selection.version)
-        {
-            if (selected is not null && !m_editorModules.Contains(selected)) m_interactions.SetSelection(null);
-            if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
-            if (selected is not null || locked is not null) m_refreshPending = true;
-        }
-        bool worldReady = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
-        m_inspector.AdvancePropertyDrawers(
-            worldReady && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
-        );
-        if (worldReady && m_refreshPending)
-        {
-            m_refreshPending = false;
-            m_projectionPending = false;
-            RefreshHierarchy();
-        }
-        else if (worldReady && m_projectionPending)
-        {
-            m_projectionPending = false;
-            RefreshHierarchy(projectionOnly: true);
-        }
-        else if (worldReady && m_selectionVersion != m_interactions.selection.version)
-        {
-            SyncSelection();
-        }
-        AdvanceActionFeedback();
-        AdvanceActionSelection(sceneQueries);
-        m_inspector.UpdatePropertyProjection(sceneQueries, worldReady);
+        AdvanceSelection();
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
@@ -357,6 +319,51 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             m_statistics.Advance(context);
         }
+    }
+
+    private void AdvanceSelection()
+    {
+        if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
+        {
+            ulong? hierarchy = sceneQueries!.playHierarchyVersion;
+            if (hierarchy != m_playHierarchyVersion)
+            {
+                // Entering or leaving Play replaces the presented documents; later publications only revise them.
+                m_refreshPending |= !hierarchy.HasValue || !m_playHierarchyVersion.HasValue;
+                m_projectionPending = true;
+                m_playHierarchyVersion = hierarchy;
+            }
+        }
+        string? selected = SelectedModule();
+        string? locked = m_inspector.lockedModule;
+        if (m_editorModules.Refresh(selected, locked is not null) || m_selectionVersion != m_interactions.selection.version)
+        {
+            if (selected is not null && !m_editorModules.Contains(selected)) m_interactions.SetSelection(null);
+            if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
+            if (selected is not null || locked is not null) m_refreshPending = true;
+        }
+        bool worldReady = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
+        m_inspector.AdvancePropertyDrawers(
+            worldReady && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
+        );
+        if (worldReady && m_refreshPending)
+        {
+            m_refreshPending = false;
+            m_projectionPending = false;
+            RefreshHierarchy();
+        }
+        else if (worldReady && m_projectionPending)
+        {
+            m_projectionPending = false;
+            RefreshHierarchy(projectionOnly: true);
+        }
+        else if (worldReady && m_selectionVersion != m_interactions.selection.version)
+        {
+            SyncSelection();
+        }
+        AdvanceActionFeedback();
+        AdvanceActionSelection(sceneQueries);
+        m_inspector.UpdatePropertyProjection(sceneQueries, worldReady);
     }
 
     private string? SelectedModule()
@@ -418,6 +425,24 @@ internal sealed partial class EditorWorkbench : UserControl
         column.MinWidth = visible ? minimum : 0;
         column.Width = visible ? new GridLength(savedWeight, GridUnitType.Star) : new GridLength(0);
         Workspace.ColumnDefinitions[splitter].Width = visible ? REGION_GUTTER : new GridLength(0);
+    }
+
+    private void EnqueueSelection(Action select)
+    {
+        m_pending.Enqueue(select);
+        // After native input unwinds, advance only the head selection before layout.
+        // The frame drain owns any earlier edits and consumes anything left during a transition.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!m_pending.TryPeek(out Action? next) || !ReferenceEquals(next, select)
+                || m_refreshPending || m_projectionPending || !m_hierarchy.IsEnabled
+            ) {
+                return;
+            }
+            UpdateHierarchyPlayState();
+            m_pending.Dequeue()();
+            if (m_selectionVersion != m_interactions.selection.version) AdvanceSelection();
+        }, DispatcherPriority.Send);
     }
 
     private void UpdateHierarchyPlayState()
