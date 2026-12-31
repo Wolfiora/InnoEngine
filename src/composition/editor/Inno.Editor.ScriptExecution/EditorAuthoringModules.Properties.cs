@@ -8,6 +8,7 @@ using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
+using Inno.Scene;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -59,9 +60,14 @@ public sealed partial class EditorAuthoringModules
                 }
             }
         }
+        // Only the scene owner can resolve live object identities. Keep those bytes in the outgoing snapshot.
+        HashSet<string> links = serialization.GetMetadata(type).members
+            .Where(member => typeof(EngineObject).IsAssignableFrom(member.type))
+            .Select(member => member.name)
+            .ToHashSet(StringComparer.Ordinal);
         SerializationPropertyRestoreResult restored = serialization.RestoreProperties(
             target,
-            snapshots,
+            snapshots.Where(snapshot => !links.Contains(snapshot.name)).ToArray(),
             writing ? SerializationPropertyRestoreMode.Strict : SerializationPropertyRestoreMode.CollectFailures,
             context
         );
@@ -74,6 +80,7 @@ public sealed partial class EditorAuthoringModules
             // The scene owner accounts for direct asset properties, including edits in this same batch.
             // Recompute dependencies of the untouched opaque siblings from their exact saved bytes.
             Dictionary<string, Type> siblings = serialization.GetMetadata(type).members
+                .Where(member => !links.Contains(member.name))
                 .Where(member => !element.requests!.ContainsKey(member.name) && !typeof(AssetObject).IsAssignableFrom(member.type))
                 .ToDictionary(member => member.name, member => member.type, StringComparer.Ordinal);
             foreach ((string key, object? value) in serialization.ReadDetachedProperties(element.properties, siblings, context))
