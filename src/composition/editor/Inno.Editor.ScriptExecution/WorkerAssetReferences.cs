@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Inno.Assets;
+using Inno.Core.Execution;
 using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Runtime;
@@ -8,7 +10,8 @@ namespace Inno.Editor.ScriptExecution;
 
 internal sealed class WorkerAssetReferences(
     RuntimeSession owner,
-    TypeCatalog types
+    TypeCatalog types,
+    LifetimeScope? leases = null
 ) : IEditorValueReferences
 {
     /// <inheritdoc/>
@@ -23,8 +26,11 @@ internal sealed class WorkerAssetReferences(
         ) {
             throw new ArgumentException("A deployed asset identity and stable type are required.", nameof(token));
         }
-        IAssetReferenceResolver assets = owner.assets;
-        return assets.Resolve(id, stableType, string.Empty, type, "$editor");
+        if (leases is null)
+        {
+            throw new InvalidOperationException("Decoding a Play asset requires an edit lifetime.");
+        }
+        return leases.Own(owner.assets.AcquireReference(id, stableType, type)).asset;
     }
 
     /// <inheritdoc/>
@@ -46,8 +52,10 @@ internal sealed class WorkerAssetReferences(
         {
             throw new InvalidOperationException("The asset does not belong to the current Play session.");
         }
+        observed?.Add(id);
         return $"asset/{id:D}/{types.GetTypeRef(asset.GetType()).stableID:D}";
     }
 
     internal int transientCount { get; private set; }
+    internal HashSet<Guid>? observed { get; init; }
 }

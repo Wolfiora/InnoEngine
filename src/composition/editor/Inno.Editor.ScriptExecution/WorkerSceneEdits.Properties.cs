@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Inno.Assets;
 using Inno.Core.Execution;
 using Inno.Core.Mathematics;
 using Inno.Core.Serialization;
@@ -161,7 +162,8 @@ internal sealed partial class WorkerSceneEdits
 
         using SerializationGeneration generation = serialization.CaptureGeneration();
         var prepared = new List<PreparedProperty>(edit.properties.Length);
-        var references = new WorkerAssetReferences(owner, types);
+        using var leases = new LifetimeScope();
+        var references = new WorkerAssetReferences(owner, types, leases);
         try
         {
             foreach (ScriptExecutionScenePropertyEdit entry in edit.properties)
@@ -246,9 +248,12 @@ internal sealed partial class WorkerSceneEdits
             }
             ImmutableArray<ScriptExecutionScenePropertyEdit>.Builder changes = ImmutableArray
                 .CreateBuilder<ScriptExecutionScenePropertyEdit>();
+            var appliedAssets = new HashSet<Guid>();
+            var result = new WorkerAssetReferences(owner, types) { observed = [] };
             foreach (PreparedProperty item in prepared)
             {
-                string after = Read(item.property);
+                result.observed.Clear();
+                string after = valueCodec.WriteJson(item.property.GetValue(), item.property.propertyType, serialization, result);
                 if (!ReferenceEquals(Resolve<EngineObject>(item.entry.target), item.target))
                 {
                     return RollBack(ScriptExecutionSceneEditState.Fault);
@@ -261,10 +266,11 @@ internal sealed partial class WorkerSceneEdits
                 {
                     continue;
                 }
-                if (references.transientCount != 0 || after.Length > ScriptExecutionPropertyChange.VALUE_LIMIT)
+                if (result.transientCount != 0 || after.Length > ScriptExecutionPropertyChange.VALUE_LIMIT)
                 {
                     return RollBack(ScriptExecutionSceneEditState.Fault);
                 }
+                appliedAssets.UnionWith(result.observed);
                 changes.Add(item.entry with { change = item.entry.change with { json = after } });
             }
             if (!SceneIsUnchanged())
@@ -290,10 +296,17 @@ internal sealed partial class WorkerSceneEdits
                     properties = receipt.properties,
                     requireExactProperties = true
                 };
-                return receipt.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
-                       && replay.Encode().Length <= ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
-                       ? receipt
-                       : RollBack(ScriptExecutionSceneEditState.Fault);
+                if (receipt.Encode().Length > ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
+                    || replay.Encode().Length > ScriptExecutionFrame.SCENE_EDIT_BYTES_LIMIT
+                ) {
+                    return RollBack(ScriptExecutionSceneEditState.Fault);
+                }
+                // Only committed property values outlive the edit leases.
+                foreach (Guid id in appliedAssets)
+                {
+                    _ = owner.assets.Load<AssetObject>(id);
+                }
+                return receipt;
             }
         }
         catch (Exception failure) when (CanRejectProperty(failure))

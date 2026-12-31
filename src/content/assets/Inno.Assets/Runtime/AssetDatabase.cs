@@ -396,6 +396,47 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
     }
 
     /// <summary>
+    /// Resolves a deployed reference synchronously on the owner thread for a bounded lifetime.
+    /// </summary>
+    /// <param name="persistentID">
+    /// The referenced asset identity in this database.
+    /// </param>
+    /// <param name="stableTypeID">
+    /// The concrete asset type recorded with the reference.
+    /// </param>
+    /// <param name="expectedType">
+    /// The declared type of the destination.
+    /// </param>
+    /// <returns>
+    /// A lease on the canonical asset. Dispose it when the operation ends. Load the asset by identity
+    /// before releasing the lease if a committed property needs session-long residency.
+    /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// The reference is outside the deployed catalog or its type does not match.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The caller is outside the database owner thread.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The database has been disposed.
+    /// </exception>
+    public AssetLease<AssetObject> AcquireReference(
+        Guid persistentID,
+        Guid stableTypeID,
+        Type expectedType
+    ) {
+        ArgumentNullException.ThrowIfNull(expectedType);
+        ArgumentOutOfRangeException.ThrowIfEqual(stableTypeID, Guid.Empty);
+        EnsureResidencyOwner();
+        lock (m_sync)
+        {
+            RuntimeAssetRecord record = RequireReference(persistentID, stableTypeID, expectedType, "$", requirePrepared: false);
+            AssetObject asset = LoadRecord<AssetObject>(record, pin: false);
+            return CreateResidencyLease(record, asset);
+        }
+    }
+
+    /// <summary>
     /// Gets the direct persistent dependencies declared by one loaded or cataloged asset.
     /// </summary>
     /// <param name="asset">
@@ -824,28 +865,39 @@ public sealed partial class AssetDatabase : AssetResidencyProvider,
     ) {
         lock (m_sync)
         {
-            EnsureActive();
-            if (!m_recordsByID.TryGetValue(persistentID, out RuntimeAssetRecord? record)
-                || (requirePrepared && record.asset is null)
-            ) {
-                throw new InvalidDataException(
-                    $"Asset reference '{persistentID:D}' at '{propertyPath}' is outside the deployed runtime closure."
-                );
-            }
-            if (stableTypeID != Guid.Empty && record.stableTypeID != stableTypeID)
-            {
-                throw new InvalidDataException(
-                    $"Asset reference '{persistentID:D}' at '{propertyPath}' has a mismatched stable type identity."
-                );
-            }
-            if (!expectedType.IsAssignableFrom(ResolveType(record)))
-            {
-                throw new InvalidDataException(
-                    $"Asset reference '{persistentID:D}' at '{propertyPath}' is incompatible with '{expectedType.FullName}'."
-                );
-            }
+            RuntimeAssetRecord record = RequireReference(persistentID, stableTypeID, expectedType, propertyPath, requirePrepared);
             return requirePrepared ? record.asset! : LoadRecord<AssetObject>(record, pin: true);
         }
+    }
+
+    private RuntimeAssetRecord RequireReference(
+        Guid persistentID,
+        Guid stableTypeID,
+        Type expectedType,
+        string propertyPath,
+        bool requirePrepared
+    ) {
+        EnsureActive();
+        if (!m_recordsByID.TryGetValue(persistentID, out RuntimeAssetRecord? record)
+            || (requirePrepared && record.asset is null)
+        ) {
+            throw new InvalidDataException(
+                $"Asset reference '{persistentID:D}' at '{propertyPath}' is outside the deployed runtime closure."
+            );
+        }
+        if (stableTypeID != Guid.Empty && record.stableTypeID != stableTypeID)
+        {
+            throw new InvalidDataException(
+                $"Asset reference '{persistentID:D}' at '{propertyPath}' has a mismatched stable type identity."
+            );
+        }
+        if (!expectedType.IsAssignableFrom(ResolveType(record)))
+        {
+            throw new InvalidDataException(
+                $"Asset reference '{persistentID:D}' at '{propertyPath}' is incompatible with '{expectedType.FullName}'."
+            );
+        }
+        return record;
     }
 
     private RuntimeAssetRecord ValidateRecord(
