@@ -37,7 +37,7 @@ public sealed partial class EditorAuthoringModules(
     private readonly EditorValueCodec m_codec = new();
     private readonly SceneAuthoringClient m_scenes = new(host.serialization, host.types);
     private readonly UpdateErrors m_errors = new();
-    private Dictionary<(Type owner, string name), EditorPropertyDrawer>? m_drawers;
+    private Dictionary<(Type owner, string name), Type>? m_drawers;
     private EditorInteractionRuntime? m_runtime;
 
     /// <inheritdoc/>
@@ -145,7 +145,8 @@ public sealed partial class EditorAuthoringModules(
             {
                 throw new InvalidOperationException("A property drawer requires one matching field.");
             }
-            editor = new FieldEditor(Drawers()[(owner, field.name)], field.name);
+            Type drawer = Drawers()[(owner, field.name)];
+            editor = new FieldEditor((EditorPropertyDrawer)host.types.current.CreateInstance(drawer), field.name);
         }
         var references = new AuthoringReferences(assets, host.types);
         return InspectorContext.Present(
@@ -191,19 +192,24 @@ public sealed partial class EditorAuthoringModules(
         m_runtime = null;
     }
 
-    private Dictionary<(Type owner, string name), EditorPropertyDrawer> Drawers()
+    private Dictionary<(Type owner, string name), Type> Drawers()
     {
         if (m_drawers is not null) return m_drawers;
         TypeCacheSnapshot types = host.types.current;
-        var drawers = new Dictionary<(Type, string), EditorPropertyDrawer>();
+        var drawers = new Dictionary<(Type, string), Type>();
+        var classifier = new AssemblyClassifier();
         foreach (TypeRef reference in types.GetTypesWithAttribute<EditorPropertyDrawerAttribute>())
         {
             Type type = reference.Resolve(types);
-            if (type.IsAbstract || type.ContainsGenericParameters) continue;
+            if (type.IsAbstract || type.ContainsGenericParameters
+                || !classifier.TryGetClassification(type.Assembly, out AssemblyDomain domain, out AssemblyScope scope)
+                || domain == AssemblyDomain.InnoInternal || scope != AssemblyScope.Editor
+            ) {
+                continue;
+            }
             foreach (EditorPropertyDrawerAttribute registration in type.GetCustomAttributes<EditorPropertyDrawerAttribute>(false))
             {
-                EditorPropertyDrawer drawer = (EditorPropertyDrawer)types.CreateInstance(type);
-                drawers.Add((registration.targetType, registration.property), drawer);
+                drawers.Add((registration.targetType, registration.property), type);
             }
         }
         return m_drawers = drawers;
