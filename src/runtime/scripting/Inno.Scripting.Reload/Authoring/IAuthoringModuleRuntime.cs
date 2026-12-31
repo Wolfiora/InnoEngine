@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Assets;
 using Inno.Assets.Pipeline;
 
 namespace Inno.Scripting.Reload;
@@ -37,6 +38,27 @@ public interface IAuthoringModuleRuntime : IDisposable
         Type owner,
         string name,
         object? instance = null
+    );
+
+    /// <summary>
+    /// Inspects or prepares replacements on a detached instance from the current script generation.
+    /// </summary>
+    /// <param name="element">
+    /// Current property bytes and requested field names.
+    /// </param>
+    /// <param name="type">
+    /// Component or system declaration owned by this worker.
+    /// </param>
+    /// <param name="assets">
+    /// Request-scoped reference owner.
+    /// </param>
+    /// <returns>
+    /// Neutral rows and detached state. The caller validates the owner before publishing.
+    /// </returns>
+    AuthoringElement ProjectProperties(
+        AuthoringElement element,
+        Type type,
+        IAssetReferenceResolver assets
     );
 
     /// <summary>

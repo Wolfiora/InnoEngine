@@ -210,7 +210,7 @@ public sealed partial class SceneEdits
             }
             local[index] = target;
         }
-        return ValueTask.FromResult(ApplyLocalProperties(local, [assignment], mergeKey, cancellationToken));
+        return PrepareLocalPropertiesAsync(local, [assignment], mergeKey, cancellationToken);
     }
 
     private SceneEditResult? CheckPropertyAssignment(

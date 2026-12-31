@@ -167,7 +167,7 @@ public sealed partial class SceneEdits
         }
         SceneWorld world = m_workspace.world;
         EngineObject[] resolved = targets.Select(target => ResolveLocalTarget<EngineObject>(world, target.reference)).ToArray();
-        return ValueTask.FromResult(ApplyLocalProperties(resolved, assignments, mergeKey, cancellationToken));
+        return PrepareLocalPropertiesAsync(resolved, assignments, mergeKey, cancellationToken);
     }
 
     private ValueTask<SceneEditResult> ApplyDuplicationAsync(

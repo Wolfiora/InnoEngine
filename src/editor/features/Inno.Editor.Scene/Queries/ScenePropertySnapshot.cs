@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.Scene;
 
@@ -53,6 +56,12 @@ public sealed class ScenePropertySnapshot
     public bool isProjected { get; }
 
     /// <summary>
+    /// Gets whether a detached Edit property requires asynchronous validation by its script owner.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public bool requiresAuthoring { get; internal init; }
+
+    /// <summary>
     /// Gets whether an otherwise writable field requires a paused world.
     /// </summary>
     public bool requiresPause { get; }
@@ -103,4 +112,19 @@ public sealed class ScenePropertySnapshot
             requiresPause
         );
     }
+
+    internal static IReadOnlyList<EditorActionValueContract> ReadContracts(ScriptExecutionProperty property)
+        => Array.AsReadOnly(
+            property.contracts.Select(static contract => new EditorActionValueContract(
+                contract.contract,
+                Enum.Parse<EditorActionValueKind>(contract.kind),
+                contract.elementContract,
+                contract.keyContract,
+                contract.members.Select(
+                    static member => new EditorActionValueMember(member.name, member.contract, member.canEncode, member.canDecode)
+                ),
+                contract.names,
+                contract.reason
+            )).ToArray()
+        );
 }

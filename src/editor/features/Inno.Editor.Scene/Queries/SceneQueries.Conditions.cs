@@ -10,6 +10,7 @@ using Inno.Editor.Annotations;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Scene;
+using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
@@ -44,8 +45,9 @@ public sealed partial class SceneQueries
                 read.generation,
                 SHA256.HashData(read.state),
                 conditionVersion,
-                read.request.IsCompletedSuccessfully ? read.request.Result.visibility : null,
-                error
+                read.request.IsCompletedSuccessfully && read.canEvaluate ? read.request.Result.visibility : null,
+                error,
+                read.request.IsCompletedSuccessfully ? read.request.Result.projected : null
             );
             m_conditions.AddOrUpdate(target, result);
             // A gesture can change several fields before the worker replies. Only publish a page for the current state.
@@ -142,10 +144,12 @@ public sealed partial class SceneQueries
         EngineObject target,
         Guid typeID,
         byte[] state,
-        IReadOnlyDictionary<string, object?> values
+        IReadOnlyDictionary<string, object?> values,
+        IReadOnlyDictionary<string, string?>? requests
     ) {
         // A getter can read any sibling. The detached owner cannot distinguish an omitted reference from null.
-        if (values.Values.Any(static value => value is GameObject or AssetObject))
+        bool canEvaluate = !values.Values.Any(static value => value is GameObject or AssetObject);
+        if (requests is null && !canEvaluate)
         {
             return new(error: "Computed Inspector conditions require references unavailable on the detached owner.");
         }
@@ -165,9 +169,9 @@ public sealed partial class SceneQueries
             {
                 return new(error: "The authoring inspection queue is full.");
             }
-            var element = new AuthoringElement(typeID, state, new Dictionary<string, string>());
+            var element = new AuthoringElement(typeID, state, new Dictionary<string, string>()) { requests = requests };
             Task<AuthoringElement> request = session.PrepareElementAsync(generation, element);
-            m_pendingConditions.Add(reference, new ConditionRead(session, generation, state, request));
+            m_pendingConditions.Add(reference, new ConditionRead(session, generation, state, request, canEvaluate));
         }
         return new(error: "Waiting for the script to evaluate its Inspector conditions.");
     }
@@ -177,7 +181,8 @@ public sealed partial class SceneQueries
         byte[]? digest = null,
         ulong version = 0,
         IReadOnlyDictionary<string, AuthoringField>? fields = null,
-        string? error = null
+        string? error = null,
+        ScriptExecutionProperty[]? projected = null
     );
 
     private sealed record ConditionPage(
@@ -191,7 +196,8 @@ public sealed partial class SceneQueries
         ScriptAuthoringSession session,
         long generation,
         byte[] state,
-        Task<AuthoringElement> request
+        Task<AuthoringElement> request,
+        bool canEvaluate
     ) {
         internal List<ConditionPage> pages { get; } = [];
 

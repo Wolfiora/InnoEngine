@@ -21,6 +21,7 @@ public sealed partial class SceneEdits
     protected override void OnUpdate(EditorContext context)
     {
         AdvanceAuthoringCommand();
+        AdvanceConvertedProperties();
         AdvanceInteractions();
         AdvanceLiveEdit();
         if (m_pendingPlayEdit is { exchange.IsCompleted: true } pending)
@@ -35,6 +36,7 @@ public sealed partial class SceneEdits
         RetireInteractions();
         m_editorSources = null;
         CancelAuthoringCommand();
+        CancelConvertedProperties();
         RetireLiveEdit();
         if (m_pendingPlayEdit is not { } pending)
         {

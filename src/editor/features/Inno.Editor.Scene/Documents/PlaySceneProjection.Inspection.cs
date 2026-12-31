@@ -384,19 +384,7 @@ internal sealed partial class PlaySceneProjection
             property.maximum,
             property.conditionMembers
         ),
-        Array.AsReadOnly(
-            property.contracts.Select(static contract => new EditorActionValueContract(
-                contract.contract,
-                Enum.Parse<EditorActionValueKind>(contract.kind),
-                contract.elementContract,
-                contract.keyContract,
-                contract.members.Select(
-                    static member => new EditorActionValueMember(member.name, member.contract, member.canEncode, member.canDecode)
-                ),
-                contract.names,
-                contract.reason
-            )).ToArray()
-        ),
+        ScenePropertySnapshot.ReadContracts(property),
         property.json,
         property.unavailableReason,
         readOnlyReason: property.readOnlyReason,

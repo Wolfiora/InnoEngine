@@ -25,6 +25,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
     private readonly Func<Guid, string, byte[]?> m_image;
     private readonly AvaloniaFormFields m_fields;
     private readonly Func<Guid>? m_revision;
+    private readonly Func<string, Control>? m_property;
     private readonly Dictionary<(Guid asset, string output), Bitmap> m_images = [];
     private readonly List<AssetEditorInput> m_inputs = [];
     private readonly List<Row> m_rows = [];
@@ -49,12 +50,14 @@ internal sealed class AvaloniaAssetEditor : UserControl
         Func<AssetEditorInput, CancellationToken, Task<AssetEditorPage>> edit,
         Func<Guid, string, byte[]?> image,
         Func<DragEventArgs, Guid?> resolveAssetDrag,
-        Func<Guid>? revision = null
+        Func<Guid>? revision = null,
+        Func<string, Control>? property = null
     ) {
         m_edit = edit;
         m_image = image;
         m_fields = new AvaloniaFormFields(resolveAssetDrag);
         m_revision = revision;
+        m_property = property;
         Content = new StackPanel { Children = { m_error, m_content } };
         m_timer.Tick += (
             _,
@@ -311,6 +314,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
     {
         Control field = item.kind switch
         {
+            "property" when m_property is not null => new ContentControl(),
             "heading" => AvaloniaInspectorControls.CreateDocumentHeading(item.label),
             "label" => new TextBlock { TextWrapping = TextWrapping.Wrap },
             "button" => new Button { HorizontalAlignment = HorizontalAlignment.Stretch },
@@ -517,6 +521,12 @@ internal sealed class AvaloniaAssetEditor : UserControl
         }
         switch (row.field)
         {
+            case ContentControl property when item.kind == "property":
+                if (property.Content is null || previous.value != item.value || previous.label != item.label)
+                {
+                    property.Content = m_property!(item.label);
+                }
+                break;
             case TextBlock block:
                 block.Text = item.label;
                 break;

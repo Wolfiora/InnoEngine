@@ -11,6 +11,7 @@ using Inno.Core.Serialization;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Scene;
+using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
 
@@ -23,6 +24,20 @@ public sealed partial class SceneEdits
         if (m_workspace.playHierarchy is not null)
         {
             throw new InvalidOperationException("Worker properties require an exact projected target.");
+        }
+        if (IsConvertedProperty(target, assignment.property))
+        {
+            ScenePropertySnapshot? row = m_queries.GetProperties(EditorObjectReference.Capture(target), count: 1000)
+                .FirstOrDefault(item => item.inspection.name == assignment.property);
+            if (row is not { canWrite: true } || !CanEditLocal(target)
+                || assignment.componentName is { } key && !row.contracts[0].members.Any(member => member.name == key && member.canDecode)
+                || assignment.json is not { Length: > 0 and <= 1_048_576 }
+                || row.contracts[0].contract != assignment.valueContract
+                || assignment.expectedJson is not null && assignment.expectedJson != row.json
+            ) {
+                throw new ArgumentException("The converted property is unavailable, read-only or stale.", nameof(assignment));
+            }
+            return;
         }
         Type type = target is MissingGameBehavior or MissingGameSystem
                     ? ResolveDetachedType(target, assignment.property, out _)
@@ -51,6 +66,7 @@ public sealed partial class SceneEdits
         IReadOnlyList<EngineObject> targets,
         IReadOnlyList<ScenePropertyAssignment> assignments,
         string? mergeKey,
+        IReadOnlyDictionary<EditorObjectReference, AuthoringElement>? converted,
         CancellationToken cancellationToken
     ) {
         try
@@ -62,16 +78,25 @@ public sealed partial class SceneEdits
             using IDisposable executionScope = m_workspace.EnterSceneExecutionScope();
             IAssetReferenceResolver assets = m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime);
             List<(EngineObject target, SerializedProperty property, object? value, string? component)> prepared = [];
-            List<(EngineObject target, byte[] state)> elements = [];
+            List<(EngineObject target, byte[] state, IReadOnlyDictionary<Guid, Guid>? assets)> elements = [];
             foreach (EngineObject target in targets)
             {
-                byte[]? state = null;
+                AuthoringElement? candidate = converted?.GetValueOrDefault(EditorObjectReference.Capture(target));
+                byte[]? state = candidate?.properties;
                 foreach (ScenePropertyAssignment assignment in assignments)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     ValidatePropertyAssignment(target, assignment);
                     if (target is MissingGameBehavior or MissingGameSystem)
                     {
+                        if (IsConvertedProperty(target, assignment.property))
+                        {
+                            if (candidate is null)
+                            {
+                                throw new InvalidOperationException("A converted property requires worker validation.");
+                            }
+                            continue;
+                        }
                         state = PrepareDetachedAssignment(target, assignment, state, assets);
                         continue;
                     }
@@ -80,7 +105,7 @@ public sealed partial class SceneEdits
                     ValidateAssignedValue(target, property, value);
                     prepared.Add((target, property, value, assignment.componentName));
                 }
-                if (state is not null) elements.Add((target, state));
+                if (state is not null) elements.Add((target, state, candidate?.assetTypes));
             }
 
             string historyName = assignments.Count == 1 ? "Change " + assignments[0].property : "Change Properties";
@@ -101,10 +126,10 @@ public sealed partial class SceneEdits
                 }
                 changed |= ChangeProperty(target, property.name, () => property.SetValue(value), historyName, mergeKey);
             }
-            foreach ((EngineObject target, byte[] state) in elements)
+            foreach ((EngineObject target, byte[] state, var assetTypes) in elements)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                changed |= ApplySerializedProperties(target, GetElementType(target), state);
+                changed |= ApplySerializedProperties(target, GetElementType(target), state, assetTypes);
             }
             transaction.Commit();
             return new(changed ? SceneEditStatus.Applied : SceneEditStatus.NoChange);

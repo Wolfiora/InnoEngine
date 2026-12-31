@@ -129,13 +129,11 @@ public sealed partial class SceneEdits
                 {
                     m_mode = CurrentMode();
                     m_revision = revision;
-                    m_fields = m_observation is null
-                               ? m_owner.m_queries.GetProperties(m_target.reference, count: 1000)
-                               : await m_owner.m_queries.ReadPropertiesAsync(
-                                   m_target.reference,
-                                   count: 1000,
-                                   cancellationToken: cancellationToken
-                               );
+                    m_fields = await m_owner.m_queries.ReadPropertiesAsync(
+                        m_target.reference,
+                        count: 1000,
+                        cancellationToken: cancellationToken
+                    );
                 }
                 EnsureCurrent(m_mode);
                 ElementEditorProperty[] fields = m_fields.Select(static field => new ElementEditorProperty(

@@ -69,7 +69,7 @@ internal sealed partial class WorkerSceneEdits
                     state = m_inspectionMetadata.Describe(target, member.name);
                 }
                 int transientCount = references.transientCount;
-                string value = valueCodec.WriteJson(member.GetValue(target), member.type, serialization, references);
+                string value = valueCodec.CaptureJson(member.GetValue(target), member.type, serialization, references, out var contracts);
                 return new(
                     state.name,
                     state.label,
@@ -78,7 +78,7 @@ internal sealed partial class WorkerSceneEdits
                     state.minimum,
                     state.maximum,
                     descriptor.conditions,
-                    descriptor.contracts,
+                    contracts is null ? descriptor.contracts : contracts.Select(ToWireContract).ToImmutableArray(),
                     value,
                     string.Empty,
                     references.transientCount != transientCount
@@ -113,6 +113,22 @@ internal sealed partial class WorkerSceneEdits
             present();
         }
     }
+
+    internal static ScriptExecutionPropertyContract ToWireContract(EditorActionValueContract contract)
+        => new(
+            contract.contract,
+            contract.kind.ToString(),
+            contract.elementContract,
+            contract.keyContract,
+            contract.members.Select(static member => new ScriptExecutionPropertyMember(
+                member.name,
+                member.contract,
+                member.canEncode,
+                member.canDecode
+            )).ToImmutableArray(),
+            contract.names.ToImmutableArray(),
+            contract.reason
+        );
 
     private InspectionDescriptor DescribeInspection(
         Type type,
@@ -453,22 +469,6 @@ internal sealed partial class WorkerSceneEdits
     private static bool CanRejectProperty(Exception failure)
         => failure is not OutOfMemoryException and not StackOverflowException and not AccessViolationException
            and not OperationCanceledException && RetirementPendingException.Find(failure) is null;
-
-    private static ScriptExecutionPropertyContract ToWireContract(EditorActionValueContract contract)
-        => new(
-            contract.contract,
-            contract.kind.ToString(),
-            contract.elementContract,
-            contract.keyContract,
-            contract.members.Select(static member => new ScriptExecutionPropertyMember(
-                member.name,
-                member.contract,
-                member.canEncode,
-                member.canDecode
-            )).ToImmutableArray(),
-            contract.names.ToImmutableArray(),
-            contract.reason
-        );
 
     private sealed record InspectionDescriptor(
         SerializationMemberMetadata member,

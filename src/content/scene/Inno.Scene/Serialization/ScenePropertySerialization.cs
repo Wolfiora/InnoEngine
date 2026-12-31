@@ -68,12 +68,16 @@ public sealed class ScenePropertySerialization
     /// <param name="assets">
     /// Reference resolver for the current scene.
     /// </param>
+    /// <param name="assetTypes">
+    /// Additional persistent references discovered by the script owner, verified against the scene asset scope.
+    /// </param>
     public void ApplyDetachedProperties(
         EngineObject owner,
         ReadOnlySpan<byte> state,
         IReadOnlyDictionary<string, Type> types,
         SerializationRegistry serialization,
-        IAssetReferenceResolver assets
+        IAssetReferenceResolver assets,
+        IReadOnlyDictionary<Guid, Guid>? assetTypes = null
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(types);
@@ -103,6 +107,18 @@ public sealed class ScenePropertySerialization
             if (value is AssetObject)
             {
                 _ = serialization.EncodeDetachedProperty(name, types[name], value, context);
+            }
+        }
+        if (assetTypes is not null)
+        {
+            foreach ((Guid id, Guid stableType) in assetTypes)
+            {
+                AssetObject asset = assets.Resolve(id, stableType, string.Empty, typeof(AssetObject), "$editor");
+                if (asset.isMissing)
+                {
+                    throw new InvalidOperationException("The converted property references an unavailable asset.");
+                }
+                dependencies.Add(new AssetDependency(id, new Inno.Extensibility.Types.TypeRef(stableType), asset.assetPath.ToString()));
             }
         }
         AssetDependency[] current = [.. dependencies.dependencies];

@@ -25,6 +25,12 @@ public sealed partial class EditorValueCodec
     public IReadOnlyList<EditorActionValueContract> Describe(
         Type? root,
         SerializationRegistry? serialization
+    ) => Describe(root, serialization, null);
+
+    private static IReadOnlyList<EditorActionValueContract> Describe(
+        Type? root,
+        SerializationRegistry? serialization,
+        Dictionary<Type, IReadOnlyList<SerializationField>>? converted
     ) {
         if (root is null)
         {
@@ -40,7 +46,26 @@ public sealed partial class EditorValueCodec
             {
                 continue;
             }
-            contracts.Add(DescribeParameter(type, serialization, pending));
+            if (converted is not null && converted.TryGetValue(type, out IReadOnlyList<SerializationField>? fields))
+            {
+                foreach (SerializationField field in fields)
+                {
+                    pending.Enqueue(field.type);
+                }
+                contracts.Add(
+                    new EditorActionValueContract(
+                        ContractName(type),
+                        EditorActionValueKind.Object,
+                        members: fields.Select(
+                            static field => new EditorActionValueMember(field.name, ContractName(field.type), true, true)
+                        )
+                    )
+                );
+            }
+            else
+            {
+                contracts.Add(DescribeParameter(type, serialization, pending));
+            }
         }
         return Array.AsReadOnly(contracts.ToArray());
     }

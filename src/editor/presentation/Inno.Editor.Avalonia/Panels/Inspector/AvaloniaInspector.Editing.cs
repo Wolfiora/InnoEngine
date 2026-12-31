@@ -113,9 +113,15 @@ internal sealed partial class AvaloniaInspector
 
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
-        if (!mixed && property.contracts.Any(item => (
+        bool structured = contract.kind == EditorActionValueKind.Object && contract.contract != COLOR_CONTRACT
+                          && property.contracts.Skip(1).Any(item => (
+                              item.kind is not (
+                                  EditorActionValueKind.Number or EditorActionValueKind.Integer
+                              )
+                          ));
+        if (!mixed && (structured || property.contracts.Any(item => (
             IsCollection(item.kind) || property.isProjected && item.kind == EditorActionValueKind.Reference
-        ))
+        )))
         ) {
             bool canEditCollection = canEdit && peers?.Any(peer => peer.captured?.isComplete == false) != true
                                      && property.captured?.isComplete != false;
@@ -245,7 +251,7 @@ internal sealed partial class AvaloniaInspector
                     textInput,
                     $"Change {label}",
                     text => Submit(textInput, JsonSerializer.Serialize(text)),
-                    submitOnCommit: property.isProjected,
+                    submitOnCommit: property.isProjected || property.requiresAuthoring,
                     mixed: mixed
                 );
                 return textInput;
@@ -281,7 +287,7 @@ internal sealed partial class AvaloniaInspector
                             Submit(numberInput, number);
                         }
                     },
-                    submitOnCommit: property.isProjected,
+                    submitOnCommit: property.isProjected || property.requiresAuthoring,
                     mixed: mixed
                 );
                 return numberInput;
@@ -552,7 +558,7 @@ internal sealed partial class AvaloniaInspector
                     current[name] = number;
                     mixedAxes.Remove(name);
                 }
-            }, submitOnCommit: property.isProjected, mixed: mixedAxes.Contains(name));
+            }, submitOnCommit: property.isProjected || property.requiresAuthoring, mixed: mixedAxes.Contains(name));
             input.ConfigureLabel(axis);
         }
         return fields;
@@ -763,7 +769,7 @@ internal sealed partial class AvaloniaInspector
         Func<ScenePropertySnapshot, string>? replacePeer = null
     ) {
         (string action, object value) = new ScenePropertySelection(targets, property, peers).Prepare(json, componentName, replacePeer);
-        if (input is null || property.isProjected && !m_previewingProperty)
+        if (input is null || property.requiresAuthoring || property.isProjected && !m_previewingProperty)
         {
             QueueInspectorAction(action, value, targets, isCurrent, property);
             return true;

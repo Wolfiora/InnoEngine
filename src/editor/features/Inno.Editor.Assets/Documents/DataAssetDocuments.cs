@@ -258,7 +258,13 @@ public sealed partial class DataAssetDocuments : EditorModule, IEditorDataInspec
         try
         {
             EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, m_serialization, references);
-            return new DataAssetProperty(name, writable && captured.isComplete, contracts, captured.json, string.Empty)
+            return new DataAssetProperty(
+                name,
+                writable && captured.isComplete,
+                captured.convertedContracts ?? contracts,
+                captured.json,
+                string.Empty
+            )
             {
                 captured = captured
             };

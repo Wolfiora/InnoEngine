@@ -12,6 +12,7 @@ using Inno.Editor.Interactions;
 using Inno.Extensibility.Types;
 using Inno.Scene;
 using Inno.Scripting.Api;
+using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
@@ -272,15 +273,40 @@ public sealed partial class SceneQueries
         ConditionResult? conditions = null;
         bool readOnly = !m_workspace.CanEdit(OwnerScene(target));
         List<ScenePropertySnapshot> properties = [];
-        foreach ((string name, object? value) in values.Where(IsSupported).Skip(offset).Take(count))
+        Dictionary<string, string?> requests = declaration.fields.Where(pair => pair.Value.usesConverter)
+            .ToDictionary(pair => pair.Key, _ => (string?)null, StringComparer.Ordinal);
+        foreach (string name in declaration.properties.Keys.Where(IsSupported).Skip(offset).Take(count))
         {
+            if (requests.ContainsKey(name))
+            {
+                ConditionResult result = Computed();
+                ScriptExecutionProperty? row = result.projected?.FirstOrDefault(item => item.name == name);
+                InspectionPropertyState stateInfo = DescribeDetached(
+                    declaration.fields[name],
+                    name,
+                    readOnly || row is null || row.readOnlyReason.Length != 0,
+                    values,
+                    Computed
+                );
+                string reason = row?.unavailableReason ?? result.error ?? "The script property is unavailable.";
+                properties.Add(new ScenePropertySnapshot(
+                    EditorObjectReference.Capture(target),
+                    stateInfo,
+                    row is null ? [] : ScenePropertySnapshot.ReadContracts(row),
+                    row?.json,
+                    reason,
+                    readOnlyReason: row?.readOnlyReason ?? reason
+                ) { requiresAuthoring = true });
+                continue;
+            }
+            object? value = values[name];
             Type type = DetachedType(declaration.properties[name])!;
             EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, serialization, references);
             InspectionPropertyState inspection = DescribeDetached(declaration.fields[name], name, readOnly, values, Computed);
             var property = new ScenePropertySnapshot(
                 EditorObjectReference.Capture(target),
                 inspection,
-                m_editorValueCodec.Describe(type, serialization),
+                captured.convertedContracts ?? m_editorValueCodec.Describe(type, serialization),
                 captured.json,
                 string.Empty,
                 captured,
@@ -290,9 +316,12 @@ public sealed partial class SceneQueries
         }
         return properties;
 
-        ConditionResult Computed() => conditions ??= ReadConditions(target, declaration.id, state, values);
+        ConditionResult Computed()
+            => conditions ??= ReadConditions(target, declaration.id, state, values, requests.Count == 0 ? null : requests);
 
-        bool IsSupported(KeyValuePair<string, object?> entry) => DetachedType(declaration.properties[entry.Key]) is not null;
+        bool IsSupported(string name)
+            => requests.ContainsKey(name)
+               || values.ContainsKey(name) && DetachedType(declaration.properties[name]) is not null;
     }
 
     private IReadOnlyDictionary<string, object?> ReadDetachedValues(
@@ -399,7 +428,14 @@ public sealed partial class SceneQueries
                 m_workspace.serialization,
                 references
             );
-            return new ScenePropertySnapshot(target, inspection, contracts, captured.json, string.Empty, captured);
+            return new ScenePropertySnapshot(
+                target,
+                inspection,
+                captured.convertedContracts ?? contracts,
+                captured.json,
+                string.Empty,
+                captured
+            );
         }
         catch (Exception exception) when (RetirementPendingException.Find(exception) is null)
         {

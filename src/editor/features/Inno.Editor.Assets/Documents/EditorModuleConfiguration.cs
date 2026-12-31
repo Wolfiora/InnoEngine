@@ -196,11 +196,12 @@ public sealed class EditorModuleConfiguration : EditorModule
         try
         {
             object? value = property.GetValue();
+            IReadOnlyList<EditorActionValueContract>? converted = null;
             string json = value is AssetObject { isMissing: true } missing
                           ? JsonSerializer.Serialize($"missing/{missing.identity.persistentID:D}")
-                          : m_editorValueCodec.WriteJson(value, property.propertyType, m_serialization, m_references);
+                          : m_editorValueCodec.CaptureJson(value, property.propertyType, m_serialization, m_references, out converted);
             string? revision = IsWritable(property) ? CreateRevision(Capture(module, property.name)) : null;
-            return (new(property.name, revision is not null, contracts, json, string.Empty), revision);
+            return (new(property.name, revision is not null, converted ?? contracts, json, string.Empty), revision);
         }
         catch (Exception error) when (DataAssetDocuments.Recoverable(error) || error is NotSupportedException)
         {

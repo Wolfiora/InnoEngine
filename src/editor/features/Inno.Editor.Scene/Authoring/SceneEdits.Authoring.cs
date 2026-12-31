@@ -297,7 +297,7 @@ public sealed partial class SceneEdits
                 json = edit.value
             });
         }
-        return ApplyLocalProperties([target], assignments, mergeKey: null, cancellationToken);
+        return ApplyLocalProperties([target], assignments, mergeKey: null, converted: null, cancellationToken);
     }
 
     private void CancelAuthoringCommand()

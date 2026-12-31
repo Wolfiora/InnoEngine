@@ -28,7 +28,7 @@ namespace Inno.Editor.ScriptExecution;
 /// <param name="directory">
 /// Project directory selected by the worker.
 /// </param>
-public sealed class EditorAuthoringModules(
+public sealed partial class EditorAuthoringModules(
     EngineHost host,
     string directory
 ) : IAuthoringModuleRuntime

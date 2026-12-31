@@ -18,4 +18,9 @@ public sealed record EditorValueInspection(
     string json,
     IReadOnlyDictionary<string, string?> mapKeyCaptions,
     bool isComplete
-);
+) {
+    /// <summary>
+    /// Gets the captured contracts for a converter-defined shape, or null for ordinary declarations.
+    /// </summary>
+    public IReadOnlyList<EditorActionValueContract>? convertedContracts { get; init; }
+}

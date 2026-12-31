@@ -32,6 +32,7 @@ internal sealed class SerializationOperation
     internal NullSerializationNode nullNode => m_nullNode ??= new();
     internal SerializationContext context { get; }
     internal bool isSnapshotCapture { get; }
+    internal bool isFieldProjection { get; init; }
     internal int writerGeneration => m_writerGeneration;
     internal long converterWrites => m_converterWrites;
     internal TypeCacheSnapshot types => m_converters.types;

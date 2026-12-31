@@ -244,7 +244,16 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.element is { } element)
             {
-                return JsonSerializer.SerializeToUtf8Bytes(PrepareElement(types.current, serialization, element, editorModules));
+                AuthoringElement result = element.requests is null
+                                          ? PrepareElement(types.current, serialization, element, editorModules, scope)
+                                          : editorModules.ProjectProperties(element, m_elements[element.typeID], scope);
+                if (element.requests is not null && m_conditionalFields.ContainsKey(element.typeID)
+                    && element.requests.Values.All(static value => value is null)
+                ) {
+                    AuthoringElement conditions = PrepareElement(types.current, serialization, element, editorModules, scope);
+                    result = result with { visibility = conditions.visibility };
+                }
+                return JsonSerializer.SerializeToUtf8Bytes(result);
             }
             if (request.editor is { } editor)
             {
@@ -516,7 +525,14 @@ public sealed class ScriptAuthoringWorker
             {
                 fact = fact with
                 {
-                    fields = properties.Keys.ToDictionary(name => name, name => editorModules.DescribeField(type, name))
+                    fields = serialization.GetMetadata(type).members.Where(member => properties.ContainsKey(member.name))
+                        .ToDictionary(
+                            member => member.name,
+                            member => editorModules.DescribeField(type, member.name) with
+                            {
+                                usesConverter = UsesConverter(member.type, [])
+                            }
+                        )
                 };
                 string[] conditional = fact.fields.Where(static pair => pair.Value.conditions.Length != 0)
                     .Select(static pair => pair.Key)
@@ -657,6 +673,43 @@ public sealed class ScriptAuthoringWorker
             catch (Exception exception)
             {
                 throw types.CaptureActivationFailure(provider, "declare Editor targets", exception);
+            }
+        }
+
+        bool UsesConverter(
+            Type value,
+            HashSet<Type> visited
+        ) {
+            value = Nullable.GetUnderlyingType(value) ?? value;
+            if (!visited.Add(value) || value.IsPrimitive || value.IsEnum || value == typeof(decimal)
+                || value == typeof(Guid) || value == typeof(TypeRef)
+            ) {
+                return false;
+            }
+            if (value.IsSZArray)
+            {
+                return UsesConverter(value.GetElementType()!, visited);
+            }
+            if (value.IsGenericType && !value.IsValueType)
+            {
+                return value.GetGenericArguments().Any(argument => UsesConverter(argument, visited));
+            }
+            if (!value.IsValueType)
+            {
+                return false;
+            }
+            if (serialization.HasValueConverter(value))
+            {
+                return true;
+            }
+            try
+            {
+                return serialization.GetMetadata(value).members.Any(member => UsesConverter(member.type, visited));
+            }
+            catch (Exception error) when (error is InvalidOperationException or NotSupportedException)
+            {
+                // A declaration without structured metadata must not prevent publishing other script types.
+                return false;
             }
         }
 
@@ -892,7 +945,8 @@ public sealed class ScriptAuthoringWorker
         TypeCacheSnapshot types,
         SerializationRegistry serialization,
         AuthoringElement element,
-        IAuthoringModuleRuntime editorModules
+        IAuthoringModuleRuntime editorModules,
+        IAssetReferenceResolver assets
     ) {
         ISerializable target = (ISerializable)types.CreateInstance(m_elements[element.typeID]);
         // Only the scene owner can resolve live references. The worker never rewrites the source document.
@@ -906,7 +960,8 @@ public sealed class ScriptAuthoringWorker
         IReadOnlyList<SerializationPropertySnapshot> original = serialization.DecodePropertySnapshots(element.properties);
         SerializationPropertyRestoreResult restored = serialization.RestoreProperties(
             target,
-            original.Where(member => !references.Contains(member.name)).ToArray()
+            original.Where(member => !references.Contains(member.name)).ToArray(),
+            context: new AssetSerializationContext().Create(assets)
         );
         if (!restored.success)
         {

@@ -178,6 +178,11 @@ public sealed record AuthoringField(
     /// Gets the ordered comparisons for this member. All must admit presentation.
     /// </summary>
     public AuthoringCondition[] conditions { get; init; } = [];
+
+    /// <summary>
+    /// Gets whether this declaration requires the worker's converter generation for inspection.
+    /// </summary>
+    public bool usesConverter { get; init; }
 }
 
 /// <summary>

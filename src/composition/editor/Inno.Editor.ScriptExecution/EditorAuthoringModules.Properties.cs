@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Inno.Assets;
+using Inno.Core.Execution;
+using Inno.Core.Serialization;
+using Inno.Editor.Interactions;
+using Inno.Extensibility.Types;
+using Inno.Scripting.Execution;
+using Inno.Scripting.Reload;
+
+namespace Inno.Editor.ScriptExecution;
+
+public sealed partial class EditorAuthoringModules
+{
+    /// <inheritdoc/>
+    public AuthoringElement ProjectProperties(
+        AuthoringElement element,
+        Type type,
+        IAssetReferenceResolver assets
+    ) {
+        SerializationRegistry serialization = host.serialization;
+        using SerializationGeneration generation = serialization.CaptureGeneration();
+        var references = new AuthoringReferences(assets, host.types);
+        var dependencies = new AssetDependencyCollection();
+        SerializationContext context = new AssetSerializationContext().Create(assets, dependencies);
+        ISerializable target = (ISerializable)host.types.current.CreateInstance(type);
+        Dictionary<string, SerializedProperty> members = serialization
+            .GetProperties(target)
+            .ToDictionary(member => member.name, StringComparer.Ordinal);
+        List<SerializationPropertySnapshot> snapshots = serialization.DecodePropertySnapshots(element.properties).ToList();
+        List<ScriptExecutionProperty> rows = [];
+        bool changed = false;
+        foreach ((string name, string? replacement) in element.requests!)
+        {
+            SerializedProperty member = members[name];
+            AuthoringField field = DescribeField(type, name);
+            int index = snapshots.FindIndex(item => item.name == name);
+            try
+            {
+                if (index >= 0 && !serialization.RestoreProperties(target, [snapshots[index]], context: context).success)
+                {
+                    throw new InvalidOperationException($"Cannot restore '{name}' in this script generation.");
+                }
+                if (replacement is not null)
+                {
+                    if (field.readOnly || !member.canWrite || !member.canRead)
+                    {
+                        throw new InvalidOperationException($"Property '{name}' is read-only.");
+                    }
+                    object? candidate = m_codec.ReadJson(replacement, member.propertyType, serialization, references);
+                    member.SetValue(candidate);
+                    byte[] encoded = serialization.CapturePropertyData(target, name, context);
+                    SerializationPropertySnapshot snapshot = serialization.DecodePropertySnapshots(encoded).Single();
+                    if (index < 0)
+                    {
+                        snapshots.Add(snapshot);
+                    }
+                    else
+                    {
+                        snapshots[index] = snapshot;
+                    }
+                    changed = true;
+                }
+                string json = m_codec.CaptureJson(member.GetValue(), member.propertyType, serialization, references, out var contracts);
+                contracts ??= m_codec.Describe(member.propertyType, serialization);
+                rows.Add(
+                    new ScriptExecutionProperty(
+                        name,
+                        field.label,
+                        field.tooltip,
+                        field.visible,
+                        field.minimum,
+                        field.maximum,
+                        [.. field.conditions.Select(condition => condition.member)],
+                        contracts.Select(WorkerSceneEdits.ToWireContract).ToImmutableArray(),
+                        json,
+                        string.Empty,
+                        field.readOnly || !member.canWrite ? "The property is read-only." : string.Empty
+                    )
+                );
+            }
+            catch (Exception error) when (replacement is null && RetirementPendingException.Find(error) is null)
+            {
+                rows.Add(
+                    new ScriptExecutionProperty(
+                        name,
+                        field.label,
+                        field.tooltip,
+                        field.visible,
+                        null,
+                        null,
+                        [],
+                        [],
+                        null,
+                        error.Message,
+                        error.Message
+                    )
+                );
+            }
+        }
+        return element with
+        {
+            requests = null,
+            projected = [.. rows],
+            properties = changed ? serialization.EncodePropertySnapshots(snapshots) : element.properties,
+            assetTypes = dependencies.dependencies.ToDictionary(item => item.persistentID, item => item.type.stableID)
+        };
+    }
+
+    private sealed class AuthoringReferences(
+        IAssetReferenceResolver assets,
+        TypeCatalog types
+    ) : IEditorValueReferences
+    {
+        /// <inheritdoc/>
+        public object Read(
+            Type type,
+            string token
+        ) {
+            string[] parts = token.Split('/');
+            if (!typeof(AssetObject).IsAssignableFrom(type) || parts.Length != 3 || parts[0] != "asset"
+                || !Guid.TryParseExact(parts[1], "D", out Guid id) || id == Guid.Empty
+                || !Guid.TryParseExact(parts[2], "D", out Guid stableType) || stableType == Guid.Empty
+            ) {
+                throw new ArgumentException("A persistent asset and stable type are required.", nameof(token));
+            }
+            return assets.Resolve(id, stableType, string.Empty, type, "$editor");
+        }
+
+        /// <inheritdoc/>
+        public string Write(object value)
+        {
+            if (value is not AssetObject asset || asset.isMissing)
+            {
+                throw new InvalidOperationException("The property requires an available asset.");
+            }
+            string token = $"asset/{asset.identity.persistentID:D}/{types.GetTypeRef(asset.GetType()).stableID:D}";
+            if (!ReferenceEquals(Read(asset.GetType(), token), asset))
+            {
+                throw new InvalidOperationException("The referenced asset belongs to another generation.");
+            }
+            return token;
+        }
+    }
+}

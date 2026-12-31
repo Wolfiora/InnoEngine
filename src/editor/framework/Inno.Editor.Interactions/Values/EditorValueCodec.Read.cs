@@ -136,6 +136,30 @@ public sealed partial class EditorValueCodec
                 }
                 return number;
             }
+            if (type.IsValueType && value.ValueKind == JsonValueKind.Object)
+            {
+                int budget = remaining;
+                object? converted = serialization.RestoreConvertedFields(
+                    type,
+                    value.EnumerateObject().Select(static field => field.Name),
+                    (
+                        name,
+                        fieldType
+                    ) => ReadValue(
+                        value.GetProperty(name),
+                        fieldType,
+                        serialization,
+                        references,
+                        path + "." + name,
+                        ref budget
+                    )
+                );
+                if (converted is not null)
+                {
+                    remaining = budget;
+                    return converted;
+                }
+            }
             SerializationTypeMetadata metadata = serialization.GetMetadata(type);
             if (metadata.requiresConverter)
             {
@@ -293,8 +317,11 @@ public sealed partial class EditorValueCodec
         string path
     ) {
         type = Nullable.GetUnderlyingType(type) ?? type;
-        if (entries.Count < 2 || type.IsEnum || ParameterKind(type) != EditorActionValueKind.Opaque)
-        {
+        if (entries.Count < 2
+            || type.IsEnum
+            || ParameterKind(type) != EditorActionValueKind.Opaque
+            || serialization.HasValueConverter(type)
+        ) {
             return;
         }
         SerializationTypeMetadata metadata = serialization.GetMetadata(type);
