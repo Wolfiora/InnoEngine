@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Inno.Assets.Pipeline;
 using Inno.Editor.Interactions;
 using Inno.Scene;
 using Inno.Scripting.Reload;
@@ -68,7 +69,18 @@ public sealed partial class SceneEdits
                     }
                 }
             }
-            AuthoringElement? element = changes.Count == 0 ? null : snapshot.element! with { requests = changes };
+            AuthoringElement? element = null;
+            if (changes.Count != 0)
+            {
+                using IDisposable scope = m_workspace.EnterSceneExecutionScope();
+                byte[] state = snapshot.element!.properties;
+                foreach (ScenePropertyAssignment item in assignments)
+                {
+                    if (changes.ContainsKey(item.property)) continue;
+                    state = PrepareDetachedAssignment(target, item, state, m_workspace.pipeline.ForScope(AssetDeploymentScope.Runtime));
+                }
+                element = snapshot.element with { properties = state, requests = changes };
+            }
             edits.Add(new ConvertedTarget(reference, snapshot.revision, element));
         }
         var completion = new TaskCompletionSource<SceneEditResult>(TaskCreationOptions.RunContinuationsAsynchronously);

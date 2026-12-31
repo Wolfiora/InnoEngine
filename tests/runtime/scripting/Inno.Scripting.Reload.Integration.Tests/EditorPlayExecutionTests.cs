@@ -243,6 +243,17 @@ public sealed class EditorPlayExecutionTests
             Assert.True(editDamage.canWrite);
             Assert.False(Finish(actions.Execute(PropertyEdit(editDamage, """{"min":30,"max":20}"""))).succeeded);
             const string EXTENDED_RANGE = """{"min":15,"max":25}""";
+            EditorActionRequest incompatible = actions.CreateRequest(
+                SceneActionIDs.SET_PROPERTIES,
+                new ScenePropertyAssignments
+                {
+                    assignments = [Assign(editDamage, EXTENDED_RANGE), Assign(ReadEditField("maximumDamage"), "20")]
+                },
+                [editCounter]
+            );
+            Assert.False(Finish(actions.Execute(incompatible)).succeeded);
+            Assert.Equal("30", ReadEditField("maximumDamage").json);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
             EditorActionResult replaced = Finish(actions.Execute(PropertyEdit(editDamage, EXTENDED_RANGE)));
             Assert.True(replaced.succeeded, replaced.message);
             Assert.Equal(EXTENDED_RANGE, ReadEditField("damage").json);

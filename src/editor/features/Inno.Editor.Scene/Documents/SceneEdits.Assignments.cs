@@ -97,7 +97,10 @@ public sealed partial class SceneEdits
                             }
                             continue;
                         }
-                        state = PrepareDetachedAssignment(target, assignment, state, assets);
+                        if (candidate is null)
+                        {
+                            state = PrepareDetachedAssignment(target, assignment, state, assets);
+                        }
                         continue;
                     }
                     SerializedProperty property = ResolveEditableProperty(target, assignment.property);

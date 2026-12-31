@@ -33,6 +33,32 @@ public sealed partial class EditorAuthoringModules
         List<SerializationPropertySnapshot> snapshots = serialization.DecodePropertySnapshots(element.properties).ToList();
         List<ScriptExecutionProperty> rows = [];
         bool writing = element.requests!.Values.Any(static value => value is not null);
+        if (writing)
+        {
+            // Restore exactly the proposed batch, so an old value cannot invalidate a replacement.
+            SerializationContext input = new AssetSerializationContext().Create(assets);
+            foreach ((string name, string? json) in element.requests!)
+            {
+                if (json is null) continue;
+                if (!members.TryGetValue(name, out SerializedProperty? member)
+                    || DescribeField(type, name).readOnly || !member.canWrite || !member.canRead
+                ) {
+                    throw new InvalidOperationException($"Property '{name}' is unavailable or read-only.");
+                }
+                object? candidate = m_codec.ReadJson(json, member.propertyType, serialization, references);
+                byte[] encoded = serialization.EncodeDetachedProperty(name, member.propertyType, candidate, input);
+                SerializationPropertySnapshot snapshot = serialization.DecodePropertySnapshots(encoded).Single();
+                int index = snapshots.FindIndex(item => item.name == name);
+                if (index < 0)
+                {
+                    snapshots.Add(snapshot);
+                }
+                else
+                {
+                    snapshots[index] = snapshot;
+                }
+            }
+        }
         SerializationPropertyRestoreResult restored = serialization.RestoreProperties(
             target,
             snapshots,
@@ -87,22 +113,8 @@ public sealed partial class EditorAuthoringModules
                 }
                 if (replacement is not null)
                 {
-                    if (field.readOnly || !member.canWrite || !member.canRead)
-                    {
-                        throw new InvalidOperationException($"Property '{name}' is read-only.");
-                    }
-                    object? candidate = m_codec.ReadJson(replacement, member.propertyType, serialization, references);
-                    member.SetValue(candidate);
                     byte[] encoded = serialization.CapturePropertyData(target, name, context);
-                    SerializationPropertySnapshot snapshot = serialization.DecodePropertySnapshots(encoded).Single();
-                    if (index < 0)
-                    {
-                        snapshots.Add(snapshot);
-                    }
-                    else
-                    {
-                        snapshots[index] = snapshot;
-                    }
+                    snapshots[index] = serialization.DecodePropertySnapshots(encoded).Single();
                 }
                 string json = m_codec.CaptureJson(member.GetValue(), member.propertyType, serialization, references, out var contracts);
                 contracts ??= m_codec.Describe(member.propertyType, serialization);
