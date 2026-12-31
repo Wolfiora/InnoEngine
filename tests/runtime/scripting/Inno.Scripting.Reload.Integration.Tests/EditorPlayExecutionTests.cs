@@ -266,6 +266,10 @@ public sealed class EditorPlayExecutionTests
             string token = $"\"asset/{text.identity.persistentID:D}/{textType:D}\"";
             const string EMPTY_LOADOUT = """{"ranges":[],"text":null}""";
             string equipped = $$$"""{"ranges":[{{{INITIAL_RANGE}}},{{{CHANGED_RANGE}}}],"text":{{{token}}}}""";
+            Assert.True(Finish(actions.Execute(PropertyEdit(ReadEditField("optionalRange"), "null"))).succeeded);
+            Assert.Equal("null", ReadEditField("optionalRange").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("optionalRange").json);
             ScenePropertySnapshot editLoadout = ReadEditField("loadout");
             Assert.Equal(EMPTY_LOADOUT, editLoadout.json);
             EditorActionValueContract ranges = Assert.Single(editLoadout.contracts, item => item.kind == EditorActionValueKind.Sequence);
@@ -2407,6 +2411,9 @@ public sealed class EditorPlayExecutionTests
 
                     [SerializableProperty]
                     public int maximumDamage { get; set; } = 20;
+
+                    [SerializableProperty]
+                    public DamageRange? optionalRange { get; set; } = new DamageRange(10, 20);
 
                     private DamageRange m_damage = new DamageRange(10, 20);
 

@@ -328,7 +328,7 @@ public sealed partial class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(type);
-        if (value is null ? type.IsValueType : !type.IsInstanceOfType(value))
+        if (value is null ? type.IsValueType && Nullable.GetUnderlyingType(type) is null : !type.IsInstanceOfType(value))
         {
             throw new ArgumentException("The property value does not match its declaration.", nameof(value));
         }
