@@ -2423,7 +2423,7 @@ public sealed class EditorPlayExecutionTests
                     [SerializableProperty]
                     public GameLayerMask mask { get; set; } = GameLayerMask.everything;
 
-                    [SerializableProperty]
+                    [SerializableProperty(PropertyVisibility.Hide)]
                     public int maximumDamage { get; set; } = 20;
 
                     [SerializableProperty]

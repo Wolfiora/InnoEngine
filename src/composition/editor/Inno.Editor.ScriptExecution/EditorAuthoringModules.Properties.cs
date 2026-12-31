@@ -65,10 +65,16 @@ public sealed partial class EditorAuthoringModules
                     if (field.name != name) throw new InvalidOperationException("Mismatched property snapshot.");
                     if (!links.Contains(name))
                     {
-                        SerializedProperty scalar = members[name];
-                        var declaration = new Dictionary<string, Type> { [name] = scalar.propertyType };
+                        // Scene-encoded fields use persistence permissions even when runtime access is disabled.
+                        const PropertyVisibility REQUIRED = PropertyVisibility.Serialize | PropertyVisibility.Deserialize;
+                        SerializationMemberMetadata scalar = serialization.GetMetadata(type).members.Single(item => item.name == name);
+                        if ((scalar.visibility & REQUIRED) != REQUIRED || DescribeField(type, name).readOnly)
+                        {
+                            throw new InvalidOperationException($"Property '{name}' is unavailable or read-only.");
+                        }
+                        var declaration = new Dictionary<string, Type> { [name] = scalar.type };
                         object? value = serialization.ReadDetachedProperties(snapshot, declaration, input)[name];
-                        scalar.SetValue(value);
+                        scalar.SetValue(target, value);
                     }
                     Replace(field);
                     continue;
