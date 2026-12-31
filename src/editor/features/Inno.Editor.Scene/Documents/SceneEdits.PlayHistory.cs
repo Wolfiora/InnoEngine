@@ -200,7 +200,9 @@ public sealed partial class SceneEdits
                 remove ? ScriptExecutionSceneEditOperation.RemoveElement : ScriptExecutionSceneEditOperation.RestoreElement,
                 remove ? [owner, Resolve(element.edit.replay!.persistentID)] : [owner],
                 [new ScriptExecutionSceneRevision(ToWorkerTarget(scene.reference), scene.hierarchyRevision, scene.elementRevision)],
-                element: element.edit
+                // Undo an addition by identity. Simulation can advance its fields before the next command.
+                // Keep the signed creation snapshot for redo.
+                element: remove && undo ? element.edit with { replay = null } : element.edit
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, elementEdit).ConfigureAwait(false));
         }

@@ -748,6 +748,14 @@ public sealed class EditorPlayExecutionTests
             PumpUntil(() => playQueries.FindHierarchyTarget(livePlayer)?.name == "Live Player");
             FinishEdit(new EditorActionRequest("editor/undo", []));
             PumpUntil(() => playQueries.FindHierarchyTarget(livePlayer)?.name == PLAY_NAME);
+            EditorActionRequest addLive = actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(markerType), [livePlayer]);
+            EditorActionResult addition = FinishAction(addLive);
+            Assert.True(addition.succeeded, addition.message);
+            EditorObjectReference liveMarker = Assert.Single(addition.objects);
+            PumpUntil(() => playQueries.FindHierarchyTarget(liveMarker) is not null && world.canSubmitSceneEdit);
+            _ = ReadProjectedProperty(liveMarker, "created", "1");
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            PumpUntil(() => playQueries.FindHierarchyTarget(liveMarker) is null);
             Assert.True(world.isRunning);
             Execute("pause");
             long reloadedFrame = State().frameCount;
@@ -2366,6 +2374,14 @@ public sealed class EditorPlayExecutionTests
                 {
                     [SerializableProperty]
                     public int created { get; set; }
+
+                    protected override void Update()
+                    {
+                        if (created == 0)
+                        {
+                            created = 1;
+                        }
+                    }
                 }
 
                 [StableTypeID("241d3df7-3690-4c11-8a47-77c090cc5084")]
