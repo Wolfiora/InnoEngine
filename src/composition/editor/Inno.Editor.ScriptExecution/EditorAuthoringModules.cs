@@ -141,7 +141,7 @@ public sealed partial class EditorAuthoringModules(
         if (editor is null)
         {
             Type owner = new TypeRef(request.typeID).Resolve(host.types.current);
-            if (request.fields is not [var field] || field.name != request.section)
+            if (request.fields?.SingleOrDefault(item => item.name == request.section) is not { canWrite: true } field)
             {
                 throw new InvalidOperationException("A property drawer requires one matching field.");
             }
