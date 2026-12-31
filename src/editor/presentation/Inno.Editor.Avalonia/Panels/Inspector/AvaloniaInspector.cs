@@ -58,6 +58,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
     private readonly HashSet<EditorObjectReference> m_propertyProjectionTargets = [];
+    private readonly Dictionary<EditorObjectReference, StackPanel> m_sectionRows = [];
     private readonly List<(StackPanel rows, SceneObjectSnapshot item)> m_deferredSections = [];
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
@@ -196,6 +197,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal void ClearPropertyDrawers()
     {
+        m_sectionRows.Clear();
         m_deferredSections.Clear();
         m_updateNativeDocumentActions = null;
         m_audioClipPreview?.Release();
@@ -279,6 +281,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             return;
         }
+        // Empty deferred rows would shrink the scroll extent and clamp the offset before the next layout.
+        Dictionary<EditorObjectReference, double>? heights = sameSelection && Offset.Y > 0
+            ? m_sectionRows.ToDictionary(pair => pair.Key, pair => pair.Value.Bounds.Height)
+            : null;
         ClearPropertyProjectionTargets();
         m_colorFlyout?.Hide();
         FinishInspectorEdit(cancel: !sameSelection || m_inspectorGeneration != generation);
@@ -330,7 +336,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         else
         {
-            AddSingleInspector(selection[0], presentation.AsSpan(1), focus?.target);
+            AddSingleInspector(selection[0], presentation.AsSpan(1), focus?.target, heights);
         }
 
         if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
@@ -372,7 +378,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private void AddSingleInspector(
         SceneObjectSnapshot target,
         ReadOnlySpan<SceneObjectSnapshot> members,
-        EditorObjectReference? focusedTarget
+        EditorObjectReference? focusedTarget,
+        Dictionary<EditorObjectReference, double>? heights
     ) {
         m_inspectorHeader.Content = CreateInspectorHeader(target);
         if (CreateSceneInspector(target, isTransform: false) is { } custom)
@@ -389,12 +396,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             bool compactBody = m_inspectorProperties.Children.Count == 1
                                && (rows.Children.Count == 0 || m_playSections is [{ fields.Count: 0 }]);
-            AddInspectorSections(members, focusedTarget, compactBody);
+            AddInspectorSections(members, focusedTarget, heights, compactBody);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
         {
-            AddInspectorSections(members, focusedTarget);
+            AddInspectorSections(members, focusedTarget, heights);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.System));
         }
     }
@@ -541,6 +548,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private void AddInspectorSections(
         ReadOnlySpan<SceneObjectSnapshot> sections,
         EditorObjectReference? focusedTarget,
+        Dictionary<EditorObjectReference, double>? heights,
         bool compactBody = false
     ) {
         // Reserve room for the Play status, component band and first row in logical pixels.
@@ -553,6 +561,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
                 continue;
             }
+            m_sectionRows[item.reference] = rows;
             bool firstTransform = compactBody && item.reference == sections[0].reference
                                   && item.typeName == typeof(SceneTransform).FullName
                                   && Offset.Y == 0 && Viewport.Height >= FIRST_ROW_HEIGHT && IsInspectorVisible();
@@ -562,6 +571,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
             else
             {
+                rows.MinHeight = heights?.GetValueOrDefault(item.reference) ?? 0;
                 m_deferredSections.Add((rows, item));
             }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
@@ -581,6 +591,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             if (origin.Y > Bounds.Height) break;
             if (origin.Y + rows.Bounds.Height < 0) continue;
             m_deferredSections.RemoveAt(index);
+            rows.MinHeight = 0;
             PopulateSection(rows, item);
             // Wait for the new height before deciding which following sections intersect the viewport.
             break;
