@@ -14,6 +14,7 @@ using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.References;
+using Inno.Scripting.Api;
 using Inno.Testing.Content;
 
 namespace Inno.Assets.Pipeline.Tests;
@@ -240,7 +241,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.Same(tools, editor.Load<DependencyAsset>(toolsID));
         Assert.False(editor.TryLoad<DependencyAsset>(fixturePath, out _));
         Assert.Same(fixture, tests.Load<DependencyAsset>(fixtureID));
-        var inputs = pipeline.CaptureAuthoringInputs();
+        Func<Guid, string, AuthoringDependency?> inputs = pipeline.CaptureAuthoringInputs();
         Assert.Null(inputs(fixtureID, string.Empty));
         Assert.Null(inputs(Guid.Empty, fixturePath.ToString()));
         Assert.Equal(toolsID, inputs(Guid.Empty, toolsPath.ToString())!.persistentID);

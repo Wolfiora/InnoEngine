@@ -190,8 +190,7 @@ public sealed record ScriptExecutionDocument(
     int height,
     ReadOnlyMemory<byte> description,
     ScriptExecutionSceneSet scenes
-)
-{
+) {
     /// <summary>
     /// Gets the detached, read-only input resolver for this submission. It must be safe off the editor thread.
     /// Leave null for documents without authoring inputs.

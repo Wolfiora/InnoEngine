@@ -80,8 +80,10 @@ public sealed class EditorShaderDocuments
             document.asset = JsonSerializer.SerializeToUtf8Bytes(results);
             return null;
 
-            AuthoringDependency? ReadDependency(Guid id, string path)
-            {
+            AuthoringDependency? ReadDependency(
+                Guid id,
+                string path
+            ) {
                 ReadOnlyMemory<byte> bytes = readInput(id, path);
                 return bytes.IsEmpty ? null : JsonSerializer.Deserialize<AuthoringDependency>(bytes.Span);
             }

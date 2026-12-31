@@ -11,6 +11,7 @@ using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Scene;
+using Inno.Scripting.Api;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -42,11 +43,6 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
            && (m_execution is null || m_execution.active == m_authoringIdentity)
            ? m_authoringGeneration
            : null;
-
-    private bool IsCurrent((long assets, long settings, string? compilation) inputs)
-        => m_assets.isInitialized && m_interactions.TryGetModule(out IEditorLiveCompilation? scripting)
-           && scripting?.authoringCompilation is { } compilation
-           && inputs == (m_assets.revision, m_settings.revision, compilation.outputDirectory);
 
     /// <inheritdoc/>
     public EditorDocumentRenderResult Render(EditorViewportContext context)
@@ -123,8 +119,8 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
                 return (default, null, m_documentError);
             }
             using IDisposable? admission = includeAuthoringInputs
-                                          ? m_engine.generations.TryAcquireOperation("resolve document inputs")
-                                          : null;
+                                           ? m_engine.generations.TryAcquireOperation("resolve document inputs")
+                                           : null;
             if (includeAuthoringInputs && (admission is null || m_documentVersion is not { } inputs || !IsCurrent(inputs)))
             {
                 return default;
@@ -137,10 +133,15 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
                 Func<Guid, string, ReadOnlyMemory<byte>>? readInput = null;
                 if (includeAuthoringInputs)
                 {
-                    var lookup = m_assets.CaptureAuthoringInputs();
-                    readInput = (key, path) => lookup(key, path) is { } input
-                                               ? JsonSerializer.SerializeToUtf8Bytes(input)
-                                               : default;
+                    Func<Guid, string, AuthoringDependency?> lookup = m_assets.CaptureAuthoringInputs();
+                    readInput = (
+                        key,
+                        path
+                    ) =>
+                    {
+                        AuthoringDependency? input = lookup(key, path);
+                        return input is null ? default : JsonSerializer.SerializeToUtf8Bytes(input);
+                    };
                     if (m_authoringIdentity != execution.active || m_authoringInputs != m_documentVersion)
                     {
                         m_authoringIdentity = execution.active;
@@ -172,6 +173,11 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             if (document.isViewport && !hasViewports) m_capture.Clear();
         }
     }
+
+    private bool IsCurrent((long assets, long settings, string? compilation) inputs)
+        => m_assets.isInitialized && m_interactions.TryGetModule(out IEditorLiveCompilation? scripting)
+           && scripting?.authoringCompilation is { } compilation
+           && inputs == (m_assets.revision, m_settings.revision, compilation.outputDirectory);
 
     private Document GetDocument(
         string id,

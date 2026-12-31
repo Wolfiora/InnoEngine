@@ -258,11 +258,6 @@ public sealed class ShaderGraphDefinitions : EditorModule
         m_targets = null;
     }
 
-    private bool HasCurrentTemplates()
-        => m_templateVersion is { } version
-           && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true
-           && documents?.authoringVersion == version;
-
     internal byte[] CreateTemplate(string id)
     {
         if (m_isolated.SingleOrDefault(item => item.info.id == id) is { } provider)
@@ -283,6 +278,11 @@ public sealed class ShaderGraphDefinitions : EditorModule
     }
 
     private SerializationContext context => m_assetSerializationContext.Create(m_assets);
+
+    private bool HasCurrentTemplates()
+        => m_templateVersion is { } version
+           && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true
+           && documents?.authoringVersion == version;
 
     private bool TryLoadGraphNodeInterface(
         Guid id,

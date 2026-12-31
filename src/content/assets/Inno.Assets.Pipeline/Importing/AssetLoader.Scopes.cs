@@ -41,7 +41,10 @@ public sealed partial class AssetLoader
                 }
             }
             // Imports replace state buffers. Retain this revision and copy only requested properties.
-            return (id, path) =>
+            return (
+                id,
+                path
+            ) =>
             {
                 AuthoringDependency? input = id == Guid.Empty ? byPath.GetValueOrDefault(path) : byID.GetValueOrDefault(id);
                 return input is null ? null : input with { properties = input.properties.AsSpan().ToArray() };

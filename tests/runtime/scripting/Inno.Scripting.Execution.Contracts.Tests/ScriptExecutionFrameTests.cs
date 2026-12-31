@@ -84,9 +84,22 @@ public sealed class ScriptExecutionFrameTests
         properties[^1] = 23;
         var document = new ScriptExecutionDocument(1, 1, new byte[] { 9 }, new ScriptExecutionSceneSet(null, []))
         {
-            readInput = (id, path) => id == key ? properties : path == "example::节点" ? key.ToByteArray() : default
+            readInput = (
+                id,
+                path
+            ) =>
+            {
+                if (id == key) return properties;
+                return path == "example::节点" ? key.ToByteArray() : default;
+            }
         };
-        var result = m_frames.RenderDocumentAsync(editor, identity, document, new ScriptExecutionSceneJournal(), token);
+        ValueTask<(ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image)> result = m_frames.RenderDocumentAsync(
+            editor,
+            identity,
+            document,
+            new ScriptExecutionSceneJournal(),
+            token
+        );
         _ = await m_frames.ReceiveAsync(worker, token);
         _ = await ScriptExecutionSceneSet.ReceiveAsync(worker, new ScriptExecutionSceneJournal(), token);
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, token);

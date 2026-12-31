@@ -367,8 +367,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             host.types,
                             host.serialization,
                             editing.assets,
-                            (id, path) => m_frames.ReadDocumentInputAsync(channel, id, path, cancellationToken)
-                                .AsTask().GetAwaiter().GetResult(),
+                            ReadInput,
                             reporter,
                             size
                         );
@@ -401,6 +400,11 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                 }
                 m_frames.ReplyDocumentAsync(channel, document.Encode(error), cancellationToken).AsTask().GetAwaiter().GetResult();
                 m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken).AsTask().GetAwaiter().GetResult();
+
+                ReadOnlyMemory<byte> ReadInput(
+                    Guid id,
+                    string path
+                ) => m_frames.ReadDocumentInputAsync(channel, id, path, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
             ScriptExecutionWorldState? OpenPreview(Guid id)

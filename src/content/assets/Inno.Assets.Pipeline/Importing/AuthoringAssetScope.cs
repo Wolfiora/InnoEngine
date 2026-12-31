@@ -211,30 +211,6 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
         private readonly int m_thread = Environment.CurrentManagedThreadId;
         private readonly Dictionary<string, Guid> m_paths = new(StringComparer.OrdinalIgnoreCase);
 
-        internal AssetDatabase deployment => runtime;
-
-        internal void EnsureActive()
-        {
-            ObjectDisposedException.ThrowIf(owner.m_disposed, owner);
-            if (Environment.CurrentManagedThreadId != m_thread)
-            {
-                throw new InvalidOperationException("Document inputs must be read on the owning worker thread.");
-            }
-        }
-
-        internal AuthoringDependency? Read(
-            Guid id,
-            string path
-        ) {
-            AuthoringDependency? value = read(id, path);
-            if (value is not null && (value.persistentID == Guid.Empty || value.typeID == Guid.Empty
-                || (id != Guid.Empty ? value.persistentID != id : !StringComparer.OrdinalIgnoreCase.Equals(path, value.path)))
-            ) {
-                throw new InvalidDataException("The authoring input does not match the document request.");
-            }
-            return value;
-        }
-
         TAsset IAssetLookup.Load<TAsset>(AssetPath path)
             => ((IAssetLookup)this).TryLoad(path, out TAsset? value)
                ? value!
@@ -300,6 +276,30 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
         ) {
             EnsureActive();
             return runtime.AcquireArtifact(persistentID, outputName);
+        }
+
+        internal AssetDatabase deployment => runtime;
+
+        internal void EnsureActive()
+        {
+            ObjectDisposedException.ThrowIf(owner.m_disposed, owner);
+            if (Environment.CurrentManagedThreadId != m_thread)
+            {
+                throw new InvalidOperationException("Document inputs must be read on the owning worker thread.");
+            }
+        }
+
+        internal AuthoringDependency? Read(
+            Guid id,
+            string path
+        ) {
+            AuthoringDependency? value = read(id, path);
+            if (value is not null && (value.persistentID == Guid.Empty || value.typeID == Guid.Empty
+                || (id != Guid.Empty ? value.persistentID != id : !StringComparer.OrdinalIgnoreCase.Equals(path, value.path)))
+            ) {
+                throw new InvalidDataException("The authoring input does not match the document request.");
+            }
+            return value;
         }
     }
 }
