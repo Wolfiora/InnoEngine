@@ -493,7 +493,9 @@ public sealed partial class SceneEdits
                 m_queries.GetDetachedTypes(declaration),
                 m_workspace.serialization,
                 m_workspace.assets,
-                assetTypes
+                assetTypes,
+                preserveDependencies: assetTypes is not null && m_workspace.serialization.DecodePropertySnapshots(properties)
+                    .Any(snapshot => !declaration.fields.ContainsKey(snapshot.name))
             );
             after = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         }

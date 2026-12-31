@@ -73,10 +73,6 @@ public sealed partial class EditorAuthoringModules
         );
         if (writing)
         {
-            if (restored.ignoredCount != 0)
-            {
-                throw new InvalidOperationException("The declaration has retired fields whose dependencies cannot be verified.");
-            }
             // The scene owner accounts for direct asset properties, including edits in this same batch.
             // Recompute dependencies of the untouched opaque siblings from their exact saved bytes.
             Dictionary<string, Type> siblings = serialization.GetMetadata(type).members

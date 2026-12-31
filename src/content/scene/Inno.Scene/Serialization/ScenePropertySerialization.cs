@@ -71,13 +71,17 @@ public sealed class ScenePropertySerialization
     /// <param name="assetTypes">
     /// Complete opaque field dependencies from the script owner, or null if opaque references have not been recomputed.
     /// </param>
+    /// <param name="preserveDependencies">
+    /// Retains dependencies of opaque fields retired from the active declaration.
+    /// </param>
     public void ApplyDetachedProperties(
         EngineObject owner,
         ReadOnlySpan<byte> state,
         IReadOnlyDictionary<string, Type> types,
         SerializationRegistry serialization,
         IAssetReferenceResolver assets,
-        IReadOnlyDictionary<Guid, Guid>? assetTypes = null
+        IReadOnlyDictionary<Guid, Guid>? assetTypes = null,
+        bool preserveDependencies = false
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(types);
@@ -94,7 +98,7 @@ public sealed class ScenePropertySerialization
         var dependencies = new AssetDependencyCollection();
         SerializationContext context = m_assetSerializationContext.Create(assets, dependencies);
         IReadOnlyDictionary<string, object?> values = serialization.ReadDetachedProperties(state, types, context);
-        if (assetTypes is null && values.Count != serialization.DecodePropertySnapshots(state).Count)
+        if (preserveDependencies || (assetTypes is null && values.Count != serialization.DecodePropertySnapshots(state).Count))
         {
             // Opaque plugin members can still own references the host cannot rediscover.
             foreach (AssetDependency dependency in previous)
