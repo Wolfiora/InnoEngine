@@ -21,7 +21,7 @@ namespace Inno.Assets.Pipeline;
 public sealed partial class AssetPipeline
 {
     /// <summary>
-    /// Reconciles source files, generated files and the persistent catalog.
+    /// Reconciles source files, generated files and the persistent catalog, then publishes a catalog-wide revision.
     /// </summary>
     public void Rescan()
     {
@@ -29,6 +29,7 @@ public sealed partial class AssetPipeline
         using IDisposable operationScope = AcquireOperation();
         GetLoader().Rescan();
         GetFileSystem().Refresh();
+        PublishMutation(new AssetChange(AssetChangeKind.StatusChanged, Guid.Empty, AssetPath.Project(string.Empty)));
     }
 
     /// <summary>

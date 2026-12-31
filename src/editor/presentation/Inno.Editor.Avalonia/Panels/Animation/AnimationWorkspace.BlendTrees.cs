@@ -50,7 +50,7 @@ internal sealed partial class AnimationWorkspace
         bool canEdit
     ) {
         WrapPanel toolbar = CanvasToolbar(
-            Button("‹ State Machine", ReturnToStateMachine),
+            BackButton("State Machine", ReturnToStateMachine),
             new TextBlock { Text = tree.name, Classes = { "secondary" }, VerticalAlignment = VerticalAlignment.Center }
         );
         var edits = new InspectionEdits();

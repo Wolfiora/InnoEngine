@@ -25,6 +25,7 @@
     <ProjectReference Include="../../../foundation/core/Inno.Core.Jobs/Inno.Core.Jobs.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Execution/Inno.Core.Execution.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Identity/Inno.Core.Identity.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../foundation/scripting/Inno.Scripting.Api/Inno.Scripting.Api.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Diagnostics/Inno.Core.Diagnostics.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Input/Inno.Core.Input.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../foundation/core/Inno.Core.Mathematics/Inno.Core.Mathematics.csproj" PrivateAssets="compile" />

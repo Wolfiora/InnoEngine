@@ -15,15 +15,25 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class EditorIconFonts(Logger log) : IDisposable
 {
-    private const string CODE_FONT_FAMILY = "avares://Inno.Editor.Avalonia/Fonts#JetBrains Mono";
+    internal const string TEXT_FAMILY = "avares://Inno.Editor.Avalonia/Fonts#JetBrains Maple Mono";
 
     private readonly Dictionary<string, IconFont?> m_fonts = new(StringComparer.Ordinal);
     private readonly HashSet<string> m_used = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Gets the shared font family for source text and code signatures.
+    /// Gets the bundled family for interface text and source code.
     /// </summary>
-    public static FontFamily code { get; } = new(CODE_FONT_FAMILY);
+    public static FontFamily text { get; } = new(TEXT_FAMILY);
+
+    /// <summary>
+    /// Gets the bundled solid icon family.
+    /// </summary>
+    public static FontFamily icons { get; } = new("avares://Inno.Editor.Avalonia/Icons#Material Design Icons");
+
+    /// <summary>
+    /// Gets the separate family containing the engine logo.
+    /// </summary>
+    public static FontFamily brand { get; } = new("avares://Inno.Editor.Avalonia/Icons#InnoEngine Icons");
 
     /// <inheritdoc/>
     public void Dispose()

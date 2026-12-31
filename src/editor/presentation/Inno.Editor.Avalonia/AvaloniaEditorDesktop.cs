@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 
 namespace Inno.Editor.Avalonia;
@@ -98,7 +99,7 @@ public sealed class AvaloniaEditorDesktop
 
         int result = AppBuilder.Configure(() => new App(RunEditorAsync, showTemplateStatusIcon))
             .UsePlatformDetect()
-            .WithInterFont()
+            .With(new FontManagerOptions { DefaultFamilyName = EditorIconFonts.TEXT_FAMILY })
             .StartWithClassicDesktopLifetime(
                 [],
                 desktop =>

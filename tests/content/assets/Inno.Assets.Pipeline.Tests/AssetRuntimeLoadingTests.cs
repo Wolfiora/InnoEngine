@@ -14,6 +14,7 @@ using Inno.Core.Identity;
 using Inno.Core.Serialization;
 using Inno.Extensibility.Types;
 using Inno.References;
+using Inno.Scripting.Api;
 using Inno.Testing.Content;
 
 namespace Inno.Assets.Pipeline.Tests;
@@ -79,6 +80,12 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
         Assert.Equal(parentID, database.Load<TextAsset>(path).identity.persistentID);
         Assert.False(database.TryLoad<MutableAsset>(child.persistentID, out _));
+        using (new AuthoringAssetScope(m_types, m_serialization, database, pipeline.CaptureAuthoringInputs()))
+        {
+            Assert.Same(database.Load<TextAsset>(path), Assets.Load<TextAsset>(path));
+            Assert.Equal("from the text importer", Assets.Load<MutableAsset>(child.persistentID).value);
+        }
+        Assert.Same(authoring, AssetExecutionContext.current);
     }
 
     [Fact]
@@ -195,6 +202,8 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("shared.mixedscope", "runtime");
         workspace.WriteText("tools.Editor.mixedscope", "runtime");
         workspace.WriteText("fixture.tests.mixedscope", "runtime");
+        workspace.WriteText("Examples/~Starter/shared.mixedscope", "runtime");
+        workspace.WriteText("Examples/~Starter/fixture.tests.mixedscope", "runtime");
         using var pipeline = new AssetPipeline(
             m_modules,
             m_types,
@@ -234,8 +243,22 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.Same(tools, editor.Load<DependencyAsset>(toolsID));
         Assert.False(editor.TryLoad<DependencyAsset>(fixturePath, out _));
         Assert.Same(fixture, tests.Load<DependencyAsset>(fixtureID));
+        Func<Guid, string, AuthoringDependency?> inputs = pipeline.CaptureAuthoringInputs();
+        AssetPath sample = AssetPath.Project("Examples/~Starter/shared.mixedscope");
+        Guid sampleID = editor.Load<DependencyAsset>(sample).identity.persistentID;
+        Assert.False(runtime.CanAccess(sample));
+        Assert.False(((IAssetLookup)runtime).TryLoad<DependencyAsset>(sampleID, out _));
+        Assert.Equal(sampleID, inputs(Guid.Empty, sample.ToString())!.persistentID);
+        Assert.Equal(sample.ToString(), pipeline.CaptureEditorInputs()(sampleID, string.Empty)!.path);
+        Assert.Null(inputs(Guid.Empty, "Examples/~Starter/fixture.tests.mixedscope"));
+        Assert.Null(pipeline.CaptureEditorInputs()(Guid.Empty, "Examples/~Starter/fixture.tests.mixedscope"));
+        Assert.Null(inputs(fixtureID, string.Empty));
+        Assert.Null(inputs(Guid.Empty, fixturePath.ToString()));
+        Assert.Equal(toolsID, inputs(Guid.Empty, toolsPath.ToString())!.persistentID);
         AssetPath renamedPath = AssetPath.Project("tools.mixedscope");
         pipeline.Move(toolsPath, renamedPath);
+        Assert.Equal(toolsPath.ToString(), inputs(toolsID, string.Empty)!.path);
+        Assert.Null(inputs(Guid.Empty, renamedPath.ToString()));
         Assert.Equal(toolsID, ((IAssetLookup)runtime).Load<DependencyAsset>(renamedPath).identity.persistentID);
         string contentRoot = Path.Combine(workspace.libraryRoot, "ScopedRuntime");
         _ = pipeline.ExportRuntimeArtifacts(contentRoot);
@@ -243,7 +266,9 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
         Assert.True(database.TryLoad<DependencyAsset>(toolsID, out _));
+        Assert.False(database.TryLoad<DependencyAsset>(sampleID, out _));
         Assert.False(database.TryLoad<DependencyAsset>(fixtureID, out _));
+        Assert.Null(pipeline.CaptureAuthoringInputs()(toolsID, string.Empty));
         await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await ((IAssetResidency)runtime).AcquireAsync<DependencyAsset>(fixturePath)
         );

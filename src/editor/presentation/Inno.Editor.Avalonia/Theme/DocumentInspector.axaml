@@ -5,25 +5,25 @@
   <Style Selector="StackPanel.document-inspector, StackPanel.document-inspector-section">
     <Setter Property="Spacing" Value="8" />
   </Style>
-  <Style Selector=".inspector-body StackPanel.document-inspector">
+  <Style Selector="StackPanel.inspector-body StackPanel.document-inspector">
     <Setter Property="Margin" Value="12,0,12,16" />
   </Style>
-  <Style Selector=".inspector-body :is(ContentControl).document-inspector-host">
+  <Style Selector="StackPanel.inspector-body :is(ContentControl).document-inspector-host">
     <!-- The Inspector viewport clips the full-width section bands. -->
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
-  <Style Selector=".document-inspector Border.inspector-component-band">
+  <Style Selector="StackPanel.document-inspector Border.inspector-component-band">
     <Setter Property="Margin" Value="-12,1,-12,0" />
   </Style>
-  <Style Selector=".inspector-body .document-inspector Border.inspector-component-band">
+  <Style Selector="StackPanel.inspector-body StackPanel.document-inspector Border.inspector-component-band">
     <!-- Extend the band through both the document inset and the Inspector body inset. -->
     <Setter Property="Margin" Value="-20,1,-20,0" />
   </Style>
-  <Style Selector=".inspector-body .document-inspector Grid.inspector-component-band-content">
+  <Style Selector="StackPanel.inspector-body StackPanel.document-inspector Grid.inspector-component-band-content">
     <!-- Align document header controls with scene component headers across the document inset. -->
     <Setter Property="Margin" Value="-12,1,-12,0" />
   </Style>
-  <Style Selector=".inspector-body .document-inspector :is(ContentControl).inspector-property-list">
+  <Style Selector="StackPanel.inspector-body StackPanel.document-inspector :is(ContentControl).inspector-property-list">
     <!-- Use the document inset for the foldout hit area and keep the caption and rows aligned. -->
     <Setter Property="Margin" Value="-16,0,0,0" />
   </Style>

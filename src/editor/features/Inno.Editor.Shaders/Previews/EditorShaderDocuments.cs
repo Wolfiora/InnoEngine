@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Inno.Core.Diagnostics;
@@ -8,17 +7,16 @@ using Inno.Editor.Rendering;
 using Inno.Extensibility.Types;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
-using Inno.Rendering.Shaders;
 
 namespace Inno.Editor.Shaders;
 
 /// <summary>
-/// Resolves template factories and preview providers in the generation that owns the shader extensions.
+/// Resolves preview providers in the generation that owns the shader extensions.
 /// </summary>
 public sealed class EditorShaderDocuments
 {
     /// <summary>
-    /// Creates the requested isolated preview layer or supplies detached shader template sources.
+    /// Creates the requested isolated preview layer.
     /// </summary>
     /// <param name="document">
     /// The input request. On return the asset payload contains the result metadata.
@@ -30,7 +28,7 @@ public sealed class EditorShaderDocuments
     /// Current generation converters.
     /// </param>
     /// <param name="references">
-    /// The worker world's asset reference context.
+    /// Asset references owned by this document operation.
     /// </param>
     /// <param name="diagnostics">
     /// Reporter for this isolated preview.
@@ -39,7 +37,7 @@ public sealed class EditorShaderDocuments
     /// Physical target dimensions.
     /// </param>
     /// <returns>
-    /// An isolated layer, or null for template-only requests.
+    /// The isolated preview layer.
     /// </returns>
     public EditorViewportLayer? Prepare(
         EditorDocumentView document,
@@ -50,26 +48,6 @@ public sealed class EditorShaderDocuments
         (int width, int height) size
     ) {
         ArgumentNullException.ThrowIfNull(document);
-        if (document.asset.Span.SequenceEqual(templateRequest.Span))
-        {
-            using var templates = new ShaderGraphTemplateRegistry(types);
-            List<Template> results = [];
-            var codec = new GraphDocumentCodec();
-            foreach (ShaderGraphTemplateInfo info in templates.templates)
-            {
-                try
-                {
-                    byte[] source = codec.Encode(templates.Create(info.id, serialization, references), serialization);
-                    results.Add(new Template(info, source, null));
-                }
-                catch (Exception failure)
-                {
-                    results.Add(new Template(info, [], failure.Message));
-                }
-            }
-            document.asset = JsonSerializer.SerializeToUtf8Bytes(results);
-            return null;
-        }
         Candidate candidate = JsonSerializer.Deserialize<Candidate>(document.asset.Span)
                               ?? throw new InvalidDataException("Missing Shader preview candidate.");
         document.asset = default;
@@ -95,8 +73,6 @@ public sealed class EditorShaderDocuments
         return provider.CreateLayer(context);
     }
 
-    internal static ReadOnlyMemory<byte> templateRequest => "templates"u8.ToArray();
-
     internal static byte[] Capture(
         ShaderPreviewContext context,
         SerializationRegistry serialization,
@@ -109,12 +85,6 @@ public sealed class EditorShaderDocuments
             new RenderShaderArtifactCodec().Encode(context.artifact),
             serialization.Serialize(context.material, references)
         )
-    );
-
-    internal sealed record Template(
-        ShaderGraphTemplateInfo info,
-        byte[] source,
-        string? error
     );
 
     private sealed record Candidate(

@@ -14,7 +14,7 @@
         <Button Grid.Column="3" x:Name="PreviewCode" Content="Preview UI" IsVisible="False" />
       </Grid>
     </Border>
-    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="{x:Static editor:EditorIconFonts.code}"
+    <edit:TextEditor Grid.Row="1" x:Name="Code" Classes="code-editor" FontFamily="{x:Static editor:EditorIconFonts.text}"
                      Background="{DynamicResource EditorCanvasBrush}"
                      Foreground="{DynamicResource EditorCodeForeground}"
                      LineNumbersForeground="{DynamicResource EditorCodeLineNumber}"
@@ -36,7 +36,7 @@
         <TextBlock x:Name="CodeStatus" Classes="secondary" TextWrapping="Wrap" VerticalAlignment="Center" />
         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding #CodeZoom.Value, StringFormat='{}{0:0}'}"
                    VerticalAlignment="Center" />
-        <Slider Grid.Column="2" x:Name="CodeZoom" Classes="editor-zoom" Minimum="9" Maximum="28" Value="13"
+        <Slider Grid.Column="2" x:Name="CodeZoom" Classes="editor-zoom" Minimum="9" Maximum="28" Value="14"
                 SmallChange="1" LargeChange="3" TickFrequency="1" IsSnapToTickEnabled="True"
                 AutomationProperties.Name="Code font size" />
       </Grid>

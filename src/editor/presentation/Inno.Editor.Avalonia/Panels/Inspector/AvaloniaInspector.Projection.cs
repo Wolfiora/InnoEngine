@@ -46,7 +46,15 @@ internal sealed partial class AvaloniaInspector
             return;
         }
         m_propertyProjection ??= queries.ObserveProperties();
-        m_propertyProjection.SetTargets(m_propertyProjectionTargets);
+        // Request the first expanded Transform before optional object fields on a fresh presentation.
+        if (m_refreshFields && m_playSections is [_, { isTransform: true, targets: [var transform] }, ..])
+        {
+            m_propertyProjection.SetTargets(m_propertyProjectionTargets.OrderByDescending(target => target == transform).ToArray());
+        }
+        else
+        {
+            m_propertyProjection.SetTargets(m_propertyProjectionTargets);
+        }
         if (queries.playPropertyVersion is null)
         {
             if (selectionIsCurrent && m_inspectorGesture is null)
@@ -131,16 +139,8 @@ internal sealed partial class AvaloniaInspector
         bool isTransform
     ) {
         SceneQueries queries = m_context.modules.Get<SceneQueries>();
-        bool play = queries.IsCurrentPlayReference(selection[0].reference);
-        if (play && selection.Length == 1 && selection[0].kind is SceneObjectKind.Object or SceneObjectKind.Scene)
-        {
-            // Keep authoring actions outside the replaceable property list.
-            var body = new StackPanel { Classes = { "inspector-fields" } };
-            rows.Children.Add(body);
-            rows = body;
-        }
         var section = new PropertySection(rows, selection, isTransform);
-        if (play)
+        if (queries.IsCurrentPlayReference(selection[0].reference))
         {
             m_playPaused = m_context.modules.Get<IEditorPlayMode>().isPaused;
             m_playSections.Add(section);
@@ -166,6 +166,11 @@ internal sealed partial class AvaloniaInspector
             };
         }
         List<PropertyField> fields = status is null ? CaptureFields(section) : [];
+        if (section.selection[0].kind is SceneObjectKind.Object or SceneObjectKind.Scene)
+        {
+            // Keep observing empty headers so a later publication can reveal fields or a status.
+            section.rows.IsVisible = status is not null || fields.Count != 0;
+        }
         if (section.status != status || fields.Count != section.fields.Count
             || !fields.Zip(section.fields).All(pair => pair.First.HasSameLayout(pair.Second))
         ) {

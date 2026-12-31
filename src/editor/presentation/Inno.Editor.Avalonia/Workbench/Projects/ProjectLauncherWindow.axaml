@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editor="using:Inno.Editor.Avalonia"
         x:Class="Inno.Editor.Avalonia.ProjectLauncherWindow"
         Title="Welcome to InnoEngine"
         Width="800" Height="600" MinWidth="560" MinHeight="360"
@@ -39,8 +40,8 @@
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
           <Image Width="32" Height="32" Source="{StaticResource EditorLogoDrawing}" />
           <StackPanel Grid.Column="1" VerticalAlignment="Center">
-            <TextBlock Text="InnoEngine" FontWeight="SemiBold" />
-            <TextBlock x:Name="Version" Classes="secondary" FontSize="12" />
+            <editor:EditorIconText Text="InnoEngine" FontWeight="SemiBold" />
+            <editor:EditorIconText x:Name="Version" Classes="secondary" FontSize="12" />
           </StackPanel>
         </Grid>
         <Border Padding="10,6" Margin="-6,0" CornerRadius="{DynamicResource ControlCornerRadius}"

@@ -19,7 +19,7 @@ namespace Inno.Scripting.Compiler;
 internal sealed class ScriptRoleConnection : IDisposable
 {
     internal const string SECRET_NAME = "INNO_SCRIPT_LAUNCH";
-    internal const int LIMIT = 64 * 1024 * 1024;
+    internal const int LIMIT = ScriptExecutionChannel.MESSAGE_LIMIT;
     internal const int TIMEOUT_SECONDS = 180;
     private const int CHUNK = 1024 * 1024;
     private const int HEADER_SIZE = 29;

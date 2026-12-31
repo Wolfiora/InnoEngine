@@ -9,7 +9,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media;
+using Avalonia.Threading;
 using Inno.Core.Events;
 using Inno.Editor.Assets;
 using Inno.Editor.Core;
@@ -24,8 +24,6 @@ namespace Inno.Editor.Avalonia;
 internal sealed partial class EditorWorkbench : UserControl
 {
     private const double TITLE_DRAG_THRESHOLD = 4;
-    private static readonly Geometry MAXIMIZE_ICON = Geometry.Parse("M 3 3 H 13 V 13 H 3 Z");
-    private static readonly Geometry RESTORE_ICON = Geometry.Parse("M 5 5 V 2 H 14 V 11 H 11 M 2 5 H 11 V 14 H 2 Z");
 
     /// <summary>
     /// Width or height of a workbench region separator when both adjacent regions are visible.
@@ -92,6 +90,7 @@ internal sealed partial class EditorWorkbench : UserControl
         m_hierarchy = new AvaloniaHierarchy(
             interactions,
             m_pending.Enqueue,
+            EnqueueSelection,
             (
                 request,
                 selectResult
@@ -279,48 +278,8 @@ internal sealed partial class EditorWorkbench : UserControl
             Status.Text = projectError;
         }
         UpdateHierarchyPlayState();
-        if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
-        {
-            ulong? hierarchy = sceneQueries!.playHierarchyVersion;
-            if (hierarchy != m_playHierarchyVersion)
-            {
-                // Entering or leaving Play replaces the presented documents; later publications only revise them.
-                m_refreshPending |= !hierarchy.HasValue || !m_playHierarchyVersion.HasValue;
-                m_projectionPending = true;
-                m_playHierarchyVersion = hierarchy;
-            }
-        }
         AdvanceWorkspaceToolbar();
-        string? selected = SelectedModule();
-        string? locked = m_inspector.lockedModule;
-        if (m_editorModules.Refresh(selected, locked is not null) || m_selectionVersion != m_interactions.selection.version)
-        {
-            if (selected is not null && !m_editorModules.Contains(selected)) m_interactions.SetSelection(null);
-            if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
-            if (selected is not null || locked is not null) m_refreshPending = true;
-        }
-        bool worldReady = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
-        m_inspector.AdvancePropertyDrawers(
-            worldReady && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
-        );
-        if (worldReady && m_refreshPending)
-        {
-            m_refreshPending = false;
-            m_projectionPending = false;
-            RefreshHierarchy();
-        }
-        else if (worldReady && m_projectionPending)
-        {
-            m_projectionPending = false;
-            RefreshHierarchy(projectionOnly: true);
-        }
-        else if (worldReady && m_selectionVersion != m_interactions.selection.version)
-        {
-            SyncSelection();
-        }
-        AdvanceActionFeedback();
-        AdvanceActionSelection(sceneQueries);
-        m_inspector.UpdatePropertyProjection(sceneQueries, worldReady);
+        AdvanceSelection();
         AdvanceWorkspaceWindows(modals);
         AdvanceProgress(modals);
         AdvancePanels(context, panels);
@@ -360,6 +319,51 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             m_statistics.Advance(context);
         }
+    }
+
+    private void AdvanceSelection()
+    {
+        if (m_interactions.TryGetModule(out SceneQueries? sceneQueries))
+        {
+            ulong? hierarchy = sceneQueries!.playHierarchyVersion;
+            if (hierarchy != m_playHierarchyVersion)
+            {
+                // Entering or leaving Play replaces the presented documents; later publications only revise them.
+                m_refreshPending |= !hierarchy.HasValue || !m_playHierarchyVersion.HasValue;
+                m_projectionPending = true;
+                m_playHierarchyVersion = hierarchy;
+            }
+        }
+        string? selected = SelectedModule();
+        string? locked = m_inspector.lockedModule;
+        if (m_editorModules.Refresh(selected, locked is not null) || m_selectionVersion != m_interactions.selection.version)
+        {
+            if (selected is not null && !m_editorModules.Contains(selected)) m_interactions.SetSelection(null);
+            if (locked is not null && !m_editorModules.Contains(locked)) m_inspector.ResetSelectionLock();
+            if (selected is not null || locked is not null) m_refreshPending = true;
+        }
+        bool worldReady = m_hierarchy.playState is not (EditorPlayModeState.Preparing or EditorPlayModeState.Stopping);
+        m_inspector.AdvancePropertyDrawers(
+            worldReady && (m_inspector.isSelectionLocked || m_selectionVersion == m_interactions.selection.version)
+        );
+        if (worldReady && m_refreshPending)
+        {
+            m_refreshPending = false;
+            m_projectionPending = false;
+            RefreshHierarchy();
+        }
+        else if (worldReady && m_projectionPending)
+        {
+            m_projectionPending = false;
+            RefreshHierarchy(projectionOnly: true);
+        }
+        else if (worldReady && m_selectionVersion != m_interactions.selection.version)
+        {
+            SyncSelection();
+        }
+        AdvanceActionFeedback();
+        AdvanceActionSelection(sceneQueries);
+        m_inspector.UpdatePropertyProjection(sceneQueries, worldReady);
     }
 
     private string? SelectedModule()
@@ -423,6 +427,24 @@ internal sealed partial class EditorWorkbench : UserControl
         Workspace.ColumnDefinitions[splitter].Width = visible ? REGION_GUTTER : new GridLength(0);
     }
 
+    private void EnqueueSelection(Action select)
+    {
+        m_pending.Enqueue(select);
+        // After native input unwinds, advance only the head selection before layout.
+        // The frame drain owns any earlier edits and consumes anything left during a transition.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!m_pending.TryPeek(out Action? next) || !ReferenceEquals(next, select)
+                || m_refreshPending || m_projectionPending || !m_hierarchy.IsEnabled
+            ) {
+                return;
+            }
+            UpdateHierarchyPlayState();
+            m_pending.Dequeue()();
+            if (m_selectionVersion != m_interactions.selection.version) AdvanceSelection();
+        }, DispatcherPriority.Send);
+    }
+
     private void UpdateHierarchyPlayState()
     {
         if (m_interactions.TryGetModule(out IEditorPlayMode? playMode) && playMode is not null
@@ -449,6 +471,9 @@ internal sealed partial class EditorWorkbench : UserControl
         {
             // Virtual input only queues a device event. The next worker publication owns any scene changes.
             if (completed.action == "runtime/input") return;
+            m_menuNeedsRefresh = true;
+            // SyncSelection consumes the selection version. Selecting a row does not change the Play hierarchy.
+            if (completed.action is AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION) return;
             bool propertyEdit = completed.action is SceneActionIDs.SET_PROPERTY or SceneActionIDs.SET_PROPERTIES;
             bool projectedHistory = m_inspector.hasPlayProjection && completed.action is AvaloniaInspector.UNDO or AvaloniaInspector.REDO;
             if (projectedHistory || propertyEdit && (m_hierarchy.playState == EditorPlayModeState.Playing || m_inspector.isEditing))
@@ -461,11 +486,10 @@ internal sealed partial class EditorWorkbench : UserControl
                 // The Worker publishes the outcome, so only a changed presentation rebuilds the Inspector.
                 m_projectionPending = true;
             }
-            else if (completed.action is not (AvaloniaHierarchy.SELECT or AvaloniaHierarchy.CLEAR_SELECTION))
+            else
             {
                 m_refreshPending = true;
             }
-            m_menuNeedsRefresh = true;
         }
     }
 
@@ -479,11 +503,12 @@ internal sealed partial class EditorWorkbench : UserControl
         bool refreshLockedInspector = false,
         bool projectionOnly = false
     ) {
-        projectionOnly &= m_selectionVersion == m_interactions.selection.version;
+        bool selectionChanged = m_selectionVersion != m_interactions.selection.version;
         m_selectionVersion = m_interactions.selection.version;
-        m_menuNeedsRefresh |= !projectionOnly;
+        m_menuNeedsRefresh |= !projectionOnly || selectionChanged;
         m_hierarchy.SyncSelection();
-        m_inspector.RefreshSelection(refreshLockedInspector, projectionOnly);
+        // A concurrent hierarchy publication still needs to validate the locked target.
+        m_inspector.RefreshSelection(refreshLockedInspector, projectionOnly && (!selectionChanged || m_inspector.isSelectionLocked));
         RefreshHistoryButtons();
     }
 
@@ -660,7 +685,7 @@ internal sealed partial class EditorWorkbench : UserControl
         bool restore = window.WindowState is WindowState.Maximized or WindowState.FullScreen;
         string label = restore ? "Restore" : "Maximize";
         WindowMaximize.IsEnabled = window.CanMaximize || restore;
-        WindowMaximizeIcon.Data = restore ? RESTORE_ICON : MAXIMIZE_ICON;
+        WindowMaximizeIcon.Text = restore ? EditorIcon.RESTORE : EditorIcon.MAXIMIZE;
         ToolTip.SetTip(WindowMaximize, label);
         AutomationProperties.SetName(WindowMaximize, label);
     }

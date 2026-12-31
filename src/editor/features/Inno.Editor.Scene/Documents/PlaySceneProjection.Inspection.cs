@@ -17,7 +17,8 @@ internal sealed partial class PlaySceneProjection
     private const int INSPECTION_TARGET_LIMIT = 64;
     private static readonly TimeSpan RESAMPLE_INTERVAL = TimeSpan.FromMilliseconds(250);
 
-    private readonly Dictionary<EditorObjectReference, InspectionInterest> m_inspections = [];
+    // First reads have the same sample time. Preserve registration order across lease turnover.
+    private readonly OrderedDictionary<EditorObjectReference, InspectionInterest> m_inspections = [];
     private readonly HashSet<HistoryInspectionLease> m_historyInspections = [];
     private readonly List<PropertyRead> m_reads = [];
     private HashSet<EditorObjectReference> m_historyTargets = [];
@@ -73,6 +74,10 @@ internal sealed partial class PlaySceneProjection
             m_inspections.Add(reference, interest = new InspectionInterest());
         }
         interest.consumers++;
+        if (interest.sampled == 0 && m_pendingInspection is null)
+        {
+            AdmitInspection();
+        }
         return new InspectionLease(this, reference, interest);
     }
 
@@ -214,6 +219,27 @@ internal sealed partial class PlaySceneProjection
                 }
             }
         }
+        AdmitInspection();
+    }
+
+    internal bool HasHistorySample(EditorObjectReference target)
+    {
+        if (!m_inspections.TryGetValue(target, out InspectionInterest? interest) || !interest.received
+            || interest.editVersion != execution.sceneEditVersion
+        ) {
+            return false;
+        }
+        // Play keeps advancing between samples. The worker checks the expected value again before applying history.
+        return execution.isRunning || interest.frame == execution.acknowledgedFrame && m_pendingInspection?.interest != interest;
+    }
+
+    internal ScenePropertySnapshot? FindProperty(
+        EditorObjectReference target,
+        string name
+    ) => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
+
+    private void AdmitInspection()
+    {
         if (m_identity is not { } identity)
         {
             return;
@@ -244,22 +270,6 @@ internal sealed partial class PlaySceneProjection
             m_pendingInspection = (target, interest, read);
         }
     }
-
-    internal bool HasHistorySample(EditorObjectReference target)
-    {
-        if (!m_inspections.TryGetValue(target, out InspectionInterest? interest) || !interest.received
-            || interest.editVersion != execution.sceneEditVersion
-        ) {
-            return false;
-        }
-        // Play keeps advancing between samples. The worker checks the expected value again before applying history.
-        return execution.isRunning || interest.frame == execution.acknowledgedFrame && m_pendingInspection?.interest != interest;
-    }
-
-    internal ScenePropertySnapshot? FindProperty(
-        EditorObjectReference target,
-        string name
-    ) => m_inspections.GetValueOrDefault(target)?.snapshot?.FirstOrDefault(property => property.inspection.name == name);
 
     private void CompleteReads(bool retiring = false)
     {

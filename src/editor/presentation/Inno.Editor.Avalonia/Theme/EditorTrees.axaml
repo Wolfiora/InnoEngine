@@ -44,6 +44,8 @@
     </Setter>
   </Style>
   <Style Selector="ListBox.hierarchy ListBoxItem">
+    <!-- Keep repeated punctuation on one baseline in both the caption and inline rename. -->
+    <Setter Property="FontFeatures" Value="calt=0" />
     <Setter Property="Margin" Value="8,0" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Height" Value="24" />
@@ -94,19 +96,18 @@
       <ControlTemplate>
         <Border Background="Transparent">
           <Path Name="PART_DisclosureGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"
-                Stretch="None" UseLayoutRounding="False" IsHitTestVisible="False" />
+                Stretch="Uniform" UseLayoutRounding="False" IsHitTestVisible="False" />
         </Border>
       </ControlTemplate>
     </Setter>
   </Style>
   <Style Selector="ToggleButton.editor-disclosure /template/ Path#PART_DisclosureGlyph">
     <Setter Property="Fill" Value="{DynamicResource EditorSecondaryTextBrush}" />
-    <Setter Property="Width" Value="8" />
-    <Setter Property="Height" Value="8" />
-    <Setter Property="Margin" Value="0,4,0,0" />
-    <Setter Property="Data" Value="M 1,0.5 L 7,4 L 1,7.5 Z" />
+    <Setter Property="MaxWidth" Value="10" />
+    <Setter Property="MaxHeight" Value="10" />
+    <Setter Property="Data" Value="{DynamicResource EditorTreeCollapsedGeometry}" />
   </Style>
   <Style Selector="ToggleButton.editor-disclosure:checked /template/ Path#PART_DisclosureGlyph">
-    <Setter Property="Data" Value="M 0.5,1 L 7.5,1 L 4,7 Z" />
+    <Setter Property="Data" Value="{DynamicResource EditorTreeExpandedGeometry}" />
   </Style>
 </Styles>

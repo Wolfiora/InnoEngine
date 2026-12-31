@@ -10,6 +10,7 @@ using Inno.Editor.Rendering;
 using Inno.Editor.Scene;
 using Inno.Editor.Scripting;
 using Inno.Scene;
+using Inno.Scripting.Api;
 using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
@@ -22,6 +23,9 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     private readonly SceneCapture m_capture = new();
     private IEditorSceneWorkspace m_workspace = null!;
     private (long assets, long settings, string? compilation)? m_documentVersion;
+    private (long assets, long settings, string? compilation)? m_authoringInputs;
+    private ScriptExecutionIdentity? m_authoringIdentity;
+    private Func<Guid, string, ReadOnlyMemory<byte>>? m_readInput;
     private long m_documentRestart;
     private int m_documentFailures;
     private bool m_retiringDocuments;
@@ -68,7 +72,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             document.Poll(context.viewportID, renderer, current);
             if (!current && document.pending is null)
             {
-                document.Submit(execution, size, description, snapshot);
+                document.Submit(execution, size, description, snapshot, DocumentInputs(execution));
             }
             if (!current || document.pending is not null || document.error is not null)
             {
@@ -104,12 +108,17 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             {
                 return (default, null, m_documentError);
             }
+            using IDisposable? admission = m_engine.generations.TryAcquireOperation("resolve document inputs");
+            if (admission is null || m_documentVersion is not { } inputs || !IsCurrent(inputs))
+            {
+                return default;
+            }
             bool current = document.Matches(execution, size, description.Span, null);
             document.Poll(id, renderer, current);
             if (current && document.view is not null && m_documentFailures != 0 && !hasViewports) ConfirmFrame();
             if (!current && document.pending is null)
             {
-                document.Submit(execution, size, description.ToArray(), null);
+                document.Submit(execution, size, description.ToArray(), null, DocumentInputs(execution));
             }
             return current && document.pending is null
                    ? (document.view?.asset ?? default, document.image, document.error)
@@ -133,6 +142,27 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             if (document.isViewport && !hasViewports) m_capture.Clear();
         }
     }
+
+    private Func<Guid, string, ReadOnlyMemory<byte>> DocumentInputs(ScriptExecutionSession execution)
+    {
+        if (m_readInput is null || m_authoringIdentity != execution.active || m_authoringInputs != m_documentVersion)
+        {
+            Func<Guid, string, AuthoringDependency?> lookup = m_assets.CaptureAuthoringInputs();
+            var codec = new AuthoringInputCodec();
+            m_readInput = (
+                key,
+                path
+            ) => codec.Encode(lookup(key, path));
+            m_authoringIdentity = execution.active;
+            m_authoringInputs = m_documentVersion;
+        }
+        return m_readInput;
+    }
+
+    private bool IsCurrent((long assets, long settings, string? compilation) inputs)
+        => m_assets.isInitialized && m_interactions.TryGetModule(out IEditorLiveCompilation? scripting)
+           && scripting?.authoringCompilation is { } compilation
+           && inputs == (m_assets.revision, m_settings.revision, compilation.outputDirectory);
 
     private Document GetDocument(
         string id,
@@ -245,6 +275,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
                     m_documentError = null;
                     return null;
                 case ScriptExecutionPublication.Superseded:
+                    m_authoringInputs = null;
                     m_documentRestart = now;
                     return null;
                 default:
@@ -283,6 +314,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         string reason,
         bool retry
     ) {
+        m_authoringInputs = null;
         m_documentError = m_firstFailure is null ? reason : $"{m_firstFailure} Retry failed: {reason}";
         m_firstFailure ??= reason;
         m_documentFailures = retry ? m_documentFailures + 1 : 2;
@@ -299,6 +331,7 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
         m_documents.Clear();
         m_capture.Clear();
         m_documentVersion = null;
+        m_readInput = null;
         m_firstFailure = null;
         m_documentFailures = 0;
         m_documentError = null;

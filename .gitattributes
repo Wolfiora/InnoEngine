@@ -8,7 +8,7 @@
 backends/**/native/**/Native/Generated/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
 # Preserve official font license bytes and upstream formatting on every host.
-assets/fonts/LICENSE-JetBrainsMono.txt -text -whitespace
-assets/fonts/icons/LICENSE-FontAwesome.txt -text -whitespace
+assets/fonts/LICENSE-JetBrainsMapleMono.txt -text -whitespace
+assets/fonts/icons/LICENSE-MaterialDesignIcons.txt -text -whitespace
 
 # Match the published native selector digest on every checkout host.

@@ -205,6 +205,7 @@ internal sealed partial class AvaloniaHierarchy
             || FindHierarchyRow(args.Source as Visual) is not { } hit
             || hit.row.DataContext is not Node { snapshot: { isEditable: true } destination }
             || args.DataTransfer.TryGetValue(HIERARCHY_DRAG_FORMAT) != drag.token
+            || drag.targets.Any(source => source.reference == destination.reference)
         ) {
             return null;
         }

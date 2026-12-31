@@ -124,7 +124,7 @@ internal sealed partial class AvaloniaInspector
             m_typeIcons.Clear();
             m_inspectorInputs.Clear();
             m_inspectorProperties.Children.Clear();
-            m_animationHeaderTitle = InspectorLabel(title);
+            m_animationHeaderTitle = new EditorIconText { Text = title };
             m_animationApply = new Button
             {
                 Classes = { "inspector-asset-action" },

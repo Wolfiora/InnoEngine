@@ -26,6 +26,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     private readonly IEditorInteractionHost m_interactions;
     private readonly AvaloniaPanelQuery m_panelQuery;
     private readonly Action<Action> m_enqueue;
+    private readonly Action<Action> m_enqueueSelection;
     private readonly Action<EditorActionRequest, bool> m_execute;
     private readonly Action<string?> m_reportStatus;
     private readonly AvaloniaItemActions m_itemActions;
@@ -40,11 +41,13 @@ internal sealed partial class AvaloniaHierarchy : ListBox
     internal AvaloniaHierarchy(
         IEditorInteractionHost interactions,
         Action<Action> enqueue,
+        Action<Action> enqueueSelection,
         Action<EditorActionRequest, bool> execute,
         Action<string?> reportStatus
     ) {
         m_interactions = interactions;
         m_enqueue = enqueue;
+        m_enqueueSelection = enqueueSelection;
         m_execute = execute;
         m_reportStatus = reportStatus;
         m_panelQuery = new AvaloniaPanelQuery(interactions, reportStatus);
@@ -455,7 +458,7 @@ internal sealed partial class AvaloniaHierarchy : ListBox
         EditorObjectReference? anchor = (SelectedItem as Node)?.snapshot.reference;
         EditorObjectReference? primary = endpoint?.reference;
         EditorPlayModeState queuedState = playState;
-        m_enqueue(() =>
+        m_enqueueSelection(() =>
         {
             if (!IsEnabled || playState != queuedState)
             {

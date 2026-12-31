@@ -70,7 +70,7 @@ internal sealed partial class AnimationWorkspace
         WrapPanel tools = CanvasToolbar(clips);
         if (asset.FindBlendTree(m_clipParentTree) is { } parent)
         {
-            tools.Children.Insert(0, Button($"‹ {parent.name}", () => OpenBlendTree(parent.id, m_treeState)));
+            tools.Children.Insert(0, BackButton(parent.name, () => OpenBlendTree(parent.id, m_treeState)));
         }
         var view = new Grid { ContextMenu = menu };
         view.Bind(Panel.BackgroundProperty, new DynamicResourceExtension("EditorCanvasBrush"));

@@ -78,7 +78,7 @@ internal sealed partial class AvaloniaInspector
     private void SetLockButton()
     {
         m_lockButton.IsEnabled = isSelectionLocked || m_pinnableSelection is not null;
-        m_lockIcon.Text = isSelectionLocked ? "\uf023" : "\uf09c";
+        m_lockIcon.Text = isSelectionLocked ? "\U000F033E" : "\U000F0FC6";
         string label = isSelectionLocked ? "Unlock Inspector" : "Lock Inspector";
         AutomationProperties.SetName(m_lockButton, label);
         ToolTip.SetTip(m_lockButton, label);

@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:editor="using:Inno.Editor.Avalonia"
         xmlns:dock="using:Dock.Avalonia.Controls"
         xmlns:core="using:Dock.Model.Core">
   <Styles.Resources>
@@ -65,17 +66,14 @@
     <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_PinButton Path#PART_PinPath">
+    <Setter Property="Stretch" Value="Uniform" />
     <Setter Property="Fill" Value="{CompiledBinding $parent[Button].Foreground}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button#PART_CloseButton Path#PART_ClosePath">
     <Setter Property="Width" Value="12" />
     <Setter Property="Height" Value="12" />
-    <Setter Property="Stretch" Value="None" />
-    <Setter Property="Data" Value="M 1.75,1.75 L 10.25,10.25 M 10.25,1.75 L 1.75,10.25" />
-    <Setter Property="Fill" Value="Transparent" />
-    <Setter Property="Stroke" Value="{CompiledBinding $parent[Button].Foreground}" />
-    <Setter Property="StrokeThickness" Value="1.5" />
-    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Fill" Value="{CompiledBinding $parent[Button].Foreground}" />
   </Style>
   <Style Selector="dock|ToolChromeControl /template/ Button:not(:disabled) Path#PART_MaximizeRestorePath">
     <Setter Property="Fill" Value="{DynamicResource EditorToolbarIconBrush}" />
@@ -114,6 +112,14 @@
   <Style Selector="dock|GlobalDockTarget /template/ Image">
     <Setter Property="Source" Value="{x:Null}" />
   </Style>
+  <Style Selector="dock|DocumentControl">
+    <Setter Property="HeaderTemplate">
+      <DataTemplate DataType="core:IDockable">
+        <editor:EditorIconText Text="{Binding Title}" VerticalAlignment="Center"
+                               Padding="{DynamicResource DockHeaderContentPadding}" />
+      </DataTemplate>
+    </Setter>
+  </Style>
   <Style Selector="dock|DocumentControl /template/ ContentControl#PART_EmptyContentHost">
     <Setter Property="IsVisible" Value="False" />
   </Style>
@@ -131,13 +137,8 @@
       <ControlTemplate>
         <Panel Background="Transparent">
           <Ellipse x:Name="CloseHoverBackground" IsHitTestVisible="False" />
-          <Path Data="M0.5,0.5 L7.5,7.5 M7.5,0.5 L0.5,7.5"
-                Stroke="{DynamicResource EditorSecondaryTextBrush}"
-                StrokeThickness="1"
-                StrokeLineCap="Round"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                IsHitTestVisible="False" />
+          <TextBlock Classes="editor-glyph" Text="{x:Static editor:EditorIcon.CLOSE}"
+                     MinWidth="0" FontSize="16" Foreground="{DynamicResource EditorSecondaryTextBrush}" />
         </Panel>
       </ControlTemplate>
     </Setter>

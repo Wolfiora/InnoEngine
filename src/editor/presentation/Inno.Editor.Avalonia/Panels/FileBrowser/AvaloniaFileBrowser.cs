@@ -8,7 +8,6 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.VisualTree;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -29,15 +28,9 @@ internal sealed partial class AvaloniaFileBrowser : Grid
     private readonly AvaloniaItemActions m_itemActions;
     private readonly ListBox m_entries = new() { SelectionMode = SelectionMode.Multiple };
     private readonly ComboBox m_source = new() { ItemsSource = new[] { "Assets", "Plugin" }, SelectedIndex = 0 };
-    private readonly Button m_back = CreateNavigationButton(Geometry.Parse("M 10 4 L 6 8 L 10 12"), "Back");
-    private readonly Button m_forward = CreateNavigationButton(EditorIcon.FORWARD_CHEVRON, "Forward");
-
-    private readonly Button m_createFolder = CreateNavigationButton(
-        Geometry.Parse(
-            "M 1.5 4 Q 1.5 3 2.5 3 H 5.5 L 7 5 H 13.5 Q 14.5 5 14.5 6 V 12 Q 14.5 13 13.5 13 H 2.5 Q 1.5 13 1.5 12 Z M 6 9 H 10 M 8 7 V 11"
-        ),
-        "New Folder"
-    );
+    private readonly Button m_back = CreateNavigationButton(EditorIcon.CHEVRON_LEFT, "Back");
+    private readonly Button m_forward = CreateNavigationButton(EditorIcon.CHEVRON_RIGHT, "Forward");
+    private readonly Button m_createFolder = CreateNavigationButton(EditorIcon.NEW_FOLDER, "New Folder");
 
     private AssetPath? m_directory = AssetPath.Project(string.Empty);
     private long m_assetRevision = -1;

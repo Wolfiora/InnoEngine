@@ -108,7 +108,7 @@ public sealed partial class DataAssetDocuments : EditorModule, IEditorDataInspec
     public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         AssetPath owner,
         string contract
-    ) => m_assetReferenceChoices.Read(m_assets, m_assetScopeRules.ReadPathScope(owner), type => MatchesType(type, contract));
+    ) => m_assetReferenceChoices.Read(m_assets, m_assetScopeRules.ReadReferenceScope(owner), type => MatchesType(type, contract));
 
     Guid IEditorDataInspector.GetDataType(Guid assetID)
         => m_assets.TryGetInfo(assetID, out AssetInfo? info) ? info!.stableAssetTypeID : Guid.Empty;

@@ -14,6 +14,67 @@ namespace Inno.Editor.Scripting.Tests;
 public sealed class ScriptDataAssetTests : ScriptingPipelineFixture
 {
     [Fact]
+    public void SampleDataCanSelectAndSaveSiblingReferencesOutsideTheRuntimeCatalog()
+    {
+        m_fixture.Write("Quest.cs", """
+            using InnoEngine.Assets;
+            using InnoEngine.Reflection;
+            using InnoEngine.Serialization;
+
+            [StableTypeID("708ba48d-29b1-424b-a50c-18c26eea8b47")]
+            public sealed class Quest : AssetObject
+            {
+                [SerializableProperty]
+                public TextAsset? description { get; set; }
+            }
+            """);
+        m_fixture.Write("~Starter/Description.txt", "sample");
+        m_fixture.Write("~Starter/Fixture.tests.txt", "test");
+        m_fixture.Rescan();
+        using EditorInteractionRuntime runtime = m_fixture.CreateEditorRuntime();
+        runtime.Start();
+        IEditorScriptCompilation scripting = Assert.IsAssignableFrom<IEditorScriptCompilation>(
+            runtime.context.modules.Get<ScriptingCompilationProbe>().compilation
+        );
+        PumpEditorUntil(
+            m_fixture,
+            runtime,
+            () => scripting.state is EditorScriptCompilationState.Ready or EditorScriptCompilationState.Failed,
+            () => scripting.progress.status,
+            timeoutMilliseconds: 60_000
+        );
+        Assert.True(scripting.state == EditorScriptCompilationState.Ready, scripting.progress.status);
+        IEditorInteractionHost interactions = runtime.interactions;
+        Assert.True(interactions.TryGetModule(out AssetEditingModule? assets));
+        AssetCreationMenuAttribute template = Assert.Single(assets!.creationTemplates, item => item.menuPath == "Data/Quest");
+        using IDisposable execution = m_fixture.editorSession.EnterExecutionScope();
+        EditorActionResult creation = interactions.Execute(
+            interactions.CreateRequest(
+                AssetActionIDs.CREATE_ASSET,
+                new AssetCreationRequest { directory = "~Starter", template = template.id }
+            )
+        );
+        Assert.True(creation.succeeded, creation.message);
+        AssetPath path = Assert.Single(m_fixture.assets.GetFileSystemEntries(), entry => entry.extension == ".iasset").assetPath;
+        Assert.True(interactions.TryGetModule(out DataAssetDocuments? documents));
+        Guid id = documents!.Open(path);
+        DataAssetInspection draft = documents.Inspect(id);
+        string contract = Assert.Single(draft.properties).contracts[0].contract;
+        AssetReferenceChoice choice = Assert.Single(documents.GetReferenceChoices(path, contract));
+        Assert.Equal(AssetPath.Project("~Starter/Description.txt"), choice.path);
+        Assert.Empty(documents.GetReferenceChoices(AssetPath.Project("Quest.iasset"), contract));
+        Assert.Empty(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.Runtime, path));
+        Assert.Equal(choice, Assert.Single(assets.GetReferenceChoices(typeof(TextAsset), AssetDeploymentScope.AuthoringOnly, path)));
+        string json = JsonSerializer.Serialize(choice.token);
+        var edit = new DataAssetPropertyEdit { assetID = id, revision = draft.revision, property = "description", json = json };
+        EditorActionResult changed = interactions.Execute(interactions.CreateRequest(AssetActionIDs.EDIT_DATA_PROPERTY, edit));
+        Assert.True(changed.succeeded, changed.message);
+        EditorActionResult saved = interactions.Execute(interactions.CreateRequest(EditorDocumentActionIDs.SAVE, draft.documentID));
+        Assert.True(saved.succeeded, saved.message);
+        Assert.Equal(json, Assert.Single(documents.Inspect(id).properties).json);
+    }
+
+    [Fact]
     public void ReferenceChoicesKeepPrimaryAndContributedChildDistinct()
     {
         m_fixture.Write("TextChildren.editor.cs", """

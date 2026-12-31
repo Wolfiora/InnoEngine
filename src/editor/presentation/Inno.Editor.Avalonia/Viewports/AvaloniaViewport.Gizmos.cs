@@ -95,8 +95,8 @@ internal sealed partial class AvaloniaViewport
 
     private sealed class GizmoOverlay : Control
     {
-        private const double ICON_SIZE = 24;
-        private const string UNKNOWN_GLYPH = "\uf059";
+        private const double ICON_SIZE = 28;
+        private const string UNKNOWN_GLYPH = "\U000F02D7";
         private static readonly Pen LINE = new(Brushes.White, 2.5);
         private static readonly Pen SHADOW = new(new ImmutableSolidColorBrush(Color.FromArgb(192, 0, 0, 0)), 3.5);
         private static readonly Vector SHADOW_OFFSET = new(1, 1);
@@ -113,21 +113,16 @@ internal sealed partial class AvaloniaViewport
                 context.DrawLine(SHADOW, start + SHADOW_OFFSET, end + SHADOW_OFFSET);
                 context.DrawLine(LINE, start, end);
             }
-            if (
-                m_icons.Count == 0
-                || !this.TryFindResource("EditorIconFont", ActualThemeVariant, out object? resource)
-                || resource is not FontFamily font
-            ) {
-                return;
-            }
-            var typeface = new Typeface(font, weight: FontWeight.Black);
+            if (m_icons.Count == 0) return;
+            var icons = new Typeface(EditorIconFonts.icons);
+            var brand = new Typeface(EditorIconFonts.brand);
             foreach ((Point center, _, string glyph) in m_icons)
             {
                 var text = new FormattedText(
                     glyph,
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
-                    typeface,
+                    glyph == EditorIcon.INNO ? brand : icons,
                     ICON_SIZE,
                     Brushes.White
                 );

@@ -110,7 +110,7 @@ public sealed class AssetSample
     /// </returns>
     public static bool IsRoot(AssetPath path) => path.source != AssetSourceID.project && HasSampleDirectoryName(path);
 
-    private static bool ContainsTildeDirectory(
+    internal static bool ContainsTildeDirectory(
         AssetPath path,
         bool isDirectory
     ) {

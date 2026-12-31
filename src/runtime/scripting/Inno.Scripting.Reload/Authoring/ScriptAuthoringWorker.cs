@@ -42,6 +42,7 @@ public sealed class ScriptAuthoringWorker
     private readonly Dictionary<string, IAuthoringTextQuery> m_queries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (AuthoringContributor descriptor, IAuthoringChildContributor handler)> m_contributors = [];
     private readonly Dictionary<Guid, Type> m_dataTypes = [];
+    private readonly Dictionary<string, IAuthoringAssetTemplate> m_templates = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, AssetCommand[]> m_commands = [];
     private readonly Dictionary<Guid, IAssetEditor> m_assetEditors = [];
     private readonly Dictionary<Guid, IElementPropertyEditor> m_propertyEditors = [];
@@ -87,7 +88,7 @@ public sealed class ScriptAuthoringWorker
             // Editor interactions must start, update and stop on the worker's owning thread.
             new OwnerThreadExecution().Run(async () =>
             {
-                await server.RunAsync(HandleAsync, cancellationToken);
+                await server.RunInteractiveAsync(HandleAsync, cancellationToken);
                 return true;
             });
         }
@@ -110,6 +111,7 @@ public sealed class ScriptAuthoringWorker
             m_queries.Clear();
             m_contributors.Clear();
             m_dataTypes.Clear();
+            m_templates.Clear();
             m_commands.Clear();
             m_assetEditors.Clear();
             m_propertyEditors.Clear();
@@ -135,11 +137,11 @@ public sealed class ScriptAuthoringWorker
         async Task<byte[]> HandleAsync(
             long revision,
             byte[] payload,
+            Func<byte[], Task<byte[]>> exchange,
             CancellationToken cancellationToken
         ) {
             cancellationToken.ThrowIfCancellationRequested();
-            AuthoringRequest request = JsonSerializer.Deserialize<AuthoringRequest>(payload)
-                                       ?? throw new InvalidDataException("Missing authoring request.");
+            AuthoringRequest request = new AuthoringImportCodec().DecodeRequest(payload);
             if (m_revision is null && request.deployment is { } deployment)
             {
                 string root = await VerifyAsync(directory, deployment, cancellationToken);
@@ -154,12 +156,13 @@ public sealed class ScriptAuthoringWorker
                 m_revision = revision;
                 try
                 {
-                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment, editorModules);
+                    using var inputs = new AuthoringAssetScope(types, serialization, null, ReadInput);
+                    AuthoringManifest manifest = Discover(revision, builtins, types, serialization, deployment, editorModules, inputs);
                     m_owners.Push(editorModules);
                     IReadOnlyList<AuthoringModule> active = editorModules.Start();
                     manifest = manifest with { modules = [..manifest.modules, ..active] };
-                    var activation = new AuthoringActivation(JsonSerializer.SerializeToUtf8Bytes(manifest), null);
-                    return JsonSerializer.SerializeToUtf8Bytes(activation);
+                    var activation = new AuthoringResponse(JsonSerializer.SerializeToUtf8Bytes(manifest), null);
+                    return activation.Encode();
                 }
                 catch (TypeActivationException exception)
                 {
@@ -174,7 +177,7 @@ public sealed class ScriptAuthoringWorker
                         failure.affectedTypes,
                         message[..Math.Min(message.Length, 4096)]
                     );
-                    return JsonSerializer.SerializeToUtf8Bytes(new AuthoringActivation(null, report));
+                    return new AuthoringResponse(null, null, failure: report).Encode();
                 }
             }
             if (revision == m_revision && request.retire)
@@ -182,13 +185,13 @@ public sealed class ScriptAuthoringWorker
                 try
                 {
                     ReleaseOwners();
-                    return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse([], null));
+                    return new AuthoringResponse([], null).Encode();
                 }
                 catch (AggregateException error)
                 {
                     string message = error.Flatten().Message;
                     var failure = new AuthoringResponse(null, message[..Math.Min(message.Length, 4096)]);
-                    return JsonSerializer.SerializeToUtf8Bytes(failure);
+                    return failure.Encode();
                 }
             }
             if (revision != m_revision || request.deployment is not null)
@@ -197,19 +200,44 @@ public sealed class ScriptAuthoringWorker
             }
             try
             {
-                byte[] result = Execute(request);
-                return JsonSerializer.SerializeToUtf8Bytes(new AuthoringResponse(result, null));
+                // Imports can consume only declared dependencies. Interactive tools may also request
+                // project assets by path or ID without holding the host's import lock.
+                HashSet<Guid>? unavailable = request.editor?.section is null ? null : [];
+                using AuthoringAssetScope inputs = request.source is null
+                                                   ? new AuthoringAssetScope(
+                                                       types,
+                                                       serialization,
+                                                       null,
+                                                       ReadInput,
+                                                       request.editor?.dependencies,
+                                                       unavailable
+                                                   )
+                                                   : new AuthoringAssetScope(types, serialization, request.source.dependencies ?? []);
+                byte[] result = Execute(request, inputs, unavailable);
+                return new AuthoringResponse(result, null).Encode();
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 string message = exception.Message;
                 var failure = new AuthoringResponse(null, message[..Math.Min(message.Length, 4096)]);
-                return JsonSerializer.SerializeToUtf8Bytes(failure);
+                return failure.Encode();
+            }
+
+            AuthoringDependency? ReadInput(
+                Guid id,
+                string path
+            ) {
+                var question = new AuthoringResponse(null, null, new AuthoringInput(id, path));
+                byte[] reply = exchange(question.Encode()).GetAwaiter().GetResult();
+                return new AuthoringInputCodec().Decode(reply);
             }
         }
 
-        byte[] Execute(AuthoringRequest request)
-        {
+        byte[] Execute(
+            AuthoringRequest request,
+            AuthoringAssetScope scope,
+            HashSet<Guid>? unavailable
+        ) {
             if (request.frame is { } frame)
             {
                 return editorModules.Update(frame.deltaTime, frame.totalTime, frame.isFocused, frame.reply);
@@ -224,8 +252,6 @@ public sealed class ScriptAuthoringWorker
                 {
                     return JsonSerializer.SerializeToUtf8Bytes(editorModules.PresentInspector(m_propertyEditors[editor.typeID], editor));
                 }
-                HashSet<Guid>? unavailable = editor.section is null ? null : [];
-                using var scope = new AuthoringAssetScope(types, serialization, editor.dependencies, unavailable);
                 AssetEditorPage page;
                 if (editor.section is null)
                 {
@@ -272,10 +298,14 @@ public sealed class ScriptAuthoringWorker
                 }
                 return JsonSerializer.SerializeToUtf8Bytes(page);
             }
+            if (request.createTemplate is { } template)
+            {
+                return m_templates[template].CreateSource(scope);
+            }
             if (request.createData != Guid.Empty)
             {
                 AssetObject value = (AssetObject)types.current.CreateInstance(m_dataTypes[request.createData]);
-                return serialization.Encode(writer => writer.WriteProperties(value));
+                return scope.services.CaptureProperties(value).data.ToArray();
             }
             if (request.id is null)
             {
@@ -326,7 +356,6 @@ public sealed class ScriptAuthoringWorker
                 {
                     AuthoringDependency[] dependencies = source.dependencies
                         ?? throw new InvalidDataException("Native asset baking requires the declared dependency snapshots.");
-                    using var scope = new AuthoringAssetScope(types, serialization, dependencies);
                     var codec = new NativeAssetSourceSerialization();
                     AssetObject asset = codec.Import<AssetObject>(source.content, scope.services, out _);
                     if (asset.GetType() != native.assetType)
@@ -360,7 +389,7 @@ public sealed class ScriptAuthoringWorker
                     byte[] bytes = m_importers[request.id].Import(source);
                     result = new AuthoringImportResult(Guid.Empty, [], new Dictionary<string, byte[]> { ["runtime"] = bytes });
                 }
-                return JsonSerializer.SerializeToUtf8Bytes(result);
+                return new AuthoringImportCodec().EncodeResult(result);
             }
             if (request.query is { } query && query.generation == m_revision && request.source is null)
             {
@@ -399,13 +428,13 @@ public sealed class ScriptAuthoringWorker
         TypeCatalog catalog,
         SerializationRegistry serialization,
         AuthoringDeployment deployment,
-        IAuthoringModuleRuntime editorModules
+        IAuthoringModuleRuntime editorModules,
+        AuthoringAssetScope inputs
     ) {
         TypeCacheSnapshot types = catalog.current;
         List<AuthoringType> declarations = [];
         List<AuthoringDataType> dataTypes = [];
         List<AuthoringAssetTemplate> templates = [];
-        using var templateScope = new AuthoringAssetScope(catalog, serialization, []);
         List<AuthoringSetting> editorSettings = [];
         List<AuthoringLanguage> languages = [];
         List<AuthoringInspector> inspectors = [];
@@ -470,7 +499,7 @@ public sealed class ScriptAuthoringWorker
                 // The host composes contributions and applied overrides over this generation's defaults.
                 defaults = serialization.CapturePropertiesData(
                     (ISerializable)types.CreateInstance(type),
-                    new AssetSerializationContext().Create(templateScope)
+                    new AssetSerializationContext().Create(inputs)
                 );
                 m_elements.Add(reference.stableID, type);
             }
@@ -781,7 +810,9 @@ public sealed class ScriptAuthoringWorker
             }
             if (instance is IAuthoringAssetTemplate template)
             {
-                templates.Add(template.Capture(templateScope.services, types.GetTypeRef(template.assetType).stableID));
+                AuthoringAssetTemplate declaration = template.Describe(types.GetTypeRef(template.assetType).stableID);
+                m_templates.Add(declaration.id, template);
+                templates.Add(declaration);
             }
             if (instance is NativeAssetImporter native)
             {

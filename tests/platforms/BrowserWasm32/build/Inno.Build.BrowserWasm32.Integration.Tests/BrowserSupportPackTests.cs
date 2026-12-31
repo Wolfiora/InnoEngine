@@ -59,6 +59,8 @@ public sealed class BrowserSupportPackTests : IDisposable
         Write(pack, "PlayerLink/References/Inno.Player.Runtime.dll");
         Write(pack, "PlayerLink/wwwroot/index.html");
         Write(pack, "PlayerLink/wwwroot/main.js");
+        Write(pack, "PlayerLink/wwwroot/JetBrainsMapleMono-Regular.ttf");
+        Write(pack, "PlayerLink/wwwroot/LICENSE-JetBrainsMapleMono.txt");
         Write(pack, "PlayerLink/Native/wasm_sjlj_shim.c");
         foreach (string binding in new[]
         {
@@ -79,6 +81,14 @@ public sealed class BrowserSupportPackTests : IDisposable
             }
         }
         var catalog = new PlayerSupportPackCatalog(m_root);
+
+        foreach (string asset in new[] { "JetBrainsMapleMono-Regular.ttf", "LICENSE-JetBrainsMapleMono.txt" })
+        {
+            File.Delete(Path.Combine(pack, "PlayerLink", "wwwroot", asset));
+            InvalidDataException missingAsset = Assert.Throws<InvalidDataException>(() => validator.Validate(pack));
+            Assert.Contains(asset, missingAsset.Message, StringComparison.Ordinal);
+            Write(pack, "PlayerLink/wwwroot/" + asset);
+        }
 
         Write(pack, "PlayerLink/Native/foreign.dll");
         InvalidDataException foreignBinary = Assert.Throws<InvalidDataException>(() => validator.Validate(pack));

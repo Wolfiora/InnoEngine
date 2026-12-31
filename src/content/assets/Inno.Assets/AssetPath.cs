@@ -60,50 +60,73 @@ public record struct AssetPath
            : $"{source}{SOURCE_SEPARATOR}{localPath}";
 
     /// <summary>
-    /// Rebases the local path relative to the Asset source that owns the calling script.
-    /// </summary>
-    /// <param name="sourceFile">
-    /// The compiler-supplied canonical Asset path of the calling source file; callers normally omit it.
-    /// </param>
-    /// <returns>
-    /// A mount-qualified path that follows the script from Project development into an installed Plugin.
-    /// </returns>
-    /// <exception cref="InvalidOperationException">
-    /// The caller does not provide a canonical source location produced by the scripting compiler.
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// The local path or source location is null.
-    /// </exception>
-    public readonly AssetPath WithCallerSource([CallerFilePath] string sourceFile = "")
-    {
-        ArgumentNullException.ThrowIfNull(localPath);
-        ArgumentNullException.ThrowIfNull(sourceFile);
-        if (!sourceFile.Contains("::", StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException("Source-local Asset paths require a compiler-supplied canonical source location.");
-        }
-        AssetSourceID callerSource;
-        try
-        {
-            callerSource = AssetPath.Parse(sourceFile).source;
-        }
-        catch (ArgumentException exception)
-        {
-            throw new InvalidOperationException("The caller's canonical Asset source location is invalid.", exception);
-        }
-        return new AssetPath(callerSource, localPath);
-    }
-
-    /// <summary>
-    /// Creates a path in the writable project source.
+    /// Creates a path from the project's Assets root, even when called from a plugin.
     /// </summary>
     /// <param name="localPath">
-    /// The local path text validated by the project operation.
+    /// Project-relative path without an Assets prefix, drive, or traversal segments.
     /// </param>
     /// <returns>
     /// A project-owned asset path.
     /// </returns>
     public static AssetPath Project(string localPath) => new(AssetSourceID.project, localPath);
+
+    /// <summary>
+    /// Creates a path from the Assets root of the project or plugin containing the calling script.
+    /// </summary>
+    /// <param name="localPath">
+    /// Source-relative path without an Assets prefix, drive, or traversal segments.
+    /// </param>
+    /// <param name="sourceFile">
+    /// Canonical script location supplied by the compiler. Omit this argument at the call site.
+    /// </param>
+    /// <returns>
+    /// The supplied path in the calling script's source, independent of its subdirectory.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The supplied path is rooted or contains traversal segments.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The compiler did not supply a canonical script location.
+    /// </exception>
+    public static AssetPath Source(
+        string localPath,
+        [CallerFilePath] string sourceFile = ""
+    ) {
+        ArgumentNullException.ThrowIfNull(localPath);
+        return new AssetPath(Caller(sourceFile).source, localPath);
+    }
+
+    /// <summary>
+    /// Creates a path relative to the calling script's directory. Use this for files moved or imported with the script.
+    /// </summary>
+    /// <param name="localPath">
+    /// A sibling file or descendant path without a drive or traversal segments.
+    /// </param>
+    /// <param name="sourceFile">
+    /// Canonical script location supplied by the compiler. Omit this argument at the call site.
+    /// </param>
+    /// <returns>
+    /// A path in the same source and directory as the calling script, resolved at compilation.
+    /// </returns>
+    /// <exception cref="ArgumentException">
+    /// The supplied path is rooted or contains traversal segments.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The compiler did not supply a canonical script location.
+    /// </exception>
+    public static AssetPath Relative(
+        string localPath,
+        [CallerFilePath] string sourceFile = ""
+    ) {
+        AssetPath caller = Caller(sourceFile);
+        var result = new AssetPath(caller.source, localPath);
+        int start = caller.localPath.LastIndexOf('/') + 1;
+        if (start > 0)
+        {
+            result.localPath = (caller.localPath[..start] + result.localPath).TrimEnd('/');
+        }
+        return result;
+    }
 
     /// <summary>
     /// Parses a canonical path, treating an unqualified value as project-owned.
@@ -121,6 +144,23 @@ public record struct AssetPath
         return separator < 0
                ? Project(value)
                : new AssetPath(new AssetSourceID(value[..separator]), value[(separator + SOURCE_SEPARATOR.Length)..]);
+    }
+
+    private static AssetPath Caller(string sourceFile)
+    {
+        ArgumentNullException.ThrowIfNull(sourceFile);
+        if (!sourceFile.Contains(SOURCE_SEPARATOR, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Source-local Asset paths require a compiler-supplied canonical source location.");
+        }
+        try
+        {
+            return Parse(sourceFile);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidOperationException("The caller's canonical Asset source location is invalid.", exception);
+        }
     }
 
     private static string NormalizeLocalPath(string value)

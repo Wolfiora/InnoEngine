@@ -12,8 +12,6 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 
-using ShapePath = Avalonia.Controls.Shapes.Path;
-
 namespace Inno.Editor.Avalonia;
 
 /// <summary>
@@ -144,7 +142,7 @@ internal sealed partial class ProjectLauncherWindow : Window
             Width = 28,
             Height = 28,
             CornerRadius = new CornerRadius(6),
-            Child = new TextBlock
+            Child = new EditorIconText
             {
                 Text = StringInfo.GetNextTextElement(name).ToUpperInvariant(),
                 Foreground = Brushes.White,
@@ -156,18 +154,14 @@ internal sealed partial class ProjectLauncherWindow : Window
         badge.Bind(Border.BackgroundProperty, this.GetResourceObservable("EditorProjectBadgeBrush"));
         bool exists = Directory.Exists(project);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+        text.Children.Add(new EditorIconText { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
         text.Children.Add(
-            new TextBlock { Classes = { "project-path" }, Text = exists ? Abbreviate(project) : $"{Abbreviate(project)} (missing)" }
+            new EditorIconText { Classes = { "project-path" }, Text = exists ? Abbreviate(project) : $"{Abbreviate(project)} (missing)" }
         );
         var remove = new Button
         {
             Classes = { "toolbar", "icon", "remove" },
-            Content = new ShapePath
-            {
-                Classes = { "window-control-icon" },
-                Data = Geometry.Parse("M 4 4 L 12 12 M 12 4 L 4 12")
-            },
+            Content = EditorIcon.Create(EditorIcon.CLOSE),
             Focusable = false
         };
         ToolTip.SetTip(remove, "Remove from Recent Projects");

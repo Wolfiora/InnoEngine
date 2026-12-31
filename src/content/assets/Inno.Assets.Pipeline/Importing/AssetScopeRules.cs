@@ -38,6 +38,29 @@ public readonly struct AssetScopeRules
     }
 
     /// <summary>
+    /// Determines the visibility of an asset as an owner or target of serialized references.
+    /// Sample copies keep their import format but are excluded from the Player catalog.
+    /// </summary>
+    /// <param name="path">
+    /// The source-local or mounted asset path.
+    /// </param>
+    /// <param name="declared">
+    /// The importer's deployment scope, when available.
+    /// </param>
+    /// <returns>
+    /// The most restrictive scope required by the importer, filename and sample directory.
+    /// </returns>
+    public AssetDeploymentScope ReadReferenceScope(
+        AssetPath path,
+        AssetDeploymentScope declared = AssetDeploymentScope.Runtime
+    ) {
+        AssetDeploymentScope scope = GetEffectiveScope(path, declared);
+        return scope == AssetDeploymentScope.Runtime && AssetSample.ContainsTildeDirectory(path, isDirectory: false)
+               ? AssetDeploymentScope.AuthoringOnly
+               : scope;
+    }
+
+    /// <summary>
     /// Determines whether an owner may hold a serialized reference to a target asset.
     /// </summary>
     /// <param name="owner">

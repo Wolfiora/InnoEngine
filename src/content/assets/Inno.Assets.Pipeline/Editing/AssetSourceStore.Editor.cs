@@ -89,7 +89,7 @@ public sealed partial class AssetSourceStore
         ) {
             throw new InvalidOperationException("The asset editor is no longer available.");
         }
-        AssetDeploymentScope scope = new AssetScopeRules().ReadPathScope(info.assetPath);
+        AssetDeploymentScope scope = new AssetScopeRules().ReadReferenceScope(info.assetPath);
         var request = new AssetEditorRequest(id, target.typeID, revision, data, readOnly, GetEditorChoices(scope), [], input);
         AssetEditorPage response = await DispatchAsync(
             source,

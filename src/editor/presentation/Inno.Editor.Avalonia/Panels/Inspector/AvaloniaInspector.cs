@@ -377,14 +377,14 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         var rows = new StackPanel { Classes = { "inspector-fields" } };
         AddPropertyRows(rows, [target], isTransform: false);
-        AddAuthoringCommands(rows, target);
-        if (rows.Children.Count != 0)
-        {
-            m_inspectorProperties.Children.Add(rows);
-        }
+        m_inspectorProperties.Children.Add(rows);
+        // Commands must survive replacement of the projected property rows.
+        AddAuthoringCommands(m_inspectorProperties, target);
         if (target.kind == SceneObjectKind.Object)
         {
-            AddInspectorSections(members, focusedTarget);
+            bool compactBody = m_inspectorProperties.Children.Count == 1
+                               && (rows.Children.Count == 0 || m_playSections is [{ fields.Count: 0 }]);
+            AddInspectorSections(members, focusedTarget, compactBody);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
@@ -535,8 +535,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     private void AddInspectorSections(
         ReadOnlySpan<SceneObjectSnapshot> sections,
-        EditorObjectReference? focusedTarget
+        EditorObjectReference? focusedTarget,
+        bool compactBody = false
     ) {
+        // Reserve room for the Play status, component band and first row in logical pixels.
+        const int FIRST_ROW_HEIGHT = 96;
         foreach (SceneObjectSnapshot item in sections)
         {
             var rows = new StackPanel { Classes = { "inspector-fields" } };
@@ -545,8 +548,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
                 continue;
             }
-            // Only focus restoration needs fields before the new selection has been arranged.
-            if (item.reference == focusedTarget)
+            bool firstTransform = compactBody && item.reference == sections[0].reference
+                                  && item.typeName == typeof(SceneTransform).FullName
+                                  && Offset.Y == 0 && Viewport.Height >= FIRST_ROW_HEIGHT && IsInspectorVisible();
+            if (item.reference == focusedTarget || firstTransform)
             {
                 PopulateSection(rows, item);
             }
@@ -976,7 +981,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         TextBlock icon,
         string name,
         string? details = null
-    ) => CreateInspectorTitleHeader(icon, InspectorLabel(name), details);
+    ) => CreateInspectorTitleHeader(icon, new EditorIconText { Text = name }, details);
 
     private Control CreateInspectorTitleHeader(
         TextBlock icon,
@@ -984,6 +989,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         string? details = null
     ) {
         title.FontWeight = FontWeight.SemiBold;
+        title.VerticalAlignment = VerticalAlignment.Center;
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         return CreateInspectorHeaderSurface(icon, title, details: details);
     }

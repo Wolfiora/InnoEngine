@@ -12,7 +12,7 @@
                   TemplatedControl.IsTemplateFocusTarget="True">
             <Grid ColumnDefinitions="12,*" ColumnSpacing="4">
               <Path Classes="editor-chevron" Data="{DynamicResource EditorDisclosureCollapsedGeometry}"
-                    Stroke="{DynamicResource EditorMutedTextBrush}" />
+                    Fill="{DynamicResource EditorMutedTextBrush}" />
               <TextBlock Grid.Column="1" Text="{TemplateBinding Content}" FontSize="14" FontWeight="SemiBold"
                          Foreground="{TemplateBinding Foreground}" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" UseLayoutRounding="False" />

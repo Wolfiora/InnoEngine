@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,7 +29,7 @@ public sealed class ScriptExecutionFrameTests
         var receiver = new ScriptExecutionSceneJournal();
         var frame = new ScriptExecutionRenderedFrame(identity, 1, 1, 1, new byte[] { 1, 2, 3, 255 });
         await ScriptExecutionSceneSet.AcknowledgeAsync(worker, CancellationToken.None);
-        await worker.WriteAsync(new byte[] { 5 });
+        await m_frames.ReplyDocumentAsync(worker, new byte[] { 5 }, CancellationToken.None);
         await m_frames.ReplyWithOutputAsync(worker, frame, null, false, CancellationToken.None);
         response.Position = 0;
 
@@ -63,6 +64,51 @@ public sealed class ScriptExecutionFrameTests
         _ = await m_frames.ReceiveAsync(worker, CancellationToken.None);
         ScriptExecutionSceneSet? repeated = await ScriptExecutionSceneSet.ReceiveAsync(worker, receiver, CancellationToken.None);
         Assert.True(captured.scenes[0].Equals(Assert.Single(repeated!.scenes)));
+    }
+
+    [Fact]
+    public async Task DocumentInputsStreamOnlyRequestedPropertiesBeforeCompletingTheView()
+    {
+        string name = Guid.NewGuid().ToString("N");
+        const PipeOptions OPTIONS = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+        using var server = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, OPTIONS);
+        using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, OPTIONS);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        CancellationToken token = timeout.Token;
+        await Task.WhenAll(server.WaitForConnectionAsync(token), client.ConnectAsync(token));
+        var editor = new ScriptExecutionChannel(server, server);
+        var worker = new ScriptExecutionChannel(client, client);
+        var identity = new ScriptExecutionIdentity(Guid.NewGuid(), Guid.NewGuid(), 1);
+        Guid key = Guid.NewGuid();
+        var properties = new byte[4 * 1024 * 1024 + 1];
+        properties[^1] = 23;
+        var document = new ScriptExecutionDocument(1, 1, new byte[] { 9 }, new ScriptExecutionSceneSet(null, []))
+        {
+            readInput = (
+                id,
+                path
+            ) =>
+            {
+                if (id == key) return properties;
+                return path == "example::节点" ? key.ToByteArray() : default;
+            }
+        };
+        ValueTask<(ReadOnlyMemory<byte> metadata, ScriptExecutionRenderedFrame? image)> result = m_frames.RenderDocumentAsync(
+            editor,
+            identity,
+            document,
+            new ScriptExecutionSceneJournal(),
+            token
+        );
+        _ = await m_frames.ReceiveAsync(worker, token);
+        _ = await ScriptExecutionSceneSet.ReceiveAsync(worker, new ScriptExecutionSceneJournal(), token);
+        await ScriptExecutionSceneSet.AcknowledgeAsync(worker, token);
+        Assert.True((await m_frames.ReadDocumentInputAsync(worker, Guid.Empty, "absent", token)).IsEmpty);
+        Assert.Equal(key.ToByteArray(), (await m_frames.ReadDocumentInputAsync(worker, Guid.Empty, "example::节点", token)).ToArray());
+        Assert.True((await m_frames.ReadDocumentInputAsync(worker, key, string.Empty, token)).Span.SequenceEqual(properties));
+        await m_frames.ReplyDocumentAsync(worker, new byte[] { 7 }, token);
+        await m_frames.ReplyWithOutputAsync(worker, null, null, false, token);
+        Assert.Equal(new byte[] { 7 }, (await result).metadata.ToArray());
     }
 
     [Fact]

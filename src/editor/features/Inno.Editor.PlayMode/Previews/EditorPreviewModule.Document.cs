@@ -34,7 +34,8 @@ internal sealed partial class EditorPreviewModule
             ScriptExecutionSession execution,
             (int width, int height) size,
             byte[] description,
-            ScriptExecutionSceneSet? snapshot
+            ScriptExecutionSceneSet? snapshot,
+            Func<Guid, string, ReadOnlyMemory<byte>> readInput
         ) {
             identity = null;
             view = null;
@@ -48,6 +49,9 @@ internal sealed partial class EditorPreviewModule
             }
             pending = execution.RenderDocumentAsync(
                 new ScriptExecutionDocument(size.width, size.height, payload, snapshot ?? new ScriptExecutionSceneSet(null, []))
+                {
+                    readInput = readInput
+                }
             ).AsTask();
             identity = execution.active;
             m_size = size;
