@@ -38,7 +38,7 @@ public sealed record AuthoringElement(
     public ScriptExecutionProperty[] projected { get; init; } = [];
 
     /// <summary>
-    /// Gets asset identities and stable types referenced by the proposed properties for owner validation.
+    /// Gets the complete opaque asset dependencies of a prepared replacement, or null for reads.
     /// </summary>
     public IReadOnlyDictionary<Guid, Guid>? assetTypes { get; init; }
 }

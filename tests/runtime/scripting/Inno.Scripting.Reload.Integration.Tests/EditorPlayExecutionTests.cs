@@ -262,6 +262,11 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(["min", "max"], range.members.Select(item => item.name));
             EditorActionResult equippedResult = Finish(actions.Execute(PropertyEdit(editLoadout, equipped)));
             Assert.True(equippedResult.succeeded, equippedResult.message);
+            ScenePropertySnapshot populated = ReadEditField("loadout");
+            Assert.Equal(equipped, populated.json);
+            Assert.True(Finish(actions.Execute(PropertyEdit(populated, EMPTY_LOADOUT))).succeeded);
+            Assert.Equal(EMPTY_LOADOUT, ReadEditField("loadout").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
             Assert.Equal(equipped, ReadEditField("loadout").json);
             Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
             Assert.Equal(EMPTY_LOADOUT, ReadEditField("loadout").json);

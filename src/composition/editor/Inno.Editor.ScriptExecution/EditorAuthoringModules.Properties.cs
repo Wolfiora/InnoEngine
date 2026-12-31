@@ -39,6 +39,22 @@ public sealed partial class EditorAuthoringModules
             writing ? SerializationPropertyRestoreMode.Strict : SerializationPropertyRestoreMode.CollectFailures,
             context
         );
+        if (writing)
+        {
+            if (restored.ignoredCount != 0)
+            {
+                throw new InvalidOperationException("The declaration has retired fields whose dependencies cannot be verified.");
+            }
+            // The scene owner accounts for direct asset properties, including edits in this same batch.
+            // Recompute dependencies of the untouched opaque siblings from their exact saved bytes.
+            Dictionary<string, Type> siblings = serialization.GetMetadata(type).members
+                .Where(member => !element.requests!.ContainsKey(member.name) && !typeof(AssetObject).IsAssignableFrom(member.type))
+                .ToDictionary(member => member.name, member => member.type, StringComparer.Ordinal);
+            foreach ((string key, object? value) in serialization.ReadDetachedProperties(element.properties, siblings, context))
+            {
+                _ = serialization.EncodeDetachedProperty(key, siblings[key], value, context);
+            }
+        }
         var visibility = new Dictionary<string, AuthoringField>(StringComparer.Ordinal);
         if (!writing && restored.success)
         {
@@ -106,7 +122,9 @@ public sealed partial class EditorAuthoringModules
                     )
                 );
             }
-            catch (Exception error) when (replacement is null && error is not OutOfMemoryException && RetirementPendingException.Find(error) is null)
+            catch (Exception error) when (replacement is null
+                                          && error is not OutOfMemoryException
+                                          && RetirementPendingException.Find(error) is null)
             {
                 rows.Add(
                     new ScriptExecutionProperty(
@@ -131,7 +149,7 @@ public sealed partial class EditorAuthoringModules
             projected = [.. rows],
             visibility = visibility,
             properties = writing ? serialization.EncodePropertySnapshots(snapshots) : element.properties,
-            assetTypes = dependencies.dependencies.ToDictionary(item => item.persistentID, item => item.type.stableID)
+            assetTypes = writing ? dependencies.dependencies.ToDictionary(item => item.persistentID, item => item.type.stableID) : null
         };
     }
 
