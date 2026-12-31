@@ -21,6 +21,16 @@ namespace Inno.Assets.Pipeline;
 public sealed partial class AssetPipeline
 {
     /// <summary>
+    /// Freezes imported authoring-only properties for one isolated document exchange.
+    /// </summary>
+    /// <returns>
+    /// A detached lookup by persistent ID or, with an empty ID, by canonical source path.
+    /// Treat returned bytes as immutable. The matching deployment owns runtime dependencies.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public Func<Guid, string, AuthoringDependency?> CaptureAuthoringInputs() => GetLoader().CaptureAuthoringInputs();
+
+    /// <summary>
     /// Creates a read-only view that applies asset visibility to a script execution scope.
     /// </summary>
     /// <param name="scope">

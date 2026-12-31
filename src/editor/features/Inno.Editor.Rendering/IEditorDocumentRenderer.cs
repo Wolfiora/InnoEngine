@@ -15,6 +15,12 @@ public interface IEditorDocumentRenderer
     bool hasViewports { get; }
 
     /// <summary>
+    /// Gets the current inputs for detached creation receipts, or null while publication is unavailable.
+    /// Compare on the Editor owner thread before consuming a receipt after its view has closed.
+    /// </summary>
+    long? authoringVersion { get; }
+
+    /// <summary>
     /// Polls or requests a view of the current authored content without waiting for a worker.
     /// </summary>
     /// <param name="context">
@@ -37,13 +43,17 @@ public interface IEditorDocumentRenderer
     /// <param name="description">
     /// Immutable asset descriptor for the published provider.
     /// </param>
+    /// <param name="includeAuthoringInputs">
+    /// Allow the current provider to request detached authoring properties during this exchange.
+    /// </param>
     /// <returns>
     /// The last matching receipt, optional pixels and any provider error.
     /// </returns>
     (ReadOnlyMemory<byte> result, EditorViewportComposition? image, string? error) RenderAsset(
         string id,
         (int width, int height) size,
-        ReadOnlyMemory<byte> description
+        ReadOnlyMemory<byte> description,
+        bool includeAuthoringInputs = false
     );
 
     /// <summary>

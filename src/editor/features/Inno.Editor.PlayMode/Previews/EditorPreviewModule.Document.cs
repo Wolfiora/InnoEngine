@@ -14,6 +14,7 @@ internal sealed partial class EditorPreviewModule
         internal readonly bool isViewport = viewport;
         private (int width, int height) m_size;
         private byte[] m_description = [];
+        private bool m_includesAuthoringInputs;
         private Guid? m_imageScene;
         internal ScriptExecutionIdentity? identity;
         internal ScriptExecutionSceneSet? scenes;
@@ -26,15 +27,18 @@ internal sealed partial class EditorPreviewModule
             ScriptExecutionSession execution,
             (int width, int height) size,
             ReadOnlySpan<byte> description,
-            ScriptExecutionSceneSet? snapshot
+            ScriptExecutionSceneSet? snapshot,
+            bool includeAuthoringInputs = false
         ) => identity == execution.active && size == m_size && ReferenceEquals(snapshot, scenes)
+             && m_includesAuthoringInputs == includeAuthoringInputs
              && description.SequenceEqual(m_description);
 
         internal void Submit(
             ScriptExecutionSession execution,
             (int width, int height) size,
             byte[] description,
-            ScriptExecutionSceneSet? snapshot
+            ScriptExecutionSceneSet? snapshot,
+            Func<Guid, string, ReadOnlyMemory<byte>>? readInput = null
         ) {
             identity = null;
             view = null;
@@ -48,7 +52,11 @@ internal sealed partial class EditorPreviewModule
             }
             pending = execution.RenderDocumentAsync(
                 new ScriptExecutionDocument(size.width, size.height, payload, snapshot ?? new ScriptExecutionSceneSet(null, []))
+                {
+                    readInput = readInput
+                }
             ).AsTask();
+            m_includesAuthoringInputs = readInput is not null;
             identity = execution.active;
             m_size = size;
             m_description = description;

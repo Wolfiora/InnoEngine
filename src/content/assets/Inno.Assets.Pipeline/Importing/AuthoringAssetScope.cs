@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Inno.Assets;
 using Inno.Core.Identity;
 using Inno.Core.Serialization;
@@ -20,6 +22,8 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
     private readonly Dictionary<Guid, AssetObject> m_assets = [];
     private readonly Dictionary<Guid, AuthoringDependency> m_dependencies;
     private readonly ISet<Guid>? m_unavailable;
+    private readonly DocumentLookup? m_document;
+    private readonly IDisposable? m_binding;
     private bool m_disposed;
 
     /// <summary>
@@ -50,6 +54,35 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
     }
 
     /// <summary>
+    /// Binds synchronous asset reads to one isolated document and its matching runtime deployment.
+    /// Dispose on the calling thread before returning the document response.
+    /// </summary>
+    /// <param name="types">
+    /// Current worker type catalog.
+    /// </param>
+    /// <param name="serialization">
+    /// Serializers for the same generation.
+    /// </param>
+    /// <param name="deployment">
+    /// Borrowed runtime database that owns deployed objects and leases.
+    /// </param>
+    /// <param name="read">
+    /// Reads detached authoring properties by ID or by path when the ID is empty.
+    /// </param>
+    public AuthoringAssetScope(
+        TypeCatalog types,
+        SerializationRegistry serialization,
+        AssetDatabase deployment,
+        Func<Guid, string, AuthoringDependency?> read
+    ) : this(types, serialization, [])
+    {
+        ArgumentNullException.ThrowIfNull(deployment);
+        ArgumentNullException.ThrowIfNull(read);
+        m_document = new DocumentLookup(this, deployment, read);
+        m_binding = new AssetExecutionContext().EnterScope(m_document);
+    }
+
+    /// <summary>
     /// Gets native asset encoding and decoding services for the current operation.
     /// </summary>
     public AssetSerializationServices services { get; }
@@ -70,9 +103,24 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
         where TAsset : AssetObject
     {
         ObjectDisposedException.ThrowIf(m_disposed, this);
+        m_document?.EnsureActive();
         if (!m_dependencies.TryGetValue(id, out AuthoringDependency? dependency))
         {
-            return null;
+            if (m_document is null || id == Guid.Empty)
+            {
+                return null;
+            }
+            // The verified deployment and the authoring snapshot are disjoint in this generation.
+            if (m_document.deployment.TryLoad(id, out TAsset? runtime))
+            {
+                return runtime;
+            }
+            dependency = m_document.Read(id, string.Empty);
+            if (dependency is null)
+            {
+                return null;
+            }
+            m_dependencies.Add(id, dependency);
         }
         if (m_assets.TryGetValue(id, out AssetObject? existing))
         {
@@ -114,6 +162,7 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
         {
             return;
         }
+        m_binding?.Dispose();
         m_disposed = true;
         foreach (AssetObject asset in m_assets.Values)
         {
@@ -151,5 +200,106 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
             throw new InvalidDataException($"Invalid authoring reference '{lastKnownPath}' at '{propertyPath}'.");
         }
         return asset;
+    }
+
+    private sealed class DocumentLookup(
+        AuthoringAssetScope owner,
+        AssetDatabase runtime,
+        Func<Guid, string, AuthoringDependency?> read
+    ) : IAssetLookup, IAssetResidency
+    {
+        private readonly int m_thread = Environment.CurrentManagedThreadId;
+        private readonly Dictionary<string, Guid> m_paths = new(StringComparer.OrdinalIgnoreCase);
+
+        internal AssetDatabase deployment => runtime;
+
+        internal void EnsureActive()
+        {
+            ObjectDisposedException.ThrowIf(owner.m_disposed, owner);
+            if (Environment.CurrentManagedThreadId != m_thread)
+            {
+                throw new InvalidOperationException("Document inputs must be read on the owning worker thread.");
+            }
+        }
+
+        internal AuthoringDependency? Read(
+            Guid id,
+            string path
+        ) {
+            AuthoringDependency? value = read(id, path);
+            if (value is not null && (value.persistentID == Guid.Empty || value.typeID == Guid.Empty
+                || (id != Guid.Empty ? value.persistentID != id : !StringComparer.OrdinalIgnoreCase.Equals(path, value.path)))
+            ) {
+                throw new InvalidDataException("The authoring input does not match the document request.");
+            }
+            return value;
+        }
+
+        TAsset IAssetLookup.Load<TAsset>(AssetPath path)
+            => ((IAssetLookup)this).TryLoad(path, out TAsset? value)
+               ? value!
+               : throw new InvalidOperationException($"Document asset '{path}' is unavailable as '{typeof(TAsset)}'.");
+
+        TAsset IAssetLookup.Load<TAsset>(Guid persistentID)
+            => owner.Find<TAsset>(persistentID)
+               ?? throw new InvalidOperationException($"Document asset '{persistentID}' is unavailable as '{typeof(TAsset)}'.");
+
+        bool IAssetLookup.TryLoad<TAsset>(
+            AssetPath path,
+            out TAsset? asset
+        ) where TAsset : class
+        {
+            EnsureActive();
+            if (runtime.TryLoad(path, out asset))
+            {
+                return true;
+            }
+            string key = path.ToString();
+            if (!m_paths.TryGetValue(key, out Guid id))
+            {
+                AuthoringDependency? input = Read(Guid.Empty, key);
+                if (input is null)
+                {
+                    return false;
+                }
+                id = input.persistentID;
+                m_paths.Add(key, id);
+                owner.m_dependencies.TryAdd(id, input);
+            }
+            return ((IAssetLookup)this).TryLoad(id, out asset);
+        }
+
+        bool IAssetLookup.TryLoad<TAsset>(
+            Guid persistentID,
+            out TAsset? asset
+        ) where TAsset : class
+        {
+            asset = owner.Find<TAsset>(persistentID);
+            return asset is not null;
+        }
+
+        ValueTask<AssetLease<TAsset>> IAssetResidency.AcquireAsync<TAsset>(
+            AssetPath path,
+            CancellationToken cancellationToken
+        ) {
+            EnsureActive();
+            return runtime.AcquireAsync<TAsset>(path, cancellationToken);
+        }
+
+        ValueTask<AssetLease<TAsset>> IAssetResidency.AcquireAsync<TAsset>(
+            Guid persistentID,
+            CancellationToken cancellationToken
+        ) {
+            EnsureActive();
+            return runtime.AcquireAsync<TAsset>(persistentID, cancellationToken);
+        }
+
+        ArtifactLease IAssetResidency.AcquireArtifact(
+            Guid persistentID,
+            string outputName
+        ) {
+            EnsureActive();
+            return runtime.AcquireArtifact(persistentID, outputName);
+        }
     }
 }

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Core.Diagnostics;
 using Inno.Core.Serialization;
 using Inno.Editor.Rendering;
@@ -9,6 +11,7 @@ using Inno.Extensibility.Types;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Runtime;
 using Inno.Rendering.Shaders;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Shaders;
 
@@ -29,8 +32,11 @@ public sealed class EditorShaderDocuments
     /// <param name="serialization">
     /// Current generation converters.
     /// </param>
-    /// <param name="references">
-    /// The worker world's asset reference context.
+    /// <param name="deployment">
+    /// The worker world's deployed runtime assets.
+    /// </param>
+    /// <param name="readInput">
+    /// Requests a frozen input from this document's authoring revision.
     /// </param>
     /// <param name="diagnostics">
     /// Reporter for this isolated preview.
@@ -45,13 +51,17 @@ public sealed class EditorShaderDocuments
         EditorDocumentView document,
         TypeCatalog types,
         SerializationRegistry serialization,
-        SerializationContext references,
+        AssetDatabase deployment,
+        Func<Guid, string, ReadOnlyMemory<byte>> readInput,
         IDiagnosticReporter diagnostics,
         (int width, int height) size
     ) {
         ArgumentNullException.ThrowIfNull(document);
+        var contexts = new AssetSerializationContext();
         if (document.asset.Span.SequenceEqual(templateRequest.Span))
         {
+            using var inputs = new AuthoringAssetScope(types, serialization, deployment, ReadDependency);
+            SerializationContext authoring = contexts.Create(inputs);
             using var templates = new ShaderGraphTemplateRegistry(types);
             List<Template> results = [];
             var codec = new GraphDocumentCodec();
@@ -59,7 +69,7 @@ public sealed class EditorShaderDocuments
             {
                 try
                 {
-                    byte[] source = codec.Encode(templates.Create(info.id, serialization, references), serialization);
+                    byte[] source = codec.Encode(templates.Create(info.id, serialization, authoring), serialization);
                     results.Add(new Template(info, source, null));
                 }
                 catch (Exception failure)
@@ -69,7 +79,14 @@ public sealed class EditorShaderDocuments
             }
             document.asset = JsonSerializer.SerializeToUtf8Bytes(results);
             return null;
+
+            AuthoringDependency? ReadDependency(Guid id, string path)
+            {
+                ReadOnlyMemory<byte> bytes = readInput(id, path);
+                return bytes.IsEmpty ? null : JsonSerializer.Deserialize<AuthoringDependency>(bytes.Span);
+            }
         }
+        SerializationContext references = contexts.Create(deployment);
         Candidate candidate = JsonSerializer.Deserialize<Candidate>(document.asset.Span)
                               ?? throw new InvalidDataException("Missing Shader preview candidate.");
         document.asset = default;

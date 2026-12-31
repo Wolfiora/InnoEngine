@@ -46,6 +46,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
     private ShaderTargetRegistry? m_targets;
     private IEditorInteractionHost? m_interactions;
     private ReadOnlyMemory<byte> m_templateReceipt;
+    private long? m_templateVersion;
     private EditorShaderDocuments.Template[] m_isolated = [];
     private bool m_templatesRequested;
 
@@ -78,7 +79,10 @@ public sealed class ShaderGraphDefinitions : EditorModule
         get
         {
             m_templatesRequested = true;
-            return templates.templates.Concat(m_isolated.Select(static item => item.info))
+            IEnumerable<ShaderGraphTemplateInfo> isolated = HasCurrentTemplates()
+                                                            ? m_isolated.Select(static item => item.info)
+                                                            : [];
+            return templates.templates.Concat(isolated)
                 .OrderBy(static item => item.displayName, StringComparer.Ordinal)
                 .ThenBy(static item => item.id, StringComparer.Ordinal)
                 .ToArray();
@@ -214,7 +218,8 @@ public sealed class ShaderGraphDefinitions : EditorModule
         (ReadOnlyMemory<byte> result, _, string? error) = documents.RenderAsset(
             TEMPLATE_VIEW,
             (1, 1),
-            EditorShaderDocuments.templateRequest
+            EditorShaderDocuments.templateRequest,
+            includeAuthoringInputs: true
         );
         if (!result.IsEmpty || error is not null)
         {
@@ -225,6 +230,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
             return;
         }
         m_templateReceipt = result;
+        m_templateVersion = result.IsEmpty ? null : documents.authoringVersion;
         if (result.IsEmpty)
         {
             m_isolated = [];
@@ -242,6 +248,7 @@ public sealed class ShaderGraphDefinitions : EditorModule
         m_templatesRequested = false;
         m_isolated = [];
         m_templateReceipt = default;
+        m_templateVersion = null;
         m_interactions = null;
         m_lifetime?.Dispose();
         m_lifetime = null;
@@ -251,11 +258,20 @@ public sealed class ShaderGraphDefinitions : EditorModule
         m_targets = null;
     }
 
+    private bool HasCurrentTemplates()
+        => m_templateVersion is { } version
+           && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true
+           && documents?.authoringVersion == version;
+
     internal byte[] CreateTemplate(string id)
     {
-        EditorShaderDocuments.Template? provider = m_isolated.SingleOrDefault(item => item.info.id == id);
-        if (provider is not null)
+        if (m_isolated.SingleOrDefault(item => item.info.id == id) is { } provider)
         {
+            // The menu may have been open across a generation change. Consume only its current receipt.
+            if (!HasCurrentTemplates())
+            {
+                throw new InvalidOperationException("The Shader template changed during creation.");
+            }
             if (provider.error is not null)
             {
                 throw new InvalidOperationException(provider.error);

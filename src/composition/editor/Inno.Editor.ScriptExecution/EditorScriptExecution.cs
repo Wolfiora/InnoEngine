@@ -366,7 +366,9 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                             document,
                             host.types,
                             host.serialization,
-                            new AssetSerializationContext().Create(editing.assets),
+                            editing.assets,
+                            (id, path) => m_frames.ReadDocumentInputAsync(channel, id, path, cancellationToken)
+                                .AsTask().GetAwaiter().GetResult(),
                             reporter,
                             size
                         );
@@ -397,7 +399,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     editing = null;
                     error = failure.Message[..Math.Min(4096, failure.Message.Length)];
                 }
-                channel.WriteAsync(document.Encode(error), cancellationToken).AsTask().GetAwaiter().GetResult();
+                m_frames.ReplyDocumentAsync(channel, document.Encode(error), cancellationToken).AsTask().GetAwaiter().GetResult();
                 m_frames.ReplyWithOutputAsync(channel, image, null, changed: false, cancellationToken).AsTask().GetAwaiter().GetResult();
             }
 
