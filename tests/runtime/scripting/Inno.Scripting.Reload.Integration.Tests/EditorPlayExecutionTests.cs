@@ -253,6 +253,9 @@ public sealed class EditorPlayExecutionTests
             string equipped = $$$"""{"ranges":[{{{INITIAL_RANGE}}},{{{CHANGED_RANGE}}}],"text":{{{token}}}}""";
             ScenePropertySnapshot editLoadout = ReadEditField("loadout");
             Assert.Equal(EMPTY_LOADOUT, editLoadout.json);
+            EditorActionValueContract ranges = Assert.Single(editLoadout.contracts, item => item.kind == EditorActionValueKind.Sequence);
+            EditorActionValueContract range = Assert.Single(editLoadout.contracts, item => item.contract == ranges.elementContract);
+            Assert.Equal(["min", "max"], range.members.Select(item => item.name));
             EditorActionResult equippedResult = Finish(actions.Execute(PropertyEdit(editLoadout, equipped)));
             Assert.True(equippedResult.succeeded, equippedResult.message);
             Assert.Equal(equipped, ReadEditField("loadout").json);

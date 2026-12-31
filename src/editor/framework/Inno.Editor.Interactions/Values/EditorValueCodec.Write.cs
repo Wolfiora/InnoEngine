@@ -252,7 +252,7 @@ public sealed partial class EditorValueCodec
         }
         try
         {
-            if (type.IsValueType && serialization.CaptureConvertedFields(value) is { } fields)
+            if (type.IsValueType && serialization.CaptureConvertedFields(type, value) is { } fields)
             {
                 active.Observe(type, fields);
                 writer.WriteStartObject();

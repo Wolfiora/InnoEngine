@@ -26,8 +26,11 @@ public sealed partial class SerializationRegistry
     /// <summary>
     /// Captures the named typed writes of an exact value-type converter without encoding child values.
     /// </summary>
+    /// <param name="type">
+    /// Current declared non-nullable type.
+    /// </param>
     /// <param name="value">
-    /// Current non-null value. The caller owns its generation and any referenced objects.
+    /// Current value, or null to describe the default value of an unpopulated declaration. The caller owns its generation and any referenced objects.
     /// </param>
     /// <returns>
     /// Borrowed fields in converter order, or null for the ordinary metadata path.
@@ -38,11 +41,12 @@ public sealed partial class SerializationRegistry
     /// Context-dependent data and anonymous storage nodes do not define a field contract.
     /// </remarks>
     [ScriptingApiIgnore]
-    public IReadOnlyList<SerializationField>? CaptureConvertedFields(object value)
-    {
+    public IReadOnlyList<SerializationField>? CaptureConvertedFields(
+        Type type,
+        object? value = null
+    ) {
         EnsureInitialized();
-        ArgumentNullException.ThrowIfNull(value);
-        Type type = value.GetType();
+        ArgumentNullException.ThrowIfNull(type);
         using ConverterRegistryLease lease = m_converters.Capture();
         if (!type.IsValueType || lease.Resolve(type) is not { } converter || converter.targetType != type)
         {
@@ -51,6 +55,7 @@ public sealed partial class SerializationRegistry
         var operation = new SerializationOperation(SerializationContext.empty, lease) { isFieldProjection = true };
         try
         {
+            value ??= converter.defaultValue ?? throw new InvalidOperationException("The converter requires a value type.");
             ObjectSerializationNode node = (ObjectSerializationNode)converter.Write(operation, "$", type, value, null);
             var fields = new SerializationField[node.values.Count];
             int index = 0;
