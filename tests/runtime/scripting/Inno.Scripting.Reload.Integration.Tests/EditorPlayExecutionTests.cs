@@ -237,15 +237,19 @@ public sealed class EditorPlayExecutionTests
             const string INITIAL_RANGE = """{"min":10,"max":20}""";
             const string CHANGED_RANGE = """{"min":15,"max":20}""";
             Assert.True(actions.TryGetModule(out SceneQueries? editQueries));
+            Assert.True(Finish(actions.Execute(PropertyEdit(ReadEditField("maximumDamage"), "30"))).succeeded);
             ScenePropertySnapshot editDamage = ReadEditField("damage");
             Assert.Equal(INITIAL_RANGE, editDamage.json);
             Assert.True(editDamage.canWrite);
             Assert.False(Finish(actions.Execute(PropertyEdit(editDamage, """{"min":30,"max":20}"""))).succeeded);
-            EditorActionResult replaced = Finish(actions.Execute(PropertyEdit(editDamage, CHANGED_RANGE)));
+            const string EXTENDED_RANGE = """{"min":15,"max":25}""";
+            EditorActionResult replaced = Finish(actions.Execute(PropertyEdit(editDamage, EXTENDED_RANGE)));
             Assert.True(replaced.succeeded, replaced.message);
-            Assert.Equal(CHANGED_RANGE, ReadEditField("damage").json);
+            Assert.Equal(EXTENDED_RANGE, ReadEditField("damage").json);
             Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
             Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal("20", ReadEditField("maximumDamage").json);
             TextAsset text = product.project.assets.Load<TextAsset>(textPath);
             Guid textType = product.engine.types.GetTypeRef(typeof(TextAsset)).stableID;
             string token = $"\"asset/{text.identity.persistentID:D}/{textType:D}\"";
@@ -2385,8 +2389,19 @@ public sealed class EditorPlayExecutionTests
                     [SerializableProperty]
                     public GameLayerMask mask { get; set; } = GameLayerMask.everything;
 
+                    [SerializableProperty]
+                    public int maximumDamage { get; set; } = 20;
+
+                    private DamageRange m_damage = new DamageRange(10, 20);
+
                     [SerializableProperty, PlayEditable]
-                    public DamageRange damage { get; set; } = new DamageRange(10, 20);
+                    public DamageRange damage
+                    {
+                        get => m_damage;
+                        set => m_damage = value.max <= maximumDamage
+                            ? value
+                            : throw new System.ArgumentOutOfRangeException(nameof(value));
+                    }
 
                     [SerializableProperty, PlayEditable]
                     public Loadout loadout { get; set; } = new Loadout([], null);

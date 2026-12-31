@@ -32,17 +32,42 @@ public sealed partial class EditorAuthoringModules
             .ToDictionary(member => member.name, StringComparer.Ordinal);
         List<SerializationPropertySnapshot> snapshots = serialization.DecodePropertySnapshots(element.properties).ToList();
         List<ScriptExecutionProperty> rows = [];
-        bool changed = false;
+        bool writing = element.requests!.Values.Any(static value => value is not null);
+        SerializationPropertyRestoreResult restored = serialization.RestoreProperties(
+            target,
+            snapshots,
+            writing ? SerializationPropertyRestoreMode.Strict : SerializationPropertyRestoreMode.CollectFailures,
+            context
+        );
+        var visibility = new Dictionary<string, AuthoringField>(StringComparer.Ordinal);
+        if (!writing && restored.success)
+        {
+            foreach (string key in members.Keys)
+            {
+                if (DescribeField(type, key).conditions.Length == 0) continue;
+                try
+                {
+                    visibility.Add(key, DescribeField(type, key, target));
+                }
+                catch (Exception error) when (RetirementPendingException.Find(error) is null && error is not OutOfMemoryException)
+                {
+                    visibility.Add(key, DescribeField(type, key) with { tooltip = error.Message });
+                }
+            }
+        }
         foreach ((string name, string? replacement) in element.requests!)
         {
-            SerializedProperty member = members[name];
             AuthoringField field = DescribeField(type, name);
             int index = snapshots.FindIndex(item => item.name == name);
             try
             {
-                if (index >= 0 && !serialization.RestoreProperties(target, [snapshots[index]], context: context).success)
+                if (!members.TryGetValue(name, out SerializedProperty? member))
                 {
-                    throw new InvalidOperationException($"Cannot restore '{name}' in this script generation.");
+                    throw new InvalidOperationException($"Property '{name}' does not allow runtime reads.");
+                }
+                if (restored.failures.FirstOrDefault(item => item.name == name) is { } failure)
+                {
+                    throw new InvalidOperationException(failure.message);
                 }
                 if (replacement is not null)
                 {
@@ -62,7 +87,6 @@ public sealed partial class EditorAuthoringModules
                     {
                         snapshots[index] = snapshot;
                     }
-                    changed = true;
                 }
                 string json = m_codec.CaptureJson(member.GetValue(), member.propertyType, serialization, references, out var contracts);
                 contracts ??= m_codec.Describe(member.propertyType, serialization);
@@ -82,7 +106,7 @@ public sealed partial class EditorAuthoringModules
                     )
                 );
             }
-            catch (Exception error) when (replacement is null && RetirementPendingException.Find(error) is null)
+            catch (Exception error) when (replacement is null && error is not OutOfMemoryException && RetirementPendingException.Find(error) is null)
             {
                 rows.Add(
                     new ScriptExecutionProperty(
@@ -105,7 +129,8 @@ public sealed partial class EditorAuthoringModules
         {
             requests = null,
             projected = [.. rows],
-            properties = changed ? serialization.EncodePropertySnapshots(snapshots) : element.properties,
+            visibility = visibility,
+            properties = writing ? serialization.EncodePropertySnapshots(snapshots) : element.properties,
             assetTypes = dependencies.dependencies.ToDictionary(item => item.persistentID, item => item.type.stableID)
         };
     }

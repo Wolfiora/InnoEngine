@@ -247,12 +247,6 @@ public sealed class ScriptAuthoringWorker
                 AuthoringElement result = element.requests is null
                                           ? PrepareElement(types.current, serialization, element, editorModules, scope)
                                           : editorModules.ProjectProperties(element, m_elements[element.typeID], scope);
-                if (element.requests is not null && m_conditionalFields.ContainsKey(element.typeID)
-                    && element.requests.Values.All(static value => value is null)
-                ) {
-                    AuthoringElement conditions = PrepareElement(types.current, serialization, element, editorModules, scope);
-                    result = result with { visibility = conditions.visibility };
-                }
                 return JsonSerializer.SerializeToUtf8Bytes(result);
             }
             if (request.editor is { } editor)
