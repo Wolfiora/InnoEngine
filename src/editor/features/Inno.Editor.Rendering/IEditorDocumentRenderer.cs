@@ -15,12 +15,6 @@ public interface IEditorDocumentRenderer
     bool hasViewports { get; }
 
     /// <summary>
-    /// Gets the current inputs for detached creation receipts, or null while publication is unavailable.
-    /// Compare on the Editor owner thread before consuming a receipt after its view has closed.
-    /// </summary>
-    long? authoringVersion { get; }
-
-    /// <summary>
     /// Polls or requests a view of the current authored content without waiting for a worker.
     /// </summary>
     /// <param name="context">

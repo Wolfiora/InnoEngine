@@ -141,8 +141,7 @@ public sealed class ScriptAuthoringWorker
             CancellationToken cancellationToken
         ) {
             cancellationToken.ThrowIfCancellationRequested();
-            AuthoringRequest request = JsonSerializer.Deserialize<AuthoringRequest>(payload)
-                                       ?? throw new InvalidDataException("Missing authoring request.");
+            AuthoringRequest request = new AuthoringImportCodec().DecodeRequest(payload);
             if (m_revision is null && request.deployment is { } deployment)
             {
                 string root = await VerifyAsync(directory, deployment, cancellationToken);
@@ -301,7 +300,7 @@ public sealed class ScriptAuthoringWorker
             }
             if (request.createTemplate is { } template)
             {
-                return m_templates[template].CreateSource(scope.services);
+                return m_templates[template].CreateSource(scope);
             }
             if (request.createData != Guid.Empty)
             {
@@ -390,7 +389,7 @@ public sealed class ScriptAuthoringWorker
                     byte[] bytes = m_importers[request.id].Import(source);
                     result = new AuthoringImportResult(Guid.Empty, [], new Dictionary<string, byte[]> { ["runtime"] = bytes });
                 }
-                return JsonSerializer.SerializeToUtf8Bytes(result);
+                return new AuthoringImportCodec().EncodeResult(result);
             }
             if (request.query is { } query && query.generation == m_revision && request.source is null)
             {

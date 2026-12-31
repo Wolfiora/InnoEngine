@@ -336,9 +336,9 @@ public sealed partial class EditorHostTests
             {
                 protected override void Update()
                 {
-                    if (!Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.txt").WithCallerSource(), out _)
-                        || Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.editor.txt").WithCallerSource(), out _)
-                        || Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.tests.txt").WithCallerSource(), out _))
+                    if (!Assets.TryLoad<TextAsset>(AssetPath.Source("Content.txt"), out _)
+                        || Assets.TryLoad<TextAsset>(AssetPath.Source("Content.editor.txt"), out _)
+                        || Assets.TryLoad<TextAsset>(AssetPath.Source("Content.tests.txt"), out _))
                     {
                         throw new InvalidOperationException("Game behavior must see only Runtime assets.");
                     }
@@ -386,9 +386,9 @@ public sealed partial class EditorHostTests
 
                 private static void CheckAssets(TestAssert assert)
                 {
-                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.txt").WithCallerSource(), out _));
-                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.editor.txt").WithCallerSource(), out _));
-                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Parse("Content.tests.txt").WithCallerSource(), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Source("Content.txt"), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Source("Content.editor.txt"), out _));
+                    assert.True(Assets.TryLoad<TextAsset>(AssetPath.Source("Content.tests.txt"), out _));
                 }
             }
             """);

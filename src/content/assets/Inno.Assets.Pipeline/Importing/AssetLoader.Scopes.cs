@@ -22,7 +22,7 @@ public sealed partial class AssetLoader
                     continue;
                 }
                 AssetPath path = AssetPath.Parse(record.relativePath);
-                AssetDeploymentScope scope = m_assetScopeRules.GetEffectiveScope(path, (AssetDeploymentScope)meta.deploymentScope);
+                AssetDeploymentScope scope = ReferenceScope(path, (AssetDeploymentScope)meta.deploymentScope);
                 if (!visible(scope) || FindScopeViolationLocked(record.persistentID, path, scope) is not null)
                 {
                     continue;
@@ -56,6 +56,17 @@ public sealed partial class AssetLoader
         AssetDeploymentScope scope
     ) => Execute(() => FindScopeViolationLocked(persistentID, path, scope));
 
+    private AssetDeploymentScope ReferenceScope(
+        AssetPath path,
+        AssetDeploymentScope declared
+    ) {
+        AssetDeploymentScope scope = m_assetScopeRules.GetEffectiveScope(path, declared);
+        // Sample copies retain their import format but are absent from the Player catalog.
+        return scope == AssetDeploymentScope.Runtime && m_assetSample.IsRuntimeExcluded(path, isDirectory: false)
+               ? AssetDeploymentScope.AuthoringOnly
+               : scope;
+    }
+
     private string? FindScopeViolationLocked(
         Guid persistentID,
         AssetPath path,
@@ -74,19 +85,20 @@ public sealed partial class AssetLoader
             {
                 record = FindRecordLocked(NormalizeAssetPath(candidatePath));
             }
-            if (record is null)
+            AssetPath path = record is null ? candidatePath : AssetPath.Parse(record.relativePath);
+            if (m_assetSample.Contains(path, isDirectory: false))
             {
-                return AssetScopeRules.CanReference(ownerScope, m_assetScopeRules.ReadPathScope(candidatePath))
-                       ? null
-                       : candidatePath.ToString();
+                return path.ToString();
             }
-            AssetDeploymentScope declared = (AssetDeploymentScope)record.meta.deploymentScope;
-            AssetDeploymentScope target = m_assetScopeRules.GetEffectiveScope(AssetPath.Parse(record.relativePath), declared);
+            AssetDeploymentScope declared = record is null
+                                            ? AssetDeploymentScope.Runtime
+                                            : (AssetDeploymentScope)record.meta.deploymentScope;
+            AssetDeploymentScope target = ReferenceScope(path, declared);
             if (!AssetScopeRules.CanReference(ownerScope, target))
             {
-                return record.relativePath;
+                return path.ToString();
             }
-            if (!visited.Add(record.persistentID))
+            if (record is null || !visited.Add(record.persistentID))
             {
                 return null;
             }

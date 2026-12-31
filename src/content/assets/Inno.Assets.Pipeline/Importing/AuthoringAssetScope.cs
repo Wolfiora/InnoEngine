@@ -95,6 +95,16 @@ public sealed class AuthoringAssetScope : IAssetReferenceResolver, IDisposable
     public AssetSerializationServices services { get; }
 
     /// <summary>
+    /// Gets the worker's converters for structured source formats during this operation.
+    /// </summary>
+    public SerializationRegistry serialization => services.serialization;
+
+    /// <summary>
+    /// Gets the reference context bound to this operation's detached assets.
+    /// </summary>
+    public SerializationContext context => services.context;
+
+    /// <summary>
     /// Looks up a dependency by its persistent identity.
     /// </summary>
     /// <typeparam name="TAsset">

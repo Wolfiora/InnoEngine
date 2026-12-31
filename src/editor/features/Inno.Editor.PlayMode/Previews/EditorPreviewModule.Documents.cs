@@ -26,7 +26,6 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
     private (long assets, long settings, string? compilation)? m_authoringInputs;
     private ScriptExecutionIdentity? m_authoringIdentity;
     private Func<Guid, string, ReadOnlyMemory<byte>>? m_readInput;
-    private long m_authoringGeneration;
     private long m_documentRestart;
     private int m_documentFailures;
     private bool m_retiringDocuments;
@@ -35,14 +34,6 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
 
     /// <inheritdoc/>
     public bool hasViewports => m_documents.Values.Any(static document => document.isViewport);
-
-    /// <inheritdoc/>
-    public long? authoringVersion
-        => m_accepting && !m_retiringDocuments && m_documentRestart == 0 && !IsPlaying()
-           && m_authoringInputs is { } inputs && IsCurrent(inputs)
-           && (m_execution is null || m_execution.active == m_authoringIdentity)
-           ? m_authoringGeneration
-           : null;
 
     /// <inheritdoc/>
     public EditorDocumentRenderResult Render(EditorViewportContext context)
@@ -164,7 +155,6 @@ internal sealed partial class EditorPreviewModule : IEditorDocumentRenderer
             ) => codec.Encode(lookup(key, path));
             m_authoringIdentity = execution.active;
             m_authoringInputs = m_documentVersion;
-            m_authoringGeneration++;
         }
         return m_readInput;
     }

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Inno.Assets;
+using Inno.Assets.Pipeline;
 using Inno.Plugins;
 using Inno.Scripting.Api;
 using Inno.Scripting.Compiler;
@@ -17,6 +18,50 @@ namespace Inno.Editor.Scripting.Tests;
 
 public sealed class AuthoringWorkerTests : ScriptingPipelineFixture
 {
+    [Fact]
+    public void LargeImportsRoundTripAndTransferFailuresLeaveTheSameWorkerUsable()
+    {
+        m_fixture.Write("Binary.editor.cs", """
+            using InnoEditor.Authoring;
+
+            public sealed class BinaryImporter : IAuthoringImporter
+            {
+                public AuthoringImporter importer => new("sample.binary", [".sampledata"]);
+
+                public byte[] Import(AuthoringSource source)
+                    => source.content[0] == 1 ? new byte[65 * 1024 * 1024] : source.content;
+            }
+            """);
+        using ScriptReloadHost reload = m_fixture.CreateReloadHost();
+        reload.Start();
+        ScriptCompilationResult result = m_fixture.CompilePending(reload);
+        Assert.True(result.success, FormatDiagnostics(result));
+        Assert.True(reload.ApplyPendingReload());
+        int process = reload.authoring.processID!.Value;
+        AssetPath path = AssetPath.Project("input.sampledata");
+        string file = Path.Combine(m_fixture.projectRoot, "Assets", path.localPath);
+        File.WriteAllBytes(file, new byte[49 * 1024 * 1024]);
+        m_fixture.Rescan();
+        Assert.Equal(49 * 1024 * 1024, m_fixture.assets.Load<BinaryAsset>(path).byteLength);
+        Reject(new byte[65 * 1024 * 1024], "source request");
+        Reject([1], "importer response");
+        File.WriteAllBytes(file, [2, 3]);
+        m_fixture.Rescan();
+        Assert.Equal(2, m_fixture.assets.Load<BinaryAsset>(path).byteLength);
+        Assert.Equal(process, reload.authoring.processID);
+
+        void Reject(
+            byte[] input,
+            string operation
+        ) {
+            File.WriteAllBytes(file, input);
+            m_fixture.Rescan();
+            Assert.True(m_fixture.assets.TryGetInfo(path, out AssetInfo? info));
+            Assert.Equal(AssetImportStatus.Failed, info!.status);
+            Assert.Contains(info.diagnostics, message => message.Contains(operation, StringComparison.Ordinal));
+        }
+    }
+
     [Fact]
     public void EditorAssetTransfersFitLargeBinaryInputsAndRejectOversizeWithoutSendingThem()
     {

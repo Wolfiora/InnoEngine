@@ -426,14 +426,15 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             public static class SourceLocalPathProbe
             {
-                public static AssetPath Resolve() => AssetPath.Project("Materials/Default.imaterial").WithCallerSource();
+                public static AssetPath Resolve() => AssetPath.Source("Materials/Default.imaterial");
+                public static AssetPath Sibling() => AssetPath.Relative("Reward.txt");
             }
             """);
         ScriptCompilationResult result = runtimeDeployment ? m_fixture.CompileRuntimeDeployment() : m_fixture.Compile();
         Assert.True(result.success, FormatDiagnostics(result));
-        AssetPath path = InvokePublicPathProbe(Path.Combine(result.outputDirectory!, "Inno.GameScripts.dll"));
-        Assert.Equal(AssetSourceID.project, path.source);
-        Assert.Equal("Materials/Default.imaterial", path.localPath);
+        string assemblyPath = Path.Combine(result.outputDirectory!, "Inno.GameScripts.dll");
+        Assert.Equal(AssetPath.Project("Materials/Default.imaterial"), InvokePublicPathProbe(assemblyPath));
+        Assert.Equal(AssetPath.Project("Nested,=Folder/Reward.txt"), InvokePublicPathProbe(assemblyPath, "Sibling"));
     }
 
     [Theory]
@@ -462,7 +463,8 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
                     using InnoEngine.Assets;
                     public static class SourceLocalPathProbe
                     {
-                        public static AssetPath Resolve() => AssetPath.Project("Materials/Default.imaterial").WithCallerSource();
+                        public static AssetPath Resolve() => AssetPath.Source("Materials/Default.imaterial");
+                        public static AssetPath Sibling() => AssetPath.Relative("Reward.txt");
                     }
                     """),
                 ["Assets/Nested/SourceLocalPathProbe.cs.imeta"] = CreateScriptSourceMeta(serialization, Guid.NewGuid())
@@ -476,6 +478,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         AssetPath path = InvokePublicPathProbe(assemblyPath);
         Assert.Equal(new AssetSourceID("tests.local-path"), path.source);
         Assert.Equal("Materials/Default.imaterial", path.localPath);
+        Assert.Equal(new AssetPath(path.source, "Nested/Reward.txt"), InvokePublicPathProbe(assemblyPath, "Sibling"));
     }
 
     [Fact]
@@ -485,7 +488,7 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
             using InnoEngine.Assets;
             public static class SourceLocalPathProbe
             {
-                public static AssetPath Resolve() => AssetPath.Project("Materials/Default.imaterial").WithCallerSource();
+                public static AssetPath Resolve() => AssetPath.Source("Materials/Default.imaterial");
             }
             """);
         m_fixture.Rescan();
@@ -1807,15 +1810,17 @@ public sealed class ScriptCompilationTests : ScriptingPipelineFixture
         );
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static AssetPath InvokePublicPathProbe(string assemblyPath)
-    {
+    private static AssetPath InvokePublicPathProbe(
+        string assemblyPath,
+        string method = "Resolve"
+    ) {
         var lifetime = new AssemblyLoadContext("source-local-path-test", isCollectible: true);
         try
         {
             using var stream = new MemoryStream(File.ReadAllBytes(assemblyPath));
             Assembly assembly = lifetime.LoadFromStream(stream);
             Func<AssetPath> resolve = assembly.GetType("SourceLocalPathProbe", throwOnError: true)!.GetMethod(
-                "Resolve",
+                method,
                 BindingFlags.Public | BindingFlags.Static
             )!.CreateDelegate<Func<AssetPath>>();
             return resolve();

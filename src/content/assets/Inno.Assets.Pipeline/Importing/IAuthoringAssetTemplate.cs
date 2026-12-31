@@ -26,13 +26,13 @@ public interface IAuthoringAssetTemplate
     /// <summary>
     /// Creates and encodes a new asset against the inputs of this invocation.
     /// </summary>
-    /// <param name="services">
-    /// Worker-local serialization and reference resolution.
+    /// <param name="scope">
+    /// Borrowed worker-local serialization and references for this invocation only.
     /// </param>
     /// <returns>
     /// Complete source bytes for the selected template.
     /// </returns>
-    byte[] CreateSource(AssetSerializationServices services);
+    byte[] CreateSource(AuthoringAssetScope scope);
 }
 
 /// <summary>

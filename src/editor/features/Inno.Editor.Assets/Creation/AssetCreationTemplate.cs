@@ -72,14 +72,14 @@ public abstract class AssetCreationTemplate : IAuthoringAssetTemplate
         );
     }
 
-    byte[] IAuthoringAssetTemplate.CreateSource(AssetSerializationServices services)
+    byte[] IAuthoringAssetTemplate.CreateSource(AuthoringAssetScope scope)
     {
         AssetObject value = Create();
         if (value.GetType() != assetType)
         {
             throw new InvalidOperationException($"Asset creation template '{GetType().FullName}' returned an incompatible asset.");
         }
-        return Encode(new AssetCreationContext(services), value);
+        return Encode(new AssetCreationContext(scope.services), value);
     }
 }
 

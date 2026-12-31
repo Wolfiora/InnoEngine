@@ -202,6 +202,8 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         workspace.WriteText("shared.mixedscope", "runtime");
         workspace.WriteText("tools.Editor.mixedscope", "runtime");
         workspace.WriteText("fixture.tests.mixedscope", "runtime");
+        workspace.WriteText("Examples/~Starter/shared.mixedscope", "runtime");
+        workspace.WriteText("Examples/~Starter/fixture.tests.mixedscope", "runtime");
         using var pipeline = new AssetPipeline(
             m_modules,
             m_types,
@@ -242,6 +244,14 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         Assert.False(editor.TryLoad<DependencyAsset>(fixturePath, out _));
         Assert.Same(fixture, tests.Load<DependencyAsset>(fixtureID));
         Func<Guid, string, AuthoringDependency?> inputs = pipeline.CaptureAuthoringInputs();
+        AssetPath sample = AssetPath.Project("Examples/~Starter/shared.mixedscope");
+        Guid sampleID = editor.Load<DependencyAsset>(sample).identity.persistentID;
+        Assert.False(runtime.CanAccess(sample));
+        Assert.False(((IAssetLookup)runtime).TryLoad<DependencyAsset>(sampleID, out _));
+        Assert.Equal(sampleID, inputs(Guid.Empty, sample.ToString())!.persistentID);
+        Assert.Equal(sample.ToString(), pipeline.CaptureEditorInputs()(sampleID, string.Empty)!.path);
+        Assert.Null(inputs(Guid.Empty, "Examples/~Starter/fixture.tests.mixedscope"));
+        Assert.Null(pipeline.CaptureEditorInputs()(Guid.Empty, "Examples/~Starter/fixture.tests.mixedscope"));
         Assert.Null(inputs(fixtureID, string.Empty));
         Assert.Null(inputs(Guid.Empty, fixturePath.ToString()));
         Assert.Equal(toolsID, inputs(Guid.Empty, toolsPath.ToString())!.persistentID);
@@ -256,6 +266,7 @@ public sealed class AssetRuntimeLoadingTests : AssetLoaderFixture
         using SerializationGeneration serialization = m_serialization.CaptureGeneration();
         using var database = new AssetDatabase(content, serialization, m_types.current, new IdentityAllocator());
         Assert.True(database.TryLoad<DependencyAsset>(toolsID, out _));
+        Assert.False(database.TryLoad<DependencyAsset>(sampleID, out _));
         Assert.False(database.TryLoad<DependencyAsset>(fixtureID, out _));
         Assert.Null(pipeline.CaptureAuthoringInputs()(toolsID, string.Empty));
         await Assert.ThrowsAsync<InvalidOperationException>(

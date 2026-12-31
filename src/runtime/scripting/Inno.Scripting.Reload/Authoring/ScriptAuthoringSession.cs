@@ -631,8 +631,7 @@ public sealed class ScriptAuthoringSession : IDisposable
             CancellationToken cancellationToken
         ) {
             byte[] bytes = await RequestAsync(new AuthoringRequest(id: id, source: source), cancellationToken).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<AuthoringImportResult>(bytes)
-                   ?? throw new InvalidDataException("Missing authoring import result.");
+            return new AuthoringImportCodec().DecodeResult(bytes);
         }
 
         internal ScriptRoleClient client { get; }
@@ -768,7 +767,7 @@ public sealed class ScriptAuthoringSession : IDisposable
             try
             {
                 ObjectDisposedException.ThrowIf(!isAvailable, this);
-                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request);
+                byte[] bytes = new AuthoringImportCodec().EncodeRequest(request);
                 // Canceling the transport tears down the process. Drain an admitted call and discard its
                 // reply on caller cancellation so other extensions in the same generation stay available.
                 cancellationToken.ThrowIfCancellationRequested();

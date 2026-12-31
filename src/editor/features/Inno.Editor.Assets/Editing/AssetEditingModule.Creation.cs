@@ -140,8 +140,13 @@ public sealed partial class AssetEditingModule
             throw;
         }
 
-        return m_pipeline.TryGetFileSystemEntry(path, out AssetFileEntry entry)
-               ? entry
-               : throw new InvalidOperationException("The created asset was not indexed.");
+        if (m_pipeline.TryGetFileSystemEntry(path, out AssetFileEntry entry))
+        {
+            return entry;
+        }
+        string reason = m_pipeline.TryGetInfo(path, out AssetInfo? info) && info is { diagnostics.Count: > 0 }
+                        ? string.Join(Environment.NewLine, info.diagnostics)
+                        : "The created asset was not indexed.";
+        throw new InvalidOperationException($"Source '{path}' was saved. {reason}");
     }
 }

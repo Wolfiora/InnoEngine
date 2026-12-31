@@ -52,6 +52,8 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         Assert.True(sampleContent.isSampleContent);
         Assert.True(fixture.assets.TryGetInfo(sourceFile, out AssetInfo? templateInfo));
         Guid sourcePersistentID = Assert.IsType<AssetInfo>(templateInfo).persistentID;
+        Assert.Null(fixture.assets.CaptureEditorInputs()(sourcePersistentID, string.Empty));
+        Assert.Null(fixture.assets.CaptureAuthoringInputs()(Guid.Empty, sourceFile.ToString()));
         ScriptCompilationResult authoring = fixture.Compile();
         Assert.True(authoring.success, FormatDiagnostics(authoring));
         Assert.Contains(authoring.compiledAssemblyNames, name => name.EndsWith(".Samples", StringComparison.Ordinal));
@@ -92,6 +94,22 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         Assert.False(importedDirectory.isSampleContent);
         ScriptCompilationResult compilation = fixture.Compile();
         Assert.True(compilation.success, FormatDiagnostics(compilation));
+        var lifetime = new AssemblyLoadContext("imported-sample", isCollectible: true);
+        try
+        {
+            string assembly = Path.Combine(compilation.outputDirectory!, "Inno.GameScripts.dll");
+            using var stream = new MemoryStream(File.ReadAllBytes(assembly));
+            Type probe = lifetime.LoadFromStream(stream).GetType("StarterBehavior", throwOnError: true)!;
+            AssetPath reward = probe.GetMethod("Reward")!.CreateDelegate<Func<AssetPath>>()();
+            Assert.Equal(AssetPath.Project("~Starter/Reward.txt"), reward);
+            IAssetLookup editor = fixture.assets.ForScope(AssetDeploymentScope.AuthoringOnly);
+            Assert.Equal("100", editor.Load<TextAsset>(reward).content);
+            Assert.False(fixture.assets.ForScope(AssetDeploymentScope.Runtime).CanAccess(reward));
+        }
+        finally
+        {
+            lifetime.Unload();
+        }
         fixture.compiler.GenerateProjectFiles();
         string gameProject = File.ReadAllText(Path.Combine(fixture.projectRoot, "Inno.GameScripts.csproj"));
         Assert.Contains("Compile Include=\"Assets/~Starter/StarterBehavior.cs\"", gameProject);
@@ -634,9 +652,17 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
         string projectRoot,
         SerializationRegistry serialization
     ) {
-        const string SOURCE = "using InnoEngine.Reflection; using InnoEngine.Scene; "
-                              + "[StableTypeID(\"ce3b52c6-2a07-42ea-b632-a307a0ef7407\")] "
-                              + "public sealed class StarterBehavior : GameBehavior { }";
+        const string SOURCE = """
+            using InnoEngine.Assets;
+            using InnoEngine.Reflection;
+            using InnoEngine.Scene;
+
+            [StableTypeID("ce3b52c6-2a07-42ea-b632-a307a0ef7407")]
+            public sealed class StarterBehavior : GameBehavior
+            {
+                public static AssetPath Reward() => AssetPath.Relative("Reward.txt");
+            }
+            """;
         WriteSamplePlugin(projectRoot, serialization, SOURCE);
     }
 
@@ -661,6 +687,15 @@ public sealed class ScriptSampleImportTests : ScriptingPipelineFixture
                 }
             ),
             ["Assets/~Starter/StarterBehavior.cs"] = Encoding.UTF8.GetBytes(source),
+            ["Assets/~Starter/Reward.txt"] = Encoding.UTF8.GetBytes("100"),
+            ["Assets/~Starter/Reward.txt.imeta"] = serialization.Serialize(
+                new ScriptingAssetSourceMeta
+                {
+                    persistentId = Guid.NewGuid(),
+                    sourceKind = (int)AssetSourceKind.File,
+                    importerId = "inno.assets.text"
+                }
+            ),
             ["Assets/~Starter/StarterBehavior.cs.imeta"] = CreateScriptSourceMeta(
                 serialization,
                 Guid.Parse("75f6a70b-93b2-47f0-8747-cc359474b7a3")

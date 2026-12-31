@@ -30,7 +30,7 @@ public sealed partial class EditorHostTests
             {
                 protected override TextAsset CreateAsset()
                 {
-                    var source = Assets.Load<TextAsset>(AssetPath.Project("Quest.editor.txt").WithCallerSource());
+                    var source = Assets.Load<TextAsset>(AssetPath.Source("Quest.editor.txt"));
                     if (!ReferenceEquals(source, Assets.Load<TextAsset>(source.identity.persistentID))
                         || Assets.TryLoad<TextAsset>(AssetPath.Project("Bonus.tests.txt"), out _))
                     {

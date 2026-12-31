@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
 using Inno.Core.Collections;
@@ -9,7 +8,6 @@ using Inno.Core.Execution;
 using Inno.Core.Serialization;
 using Inno.Editor.Core;
 using Inno.Editor.Interactions;
-using Inno.Editor.Rendering;
 using Inno.Extensibility.Types;
 using Inno.Rendering.Assets;
 using Inno.Rendering.Assets.Authoring;
@@ -28,8 +26,6 @@ namespace Inno.Editor.Shaders;
 [EditorModule("rendering.shader-definitions", order = 160)]
 public sealed class ShaderGraphDefinitions : EditorModule
 {
-    private const string TEMPLATE_VIEW = "inno.editor.shader.templates";
-
     private readonly ShaderGraphDocument m_shaderGraphDocument = new();
     private readonly ShaderSourceBundle m_shaderSourceBundle = new();
     private readonly ShaderGraphArtifact m_shaderGraphArtifact = new();
@@ -44,11 +40,6 @@ public sealed class ShaderGraphDefinitions : EditorModule
     private ShaderSourceFrontendRegistry? m_frontends;
     private ShaderGraphTemplateRegistry? m_templates;
     private ShaderTargetRegistry? m_targets;
-    private IEditorInteractionHost? m_interactions;
-    private ReadOnlyMemory<byte> m_templateReceipt;
-    private long? m_templateVersion;
-    private EditorShaderDocuments.Template[] m_isolated = [];
-    private bool m_templatesRequested;
 
     /// <summary>
     /// Gets the borrowed current-generation node compiler registry; access before activation fails.
@@ -75,19 +66,11 @@ public sealed class ShaderGraphDefinitions : EditorModule
     /// </summary>
     [ScriptingApiIgnore]
     public IReadOnlyList<ShaderGraphTemplateInfo> availableTemplates
-    {
-        get
-        {
-            m_templatesRequested = true;
-            IEnumerable<ShaderGraphTemplateInfo> isolated = HasCurrentTemplates()
-                                                            ? m_isolated.Select(static item => item.info)
-                                                            : [];
-            return templates.templates.Concat(isolated)
-                .OrderBy(static item => item.displayName, StringComparer.Ordinal)
-                .ThenBy(static item => item.id, StringComparer.Ordinal)
-                .ToArray();
-        }
-    }
+        => templates.templates.Concat(ProjectTemplates().Select(static item => new ShaderGraphTemplateInfo(item.id, item.menuPath)))
+            .DistinctBy(static item => item.id, StringComparer.Ordinal)
+            .OrderBy(static item => item.displayName, StringComparer.Ordinal)
+            .ThenBy(static item => item.id, StringComparer.Ordinal)
+            .ToArray();
 
     /// <summary>
     /// Gets the borrowed current-generation graph targets; access before activation fails.
@@ -179,7 +162,6 @@ public sealed class ShaderGraphDefinitions : EditorModule
         m_assets = assets;
         m_serialization = serialization;
         m_types = types;
-        _ = editor.services.TryGet(out m_interactions);
         var lifetime = new LifetimeScope();
         m_lifetime = lifetime;
         try
@@ -204,51 +186,8 @@ public sealed class ShaderGraphDefinitions : EditorModule
     }
 
     /// <inheritdoc/>
-    protected override void OnUpdate(EditorContext editor)
-    {
-        if (m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) != true || documents is null)
-        {
-            return;
-        }
-        if (!documents.hasViewports && !m_templatesRequested)
-        {
-            documents.Release(TEMPLATE_VIEW);
-            return;
-        }
-        (ReadOnlyMemory<byte> result, _, string? error) = documents.RenderAsset(
-            TEMPLATE_VIEW,
-            (1, 1),
-            EditorShaderDocuments.templateRequest
-        );
-        if (!result.IsEmpty || error is not null)
-        {
-            m_templatesRequested = false;
-        }
-        if (result.Equals(m_templateReceipt))
-        {
-            return;
-        }
-        m_templateReceipt = result;
-        m_templateVersion = result.IsEmpty ? null : documents.authoringVersion;
-        if (result.IsEmpty)
-        {
-            m_isolated = [];
-            return;
-        }
-        HashSet<string> local = templates.templates.Select(static item => item.id).ToHashSet(StringComparer.Ordinal);
-        m_isolated = (JsonSerializer.Deserialize<EditorShaderDocuments.Template[]>(result.Span) ?? [])
-            .Where(item => !local.Contains(item.info.id))
-            .ToArray();
-    }
-
-    /// <inheritdoc/>
     protected override void OnStop(EditorContext editor)
     {
-        m_templatesRequested = false;
-        m_isolated = [];
-        m_templateReceipt = default;
-        m_templateVersion = null;
-        m_interactions = null;
         m_lifetime?.Dispose();
         m_lifetime = null;
         m_nodes = null;
@@ -259,18 +198,10 @@ public sealed class ShaderGraphDefinitions : EditorModule
 
     internal byte[] CreateTemplate(string id)
     {
-        if (m_isolated.SingleOrDefault(item => item.info.id == id) is { } provider)
-        {
-            // The menu may have been open across a generation change. Consume only its current receipt.
-            if (!HasCurrentTemplates())
-            {
-                throw new InvalidOperationException("The Shader template changed during creation.");
-            }
-            if (provider.error is not null)
-            {
-                throw new InvalidOperationException(provider.error);
-            }
-            return provider.source.ToArray();
+        if (!templates.templates.Any(item => item.id == id)
+            && ProjectTemplates().SingleOrDefault(item => item.id == id) is { } template
+        ) {
+            return m_assets.CreateTemplateSource(template);
         }
         GraphDocument graph = templates.Create(id, m_serialization, context);
         return new GraphDocumentCodec().Encode(graph, m_serialization);
@@ -278,10 +209,16 @@ public sealed class ShaderGraphDefinitions : EditorModule
 
     private SerializationContext context => m_assetSerializationContext.Create(m_assets);
 
-    private bool HasCurrentTemplates()
-        => m_templateVersion is { } version
-           && m_interactions?.TryGetModule(out IEditorDocumentRenderer? documents) == true
-           && documents?.authoringVersion == version;
+    private IEnumerable<AuthoringAssetTemplate> ProjectTemplates()
+    {
+        IReadOnlyList<AuthoringAssetTemplate> declarations = m_assets.templates;
+        if (declarations.Count == 0)
+        {
+            return [];
+        }
+        Guid shader = m_types.GetTypeRef(typeof(ShaderAsset)).stableID;
+        return declarations.Where(item => item.typeID == shader && item.extension == ".ishader" && !item.showInCreateMenu);
+    }
 
     private bool TryLoadGraphNodeInterface(
         Guid id,
