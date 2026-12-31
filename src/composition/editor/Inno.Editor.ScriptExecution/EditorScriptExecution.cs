@@ -1227,7 +1227,12 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
             {
                 try
                 {
-                    return m_editorValueCodec.WriteJson(property.GetValue(), property.propertyType, host.serialization);
+                    return m_editorValueCodec.WriteJson(
+                        property.GetValue(),
+                        property.propertyType,
+                        host.serialization,
+                        new WorkerAssetReferences(world, host.types)
+                    );
                 }
                 catch (Exception failure) when (CanRejectSnapshot(failure))
                 {

@@ -113,8 +113,10 @@ internal sealed partial class AvaloniaInspector
 
         bool mixed = peers?.Any(peer => !MatchesJson(value, peer.json!)) == true;
         bool canEdit = editable && !property.inspection.isReadOnly && m_inspectorGeneration != Guid.Empty;
-        if (!mixed && property.contracts.Any(item => IsCollection(item.kind)))
-        {
+        if (!mixed && property.contracts.Any(item => (
+            IsCollection(item.kind) || property.isProjected && item.kind == EditorActionValueKind.Reference
+        ))
+        ) {
             bool canEditCollection = canEdit && peers?.Any(peer => peer.captured?.isComplete == false) != true
                                      && property.captured?.isComplete != false;
             Dictionary<string, EditorActionValueContract> contracts = property.contracts.ToDictionary(item => item.contract);

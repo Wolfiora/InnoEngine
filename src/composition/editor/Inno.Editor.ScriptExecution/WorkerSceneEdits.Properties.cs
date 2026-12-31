@@ -40,6 +40,7 @@ internal sealed partial class WorkerSceneEdits
         {
             return null;
         }
+        var references = new WorkerAssetReferences(owner, types);
         ImmutableArray<ScriptExecutionProperty>.Builder rows = ImmutableArray.CreateBuilder<ScriptExecutionProperty>();
         foreach (InspectionDescriptor descriptor in descriptors)
         {
@@ -66,7 +67,8 @@ internal sealed partial class WorkerSceneEdits
                 {
                     state = m_inspectionMetadata.Describe(target, member.name);
                 }
-                string value = valueCodec.WriteJson(member.GetValue(target), member.type, serialization);
+                int transientCount = references.transientCount;
+                string value = valueCodec.WriteJson(member.GetValue(target), member.type, serialization, references);
                 return new(
                     state.name,
                     state.label,
@@ -78,7 +80,9 @@ internal sealed partial class WorkerSceneEdits
                     descriptor.contracts,
                     value,
                     string.Empty,
-                    ReadOnlyReason(type, member.name, member.visibility, state, value, descriptor.playEditable)
+                    references.transientCount != transientCount
+                    ? "Runtime-only assets cannot be restored by Play history."
+                    : ReadOnlyReason(type, member.name, member.visibility, state, value, descriptor.playEditable)
                 ) { requiresPause = !descriptor.playEditable };
             }
             catch (Exception failure) when (CanRejectProperty(failure))
@@ -157,6 +161,7 @@ internal sealed partial class WorkerSceneEdits
 
         using SerializationGeneration generation = serialization.CaptureGeneration();
         var prepared = new List<PreparedProperty>(edit.properties.Length);
+        var references = new WorkerAssetReferences(owner, types);
         try
         {
             foreach (ScriptExecutionScenePropertyEdit entry in edit.properties)
@@ -177,7 +182,7 @@ internal sealed partial class WorkerSceneEdits
                 }
                 InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(target.GetType(), property.name);
                 string before = Read(property);
-                if (ReadOnlyReason(target, property, state, before).Length != 0
+                if (references.transientCount != 0 || ReadOnlyReason(target, property, state, before).Length != 0
                     || running && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
                 ) {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
@@ -187,7 +192,7 @@ internal sealed partial class WorkerSceneEdits
                 ) {
                     return Reply(ScriptExecutionSceneEditState.Conflict);
                 }
-                object? replacement = valueCodec.ReadJson(change.json, property.propertyType, serialization);
+                object? replacement = valueCodec.ReadJson(change.json, property.propertyType, serialization, references);
                 if (!state.AllowsValue(replacement) || !IsValidTransformValue(target, replacement))
                 {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
@@ -197,9 +202,9 @@ internal sealed partial class WorkerSceneEdits
                         entry,
                         target,
                         property,
-                        valueCodec.ReadJson(before, property.propertyType, serialization),
+                        valueCodec.ReadJson(before, property.propertyType, serialization, references),
                         replacement,
-                        valueCodec.WriteJson(replacement, property.propertyType, serialization) != before
+                        valueCodec.WriteJson(replacement, property.propertyType, serialization, references) != before
                     )
                 );
             }
@@ -256,7 +261,7 @@ internal sealed partial class WorkerSceneEdits
                 {
                     continue;
                 }
-                if (after.Length > ScriptExecutionPropertyChange.VALUE_LIMIT)
+                if (references.transientCount != 0 || after.Length > ScriptExecutionPropertyChange.VALUE_LIMIT)
                 {
                     return RollBack(ScriptExecutionSceneEditState.Fault);
                 }
@@ -346,7 +351,8 @@ internal sealed partial class WorkerSceneEdits
             return Reply(state);
         }
 
-        string Read(SerializedProperty property) => valueCodec.WriteJson(property.GetValue(), property.propertyType, serialization);
+        string Read(SerializedProperty property)
+            => valueCodec.WriteJson(property.GetValue(), property.propertyType, serialization, references);
 
         ScriptExecutionSceneEditReceipt Reply(ScriptExecutionSceneEditState state)
             => new(edit.requestID, SceneIsUnchanged() ? state : ScriptExecutionSceneEditState.OutcomeUnknown, []);

@@ -10,7 +10,7 @@ using Inno.Scene;
 namespace Inno.Editor.Scene;
 
 internal sealed class ScenePropertyReferences(
-    GameScene scene,
+    GameScene? scene,
     EditorSceneWorkspace workspace,
     IEditorInteractionHost interactions
 ) : IEditorValueReferences
@@ -27,7 +27,7 @@ internal sealed class ScenePropertyReferences(
             return assets.Resolve(Guid.Parse(parts[1]), Guid.Parse(parts[2]), string.Empty, type, "$editor");
         }
         if (!typeof(EngineObject).IsAssignableFrom(type) || parts.Length != 4 || parts[0] != "scene"
-            || scene.identity.runtimeIdentity is not RuntimeIdentity owner
+            || scene?.identity.runtimeIdentity is not RuntimeIdentity owner
             || int.Parse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture) != owner.domainID.value
         ) {
             throw new ArgumentException("The reference does not belong to this scene property owner.", nameof(token));
@@ -74,7 +74,7 @@ internal sealed class ScenePropertyReferences(
     ) => $"asset/{persistentID:D}/{typeID:D}";
 
     private bool BelongsToScene(EngineObject target)
-        => target switch
+        => scene is not null && target switch
     {
         GameScene value => ReferenceEquals(value, scene),
         GameObject value => ReferenceEquals(value.scene, scene),

@@ -438,6 +438,14 @@ internal sealed partial class AvaloniaInspector
                 };
                 return choice;
             case EditorActionValueKind.Reference:
+                if (!canEdit)
+                {
+                    return new TextBlock
+                    {
+                        Text = ReadAssetLabel(value?.GetValue<string>()),
+                        TextWrapping = TextWrapping.Wrap
+                    };
+                }
                 ComboBox picker = new AvaloniaFormFields(resolveDrag).SelectAssetReference(
                     label,
                     value?.GetValue<string>(),
@@ -800,6 +808,32 @@ internal sealed partial class AvaloniaInspector
             }
             return null;
         }
+    }
+
+    private string ReadAssetLabel(string? token)
+    {
+        if (token is null)
+        {
+            return "None";
+        }
+        if (token.StartsWith("runtime-asset/", StringComparison.Ordinal))
+        {
+            return "Runtime-only asset";
+        }
+        string[] parts = token.Split('/');
+        if (parts.Length != 3 || parts[0] != "asset" || !Guid.TryParseExact(parts[1], "D", out Guid id)
+            || !Guid.TryParseExact(parts[2], "D", out Guid type)
+            || !m_interactions.TryGetModule(out AssetEditingModule? assets) || assets is null
+        ) {
+            return token;
+        }
+        if (assets.pipeline.GetChildInfo(id) is { } child && child.stableTypeID == type)
+        {
+            return $"{child.sourcePath} › {child.presentation.displayName}";
+        }
+        return assets.pipeline.TryGetInfo(id, out AssetInfo? info) && info?.stableAssetTypeID == type
+               ? info.assetPath.ToString()
+               : $"Missing asset ({id:D})";
     }
 
     private static bool IsCollection(EditorActionValueKind kind)

@@ -47,6 +47,8 @@ public sealed class EditorPlayExecutionTests
         string script = Path.Combine(Directory.CreateDirectory(Path.Combine(project, "Assets")).FullName, "Counter.cs");
         try
         {
+            AssetPath textPath = AssetPath.Project("Counter.txt");
+            File.WriteAllText(Path.Combine(project, "Assets", textPath.localPath), "Counter");
             string editor = Directory.CreateDirectory(Path.Combine(project, "Assets", "Editor")).FullName;
             File.WriteAllText(Path.Combine(editor, "Initializer.editor.cs"), """
                 using System;
@@ -719,7 +721,43 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(playback, ReadAnimator(2f, false));
             FinishEdit(new EditorActionRequest("editor/redo", []));
             FinishEdit(new EditorActionRequest("editor/redo", []));
+            TextAsset text = product.project.assets.Load<TextAsset>(textPath);
+            Guid textType = product.engine.types.GetTypeRef(typeof(TextAsset)).stableID;
+            string token = $"\"asset/{text.identity.persistentID:D}/{textType:D}\"";
+            Assert.Equal(token, world.ReadProperty(target, "source"));
+            Assert.False(ReadProjectedProperty(counter, "source", token).canWrite);
+            string temporary = Assert.IsType<string>(world.ReadProperty(target, "temporary"));
+            Assert.StartsWith("\"runtime-asset/", temporary);
+            Assert.False(ReadProjectedProperty(counter, "temporary", temporary).canWrite);
+            ScenePropertySnapshot notes = ReadProjectedProperty(counter, "notes", $"[{token}]");
+            Assert.True(notes.canWrite);
+            SetProjectedProperty(notes, "[null]");
+            ScenePropertySnapshot cleared = ReadProjectedProperty(counter, "notes", "[null]");
+            string invalid = token.Replace(text.identity.persistentID.ToString(), Guid.NewGuid().ToString());
+            Assert.False(FinishAction(PropertyEdit(cleared, $"[{invalid}]")).succeeded);
+            string wrongType = token.Replace(textType.ToString(), Guid.NewGuid().ToString());
+            Assert.False(FinishAction(PropertyEdit(cleared, $"[{wrongType}]")).succeeded);
+            Assert.Equal("[null]", world.ReadProperty(target, "notes"));
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            _ = ReadProjectedProperty(counter, "notes", $"[{token}]");
             ScenePropertySnapshot limit = ReadProjectedProperty(counter, "limit", "0");
+            ScenePropertySnapshot note = ReadProjectedProperty(counter, "note", "null");
+            Assert.False(FinishAction(PropertyEdit(note, temporary)).succeeded);
+            ScenePropertyAssignment setNote = edits!.Assign(note, text);
+            Assert.Equal(token, setNote.json);
+            EditorActionRequest rejectedBatch = actions.CreateRequest(
+                SceneActionIDs.SET_PROPERTIES,
+                new ScenePropertyAssignments { assignments = [setNote, Assign(limit, "-1")] },
+                [counter]
+            );
+            Assert.Equal(EditorActionStatus.Fault, FinishAction(rejectedBatch).status);
+            Assert.Equal("null", world.ReadProperty(target, "note"));
+            SetProjectedProperty(note, token);
+            Assert.Equal(token, world.ReadProperty(target, "note"));
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            Assert.Equal("null", world.ReadProperty(target, "note"));
+            FinishEdit(new EditorActionRequest("editor/redo", []));
+            Assert.Equal(token, world.ReadProperty(target, "note"));
             int undoCount = actions.GetHistory().undoCount;
             long batchFrame = State().frameCount;
             FinishEdit(PropertyBatch(current.json!, "0"));
@@ -810,6 +848,8 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(playback, ReadAnimator(9f, true));
             Assert.Equal("500", world.ReadProperty(target, "count"));
             AssertRetiredProperty(edited);
+            AssertRetiredProperty(note);
+            Assert.Equal(token, world.ReadProperty(target, "note"));
             Assert.False(actions.AdvancePropertyDrawer(queuedDrawer));
             queuedClick();
             Assert.False(actions.AdvancePropertyDrawer(queuedDrawer));
@@ -909,6 +949,7 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(authoredName, owner.name);
             Assert.Null(owner.transform.parent);
             Assert.Equal("0", playQueries.GetProperties(editCounter).Single(row => row.inspection.name == "count").json);
+            Assert.Equal("null", playQueries.GetProperties(editCounter).Single(row => row.inspection.name == "note").json);
             Assert.Equal(authoredScene, File.ReadAllBytes(sceneAsset));
             Assert.Equal(authoredPrefab, File.ReadAllBytes(prefabAsset));
             Assert.Equal(sceneAsset, Assert.Single(Directory.GetFiles(assets, "*.iscene")));
@@ -2198,6 +2239,7 @@ public sealed class EditorPlayExecutionTests
             string retireOwner = changeLimitContract ? "gameObject.scene.DestroyObject(gameObject);" : string.Empty;
             File.WriteAllText(script, $$"""
                 using InnoEditor.Annotations;
+                using InnoEngine.Assets;
                 using InnoEngine.Input;
                 using InnoEngine.Reflection;
                 using InnoEngine.Scene;
@@ -2243,6 +2285,19 @@ public sealed class EditorPlayExecutionTests
                 public sealed class Counter : GameBehavior
                 {
                     private int m_releaseCount;
+
+                    [SerializableProperty(PropertyVisibility.Transient), PlayEditable]
+                    public TextAsset temporary { get; set; } = new TextAsset("Runtime");
+
+                    [SerializableProperty]
+                    public TextAsset source { get; set; }
+
+                    [SerializableProperty, PlayEditable]
+                    public TextAsset[] notes { get; set; }
+
+                    [SerializableProperty, PlayEditable]
+                    public TextAsset note { get; set; }
+
                     [SerializableProperty{{countAttribute}}]
                     public int count { get; set; }
 
@@ -2300,6 +2355,8 @@ public sealed class EditorPlayExecutionTests
 
                     protected override void Update()
                     {
+                        source ??= Assets.Load<TextAsset>(AssetPath.Project("Counter.txt"));
+                        notes ??= [source];
                         {{changeLimit}}
                         rejectCapture = false;
                         count += {{increment}};
