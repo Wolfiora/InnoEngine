@@ -169,7 +169,7 @@ internal sealed partial class AvaloniaInspector
                         documents.ReadImage,
                         m_resolveAssetDrag,
                         () => documents.GetRevision(assetID)
-                    )
+                    ) { groupHeadings = true }
                 );
                 SetInspectorHeaderActions(CreateDataAssetActions(documents.GetDocumentID(assetID)));
                 return true;

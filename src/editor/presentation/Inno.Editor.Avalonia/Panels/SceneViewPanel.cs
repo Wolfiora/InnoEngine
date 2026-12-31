@@ -5,7 +5,7 @@ using Inno.Editor.Interactions;
 namespace Inno.Editor.Avalonia;
 
 [EditorPanel(SceneViewPanel.ID, "Scene", order: 210, menuPath: "Viewports")]
-[Icon(IconIDs.SCENE)]
+[Icon(EditorIcon.SCENE_VIEW_ID)]
 internal sealed class SceneViewPanel(Func<EditorWorkbench> workbench) : AvaloniaViewPanel<AvaloniaViewport>
 {
     internal const string ID = "rendering.scene-view";

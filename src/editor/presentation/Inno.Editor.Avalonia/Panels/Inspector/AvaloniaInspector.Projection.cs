@@ -271,7 +271,8 @@ internal sealed partial class AvaloniaInspector
                                 }
                                 m_requestRefresh();
                             },
-                            fullWidth: false
+                            fullWidth: false,
+                            propertyGroup: true
                         )
                     );
                     group = body;

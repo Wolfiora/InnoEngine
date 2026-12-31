@@ -122,6 +122,8 @@ internal readonly record struct EditorIcon(
     internal const string GRIP = "\U000F01DD";
     internal const string FILE = "\U000F0214";
     internal const string FOLDER_OPEN = "\U000F0770";
+    internal const string SCENE_VIEW_ID = "inno:scene-view";
+    internal const string GAME_VIEW_ID = "inno:game-view";
     internal const string TRANSFORM = "\U000F0D49";
     internal const string SHADER = "\U000F1049";
     internal const string COMPONENT = "\U000F0431";
@@ -138,6 +140,8 @@ internal readonly record struct EditorIcon(
     private static readonly IReadOnlyList<EditorIcon> BUILT_IN_ICONS = Array.AsReadOnly<EditorIcon>([
         new EditorIcon(IconIDs.FILE, "File", FILE),
         new EditorIcon(IconIDs.SCENE, "Scene", SCENE),
+        new EditorIcon(SCENE_VIEW_ID, "Scene View", "\U000F18D9"),
+        new EditorIcon(GAME_VIEW_ID, "Game View", "\U000F0ECF"),
         new EditorIcon(IconIDs.SHADER, "Shader", SHADER),
         new EditorIcon(IconIDs.IMAGE, "Image", IMAGE),
         new EditorIcon(IconIDs.MATERIAL, "Material", MATERIAL),

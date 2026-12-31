@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,8 +8,10 @@ namespace Inno.Editor.Avalonia;
 
 internal sealed class EditorTreeGuide : Control
 {
-    private const double DISCLOSURE_OFFSET = 5;
+    private const double DISCLOSURE_SIDE = 10;
     private const double DISCLOSURE_CLEARANCE = 2;
+
+    private static readonly double DISCLOSURE_ALTITUDE = DISCLOSURE_SIDE * Math.Sqrt(3) / 2;
 
     [SuppressMessage("InnoStyle", "NM-08", Justification = "Avalonia XAML requires the field name to match guideBrush plus Property.")]
     internal static readonly StyledProperty<IBrush?> guideBrushProperty = AvaloniaProperty.Register<EditorTreeGuide, IBrush?>(
@@ -40,10 +43,10 @@ internal sealed class EditorTreeGuide : Control
             if (node.hasChildren)
             {
                 double axis = (node.level + 0.5) * unit;
-                end = axis - DISCLOSURE_OFFSET;
+                end = axis - DISCLOSURE_ALTITUDE / 2;
                 if (node.expanded)
                 {
-                    var start = new Point(axis, center + DISCLOSURE_OFFSET + DISCLOSURE_CLEARANCE);
+                    var start = new Point(axis, center + DISCLOSURE_ALTITUDE / 2 + DISCLOSURE_CLEARANCE);
                     context.DrawLine(pen, start, start.WithY(Bounds.Height));
                 }
             }
@@ -69,7 +72,7 @@ internal sealed class EditorTreeGuide : Control
         var disclosureCenter = new Point(row.Level * unit + unit / 2, center);
         if (row.IsExpanded && row.ItemCount > 0)
         {
-            Point start = disclosureCenter.WithY(center + DISCLOSURE_OFFSET + DISCLOSURE_CLEARANCE);
+            Point start = disclosureCenter.WithY(center + DISCLOSURE_ALTITUDE / 2 + DISCLOSURE_CLEARANCE);
             context.DrawLine(pen, start, start.WithY(Bounds.Height));
         }
         TreeViewItem child = row;
@@ -86,7 +89,7 @@ internal sealed class EditorTreeGuide : Control
             {
                 double end = row.ItemCount == 0
                              ? (row.Level + 1) * unit - 2
-                             : disclosureCenter.X - DISCLOSURE_OFFSET;
+                             : disclosureCenter.X - DISCLOSURE_ALTITUDE / 2;
                 context.DrawLine(pen, new Point(x, center), new Point(end, center));
             }
             child = parent;
@@ -123,6 +126,21 @@ internal sealed class EditorTreeGuide : Control
             row.PropertyChanged -= OnRowChanged;
         }
         base.OnDetachedFromVisualTree(e);
+    }
+
+    internal static StreamGeometry CreateDisclosure(bool expanded)
+    {
+        var triangle = new StreamGeometry();
+        using StreamGeometryContext path = triangle.Open();
+        path.BeginFigure(default, true);
+        path.LineTo(expanded ? new Point(DISCLOSURE_SIDE, 0) : new Point(0, DISCLOSURE_SIDE));
+        path.LineTo(
+            expanded
+            ? new Point(DISCLOSURE_SIDE / 2, DISCLOSURE_ALTITUDE)
+            : new Point(DISCLOSURE_ALTITUDE, DISCLOSURE_SIDE / 2)
+        );
+        path.EndFigure(true);
+        return triangle;
     }
 
     private void OnRowChanged(

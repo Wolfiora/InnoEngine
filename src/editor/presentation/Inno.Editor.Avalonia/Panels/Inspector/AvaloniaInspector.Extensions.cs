@@ -23,7 +23,10 @@ internal sealed partial class AvaloniaInspector
             && m_interactions.TryGetModule(out DataAssetDocuments? assets) && assets is not null
             && owner.OpenPropertyEditor(target) is { } editor
         ) {
-            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision);
+            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision)
+            {
+                groupHeadings = true
+            };
             view.DetachedFromVisualTree += (
                 _,
                 _
@@ -51,7 +54,7 @@ internal sealed partial class AvaloniaInspector
                     ScenePropertySnapshot row = bound[name];
                     return CreateScenePropertyRow(target, row, InspectorPropertyTitle(row, null, isTransform), isTransform, null);
                 }
-            );
+            ) { groupHeadings = true };
 
             async Task<AssetEditorPage> PresentAsync(
                 AssetEditorInput input,

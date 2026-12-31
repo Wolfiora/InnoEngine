@@ -35,8 +35,8 @@ internal sealed partial class App(
         Resources["EditorLeftGeometry"] = Outline(EditorIcon.CHEVRON_LEFT);
         Resources["EditorCheckGeometry"] = Outline("\U000F0E1E");
         Resources["EditorIndeterminateGeometry"] = Outline(EditorIcon.MINUS);
-        Resources["EditorTreeCollapsedGeometry"] = Outline("\U000F035F");
-        Resources["EditorTreeExpandedGeometry"] = Outline("\U000F035D");
+        Resources["EditorTreeCollapsedGeometry"] = EditorTreeGuide.CreateDisclosure(false);
+        Resources["EditorTreeExpandedGeometry"] = EditorTreeGuide.CreateDisclosure(true);
         Resources["DockIconMenuGeometry"] = Outline("\U000F035C");
         Resources["DockToolIconCloseGeometry"] = Outline(EditorIcon.CLOSE);
         Resources["DockIconPinGeometry"] = Outline("\U000F0404");
