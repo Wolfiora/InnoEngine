@@ -437,7 +437,7 @@ internal sealed partial class AvaloniaInspector
         }
         Grid fields = inline
                       ? new Grid { ColumnSpacing = 2 }
-                      : new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*"), ColumnSpacing = 5, RowSpacing = 2 };
+                      : new Grid { ColumnDefinitions = new ColumnDefinitions("*,2*"), ColumnSpacing = 5, RowSpacing = 2 };
         var current = new Dictionary<string, string>(StringComparer.Ordinal);
         var mixedAxes = new HashSet<string>(StringComparer.Ordinal);
         var inputs = new Dictionary<string, TextBox>(StringComparer.Ordinal);
@@ -483,6 +483,7 @@ internal sealed partial class AvaloniaInspector
             }
             else
             {
+                axis.TextWrapping = TextWrapping.Wrap;
                 fields.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
                 Grid.SetRow(axis, i);
                 Grid.SetRow(input, i);
