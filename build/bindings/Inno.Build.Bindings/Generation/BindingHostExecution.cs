@@ -9,6 +9,7 @@ using BGCS;
 using BGCS.Core;
 using BGCS.Core.Artifacts;
 using BGCS.Core.Hosting;
+using Inno.Build.Toolchains;
 
 namespace Inno.Build.Bindings;
 
@@ -20,48 +21,57 @@ internal sealed class BindingHostExecution
     internal void Generate(
         GenerationRequest request,
         NativeBindingProfile profile,
-        string engineRoot,
+        NativeBuildContext context,
         string nativeOutput,
         string managedOutput,
         CancellationToken cancellationToken
-    ) => GenerateAsync(request, profile, engineRoot, nativeOutput, managedOutput, cancellationToken).GetAwaiter().GetResult();
+    ) => GenerateAsync(request, profile, context, nativeOutput, managedOutput, cancellationToken).GetAwaiter().GetResult();
 
     private async Task GenerateAsync(
         GenerationRequest request,
         NativeBindingProfile profile,
-        string engineRoot,
+        NativeBuildContext context,
         string nativeOutput,
         string managedOutput,
         CancellationToken cancellationToken
     ) {
+        string engineRoot = context.engineRoot;
         await using BindingHost host = m_bindingHostFactory.CreateBuilder(profile, cancellationToken).Build();
         await using HostServices services = BindingHostFactory.CreateHostServices(engineRoot);
         GenerationResult result = await host.GenerateAsync(request, cancellationToken).ConfigureAwait(false);
-        foreach (BindingDiagnostic diagnostic in result.diagnostics)
+        string logDirectory = Path.Combine(engineRoot, "artifacts", "logs", "bindings");
+        Directory.CreateDirectory(logDirectory);
+        string report = Path.Combine(logDirectory, $"{profile.targetID}-{Guid.NewGuid():N}.log");
+        using (var writer = new StreamWriter(report))
         {
-            Console.WriteLine($"BGCS {diagnostic.severity} {diagnostic.code}: {diagnostic.message}");
-            if (diagnostic.details is not null)
+            foreach (BindingDiagnostic diagnostic in result.diagnostics)
             {
-                Console.WriteLine(diagnostic.details);
+                cancellationToken.ThrowIfCancellationRequested();
+                writer.WriteLine($"BGCS {diagnostic.severity} {diagnostic.code}: {diagnostic.message}");
+                if (diagnostic.details is not null)
+                {
+                    writer.WriteLine(diagnostic.details);
+                }
+            }
+            foreach (GenerationCacheStageResult stage in result.cacheStages)
+            {
+                writer.WriteLine($"BGCS cache {stage.targetId}/{stage.stage}: {stage.status}; {stage.reason}");
             }
         }
         if (!result.success)
         {
             throw new InvalidDataException(
-                "BGCS generation failed: " + string.Join(
+                $"BGCS generation failed. See {report}. " + string.Join(
                     Environment.NewLine,
                     result.diagnostics
                         .Where(static diagnostic => (
                             diagnostic.severity is BindingDiagnosticSeverity.Error
                             or BindingDiagnosticSeverity.Critical
                         ))
+                        .Take(3)
                         .Select(static diagnostic => diagnostic.code + ": " + diagnostic.message)
                 )
             );
-        }
-        foreach (GenerationCacheStageResult stage in result.cacheStages)
-        {
-            Console.WriteLine($"BGCS cache {stage.targetId}/{stage.stage}: {stage.status}; {stage.reason}");
         }
         ImmutableArray<ArtifactDescriptor> artifacts = BindingArtifactManifest.Read(
             result.outputRoot,
@@ -110,6 +120,14 @@ internal sealed class BindingHostExecution
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Copy(Path.Combine(result.outputRoot, artifact.relativePath), destination, overwrite: false);
         }
-        m_bindingNativeCompilation.Write(manifest, result, request, engineRoot, nativeOutput, cancellationToken);
+        m_bindingNativeCompilation.Write(
+            manifest,
+            result,
+            request,
+            engineRoot,
+            nativeOutput,
+            context.toolchain?.compilerInputs,
+            cancellationToken
+        );
     }
 }

@@ -57,6 +57,25 @@ public sealed class ToolchainProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task VerboseFailuresDrainBothPipesAndPreserveTheLastDiagnostic()
+    {
+        Directory.CreateDirectory(m_root);
+        (string executable, string assembly) = await BuildTreeAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            m_toolchainEnvironment.RunAsync(executable, [assembly, "verbose"], m_root, cancellationToken: timeout.Token));
+        string owner = Path.Combine(Path.GetTempPath(), "InnoEngine", "logs", "native");
+        int offset = failure.Message.IndexOf(owner, StringComparison.Ordinal);
+        Assert.True(offset >= 0, failure.Message);
+        string log = failure.Message[offset..];
+        string text = File.ReadAllText(log);
+        Assert.Contains("last output", text);
+        Assert.Contains("last error", text);
+        Assert.True(text.Length > 512 * 1024);
+        File.Delete(log);
+    }
+
+    [Fact]
     public async Task SingleNodeSdkCommandsLeaveCapacityForLiveReaders()
     {
         Directory.CreateDirectory(m_root);
@@ -144,14 +163,20 @@ public sealed class ToolchainProcessTests : IDisposable
         string assembly,
         string marker
     ) {
-        TextWriter original = Console.Error;
         using var failing = new FailingWriter();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         Task? running = null;
         try
         {
-            Console.SetError(failing);
-            running = m_toolchainEnvironment.RunAsync(executable, [assembly, "stderr"], m_root, cancellationToken: cancellation.Token);
+            running = m_toolchainEnvironment.RunAsync(
+                executable,
+                [assembly, "stderr"],
+                m_root,
+                null,
+                TextWriter.Null,
+                failing,
+                cancellation.Token
+            );
 
             IOException failure = await Assert.ThrowsAsync<IOException>(() => running.WaitAsync(TimeSpan.FromSeconds(10)));
 
@@ -163,7 +188,6 @@ public sealed class ToolchainProcessTests : IDisposable
         }
         finally
         {
-            Console.SetError(original);
             cancellation.Cancel();
             if (running is not null)
             {
@@ -191,6 +215,18 @@ public sealed class ToolchainProcessTests : IDisposable
             using System.Diagnostics;
             using System.Reflection;
 
+            if (args is ["verbose"])
+            {
+                for (int index = 0; index < 1024; index++)
+                {
+                    Console.WriteLine(new string('x', 256));
+                    Console.Error.WriteLine(new string('y', 256));
+                }
+                Console.WriteLine("last output");
+                Console.Error.WriteLine("last error");
+                Environment.ExitCode = 3;
+                return;
+            }
             if (args is ["child"]) { Thread.Sleep(Timeout.Infinite); return; }
             var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
             start.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);

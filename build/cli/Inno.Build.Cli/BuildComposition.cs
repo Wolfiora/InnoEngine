@@ -43,8 +43,8 @@ internal sealed class BuildComposition
                 cancellationToken
             ).ConfigureAwait(false);
         }
-        NativeBuildContext nativeContext = new NativeBuildContext(engineRoot, HOST_CONFIGURATION).WithBindingGenerator(
-            StandardBuildDistribution.Create(context).build.ResolveBindingGenerator(context.toolsTarget.value)
+        NativeBuildContext nativeContext = new NativeBuildContext(engineRoot, HOST_CONFIGURATION).WithBindingCatalog(
+            StandardBuildDistribution.Create(context).build.ResolveBindingCatalog(context.toolsTarget.value)
         );
         INativeToolchainProvider provider = StandardBuildDistribution.Create(context).build
             .ResolveNativeToolchain(context.toolsTarget.value);

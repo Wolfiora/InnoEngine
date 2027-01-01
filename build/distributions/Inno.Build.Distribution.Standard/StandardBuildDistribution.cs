@@ -1,4 +1,7 @@
 using System;
+#if INNO_BINDING_MAINTENANCE
+using Inno.Build.Bindings;
+#endif
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -22,6 +25,28 @@ namespace Inno.Build.Distribution.Standard;
 /// </summary>
 public sealed class StandardBuildDistribution
 {
+#if INNO_BINDING_MAINTENANCE
+    /// <summary>
+    /// Composes generation tools only inside the explicit maintenance build.
+    /// </summary>
+    /// <param name="targetID">
+    /// Registered target to prepare.
+    /// </param>
+    /// <returns>
+    /// A generator with the platform's own plugins and compiler profile.
+    /// </returns>
+    public static INativeBindingGenerator CreateGenerator(string targetID)
+    {
+        NativeBindingProfile[] profiles =
+        [
+            new WindowsX64BindingProfile().Create(),
+            new MacOSArm64BindingProfile().Create(),
+            new BrowserWasm32BindingProfile().Create()
+        ];
+        return new NativeBindingGenerator(profiles.Single(profile => profile.targetID == targetID));
+    }
+#endif
+
     private readonly IReadOnlyDictionary<BuildTargetID, BgfxShaderTargetProfile> m_shaders;
 
     private StandardBuildDistribution(

@@ -99,8 +99,7 @@ internal sealed class NativeBindingGenerationIdentity
             SerializeIdentity(request.configurationSnapshot),
             SerializeIdentity(request.pluginSnapshots),
             definition.component.nativeProject,
-            definition.request.targetID,
-            definition.request.outputMode.ToString()
+            definition.request.targetID
         ];
         IEnumerable<NativeBuildInput> profileInputs = definition.profile.inputPaths.Select(
             path => NativeBuildInput.FromPath(context.engineRoot, Path.GetFullPath(path, context.engineRoot))

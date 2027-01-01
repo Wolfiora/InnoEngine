@@ -100,7 +100,7 @@ public sealed class BrowserWasm32NativeProductExecutor : INativeProductExecutor
                 .Concat(
                     generations.Values.Where(static generation => generation.nativeDirectory.Length != 0)
                         .SelectMany(generation => NativeBindingCompilation.Load(generation.nativeDirectory)
-                            .GetInputs(context.engineRoot, generation.nativeDirectory)
+                            .GetInputs(context.engineRoot, generation.nativeDirectory, context.toolchain?.compilerInputs)
                             .Select(static input => input.physicalPath))
                 )
                 .Append(Path.Combine(owner, "Native", "CMakeLists.txt"))

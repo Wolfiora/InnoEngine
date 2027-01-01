@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Inno.Build;
-using Inno.Build.Bindings;
 using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.Toolchains;
@@ -40,7 +39,7 @@ internal sealed class ShaderCommand
             throw new ArgumentException("The shader platform or rendering API is invalid.");
         }
         NativeBuildContext native = new NativeBuildContext(root, configuration.ToLowerInvariant())
-            .WithBindingGenerator(distribution.ResolveBindingGenerator(toolsTarget.value));
+            .WithBindingCatalog(distribution.ResolveBindingCatalog(toolsTarget.value));
         if (request.nativeDependencies.Length == 0)
         {
             native = native.WithToolchain(

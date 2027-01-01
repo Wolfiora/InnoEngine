@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: ${{ matrix.operation == 'produce' && '0' || '1' }}
-          submodules: ${{ matrix.operation == 'produce' && 'recursive' || 'false' }}
+          submodules: recursive
           persist-credentials: false
       - uses: ./.github/actions/setup-dotnet
         if: matrix.nativeInputs
@@ -132,6 +132,11 @@ jobs:
         with:
           name: backend-seed-${{ matrix.target }}
           path: artifacts/backend-seed
+      - name: Validate selected binding sources
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dotnet run --project entry/InnoEngine.Build -- bindings validate --all-components --target "$TARGET"
       - name: Compile changed backend owners and assemble the platform ZIP
         shell: bash
         env:
@@ -164,6 +169,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          submodules: recursive
           persist-credentials: false
       - uses: ./.github/actions/setup-dotnet
       - id: freeze

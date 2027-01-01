@@ -46,7 +46,7 @@ internal sealed class BindingGenerationDiagnostics
             .GetAwaiter()
             .GetResult();
         cache.BeginWorkingDirectory(workspace, workspace + ".lock", definition.request.targetID, cancellationToken);
-        m_bindingHostExecution.Generate(selected, definition.profile, context.engineRoot, nativeOutput, managedOutput, cancellationToken);
+        m_bindingHostExecution.Generate(selected, definition.profile, context, nativeOutput, managedOutput, cancellationToken);
         cache.Record(workspace, workspace + ".lock", [], null, definition.request.targetID, cancellationToken);
     }
 

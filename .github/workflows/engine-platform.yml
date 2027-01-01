@@ -39,8 +39,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          submodules: recursive
           persist-credentials: false
       - uses: ./.github/actions/setup-dotnet
+      - name: Validate committed bindings without generation
+        run: dotnet run --project entry/InnoEngine.Build -- bindings validate --all-components --all-targets
       - id: freeze
         uses: ./.github/actions/freeze-validation
         with:
@@ -134,6 +137,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          submodules: recursive
           persist-credentials: false
       - uses: ./.github/actions/setup-dotnet
       - id: freeze

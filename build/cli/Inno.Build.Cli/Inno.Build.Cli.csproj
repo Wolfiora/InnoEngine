@@ -15,7 +15,7 @@
 
   <!-- Build mechanisms and the selected distribution. -->
   <ItemGroup>
-    <ProjectReference Include="../../bindings/Inno.Build.Bindings/Inno.Build.Bindings.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../bindings/Inno.Build.Bindings/Inno.Build.Bindings.csproj" Condition="'$(InnoBindingMaintenance)' == 'true'" PrivateAssets="compile" />
     <ProjectReference Include="../../composition/Inno.Build.Composition/Inno.Build.Composition.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../pipeline/Inno.Build/Inno.Build.csproj" PrivateAssets="compile" />
@@ -69,4 +69,8 @@
     <ProjectReference Include="../../../tools/Inno.Tooling.Validation/Inno.Tooling.Validation.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
+
+  <PropertyGroup Condition="'$(InnoBindingMaintenance)' == 'true'">
+    <DefineConstants>$(DefineConstants);INNO_BINDING_MAINTENANCE</DefineConstants>
+  </PropertyGroup>
 </Project>

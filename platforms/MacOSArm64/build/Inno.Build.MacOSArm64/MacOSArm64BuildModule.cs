@@ -40,7 +40,7 @@ public sealed class MacOSArm64BuildModule
     /// <param name="supportPackValidator">
     /// The complete borrowed platform and selected component validator.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The generator configured by this platform integration.
     /// </param>
     /// <returns>
@@ -52,7 +52,7 @@ public sealed class MacOSArm64BuildModule
         NativeProductContribution editorNativePlan,
         NativeProductContribution shaderToolsPlan,
         IPlayerSupportPackValidator supportPackValidator,
-        INativeBindingGenerator bindingGenerator
+        NativeBindingCatalog bindingCatalog
     ) {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nativePlan);
@@ -60,11 +60,11 @@ public sealed class MacOSArm64BuildModule
         return new(
             target,
             () => new MacOSArm64GameBuildTarget(supportPackValidator),
-            new MacOSArm64PlayerSupportPackSource(nativePlan, context.host, context.dotnetHost, bindingGenerator, supportPackValidator),
+            new MacOSArm64PlayerSupportPackSource(nativePlan, context.host, context.dotnetHost, bindingCatalog, supportPackValidator),
             new MacOSArm64NativeToolchainProvider(context.dotnetHost),
             "platforms/MacOSArm64/editor/Inno.Editor.MacOSArm64/Inno.Editor.MacOSArm64.csproj",
             [nativePlan, editorNativePlan, shaderToolsPlan],
-            bindingGenerator,
+            bindingCatalog,
             [ManagedDeploymentID.coreClr, ManagedDeploymentID.nativeAot]
         );
     }

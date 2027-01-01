@@ -17,10 +17,7 @@ public sealed class NativeBindingGenerationRequest
     /// The component owners, each declaring one binding definition.
     /// </param>
     /// <param name="targetID">
-    /// The target identity selecting a declared configuration; host output uses the host definition.
-    /// </param>
-    /// <param name="outputMode">
-    /// Whether to write authored host sources or isolated target artifacts.
+    /// The target identity selecting a declared configuration.
     /// </param>
     /// <param name="checkOnly">
     /// Whether to compare complete output without publishing a candidate.
@@ -31,26 +28,29 @@ public sealed class NativeBindingGenerationRequest
     /// <param name="componentOptions">
     /// Explicit component configurations keyed by native owner project, or null for component defaults.
     /// </param>
+    /// <param name="force">
+    /// Requests a fresh maintenance candidate regardless of cached rendered output.
+    /// </param>
     /// <exception cref="ArgumentException">
-    /// A target, owner, output mode or expected identity is invalid or duplicated.
+    /// A target, owner or expected identity is invalid or duplicated.
     /// </exception>
     public NativeBindingGenerationRequest(
         IEnumerable<NativeComponentDescriptor> components,
         string targetID,
-        NativeBindingOutputMode outputMode,
         bool checkOnly = false,
         IReadOnlyDictionary<string, string>? expectedFingerprints = null,
-        IReadOnlyDictionary<string, NativeComponentBuildOptions>? componentOptions = null
+        IReadOnlyDictionary<string, NativeComponentBuildOptions>? componentOptions = null,
+        bool force = false
     ) {
         ArgumentNullException.ThrowIfNull(components);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetID);
-        if (!Enum.IsDefined(outputMode) || targetID is "." or ".."
+        if (targetID is "." or ".."
             || targetID.Any(static character => (
                 !char.IsAsciiLetterOrDigit(character)
                 && character is not ('-' or '_' or '.')
             ))
         ) {
-            throw new ArgumentException("Binding requests require a portable target and a supported output mode.");
+            throw new ArgumentException("Binding requests require a portable target.");
         }
         NativeComponentDescriptor[] owners = components.ToArray();
         if (owners.Any(static owner => owner is null || owner.bindingDefinition is null)
@@ -60,8 +60,8 @@ public sealed class NativeBindingGenerationRequest
         }
         this.components = Array.AsReadOnly(owners);
         this.targetID = targetID;
-        this.outputMode = outputMode;
         this.checkOnly = checkOnly;
+        this.force = force;
         var expected = new Dictionary<string, string>(expectedFingerprints ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         if (expected.Any(pair => (
             !owners.Any(owner => owner.nativeProject == pair.Key)
@@ -89,14 +89,14 @@ public sealed class NativeBindingGenerationRequest
     public string targetID { get; }
 
     /// <summary>
-    /// Gets the selected output ownership policy.
-    /// </summary>
-    public NativeBindingOutputMode outputMode { get; }
-
-    /// <summary>
     /// Gets whether publication is forbidden and current output must match fresh generation.
     /// </summary>
     public bool checkOnly { get; }
+
+    /// <summary>
+    /// Gets whether a fresh maintenance candidate is required.
+    /// </summary>
+    public bool force { get; }
 
     /// <summary>
     /// Gets the expected identities which must match before any candidate is generated.
@@ -107,19 +107,4 @@ public sealed class NativeBindingGenerationRequest
     /// Gets explicit component binding and linkage choices.
     /// </summary>
     public IReadOnlyDictionary<string, NativeComponentBuildOptions> componentOptions { get; }
-}
-
-/// <summary>
-/// Selects the publication owner of generated sources.
-/// </summary>
-public enum NativeBindingOutputMode
-{
-    /// <summary>
-    /// Replaces the component's authored host source and bridge outputs together.
-    /// </summary>
-    HostSource,
-    /// <summary>
-    /// Publishes immutable target outputs under the component's generation fingerprint.
-    /// </summary>
-    TargetArtifacts
 }

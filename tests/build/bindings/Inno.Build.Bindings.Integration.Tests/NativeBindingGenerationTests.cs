@@ -32,18 +32,57 @@ public sealed class NativeBindingGenerationTests : IDisposable
     public async Task DependencyPackageRetainsBindingsWithoutConsumerGeneration()
     {
         CreateConfig("int sample(int value);");
+        string inputs = Path.Combine(m_root, "Bindings");
+        Directory.CreateDirectory(inputs);
+        File.Move(Path.Combine(m_root, "bindings.props"), Path.Combine(inputs, "bindings.props"));
+        File.Move(Path.Combine(m_root, "bindgen.json"), Path.Combine(inputs, "bindgen.json"));
+        string config = Path.Combine(inputs, "bindgen.json");
+        File.WriteAllText(config, """
+            {"schemaVersion":2,"library":{"id":"fixture","nativeName":"fixture"},
+             "source":{"language":"c","headers":["../Source/api.h"],"includeDirectories":["../Source"]},
+             "api":{"namespace":"Fixture.Native","name":"Api","importMode":"functionTable"},
+             "output":{"root":"Generated","layout":"singleFile"}}
+            """);
+        var catalog = new NativeBindingCatalog("fixture-target", "windows-x64-msvc", "dotnet.coreclr", "Fixture.csproj", false);
+        var owner = new NativeComponentDescriptor(
+            "fixture",
+            "Fixture.csproj",
+            "Fixture.csproj",
+            bindingDefinition: "Bindings/bindings.props"
+        );
+        string generator = Path.Combine(m_root, "build/bindings/Inno.Build.Bindings");
+        Directory.CreateDirectory(generator);
+        File.WriteAllText(Path.Combine(generator, "Inno.Build.Bindings.csproj"), "<Project />");
+        Directory.CreateDirectory(Path.Combine(m_root, "build/msbuild"));
+        File.WriteAllText(
+            Path.Combine(m_root, "build/msbuild/Inno.Packages.props"),
+            "<Project><InnoBgcsPackageVersion>1</InnoBgcsPackageVersion></Project>"
+        );
+        var initial = new NativeBuildContext(m_root, "release");
+        using (NativeBindingGenerationResult generated = await m_profile.CreateGenerator().GenerateAsync(
+            initial,
+            new NativeBindingGenerationRequest([owner], "fixture-target"),
+            CancellationToken.None
+        )) {
+            using var publication = new BindingSourcePublication(m_root);
+            publication.Capture(initial, new NativeBindingGenerationRequest([owner], "fixture-target"));
+            publication.Stage(
+                initial,
+                catalog,
+                owner,
+                new NativeComponentBuildOptions(NativeLibraryKind.Shared),
+                generated[owner.nativeProject],
+                CancellationToken.None
+            );
+            await publication.CommitAsync(CancellationToken.None);
+        }
         File.WriteAllText(Path.Combine(m_root, ".gitignore"), "artifacts/\nobj/\nconsumer/\n");
         await GitAsync(m_root, "init");
         await GitAsync(m_root, "add", ".");
         await GitAsync(m_root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Binding source");
         string consumer = Path.Combine(m_root, "consumer");
         await GitAsync(m_root, "clone", "--no-hardlinks", m_root, consumer);
-        var component = new NativeComponentDescriptor(
-            "fixture",
-            "Fixture.csproj",
-            "Fixture.csproj",
-            bindingDefinition: "bindings.props"
-        );
+        NativeComponentDescriptor component = owner;
         string sdk = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? ToolchainEnvironment.ResolveExecutable("dotnet");
         var tools = new NativeToolchainSelection(
             "fixture-target",
@@ -56,7 +95,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
             false
         );
         NativeBuildContext context = new NativeBuildContext(m_root, "release").WithToolchain(tools)
-            .WithBindingGenerator(m_profile.CreateGenerator());
+            .WithBindingCatalog(catalog);
         int productions = 0;
         NativeBuildRecipe Recipe(NativeBuildContext current)
             => new(
@@ -277,11 +316,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
             "Fixture.csproj",
             bindingDefinition: "bindings.props"
         );
-        var request = new NativeBindingGenerationRequest(
-            [component],
-            "fixture-target",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([component], "fixture-target");
         var profile = new NativeBindingProfile(
             "fixture-target",
             new TargetConfiguration { id = "windows-x64-msvc" },
@@ -365,13 +400,13 @@ public sealed class NativeBindingGenerationTests : IDisposable
 
     [Fact]
     [Trait("ExternalDependency", "BGCS")]
-    public async Task HostBindingFailurePreservesBothPublishedOutputTrees()
+    public async Task MaintenanceFailurePreservesBothPublishedOutputTrees()
     {
         string config = CreateConfig("int sample(int value);");
         string facade = Path.Combine(m_root, "Source", "facade.hpp");
         File.WriteAllText(facade, "class Counter { public: int Value() { return 7; } };");
         WriteCppConfig(config);
-        NativeBindingGenerationDescriptor initial = await GenerateAsync(mode: NativeBindingOutputMode.HostSource);
+        NativeBindingGenerationDescriptor initial = await GenerateAsync();
         string source = File.ReadAllText(initial.bindingsPath);
         NativeBindingCompilation compilation = NativeBindingCompilation.Load(initial.nativeDirectory);
         string nativeHeader = Path.Combine(
@@ -389,7 +424,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         File.WriteAllText(facade, "class Counter { public: int Changed() { return 9; } };");
         File.WriteAllText(config, File.ReadAllText(config).Replace("facade.hpp", "missing.hpp", StringComparison.Ordinal));
 
-        await Assert.ThrowsAnyAsync<Exception>(() => GenerateAsync(mode: NativeBindingOutputMode.HostSource));
+        await Assert.ThrowsAnyAsync<Exception>(() => GenerateAsync());
 
         Assert.Equal(source, File.ReadAllText(initial.bindingsPath));
         Assert.Equal(header, File.ReadAllText(nativeHeader));
@@ -461,7 +496,6 @@ public sealed class NativeBindingGenerationTests : IDisposable
     }
 
     private async Task<NativeBindingGenerationDescriptor> GenerateAsync(
-        NativeBindingOutputMode mode = NativeBindingOutputMode.TargetArtifacts,
         bool checkOnly = false,
         string? expected = null,
         CancellationToken cancellationToken = default
@@ -475,7 +509,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
         Dictionary<string, string>? fingerprints = expected is null
                                                    ? null
                                                    : new Dictionary<string, string> { [owner.nativeProject] = expected };
-        var request = new NativeBindingGenerationRequest([owner], "fixture-target", mode, checkOnly, fingerprints);
+        var request = new NativeBindingGenerationRequest([owner], "fixture-target", checkOnly, fingerprints);
         using NativeBindingGenerationResult result = await m_profile.CreateGenerator().GenerateAsync(
             new NativeBuildContext(m_root, "release"),
             request,

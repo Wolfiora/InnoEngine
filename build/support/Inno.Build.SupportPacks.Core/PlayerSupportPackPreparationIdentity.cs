@@ -194,12 +194,12 @@ public sealed class PlayerSupportPackPreparationIdentity
             if (generated.Length > 0)
             {
                 declarations.Add(
-                    "bindings=" + await context.RequireBindingGenerator().ComputeInputFingerprintAsync(
+                    "bindings=" + await context.RequireBindingCatalog().ComputeInputFingerprintAsync(
                         context,
                         new NativeBindingGenerationRequest(
                             generated,
                             context.RequireToolchain().targetID,
-                            NativeBindingOutputMode.TargetArtifacts,
+
                             componentOptions: m_nativePlan.steps.Where(static step => step.component.bindingDefinition is not null)
                                 .GroupBy(static step => step.component.nativeProject, StringComparer.Ordinal)
                                 .ToDictionary(static group => group.Key, static group => group.First().options, StringComparer.Ordinal)

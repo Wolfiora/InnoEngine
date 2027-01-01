@@ -239,6 +239,12 @@ internal sealed class MSBuildProjectGraphValidator
                 failures.Add($"{project.path}: effective Foundation dependency belongs to an upper layer: {reference.path}.");
             }
         }
+        if (project.assemblyName.StartsWith("Inno.Native.", StringComparison.Ordinal)
+            && File.Exists(Path.Combine(root, Path.GetDirectoryName(project.path)!, "Bindings", "bindings.props"))
+            && project.sources.Count(static item => Path.GetFileName(item.path) == "Bindings.cs") != 1
+        ) {
+            failures.Add($"{project.path}: the evaluated Native project must select exactly one committed binding.");
+        }
         foreach (EvaluatedSource source in project.sources)
         {
             bool generated = source.path.Contains("/Generated/", StringComparison.Ordinal)

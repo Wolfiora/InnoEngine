@@ -25,7 +25,7 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
     /// <param name="dotnetHost">
     /// The explicit SDK executable for binding generation.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The borrowed shared binding implementation selected by distribution.
     /// </param>
     /// <param name="supportPackValidator">
@@ -35,7 +35,7 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
         NativeProductContribution nativePlan,
         BuildHostDescriptor host,
         string dotnetHost,
-        INativeBindingGenerator bindingGenerator,
+        NativeBindingCatalog bindingCatalog,
         IPlayerSupportPackValidator supportPackValidator
     ) {
         m_preparation = new FilePlayerSupportPackPreparation(
@@ -50,7 +50,7 @@ public sealed class MacOSArm64PlayerSupportPackSource : IPlayerSupportPackSource
             nativePlan.executor,
             new MacOSArm64NativeToolchainProvider(dotnetHost),
             host,
-            bindingGenerator,
+            bindingCatalog,
             ["platforms/MacOSArm64/build/Inno.Build.MacOSArm64/SupportPacks/MacOSArm64PlayerSupportPackSource.cs",
                 "platforms/MacOSArm64/build/Inno.Build.MacOSArm64/SupportPacks/MacOSArm64SupportPackValidator.cs"],
             "assets/branding/logo.icns",

@@ -23,7 +23,7 @@ public sealed class NativeToolchainContribution
     /// <param name="nativeProducts">
     /// Optional implemented native-only products, without game publication registration.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The target-owned generator, or null when the contribution generates no bindings.
     /// </param>
     /// <exception cref="ArgumentNullException">
@@ -33,12 +33,12 @@ public sealed class NativeToolchainContribution
         PlatformTargetDescriptor descriptor,
         INativeToolchainProvider provider,
         IReadOnlyList<NativeProductContribution>? nativeProducts = null,
-        INativeBindingGenerator? bindingGenerator = null
+        NativeBindingCatalog? bindingCatalog = null
     ) {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentNullException.ThrowIfNull(provider);
         this.descriptor = descriptor;
-        this.bindingGenerator = bindingGenerator;
+        this.bindingCatalog = bindingCatalog;
         this.provider = provider;
         nativeProducts ??= [];
         if (nativeProducts.Any(static plan => plan is null))
@@ -68,5 +68,5 @@ public sealed class NativeToolchainContribution
     /// <summary>
     /// Gets the target-owned generator, or null when no binding capability is registered.
     /// </summary>
-    public INativeBindingGenerator? bindingGenerator { get; }
+    public NativeBindingCatalog? bindingCatalog { get; }
 }

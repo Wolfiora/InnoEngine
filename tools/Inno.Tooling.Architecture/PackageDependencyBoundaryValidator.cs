@@ -38,6 +38,11 @@ internal sealed class PackageDependencyBoundaryValidator
             {
                 failures.Add($"{project}: binding generator packages belong only to their build application or declared extension.");
             }
+            if (bindingProfile && id != "BGCS.Runtime"
+                && package.Attribute("Condition")?.Value != "'$(InnoBindingMaintenance)' == 'true'"
+            ) {
+                failures.Add($"{project}: platform generator packages require explicit binding maintenance.");
+            }
             string version = package.Attribute("Version")?.Value
                              ?? package.Elements("Version").Select(static value => value.Value).SingleOrDefault() ?? string.Empty;
             if (version != "[$(InnoBgcsPackageVersion)]"

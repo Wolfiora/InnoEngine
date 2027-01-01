@@ -241,6 +241,9 @@ public sealed class NativeBuildRecipe
                 "NativeBindingGenerationDescriptor.cs",
                 "NativeBindingGenerationResult.cs",
                 "NativeBindingPreparation.cs",
+                "NativeBindingCatalog.cs",
+                "NativeBindingCatalog.Selection.cs",
+                "NativeBindingManifest.cs",
                 "NativeComponentDescriptor.cs",
                 "NativeStaticBuildDefinition.cs",
                 "NativeToolchainPreparation.cs",
@@ -306,7 +309,10 @@ public sealed class NativeBuildRecipe
         if (generation.nativeDirectory.Length > 0)
         {
             generated = generated.Append(NativeBuildInput.FromPath(engineRoot, generation.nativeDirectory))
-                .Concat(NativeBindingCompilation.Load(generation.nativeDirectory).GetInputs(engineRoot, generation.nativeDirectory));
+                .Concat(
+                    NativeBindingCompilation.Load(generation.nativeDirectory)
+                        .GetInputs(engineRoot, generation.nativeDirectory, toolchain?.compilerInputs)
+                );
         }
         return new NativeBuildRecipe(
             owner,

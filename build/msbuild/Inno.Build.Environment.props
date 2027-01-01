@@ -6,8 +6,6 @@
     <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
       TaskName="Inno.Build.Tasks.CheckDevelopmentBuildTask" Environment="DOTNET_HOST_PATH" />
     <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
-      TaskName="Inno.Build.Tasks.GenerateBindingsTask" Environment="DOTNET_HOST_PATH" />
-    <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
       TaskName="Inno.Build.TaskHosting.MaterializeBindingsTask" />
     <InnoBuildTaskInput Include="$(MSBuildThisFileDirectory)Inno.Build.Tasks.targets"
       TaskName="Inno.Build.TaskHosting.RegisterTaskPublisherTask" />

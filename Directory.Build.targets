@@ -18,6 +18,9 @@
     <SourceRoot Include="$(MSBuildThisFileDirectory)" />
   </ItemGroup>
 
+  <Import Project="build/distributions/Inno.Build.Distribution.Standard/StandardDevelopmentProducts.props"
+          Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(InnoNativeTarget)' == '' and '$(InnoDevelopmentTarget)' == ''" />
+
   <!-- Only the binding owner consumes its selection as a compilation input. -->
   <Import Project="$(InnoNativeBindingSelection)" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(InnoNativeBindingSelection)' != '' and Exists('$(InnoNativeBindingSelection)')" />
   <Import Project="$(MSBuildThisFileDirectory)build/msbuild/Inno.Build.Tasks.targets" />
@@ -118,11 +121,20 @@
   </Target>
 
   <PropertyGroup Condition="'$(BindGenGeneratedBindings)' == 'true'">
-    <!-- Component compilation consumes the declared product's bindings without becoming a deployable product. -->
-    <InnoBindingProductId Condition="'$(InnoBindingProductId)' == ''">$(InnoProductId)</InnoBindingProductId>
+    <InnoBindingEngineRoot Condition="'$(InnoBindingEngineRoot)' == ''">$(MSBuildThisFileDirectory)</InnoBindingEngineRoot>
+    <InnoBindingTargetId Condition="'$(InnoNativeTarget)' != ''">$(InnoNativeTarget)</InnoBindingTargetId>
+    <InnoBindingTargetId Condition="'$(InnoNativeTarget)' == ''">$(InnoDevelopmentTarget)</InnoBindingTargetId>
+    <_InnoPortableTarget>$([System.Text.RegularExpressions.Regex]::IsMatch('$(InnoBindingTargetId)', '^[a-z0-9][a-z0-9-]*$'))</_InnoPortableTarget>
+  </PropertyGroup>
+  <Import Project="build/distributions/Inno.Build.Distribution.Standard/StandardBindingTargets.props"
+          Condition="'$(BindGenGeneratedBindings)' == 'true'" />
+  <PropertyGroup Condition="'$(BindGenGeneratedBindings)' == 'true'">
+    <InnoNativeLibraryKind Condition="'$(InnoNativeBindingSelection)' == ''">$(_InnoTargetLibraryKind)</InnoNativeLibraryKind>
+    <InnoNativeRuntimeImports Condition="'$(InnoNativeBindingSelection)' == ''">$(_InnoTargetRuntimeImports)</InnoNativeRuntimeImports>
     <!-- Generated ABI carriers already own marshalling; the runtime must not reinterpret them. -->
     <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
-    <BindGenOutputDirectory Condition="'$(BindGenOutputDirectory)' == ''">$(MSBuildProjectDirectory)/Generated</BindGenOutputDirectory>
+    <BindGenOutputDirectory Condition="'$(InnoNativeBindingSelection)' == '' and '$(_InnoPortableTarget)' == 'true'">$(MSBuildProjectDirectory)/Generated/$(InnoBindingTargetId)/Managed</BindGenOutputDirectory>
+    <DefineConstants Condition="'$(InnoNativeRuntimeImports)' == 'true'">$(DefineConstants);INNO_RUNTIME_IMPORTS</DefineConstants>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(InnoNativeLibraryKind)' == 'Static'">
@@ -137,97 +149,43 @@
   <ItemGroup Condition="'$(BindGenGeneratedBindings)' == 'true'">
     <Compile Remove="$(MSBuildProjectDirectory)/Bindings/**/*.cs" />
     <Compile Remove="$(MSBuildProjectDirectory)/Generated/**/*.cs" />
-    <Compile Include="$(BindGenOutputDirectory)/Bindings.cs" Link="Generated/Bindings.cs" />
+    <Compile Include="$(BindGenOutputDirectory)/Bindings.cs" Link="Generated/$(InnoBindingTargetId)/Managed/Bindings.cs"
+             Condition="'$(BindGenOutputDirectory)' != '' and '$(_InnoPortableTarget)' == 'true'" />
   </ItemGroup>
-
-  <PropertyGroup Condition="'$(BindGenGeneratedBindings)' == 'true'">
-    <InnoBindingEngineRoot Condition="'$(InnoBindingEngineRoot)' == ''">$(MSBuildThisFileDirectory)</InnoBindingEngineRoot>
-    <InnoBindingDefinition Condition="'$(InnoBindingDefinition)' == ''">$(MSBuildProjectDirectory)/Bindings/bindings.props</InnoBindingDefinition>
-    <InnoBindingTargetId Condition="'$(InnoBindingTargetId)' == '' and '$(InnoNativeTarget)' != ''">$(InnoNativeTarget)</InnoBindingTargetId>
-    <InnoBindingTargetId Condition="'$(InnoBindingTargetId)' == ''">$(InnoDevelopmentTarget)</InnoBindingTargetId>
-    <InnoBindingOutputMode Condition="'$(InnoBindingOutputMode)' == '' and '$(InnoNativeTarget)' != ''">TargetArtifacts</InnoBindingOutputMode>
-    <InnoBindingOutputMode Condition="'$(InnoBindingOutputMode)' == ''">HostSource</InnoBindingOutputMode>
-    <InnoBindingDotnetHost Condition="'$(InnoBindingDotnetHost)' == ''">$(DOTNET_HOST_PATH)</InnoBindingDotnetHost>
-    <InnoBindingDotnetHost Condition="'$(InnoBindingDotnetHost)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildBinPath)/../../dotnet'))</InnoBindingDotnetHost>
-  </PropertyGroup>
 
   <Target Name="ValidateNativeBindingSelection" BeforeTargets="_GenerateCompileDependencyCache;CoreCompile" Condition="'$(InnoNativeBindingSelection)' != ''">
     <Error Condition="!Exists('$(InnoNativeBindingSelection)')" Text="The selected native binding manifest is missing: $(InnoNativeBindingSelection)" />
   </Target>
 
-  <Target Name="ValidateBindingGenerator" Condition="'$(BindGenGeneratedBindings)' == 'true'">
-    <Error Condition="!Exists('$(InnoBindingDefinition)')" Text="The sole component binding definition is missing: $(InnoBindingDefinition)" />
-    <Error Condition="'$(InnoBindingConfig)' == ''" Text="The component binding definition must declare its common configuration." />
+  <Target Name="ResolveCommittedBindings" Condition="'$(BindGenGeneratedBindings)' == 'true'">
+    <Error Condition="'$(_InnoBindingRegistered)' != 'true' or '$(InnoNativeLibraryKind)' != '$(_InnoTargetLibraryKind)' or '$(InnoNativeRuntimeImports)' != '$(_InnoTargetRuntimeImports)'"
+           Text="Unknown binding target or incompatible import and linkage contract for $(InnoBindingTargetId)." />
+    <Error Condition="'$(_InnoPortableTarget)' != 'true' or ('$(InnoNativeTarget)' != '' and '$(InnoBindingTargetId)' != '$(InnoNativeTarget)')"
+           Text="A registered development or product binding target is required for $(MSBuildProjectName)." />
+    <Error Condition="'$(InnoNativeBindingSelection)' != '' and '$(BindGenExpectedFingerprint)' == ''"
+           Text="The product selection does not contain $(MSBuildProjectName)." />
+    <Error Condition="'$(BindGenOutputDirectory)' == '' or !Exists('$(BindGenOutputDirectory)/Bindings.cs')"
+           Text="Missing bindings at $(BindGenOutputDirectory). Run dotnet run --project entry/InnoEngine.Build -- bindings generate --component $(InnoNativeComponentId) --target $(InnoBindingTargetId)" />
   </Target>
-
-  <Target Name="BuildBindingGenerator" DependsOnTargets="ValidateBindingGenerator;PrepareInnoBuildTaskHost" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(DesignTimeBuild)' != 'true'" />
-
-  <Target Name="GenerateBindings" DependsOnTargets="BuildBindingGenerator" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(DesignTimeBuild)' != 'true'">
-    <Inno.Build.Tasks.GenerateBindingsTask NativeDependencyManifestPath="$(InnoNativeDependencyManifest)" Configuration="$(Configuration)" ProductId="$(InnoBindingProductId)"
-      EngineRoot="$(InnoBindingEngineRoot)"
-      ComponentProject="$(MSBuildProjectFullPath)"
-      ComponentId="$(InnoNativeComponentId)"
-      BindingDefinition="$(InnoBindingDefinition)"
-      TargetId="$(InnoBindingTargetId)"
-      OutputMode="$(InnoBindingOutputMode)"
-      DotnetHost="$(InnoBindingDotnetHost)"
-      DescriptorOutputPath="$(BindGenDescriptorOutput)"
-      ExpectedFingerprint="$(BindGenExpectedFingerprint)">
-      <Output TaskParameter="GeneratedBindings" PropertyName="BindGenGeneratedSource" />
-      <Output TaskParameter="GenerationFingerprint" PropertyName="BindGenGenerationFingerprint" />
-      <Output TaskParameter="GenerationFingerprint" PropertyName="BindGenExpectedFingerprint" />
-      <Output TaskParameter="UsesRuntimeImports" PropertyName="_BindGenUsesRuntimeImports" />
-      <Output TaskParameter="LibraryKind" PropertyName="InnoNativeLibraryKind" />
-      <Output TaskParameter="ArtifactDirectory" PropertyName="BindGenArtifactDirectory" />
-      <Output TaskParameter="ArtifactOwnerDirectory" PropertyName="BindGenArtifactOwnerDirectory" />
-      <Output TaskParameter="NativeDirectory" PropertyName="BindGenNativeDirectory" />
-    </Inno.Build.Tasks.GenerateBindingsTask>
-    <Error
-      Condition="'$(InnoNativeBindingSelection)' != '' and '$(_BindGenUsesRuntimeImports)' != '$(InnoNativeRuntimeImports)'"
-      Text="The selected native import initialization differs from the generated binding contract." />
-    <PropertyGroup>
-      <BindGenOutputDirectory>$([System.IO.Path]::GetDirectoryName('$(BindGenGeneratedSource)'))</BindGenOutputDirectory>
-      <InnoNativeRuntimeImports Condition="'$(InnoNativeBindingSelection)' == ''">$(_BindGenUsesRuntimeImports)</InnoNativeRuntimeImports>
-    </PropertyGroup>
-    <ItemGroup>
-      <Compile Remove="@(Compile)" Condition="'%(Compile.Filename)%(Compile.Extension)' == 'Bindings.cs'" />
-      <Compile Include="$(BindGenGeneratedSource)" Link="Generated/Bindings.cs" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="CheckBindings" DependsOnTargets="BuildBindingGenerator" Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(DesignTimeBuild)' != 'true'">
-    <Inno.Build.Tasks.GenerateBindingsTask NativeDependencyManifestPath="$(InnoNativeDependencyManifest)" Configuration="$(Configuration)" ProductId="$(InnoBindingProductId)"
-      EngineRoot="$(InnoBindingEngineRoot)"
-      ComponentProject="$(MSBuildProjectFullPath)"
-      ComponentId="$(InnoNativeComponentId)"
-      BindingDefinition="$(InnoBindingDefinition)"
-      TargetId="$(InnoBindingTargetId)"
-      OutputMode="$(InnoBindingOutputMode)"
-      DotnetHost="$(InnoBindingDotnetHost)"
-      CheckOnly="true"
-      ExpectedFingerprint="$(BindGenExpectedFingerprint)" />
-  </Target>
-
-  <Target
-    Name="EnsureBindGenBindings"
-    DependsOnTargets="GenerateBindings"
-    Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(DesignTimeBuild)' != 'true' and (('$(InnoBindingOutputMode)' == 'TargetArtifacts' and '$(InnoNativeBindingSelection)' == '') or !Exists('$(BindGenOutputDirectory)/Bindings.cs'))" />
 
   <Target
     Name="MaterializeBindGenBindings"
-    DependsOnTargets="EnsureBindGenBindings;PrepareInnoTaskPublisher"
+    DependsOnTargets="ResolveCommittedBindings;PrepareInnoTaskPublisher"
     Condition="'$(BindGenGeneratedBindings)' == 'true' and '$(DesignTimeBuild)' != 'true'">
     <Inno.Build.TaskHosting.MaterializeBindingsTask
       Source="$([System.IO.Path]::GetFullPath('$(BindGenOutputDirectory)/Bindings.cs'))"
       IntermediateDirectory="$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)', '$(MSBuildProjectDirectory)'))"
       ComponentProject="$(MSBuildProjectFullPath)"
+      EngineRoot="$(InnoBindingEngineRoot)"
+      ComponentID="$(InnoNativeComponentId)"
+      TargetID="$(InnoBindingTargetId)"
       ArtifactDirectory="$(BindGenArtifactDirectory)"
       ArtifactOwnerDirectory="$(BindGenArtifactOwnerDirectory)"
       Fingerprint="$(BindGenExpectedFingerprint)">
       <Output TaskParameter="MaterializedSource" PropertyName="BindGenCompileSource" />
     </Inno.Build.TaskHosting.MaterializeBindingsTask>
     <ItemGroup>
-      <Compile Remove="@(Compile)" Condition="'%(Compile.Filename)%(Compile.Extension)' == 'Bindings.cs'" />
+      <Compile Remove="$(BindGenOutputDirectory)/Bindings.cs" />
       <Compile Include="$(BindGenCompileSource)" Link="Generated/Bindings.cs" />
     </ItemGroup>
   </Target>
@@ -235,7 +193,7 @@
   <Target
     Name="ValidateBindGenBindings"
     BeforeTargets="_GenerateCompileDependencyCache;CoreCompile"
-    DependsOnTargets="EnsureBindGenBindings;MaterializeBindGenBindings"
+    DependsOnTargets="ResolveCommittedBindings;MaterializeBindGenBindings"
     Condition="'$(BindGenGeneratedBindings)' == 'true'">
     <Error
       Condition="'$(InnoNativeBindingSelection)' != '' and '$(InnoNativeRuntimeImports)' != 'true' and '$(InnoNativeRuntimeImports)' != 'false'"

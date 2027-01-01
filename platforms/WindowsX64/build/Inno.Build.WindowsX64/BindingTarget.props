@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup Condition="'$(InnoBindingTargetId)' == 'windows-x64'">
+    <_InnoBindingRegistered>true</_InnoBindingRegistered>
+    <_InnoTargetLibraryKind>Shared</_InnoTargetLibraryKind>
+    <_InnoTargetRuntimeImports>false</_InnoTargetRuntimeImports>
+  </PropertyGroup>
+</Project>

@@ -85,10 +85,5 @@ internal sealed class BindingGenerationConfiguration
     }
 
     internal string GetOutputRoot(NativeBuildContext context)
-        => request.outputMode == NativeBindingOutputMode.TargetArtifacts
-           ? Path.Combine(context.engineRoot, "artifacts", "bindings", component.id, request.targetID)
-           : Path.Combine(component.GetNativeRoot(context.engineRoot), "Generated");
-
-    internal string GetHostNativeRoot(NativeBuildContext context)
-        => Path.Combine(component.GetNativeRoot(context.engineRoot), "Native", "Generated");
+        => Path.Combine(context.engineRoot, "artifacts", "bindings", component.id, request.targetID);
 }

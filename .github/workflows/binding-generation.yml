@@ -1,0 +1,65 @@
+name: Binding reproducibility
+on:
+  workflow_dispatch:
+  merge_group:
+  pull_request:
+    paths:
+      - 'backends/**/native/**'
+      - 'backends/**/build/**'
+      - 'extern/**'
+      - 'platforms/**/integrations/**'
+      - 'platforms/**/build/**'
+      - 'build/distributions/**'
+      - 'entry/InnoEngine.Build/**'
+      - 'build/bindings/**'
+      - 'build/toolchains/**'
+      - 'build/msbuild/Inno.Packages.props'
+      - 'build/cli/Inno.Build.Cli/Commands/BindingCommand.cs'
+      - '.github/native-targets.json'
+      - '.github/workflows/binding-generation.yml'
+      - 'global.json'
+permissions:
+  contents: read
+jobs:
+  targets:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: select
+        shell: bash
+        run: |
+          jq -e 'length > 0 and (map(.target) | unique | length) == length' .github/native-targets.json
+          echo "matrix=$(jq -c '{include: .}' .github/native-targets.json)" >> "$GITHUB_OUTPUT"
+  check:
+    needs: targets
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: ./.github/actions/setup-dotnet
+      - if: contains(matrix.workloads, 'wasm-tools')
+        run: dotnet workload install wasm-tools --skip-manifest-update
+      - name: Compare fresh generation with Git
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          dotnet run --project entry/InnoEngine.Build -- bindings check --all-components --target "$TARGET"
+          git diff --exit-code -- backends
+  complete:
+    if: always()
+    needs: [targets, check]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the complete matrix
+        run: test "${{ needs.targets.result }}" = success && test "${{ needs.check.result }}" = success

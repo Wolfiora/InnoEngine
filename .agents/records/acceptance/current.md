@@ -2,6 +2,10 @@
 
 [Open work](../open-items.md) · [Implementation ledger](../plans/ENGLISH_DOCUMENTATION_MODERNIZATION.md) · [Historical evidence](README.md)
 
+## Committed native bindings
+
+The [execution record](NATIVE_BINDINGS.md) tracks the approved migration, tested inputs, platform evidence and remaining acceptance. The cross-platform release matrix is open.
+
 ## Attribute-based editor targets
 
 - Windows x64 Debug input `00d56ccd62a9363a20d777abe2ace7d1ea5a0abe22bb968906701f78aadad9ab` against `29b6fec483aceb6db400eb7d9fa844227b290d56` completed with 67 passed checks, 28 matching retained results and zero failures. The 32 test owners covered 1,264 required cases. Another 50 checks were outside the affected closure and one required macOS ARM64. Architecture evaluated 267 projects and checked style and XML on 17 changed sources. Both compiled API checks passed.

@@ -196,7 +196,13 @@ public sealed class HostRuntimeClosureBuildTests
                         m_dotNetSdkEnvironment.Create(dotnet),
                         CancellationToken.None
                     ));
-                Assert.EndsWith("exit code 13.", unavailable.Message);
+                string diagnosticRoot = Path.Combine(Path.GetTempPath(), "InnoEngine", "logs", "native");
+                int offset = unavailable.Message.IndexOf(diagnosticRoot, StringComparison.Ordinal);
+                Assert.True(offset > 0, unavailable.Message);
+                Assert.EndsWith("exit code 13.", unavailable.Message[..offset].TrimEnd());
+                string diagnostic = unavailable.Message[offset..];
+                Assert.True(File.Exists(diagnostic), diagnostic);
+                File.Delete(diagnostic);
             }
 
             File.WriteAllText(

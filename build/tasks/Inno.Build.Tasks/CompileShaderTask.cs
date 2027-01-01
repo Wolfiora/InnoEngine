@@ -192,7 +192,7 @@ public sealed class CompileShaderTask : BuildTask, ICancelableTask
                 }
             }
         }
-        context = context.WithBindingGenerator(distribution.ResolveBindingGenerator(ToolTarget));
+        context = context.WithBindingCatalog(distribution.ResolveBindingCatalog(ToolTarget));
         string cacheKey = "Inno.Build.ShaderTools|"
                           + context.engineRoot
                           + "|"

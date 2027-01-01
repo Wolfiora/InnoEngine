@@ -153,6 +153,8 @@ public sealed partial class NativeDependencyManifest
             foreach (KeyValuePair<string, BindingAsset> pair in asset.bindings)
             {
                 BindingAsset binding = pair.Value;
+                NativeComponentDescriptor component = plan.steps.First(step => step.component.nativeProject == pair.Key).component;
+                RequireBindingSource(root, component, asset.target, binding, cancellationToken);
                 string location = ResolveBinding(binding);
                 string owner = Path.Combine(root, "artifacts", "bindings");
                 readers.Add(

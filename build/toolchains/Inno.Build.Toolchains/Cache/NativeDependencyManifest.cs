@@ -222,15 +222,15 @@ public sealed partial class NativeDependencyManifest
             {
                 NativeBuildContext bindingContext = new NativeBuildContext(root, step.configuration ?? context.configuration)
                     .WithToolchain(context.RequireToolchain())
-                    .WithBindingGenerator(context.RequireBindingGenerator());
+                    .WithBindingCatalog(context.RequireBindingCatalog());
                 await bindingContext
-                    .RequireBindingGenerator()
+                    .RequireBindingCatalog()
                     .ComputeInputFingerprintAsync(
                         bindingContext,
                         new NativeBindingGenerationRequest(
                             [step.component],
                             product.targetID,
-                            NativeBindingOutputMode.TargetArtifacts,
+
                             componentOptions: new Dictionary<string, NativeComponentBuildOptions>
                             {
                                 [step.component.nativeProject] = step.options
@@ -491,6 +491,7 @@ public sealed partial class NativeDependencyManifest
                 if (asset.binding is { } binding)
                 {
                     RequireDigest(binding.fingerprint);
+                    RequireBindingSource(root, step.component, target, binding, cancellationToken);
                     string[] parts = binding.directory.Split('/');
                     if (parts.Length != 4)
                     {
@@ -734,6 +735,26 @@ public sealed partial class NativeDependencyManifest
         if (value is null || value.Length != 64 || value.Any(static character => !char.IsAsciiHexDigitLower(character)))
         {
             throw new InvalidDataException("Native dependency digest must be a complete lowercase SHA-256 identity.");
+        }
+    }
+
+    private static void RequireBindingSource(
+        string root,
+        NativeComponentDescriptor component,
+        string target,
+        BindingAsset binding,
+        CancellationToken cancellationToken
+    ) {
+        string actual = NativeBindingCatalog.VerifySource(
+            root,
+            Path.GetFullPath(component.nativeProject, root),
+            component.id,
+            target,
+            cancellationToken
+        );
+        if (actual != binding.fingerprint)
+        {
+            throw new InvalidDataException($"Prebuilt binding does not match {component.id}/{target}. Rebuild the native package.");
         }
     }
 

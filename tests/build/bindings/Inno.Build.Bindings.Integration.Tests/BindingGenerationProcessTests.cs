@@ -39,11 +39,7 @@ public sealed class BindingGenerationProcessTests
                 "Fixture.csproj",
                 bindingDefinition: "bindings.props"
             );
-            var request = new NativeBindingGenerationRequest(
-                [component],
-                "fixture",
-                NativeBindingOutputMode.TargetArtifacts
-            );
+            var request = new NativeBindingGenerationRequest([component], "fixture");
             string identity = await m_profile.CreateGenerator().ComputeInputFingerprintAsync(
                 new NativeBuildContext(inherited, "release"),
                 request,

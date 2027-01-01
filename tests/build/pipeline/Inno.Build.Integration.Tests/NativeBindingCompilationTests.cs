@@ -26,7 +26,7 @@ public sealed class NativeBindingCompilationTests
     private readonly StandardBuildHosts m_standardBuildHosts = new();
 
     [Fact]
-    public async Task TargetCompilationReplacesHostSourceAndRejectsAMissingSelection()
+    public async Task TargetCompilationUsesCommittedSourceAndRejectsAMissingSelection()
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoBindingCompilation", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "Generated"));
@@ -35,51 +35,16 @@ public sealed class NativeBindingCompilationTests
         try
         {
             File.WriteAllText(Path.Combine(root, "Generated", "Bindings.cs"), "#error Host bindings must not be compiled for this target.");
-            File.WriteAllText(Path.Combine(root, "Source", "api.h"), "int sample(int value);");
-            string config = Path.Combine(root, "bindgen.json");
-            File.WriteAllText(
-                config,
-                JsonSerializer.Serialize(new
-                {
-                    schemaVersion = 2,
-                    library = new { id = "fixture", nativeName = "fixture" },
-                    source = new { language = "c", headers = new[] { "Source/api.h" } },
-                    api = new { @namespace = "Fixture.Native", name = "Api" },
-                    output = new { root = "Generated", layout = "singleFile" }
-                })
-            );
             string engine = TestRepository.GetRoot(typeof(NativeBindingCompilationTests).Assembly);
             BuildHostDescriptor host = m_standardBuildHosts.Capture();
             PlatformTargetDescriptor[] targets = [WindowsX64BuildModule.target, MacOSArm64BuildModule.target];
             string targetID = Assert.Single(
                 targets.Where(target => (target.platform == host.system && target.architecture == host.architecture))
             ).id.value;
-            IEnumerable<string> profileDirectories = Directory.EnumerateDirectories(Path.Combine(engine, "platforms"))
-                .Select(platform => Path.Combine(platform, "integrations"))
-                .Where(Directory.Exists)
-                .SelectMany(Directory.EnumerateDirectories)
-                .Select(integration => Path.Combine(integration, "Bindings"))
-                .Where(Directory.Exists);
-            foreach (string profile in profileDirectories.SelectMany(
-                directory => Directory.EnumerateFiles(directory, "*BindingProfile.cs")
-            )) {
-                string profileInput = Path.Combine(root, Path.GetRelativePath(engine, profile));
-                Directory.CreateDirectory(Path.GetDirectoryName(profileInput)!);
-                File.Copy(profile, profileInput);
-            }
-            File.WriteAllText(Path.Combine(root, "InnoEngine.sln"), string.Empty);
-            string definition = Path.Combine(root, "bindings.props");
-            new XDocument(
-                new XElement(
-                    "Project",
-                    new XElement(
-                        "PropertyGroup",
-                        new XElement("InnoNativeComponentId", "fixture"),
-                        new XElement("InnoBindingConfig", "bindgen.json")
-                    )
-                )
-            )
-                .Save(definition);
+            string committed = Path.Combine(root, "Generated", targetID, "Managed", "Bindings.cs");
+            Directory.CreateDirectory(Path.GetDirectoryName(committed)!);
+            File.WriteAllText(committed, "public static class SelectedTarget { }");
+            string definition = Path.Combine(root, "Bindings", "bindings.props");
             string sources = Path.Combine(root, "compile-sources.txt");
             string project = Path.Combine(root, "Fixture.csproj");
             new XDocument(
@@ -98,8 +63,7 @@ public sealed class NativeBindingCompilationTests
                         new XElement("BindGenGeneratedBindings", "true"),
                         new XElement("InnoBindingTargetId", targetID),
                         new XElement("InnoBindingEngineRoot", root),
-                        new XElement("InnoBindingDefinition", definition),
-                        new XElement("InnoBindingOutputMode", "TargetArtifacts")
+                        new XElement("InnoNativeTarget", targetID)
                     ),
                     new XElement("Import", new XAttribute("Project", definition)),
                     new XElement("Import", new XAttribute("Project", Path.Combine(engine, "Directory.Build.targets"))),
@@ -126,17 +90,23 @@ public sealed class NativeBindingCompilationTests
             )
                 .Save(project);
 
+            string fingerprint = new BindingFixture().WriteReceipt(root, project, targetID);
             (int success, string output) = await BuildAsync(project, []);
             Assert.True(success == 0, output);
-            Assert.Equal(1, output.Split("INNO-TASK-HOST verified", StringSplitOptions.None).Length - 1);
+            Assert.DoesNotContain("INNO-BINDINGS-PREPARE", output);
             string selected = Assert.Single(
                 File.ReadAllLines(sources)
                     .Where(static path => Path.GetFileName(path) == "Bindings.cs")
             );
             Assert.Equal(Path.Combine(root, "obj", "Release", "net10.0", "bindings", "Bindings.cs"), selected);
             Assert.True(File.Exists(selected), output);
-            string artifact = Assert.Single(Directory.GetDirectories(Path.Combine(root, "artifacts", "bindings", "fixture", targetID)));
+            Assert.False(Directory.Exists(Path.Combine(root, "artifacts", "bindings")));
+            string artifact = Path.Combine(root, "artifacts", "bindings", "fixture", targetID, fingerprint);
+            Directory.CreateDirectory(Path.Combine(artifact, "Generated"));
+            Directory.CreateDirectory(Path.Combine(artifact, "Native"));
             string publishedSource = Path.Combine(artifact, "Generated", "Bindings.cs");
+            File.Copy(committed, publishedSource);
+            new BuildArtifactManifest().Write(artifact, fingerprint, ["Native", "Generated"]);
             Assert.Equal(File.ReadAllBytes(publishedSource), File.ReadAllBytes(selected));
             Assert.True(File.Exists(Path.Combine(root, "bin", "Release", "net10.0", "Fixture.dll")), output);
 
@@ -177,6 +147,13 @@ public sealed class NativeBindingCompilationTests
             Assert.DoesNotContain("INNO-BINDINGS-PREPARE", frozenOutput);
             Assert.True(File.Exists(Path.Combine(frozen, "obj", "Release", "net10.0", "bindings", "Bindings.cs")));
 
+            const string STATIC_TARGET = "browser-wasm";
+            string staticArtifact = Path.Combine(root, "artifacts", "bindings", "fixture", STATIC_TARGET, fingerprint);
+            Directory.CreateDirectory(Path.Combine(staticArtifact, "Generated"));
+            Directory.CreateDirectory(Path.Combine(staticArtifact, "Native"));
+            string staticSource = Path.Combine(staticArtifact, "Generated", "Bindings.cs");
+            File.Copy(committed, staticSource);
+            new BuildArtifactManifest().Write(staticArtifact, fingerprint, ["Native", "Generated"]);
             string staticSelection = Path.Combine(root, "StaticBindings.props");
             NativeBindingGenerationDescriptor.WriteSelection(
                 staticSelection,
@@ -185,10 +162,10 @@ public sealed class NativeBindingCompilationTests
                     [project] = new()
                     {
                         fingerprint = Path.GetFileName(artifact),
-                        artifactDirectory = artifact,
+                        artifactDirectory = staticArtifact,
                         artifactOwnerDirectory = Path.Combine(root, "artifacts", "bindings"),
-                        bindingsPath = publishedSource,
-                        usesRuntimeImports = false,
+                        bindingsPath = staticSource,
+                        usesRuntimeImports = true,
                         nativeDirectory = string.Empty
                     }
                 },
@@ -197,14 +174,20 @@ public sealed class NativeBindingCompilationTests
             string bootstrap = Path.Combine(root, "Bootstrap.cs");
             File.WriteAllText(
                 bootstrap,
-                "#if !INNO_STATIC_NATIVE\n#error The selected static component must omit dynamic initialization.\n#endif"
+                "#if !INNO_STATIC_NATIVE || !INNO_RUNTIME_IMPORTS\n#error The selected static component must omit dynamic initialization.\n#endif"
             );
             XDocument staticProject = XDocument.Load(project);
             staticProject.Root!.Add(new XElement("ItemGroup", new XElement("Compile", new XAttribute("Include", bootstrap))));
             staticProject.Save(project);
-            (int staticExit, string staticOutput) = await BuildAsync(
+            (int foreign, string error) = await BuildAsync(
                 project,
                 ["--no-restore", "-p:InnoNativeBindingSelection=" + staticSelection]
+            );
+            Assert.NotEqual(0, foreign);
+            Assert.Contains("incompatible import and linkage contract", error);
+            (int staticExit, string staticOutput) = await BuildAsync(
+                project,
+                ["--no-restore", "-p:InnoNativeBindingSelection=" + staticSelection, "-p:InnoNativeTarget=" + STATIC_TARGET]
             );
             Assert.True(staticExit == 0, staticOutput);
             staticProject.Root!.Elements("ItemGroup").Last().Remove();
@@ -303,7 +286,7 @@ public sealed class NativeBindingCompilationTests
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        // This temporary project owns its fixture component and exercises both generation and explicit selections.
+        // This temporary project owns its fixture component and exercises committed sources and explicit selections.
         start.Environment.Remove("InnoNativeDependencyManifest");
         foreach (string argument in new[]
         {
@@ -312,7 +295,7 @@ public sealed class NativeBindingCompilationTests
             "-c",
             "Release",
             "--disable-build-servers",
-            "-m:1",
+            "-m:6",
             "-nodeReuse:false",
             "-v:normal"
         }

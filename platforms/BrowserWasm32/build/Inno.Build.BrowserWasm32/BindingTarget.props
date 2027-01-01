@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup Condition="'$(InnoBindingTargetId)' == 'browser-wasm'">
+    <_InnoBindingRegistered>true</_InnoBindingRegistered>
+    <_InnoTargetLibraryKind>Static</_InnoTargetLibraryKind>
+    <_InnoTargetRuntimeImports>true</_InnoTargetRuntimeImports>
+  </PropertyGroup>
+</Project>

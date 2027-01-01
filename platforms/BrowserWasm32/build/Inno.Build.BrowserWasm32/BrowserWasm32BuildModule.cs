@@ -34,7 +34,7 @@ public sealed class BrowserWasm32BuildModule
     /// <param name="supportPackValidator">
     /// The borrowed platform and selected static-closure validator.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The generator configured by this platform integration.
     /// </param>
     /// <returns>
@@ -44,7 +44,7 @@ public sealed class BrowserWasm32BuildModule
         BuildCompositionContext context,
         ProductNativeBuildPlan nativePlan,
         IPlayerSupportPackValidator supportPackValidator,
-        INativeBindingGenerator bindingGenerator
+        NativeBindingCatalog bindingCatalog
     ) {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nativePlan);
@@ -57,12 +57,12 @@ public sealed class BrowserWasm32BuildModule
                 context.host,
                 context.toolsTarget,
                 nativeProduct,
-                bindingGenerator,
+                bindingCatalog,
                 supportPackValidator
             ),
             new EmscriptenNativeToolchainProvider(context.dotnetHost),
             nativeProducts: [nativeProduct],
-            bindingGenerator: bindingGenerator,
+            bindingCatalog: bindingCatalog,
             managedDeployments: [
                 ManagedDeploymentID.monoWasm,
                 ManagedDeploymentID.monoWasmAot

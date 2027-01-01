@@ -11,10 +11,30 @@ public sealed partial class NativeBindingGenerator
 {
     private readonly BindingInputPlanning m_bindingInputPlanning = new();
 
+    /// <summary>
+    /// Computes the maintenance input identity without generating any binding files.
+    /// </summary>
+    /// <param name="context">
+    /// The checkout and resolved target tools for this operation.
+    /// </param>
+    /// <param name="request">
+    /// The target and component definitions whose inputs must be resolved.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels configuration resolution and input hashing.
+    /// </param>
+    /// <returns>
+    /// The identity of the requested generation inputs, independent of existing output files.
+    /// </returns>
     /// <exception cref="System.NotSupportedException">
     /// Configuration inheritance uses a remote input without local build ownership.
     /// </exception>
-    /// <inheritdoc/>
+    /// <exception cref="System.InvalidOperationException">
+    /// A required tool or extension input cannot be resolved.
+    /// </exception>
+    /// <exception cref="System.OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
     public ValueTask<string> ComputeInputFingerprintAsync(
         NativeBuildContext context,
         NativeBindingGenerationRequest request,

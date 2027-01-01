@@ -39,7 +39,7 @@ internal sealed class BindingInputPlanning
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        List<string> declarations = ["binding-source-inputs", request.targetID, request.outputMode.ToString()];
+        List<string> declarations = ["binding-source-inputs", request.targetID];
         var plan = new Dictionary<string, PlannedInput>(StringComparer.Ordinal);
         string sdk = GetToolIdentity(context, request, cancellationToken);
         foreach (NativeComponentDescriptor component in request.components)
@@ -60,7 +60,7 @@ internal sealed class BindingInputPlanning
         NativeBindingGenerationRequest request,
         CancellationToken cancellationToken
     ) {
-        if (request.outputMode != NativeBindingOutputMode.TargetArtifacts || context.toolchain is not { } tools)
+        if (context.toolchain is not { } tools)
         {
             return string.Empty;
         }

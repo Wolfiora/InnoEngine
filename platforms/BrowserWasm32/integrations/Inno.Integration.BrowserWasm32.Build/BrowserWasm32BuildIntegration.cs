@@ -1,5 +1,4 @@
 using System;
-using Inno.Build.Bindings;
 using Inno.Build.BrowserWasm32;
 using Inno.Build.Composition;
 using Inno.Build.Products.Standard;
@@ -38,7 +37,7 @@ public sealed class BrowserWasm32BuildIntegration
         var standardNativeComponents = new StandardNativeComponents();
         var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
-        var generator = new NativeBindingGenerator(m_bindings.Create());
+        NativeBindingCatalog catalog = m_bindings.CreateCatalog();
         var products = new BrowserWasm32NativeProducts();
         ProductNativeBuildPlan player = standardNativeComponents.CreateStaticPlayer(products.Options, m_layout.Map);
         var validator = new PlayerSupportPackClosureValidator(
@@ -46,6 +45,6 @@ public sealed class BrowserWasm32BuildIntegration
             new BrowserWasm32SupportPackValidator(),
             null
         );
-        return m_module.CreateContribution(context, player, validator, generator);
+        return m_module.CreateContribution(context, player, validator, catalog);
     }
 }

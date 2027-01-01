@@ -30,7 +30,7 @@ public sealed class NativeBindingPreparation
     /// An owned generation closure, empty for a product without bindings. Retain it through final consumption.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// The tool selection or required binding generator is absent.
+    /// The tool selection or required binding catalog is absent.
     /// </exception>
     public async Task<NativeBindingGenerationResult> PrepareAsync(
         NativeBuildContext context,
@@ -51,9 +51,9 @@ public sealed class NativeBindingPreparation
         var request = new NativeBindingGenerationRequest(
             owners,
             context.RequireToolchain().targetID,
-            NativeBindingOutputMode.TargetArtifacts,
+
             componentOptions: componentOptions
         );
-        return await context.RequireBindingGenerator().GenerateAsync(context, request, cancellationToken).ConfigureAwait(false);
+        return await context.RequireBindingCatalog().SelectAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 }

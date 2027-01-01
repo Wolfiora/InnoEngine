@@ -12,7 +12,7 @@
     <ProjectReference Include="../../build/Inno.Build.MacOSArm64/Inno.Build.MacOSArm64.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../Inno.Integration.MacOSArm64.Bgfx/Inno.Integration.MacOSArm64.Bgfx.csproj" PrivateAssets="compile" />
     <ProjectReference Include="../../../../build/products/Inno.Build.Products.Standard/Inno.Build.Products.Standard.csproj" PrivateAssets="compile" />
-    <ProjectReference Include="../../../../build/bindings/Inno.Build.Bindings/Inno.Build.Bindings.csproj" PrivateAssets="compile" />
+    <ProjectReference Include="../../../../build/bindings/Inno.Build.Bindings/Inno.Build.Bindings.csproj" Condition="'$(InnoBindingMaintenance)' == 'true'" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>
@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="BGCS" Version="[$(InnoBgcsPackageVersion)]" PrivateAssets="compile" />
+    <PackageReference Include="BGCS" Condition="'$(InnoBindingMaintenance)' == 'true'" Version="[$(InnoBgcsPackageVersion)]" PrivateAssets="compile" />
   </ItemGroup>
+
+  <PropertyGroup Condition="'$(InnoBindingMaintenance)' == 'true'">
+    <DefineConstants>$(DefineConstants);INNO_BINDING_MAINTENANCE</DefineConstants>
+  </PropertyGroup>
 </Project>
