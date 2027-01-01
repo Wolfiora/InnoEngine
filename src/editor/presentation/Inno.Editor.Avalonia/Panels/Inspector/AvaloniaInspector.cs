@@ -951,21 +951,19 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         var header = new StackPanel { Classes = { "inspector-header" } };
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "*,24,Auto,Auto"),
+            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "24,*,Auto,Auto"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 4
         };
         icon.Classes.Add("object-icon");
         row.Children.Add(icon);
+        Grid.SetColumn(title, 1);
+        row.Children.Add(title);
         if (toggle is not null)
         {
-            Grid.SetColumn(icon, 1);
             Grid.SetColumn(toggle, 2);
             row.Children.Add(toggle);
         }
-        int titleColumn = toggle is null ? 1 : 0;
-        Grid.SetColumn(title, titleColumn);
-        row.Children.Add(title);
         if (m_lockButton.Parent is Grid previous)
         {
             previous.Children.Remove(m_lockButton);
@@ -993,8 +991,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Grid.SetColumn(m_inspectorHeaderActions, 1);
         detailsRow.Children.Add(m_inspectorHeaderActions);
         Grid.SetRow(detailsRow, 1);
-        Grid.SetColumn(detailsRow, titleColumn);
-        Grid.SetColumnSpan(detailsRow, row.ColumnDefinitions.Count - titleColumn);
+        Grid.SetColumn(detailsRow, 1);
+        Grid.SetColumnSpan(detailsRow, row.ColumnDefinitions.Count - 1);
         row.Children.Add(detailsRow);
         header.Children.Add(row);
         return header;
