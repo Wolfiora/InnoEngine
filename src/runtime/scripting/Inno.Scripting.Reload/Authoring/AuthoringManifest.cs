@@ -114,6 +114,11 @@ public sealed record AuthoringType(
     public bool hasPropertyEditor { get; init; }
 
     /// <summary>
+    /// Gets whether the element editor owns a custom Inspector layout.
+    /// </summary>
+    public bool presentsInspector { get; init; }
+
+    /// <summary>
     /// Gets detached inspection constraints for supported scene properties.
     /// </summary>
     public IReadOnlyDictionary<string, AuthoringField> fields { get; init; } = new Dictionary<string, AuthoringField>();
@@ -178,6 +183,21 @@ public sealed record AuthoringField(
     /// Gets the ordered comparisons for this member. All must admit presentation.
     /// </summary>
     public AuthoringCondition[] conditions { get; init; } = [];
+
+    /// <summary>
+    /// Gets the ordered Inspector group captions and descriptions at this property.
+    /// </summary>
+    public KeyValuePair<string, string>[] headers { get; init; } = [];
+
+    /// <summary>
+    /// Gets whether this declaration requires the worker's converter generation for inspection.
+    /// </summary>
+    public bool usesConverter { get; init; }
+
+    /// <summary>
+    /// Gets whether the active generation supplies a drawer for this exact field.
+    /// </summary>
+    public bool hasDrawer { get; init; }
 }
 
 /// <summary>

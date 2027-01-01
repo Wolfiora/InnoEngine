@@ -115,7 +115,7 @@
   <Style Selector="dock|DocumentControl">
     <Setter Property="HeaderTemplate">
       <DataTemplate DataType="core:IDockable">
-        <editor:EditorIconText Text="{Binding Title}" VerticalAlignment="Center"
+        <editor:EditorIconText Text="{Binding Title}" VerticalAlignment="Center" Margin="6,0,0,0"
                                Padding="{DynamicResource DockHeaderContentPadding}" />
       </DataTemplate>
     </Setter>

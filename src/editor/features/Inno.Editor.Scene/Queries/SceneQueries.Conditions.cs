@@ -5,11 +5,11 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using Inno.Assets;
 using Inno.Editor.Annotations;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
 using Inno.Scene;
+using Inno.Scripting.Execution;
 using Inno.Scripting.Reload;
 
 namespace Inno.Editor.Scene;
@@ -20,7 +20,9 @@ public sealed partial class SceneQueries
     private readonly ConditionalWeakTable<EngineObject, ConditionResult> m_conditions = new();
     private readonly Dictionary<EditorObjectReference, ConditionRead> m_pendingConditions = [];
 
-    internal ulong conditionVersion { get; private set; }
+    private ulong m_conditionVersion;
+
+    internal (ulong publication, long assets) conditionVersion => (m_conditionVersion, m_workspace.pipeline.revision);
 
     /// <inheritdoc/>
     protected override void OnUpdate(EditorContext context)
@@ -32,7 +34,7 @@ public sealed partial class SceneQueries
             if (current && !read.request.IsCompleted) continue;
 
             m_pendingConditions.Remove(reference);
-            conditionVersion++;
+            m_conditionVersion++;
             if (!current || FindLocalTarget<EngineObject>(reference) is not { } target
                 || target is not (MissingGameBehavior or MissingGameSystem)
             ) {
@@ -43,9 +45,11 @@ public sealed partial class SceneQueries
             var result = new ConditionResult(
                 read.generation,
                 SHA256.HashData(read.state),
-                conditionVersion,
-                read.request.IsCompletedSuccessfully ? read.request.Result.visibility : null,
-                error
+                m_conditionVersion,
+                read.assets,
+                read.request.IsCompletedSuccessfully && read.canEvaluate ? read.request.Result.visibility : null,
+                error,
+                read.request.IsCompletedSuccessfully ? read.request.Result.projected : null
             );
             m_conditions.AddOrUpdate(target, result);
             // A gesture can change several fields before the worker replies. Only publish a page for the current state.
@@ -78,10 +82,10 @@ public sealed partial class SceneQueries
 
     internal bool ConditionsChanged(
         EditorObjectReference reference,
-        ulong version
+        (ulong publication, long assets) version
     ) => FindLocalTarget<EngineObject>(reference) is { } target
          && m_conditions.TryGetValue(target, out ConditionResult? result)
-         && result.version > version;
+         && (result.version > version.publication || result.assets != m_workspace.pipeline.revision);
 
     private void RetireConditions()
     {
@@ -142,10 +146,12 @@ public sealed partial class SceneQueries
         EngineObject target,
         Guid typeID,
         byte[] state,
-        IReadOnlyDictionary<string, object?> values
+        IReadOnlyDictionary<string, object?> values,
+        IReadOnlyDictionary<string, string?>? requests
     ) {
-        // A getter can read any sibling. The detached owner cannot distinguish an omitted reference from null.
-        if (values.Values.Any(static value => value is GameObject or AssetObject))
+        // Property projection resolves assets in the worker. Only scene links require the owning world.
+        bool canEvaluate = !values.Values.Any(static value => value is GameObject);
+        if (requests is null && !canEvaluate)
         {
             return new(error: "Computed Inspector conditions require references unavailable on the detached owner.");
         }
@@ -153,7 +159,8 @@ public sealed partial class SceneQueries
         {
             return new(error: "The authoring generation has retired.");
         }
-        if (m_conditions.TryGetValue(target, out ConditionResult? result) && result.generation == generation
+        long assets = m_workspace.pipeline.revision;
+        if (m_conditions.TryGetValue(target, out ConditionResult? result) && result.generation == generation && result.assets == assets
             && result.digest.AsSpan().SequenceEqual(SHA256.HashData(state))
         ) {
             return result;
@@ -165,9 +172,12 @@ public sealed partial class SceneQueries
             {
                 return new(error: "The authoring inspection queue is full.");
             }
-            var element = new AuthoringElement(typeID, state, new Dictionary<string, string>());
+            var element = new AuthoringElement(typeID, state, new Dictionary<string, string>())
+            {
+                requests = requests?.Keys.Select(name => new AuthoringPropertyRequest(name)).ToArray() ?? []
+            };
             Task<AuthoringElement> request = session.PrepareElementAsync(generation, element);
-            m_pendingConditions.Add(reference, new ConditionRead(session, generation, state, request));
+            m_pendingConditions.Add(reference, new ConditionRead(session, generation, assets, state, request, canEvaluate));
         }
         return new(error: "Waiting for the script to evaluate its Inspector conditions.");
     }
@@ -176,8 +186,10 @@ public sealed partial class SceneQueries
         long generation = 0,
         byte[]? digest = null,
         ulong version = 0,
+        long assets = 0,
         IReadOnlyDictionary<string, AuthoringField>? fields = null,
-        string? error = null
+        string? error = null,
+        ScriptExecutionProperty[]? projected = null
     );
 
     private sealed record ConditionPage(
@@ -190,8 +202,10 @@ public sealed partial class SceneQueries
     private sealed record ConditionRead(
         ScriptAuthoringSession session,
         long generation,
+        long assets,
         byte[] state,
-        Task<AuthoringElement> request
+        Task<AuthoringElement> request,
+        bool canEvaluate
     ) {
         internal List<ConditionPage> pages { get; } = [];
 

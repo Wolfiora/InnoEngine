@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Inno.Editor.Inspection;
 using Inno.Editor.Interactions;
+using Inno.Scripting.Execution;
 
 namespace Inno.Editor.Scene;
 
@@ -17,8 +20,7 @@ public sealed class ScenePropertySnapshot
         string unavailableReason,
         EditorValueInspection? captured = null,
         string readOnlyReason = "",
-        bool isProjected = false,
-        bool requiresPause = false
+        bool isProjected = false
     ) {
         this.target = target;
         this.inspection = inspection;
@@ -28,7 +30,6 @@ public sealed class ScenePropertySnapshot
         this.captured = captured;
         this.readOnlyReason = readOnlyReason;
         this.isProjected = isProjected;
-        this.requiresPause = requiresPause;
     }
 
     /// <summary>
@@ -53,9 +54,22 @@ public sealed class ScenePropertySnapshot
     public bool isProjected { get; }
 
     /// <summary>
-    /// Gets whether an otherwise writable field requires a paused world.
+    /// Gets whether a detached Edit property requires asynchronous validation by its script owner.
     /// </summary>
-    public bool requiresPause { get; }
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public bool requiresAuthoring { get; internal init; }
+
+    /// <summary>
+    /// Gets whether the detached declaration exposes an asset reference through its value contract.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public bool isAssetReference { get; internal init; }
+
+    /// <summary>
+    /// Gets ordered section titles and descriptions supplied by the active script declaration.
+    /// </summary>
+    [Inno.Scripting.Api.ScriptingApiIgnore]
+    public IReadOnlyList<KeyValuePair<string, string>> headers { get; internal init; } = [];
 
     /// <summary>
     /// Gets the property key, display metadata, current editability and declared numeric bounds.
@@ -85,22 +99,18 @@ public sealed class ScenePropertySnapshot
     [Inno.Scripting.Api.ScriptingApiIgnore]
     public EditorValueInspection? captured { get; }
 
-    internal ScenePropertySnapshot ForMode(bool running)
-    {
-        if (!running || !requiresPause || !canWrite)
-        {
-            return this;
-        }
-        return new ScenePropertySnapshot(
-            target,
-            inspection,
-            contracts,
-            json,
-            unavailableReason,
-            captured,
-            "Pause Play to edit this property.",
-            isProjected,
-            requiresPause
+    internal static IReadOnlyList<EditorActionValueContract> ReadContracts(ScriptExecutionProperty property)
+        => Array.AsReadOnly(
+            property.contracts.Select(static contract => new EditorActionValueContract(
+                contract.contract,
+                Enum.Parse<EditorActionValueKind>(contract.kind),
+                contract.elementContract,
+                contract.keyContract,
+                contract.members.Select(
+                    static member => new EditorActionValueMember(member.name, member.contract, member.canEncode, member.canDecode)
+                ),
+                contract.names,
+                contract.reason
+            )).ToArray()
         );
-    }
 }

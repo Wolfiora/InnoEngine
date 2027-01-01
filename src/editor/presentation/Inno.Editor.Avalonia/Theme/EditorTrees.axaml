@@ -86,7 +86,7 @@
   <Style Selector="TreeViewItem:empty /template/ ToggleButton#PART_ExpandCollapseChevron">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="ToggleButton.editor-disclosure">
+  <Style Selector="ToggleButton.editor-disclosure, ToggleButton.editor-section-disclosure">
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="Padding" Value="0" />
@@ -101,13 +101,15 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="ToggleButton.editor-disclosure /template/ Path#PART_DisclosureGlyph">
+  <Style Selector="ToggleButton.editor-disclosure /template/ Path#PART_DisclosureGlyph,
+                   ToggleButton.editor-section-disclosure /template/ Path#PART_DisclosureGlyph">
     <Setter Property="Fill" Value="{DynamicResource EditorSecondaryTextBrush}" />
     <Setter Property="MaxWidth" Value="10" />
     <Setter Property="MaxHeight" Value="10" />
     <Setter Property="Data" Value="{DynamicResource EditorTreeCollapsedGeometry}" />
   </Style>
-  <Style Selector="ToggleButton.editor-disclosure:checked /template/ Path#PART_DisclosureGlyph">
+  <Style Selector="ToggleButton.editor-disclosure:checked /template/ Path#PART_DisclosureGlyph,
+                   ToggleButton.editor-section-disclosure:checked /template/ Path#PART_DisclosureGlyph">
     <Setter Property="Data" Value="{DynamicResource EditorTreeExpandedGeometry}" />
   </Style>
 </Styles>

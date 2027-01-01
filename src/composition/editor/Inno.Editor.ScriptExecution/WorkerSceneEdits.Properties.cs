@@ -69,7 +69,7 @@ internal sealed partial class WorkerSceneEdits
                     state = m_inspectionMetadata.Describe(target, member.name);
                 }
                 int transientCount = references.transientCount;
-                string value = valueCodec.WriteJson(member.GetValue(target), member.type, serialization, references);
+                string value = valueCodec.CaptureJson(member.GetValue(target), member.type, serialization, references, out var contracts);
                 return new(
                     state.name,
                     state.label,
@@ -78,13 +78,13 @@ internal sealed partial class WorkerSceneEdits
                     state.minimum,
                     state.maximum,
                     descriptor.conditions,
-                    descriptor.contracts,
+                    contracts is null ? descriptor.contracts : contracts.Select(ToWireContract).ToImmutableArray(),
                     value,
                     string.Empty,
                     references.transientCount != transientCount
                     ? "Runtime-only assets cannot be restored by Play history."
                     : ReadOnlyReason(type, member.name, member.visibility, state, value, descriptor.playEditable)
-                ) { requiresPause = !descriptor.playEditable };
+                );
             }
             catch (Exception failure) when (CanRejectProperty(failure))
             {
@@ -114,6 +114,22 @@ internal sealed partial class WorkerSceneEdits
         }
     }
 
+    internal static ScriptExecutionPropertyContract ToWireContract(EditorActionValueContract contract)
+        => new(
+            contract.contract,
+            contract.kind.ToString(),
+            contract.elementContract,
+            contract.keyContract,
+            contract.members.Select(static member => new ScriptExecutionPropertyMember(
+                member.name,
+                member.contract,
+                member.canEncode,
+                member.canDecode
+            )).ToImmutableArray(),
+            contract.names.ToImmutableArray(),
+            contract.reason
+        );
+
     private InspectionDescriptor DescribeInspection(
         Type type,
         SerializationMemberMetadata member
@@ -138,8 +154,7 @@ internal sealed partial class WorkerSceneEdits
 
     private ScriptExecutionSceneEditReceipt SetProperties(
         ScriptExecutionSceneEdit edit,
-        Action? preview = null,
-        bool running = false
+        Action? preview = null
     ) {
         SceneWorld world = owner.scenes;
         GameScene? activeScene = world.activeScene;
@@ -184,9 +199,8 @@ internal sealed partial class WorkerSceneEdits
                 }
                 InspectionPropertyState state = m_inspectionMetadata.DescribeDeclaration(target.GetType(), property.name);
                 string before = Read(property);
-                if (references.transientCount != 0 || ReadOnlyReason(target, property, state, before).Length != 0
-                    || running && !m_inspectionMetadata.IsPlayEditable(target.GetType(), property.name)
-                ) {
+                if (references.transientCount != 0 || ReadOnlyReason(target, property, state, before).Length != 0)
+                {
                     return Reply(ScriptExecutionSceneEditState.Rejected);
                 }
                 if (valueCodec.Describe(property.propertyType, serialization).FirstOrDefault()?.contract != change.contract
@@ -453,22 +467,6 @@ internal sealed partial class WorkerSceneEdits
     private static bool CanRejectProperty(Exception failure)
         => failure is not OutOfMemoryException and not StackOverflowException and not AccessViolationException
            and not OperationCanceledException && RetirementPendingException.Find(failure) is null;
-
-    private static ScriptExecutionPropertyContract ToWireContract(EditorActionValueContract contract)
-        => new(
-            contract.contract,
-            contract.kind.ToString(),
-            contract.elementContract,
-            contract.keyContract,
-            contract.members.Select(static member => new ScriptExecutionPropertyMember(
-                member.name,
-                member.contract,
-                member.canEncode,
-                member.canDecode
-            )).ToImmutableArray(),
-            contract.names.ToImmutableArray(),
-            contract.reason
-        );
 
     private sealed record InspectionDescriptor(
         SerializationMemberMetadata member,

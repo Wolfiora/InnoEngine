@@ -21,6 +21,7 @@ public sealed partial class SceneEdits
     protected override void OnUpdate(EditorContext context)
     {
         AdvanceAuthoringCommand();
+        AdvanceConvertedProperties();
         AdvanceInteractions();
         AdvanceLiveEdit();
         if (m_pendingPlayEdit is { exchange.IsCompleted: true } pending)
@@ -35,6 +36,7 @@ public sealed partial class SceneEdits
         RetireInteractions();
         m_editorSources = null;
         CancelAuthoringCommand();
+        CancelConvertedProperties();
         RetireLiveEdit();
         if (m_pendingPlayEdit is not { } pending)
         {
@@ -72,7 +74,7 @@ public sealed partial class SceneEdits
         }
         if (!(data.properties.IsEmpty ? remote.session.canSubmitSceneEdit : remote.session.canSubmitPropertyEdit))
         {
-            return EditorHistoryAvailability.Unavailable("Pause Play and wait for the worker to become idle.");
+            return EditorHistoryAvailability.Unavailable("Wait for the pending Play operation to finish.");
         }
         bool undo = direction == EditorHistoryDirection.Undo;
         if (data.elementChange is { } element)
@@ -198,7 +200,9 @@ public sealed partial class SceneEdits
                 remove ? ScriptExecutionSceneEditOperation.RemoveElement : ScriptExecutionSceneEditOperation.RestoreElement,
                 remove ? [owner, Resolve(element.edit.replay!.persistentID)] : [owner],
                 [new ScriptExecutionSceneRevision(ToWorkerTarget(scene.reference), scene.hierarchyRevision, scene.elementRevision)],
-                element: element.edit
+                // Undo an addition by identity. Simulation can advance its fields before the next command.
+                // Keep the signed creation snapshot for redo.
+                element: remove && undo ? element.edit with { replay = null } : element.edit
             );
             return ToEditResult(await remote.session.ExchangeSceneEditAsync(identity, elementEdit).ConfigureAwait(false));
         }

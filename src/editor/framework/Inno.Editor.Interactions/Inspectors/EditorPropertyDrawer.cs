@@ -1,4 +1,6 @@
 using System;
+using Inno.Assets.Pipeline;
+using Inno.Scripting.Api;
 
 namespace Inno.Editor.Interactions;
 
@@ -16,6 +18,21 @@ public abstract class EditorPropertyDrawer
     /// Creates a custom field declaration.
     /// </summary>
     protected EditorPropertyDrawer() {}
+
+    /// <summary>
+    /// Draws one sampled script property inside the default Inspector. Use the supplied property
+    /// to propose a typed replacement during an interaction. Never retain the sample or its controls.
+    /// </summary>
+    /// <param name="context">
+    /// Controls and scoped references for this invocation.
+    /// </param>
+    /// <param name="property">
+    /// The single field selected by the registration.
+    /// </param>
+    public virtual void Draw(
+        InspectorContext context,
+        InspectorProperty property
+    ) => throw new NotSupportedException("A script drawer must implement Draw.");
 
     /// <summary>
     /// Builds controls and submits changes through the current Inspector's property edit action.
@@ -36,12 +53,13 @@ public abstract class EditorPropertyDrawer
     /// <returns>
     /// True to use the custom controls, or false to use the standard field.
     /// </returns>
-    protected abstract bool BuildContent(
+    [ScriptingApiIgnore]
+    protected virtual bool BuildContent(
         EditorPanelContent content,
         EditorInspectorTarget target,
         string valueJson,
         Action<string> setValue
-    );
+    ) => false;
 
     internal bool Build(
         EditorPanelContent content,

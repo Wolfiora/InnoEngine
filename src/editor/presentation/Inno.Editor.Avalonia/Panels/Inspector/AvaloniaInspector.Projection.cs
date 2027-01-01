@@ -247,17 +247,24 @@ internal sealed partial class AvaloniaInspector
         foreach (PropertyField field in section.fields)
         {
             string name = field.property.inspection.name;
-            if (field.peers is null && ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member)
+            if (field.peers is null)
             {
-                foreach (HeaderAttribute header in m_inspectionMetadata.GetAttributes(member).OfType<HeaderAttribute>())
+                IEnumerable<KeyValuePair<string, string>> headers = field.property.headers;
+                if (ownerType is not null && m_inspectionMetadata.Resolve(ownerType, name) is { } member)
+                {
+                    headers = m_inspectionMetadata.GetAttributes(member)
+                        .OfType<HeaderAttribute>()
+                        .Select(header => KeyValuePair.Create(header.title, header.description));
+                }
+                foreach ((string title, string description) in headers)
                 {
                     var body = new StackPanel { Classes = { "inspector-group-fields" } };
-                    (EditorObjectReference, string, string) key = (target.reference, name, header.title);
+                    (EditorObjectReference, string, string) key = (target.reference, name, title);
                     rows.Children.Add(
                         AvaloniaInspectorControls.CreateInspectorSection(
-                            header.title,
+                            title,
                             body,
-                            header.description,
+                            description,
                             !m_collapsedPropertyGroups.Contains(key),
                             expanded =>
                             {
@@ -271,7 +278,8 @@ internal sealed partial class AvaloniaInspector
                                 }
                                 m_requestRefresh();
                             },
-                            fullWidth: false
+                            fullWidth: false,
+                            propertyGroup: true
                         )
                     );
                     group = body;

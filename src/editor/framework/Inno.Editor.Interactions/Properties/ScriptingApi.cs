@@ -2,6 +2,8 @@ using Inno.Editor.Interactions;
 using Inno.Scripting.Api;
 
 [assembly: ScriptingApiNamespace("InnoEditor.Interactions", "Inno.Editor.Interactions", ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPropertyDrawer), ScriptingApiScope.Editor)]
+[assembly: ScriptingApiExport(typeof(EditorPropertyDrawerAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorModule), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorModuleAttribute), ScriptingApiScope.Editor)]
 [assembly: ScriptingApiExport(typeof(EditorContext), ScriptingApiScope.Editor)]

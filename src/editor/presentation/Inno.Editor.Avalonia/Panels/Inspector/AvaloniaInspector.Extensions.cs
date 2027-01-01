@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Inno.Assets;
 using Inno.Assets.Pipeline;
@@ -20,7 +23,10 @@ internal sealed partial class AvaloniaInspector
             && m_interactions.TryGetModule(out DataAssetDocuments? assets) && assets is not null
             && owner.OpenPropertyEditor(target) is { } editor
         ) {
-            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision);
+            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision)
+            {
+                groupHeadings = true
+            };
             view.DetachedFromVisualTree += (
                 _,
                 _
@@ -33,19 +39,49 @@ internal sealed partial class AvaloniaInspector
         }
 
         if (target.kind is SceneObjectKind.Component or SceneObjectKind.System
-            && m_interactions.TryGetModule(out SceneEdits? edits) && edits?.HasElementEditor(target.typeID) == true
+            && m_interactions.TryGetModule(out SceneEdits? edits) && edits?.HasElementEditor(target.typeID, inspector: true) == true
             && m_interactions.TryGetModule(out DataAssetDocuments? documents) && documents is not null
         ) {
             EditorObjectReference reference = target.reference;
+            Dictionary<string, ScenePropertySnapshot> bound = [];
             return new AvaloniaAssetEditor(
-                (
-                    input,
-                    token
-                ) => edits.PresentElementAsync(reference, input, token),
+                PresentAsync,
                 documents.ReadImage,
                 m_resolveAssetDrag,
-                () => edits.GetElementRevision(reference)
-            );
+                () => edits.GetElementRevision(reference),
+                name =>
+                {
+                    ScenePropertySnapshot row = bound[name];
+                    return CreateScenePropertyRow(target, row, InspectorPropertyTitle(row, null, isTransform), isTransform, null);
+                }
+            ) { groupHeadings = true };
+
+            async Task<AssetEditorPage> PresentAsync(
+                AssetEditorInput input,
+                CancellationToken cancellationToken
+            ) {
+                AssetEditorPage page = await edits.PresentElementAsync(reference, input, cancellationToken);
+                if (!page.items.Any(item => item.kind == "property")) return page;
+                Guid revision = edits.GetElementRevision(reference);
+                SceneQueries queries = m_context.modules.Get<SceneQueries>();
+                IReadOnlyList<ScenePropertySnapshot> rows = await queries.ReadPropertiesAsync(
+                    reference,
+                    count: 1000,
+                    cancellationToken: cancellationToken
+                );
+                cancellationToken.ThrowIfCancellationRequested();
+                if (revision != edits.GetElementRevision(reference))
+                {
+                    throw new InvalidOperationException("The inspected element changed.");
+                }
+                bound = rows.Where(row => IsInspectorPropertyVisible(target, row)).ToDictionary(row => row.inspection.name);
+                return page with
+                {
+                    items = page.items.Where(item => item.kind != "property" || bound.ContainsKey(item.label))
+                        .Select(item => item.kind == "property" ? item with { value = revision.ToString("D") } : item)
+                        .ToArray()
+                };
+            }
         }
         ScenePropertySnapshot[]? properties = null;
         Type? ownerType = ResolveSceneInspectorType(target);

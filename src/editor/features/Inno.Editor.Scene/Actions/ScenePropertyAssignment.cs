@@ -53,7 +53,7 @@ public struct ScenePropertyAssignment : ISerializable
     public string? json { get; set; }
 
     /// <summary>
-    /// Gets or sets the observed JSON value required by a paused Play replacement.
+    /// Gets or sets the observed JSON value required by a Play replacement.
     /// </summary>
     [SerializableProperty]
     public string? expectedJson { get; set; }

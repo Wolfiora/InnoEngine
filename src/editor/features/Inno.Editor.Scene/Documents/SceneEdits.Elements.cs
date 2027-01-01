@@ -472,7 +472,8 @@ public sealed partial class SceneEdits
     private bool ApplySerializedProperties(
         EngineObject target,
         TypeRef type,
-        byte[] properties
+        byte[] properties,
+        IReadOnlyDictionary<Guid, Guid>? assetTypes = null
     ) {
         using IDisposable execution = m_workspace.EnterSceneExecutionScope();
         GameObject? owner = (target as MissingGameBehavior)?.gameObject;
@@ -491,7 +492,10 @@ public sealed partial class SceneEdits
                 properties,
                 m_queries.GetDetachedTypes(declaration),
                 m_workspace.serialization,
-                m_workspace.assets
+                m_workspace.assets,
+                assetTypes,
+                preserveDependencies: assetTypes is not null && m_workspace.serialization.DecodePropertySnapshots(properties)
+                    .Any(snapshot => !declaration.fields.ContainsKey(snapshot.name))
             );
             after = m_sceneElementSerialization.CaptureState(target, m_workspace.serialization, m_workspace.assets);
         }

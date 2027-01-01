@@ -26,6 +26,8 @@ internal abstract class ConverterInvoker
 
     internal Type converterType { get; }
 
+    internal abstract object? defaultValue { get; }
+
     internal abstract SerializationNode Write(
         SerializationOperation operation,
         string path,
@@ -61,6 +63,8 @@ internal sealed class ConverterInvoker<T> : ConverterInvoker
     {
         m_converter = converter;
     }
+
+    internal override object? defaultValue => default(T);
 
     internal override SerializationNode Write(
         SerializationOperation operation,

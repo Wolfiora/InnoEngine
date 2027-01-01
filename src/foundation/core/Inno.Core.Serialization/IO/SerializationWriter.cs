@@ -40,7 +40,10 @@ public sealed class SerializationWriter
     /// <summary>
     /// Gets the immutable context supplied to the current operation.
     /// </summary>
-    public SerializationContext context => m_operation.context;
+    public SerializationContext context
+        => !m_operation.isFieldProjection
+           ? m_operation.context
+           : throw new NotSupportedException("A context-dependent converter cannot expose detached fields.");
 
     /// <summary>
     /// Borrows the immutable type snapshot pinned by this operation's converter generation.
@@ -139,6 +142,15 @@ public sealed class SerializationWriter
         ArgumentNullException.ThrowIfNull(declaredType);
         ValidateName(name);
         EnsureActive();
+        if (m_operation.isFieldProjection)
+        {
+            if (m_node!.values.Count >= 100_000 || value is not null && !declaredType.IsInstanceOfType(value))
+            {
+                throw new InvalidOperationException("Invalid or oversized converter field projection.");
+            }
+            AddNode(name, new ProjectedFieldNode(declaredType, value));
+            return;
+        }
         SerializationNode? previous = Previous(name);
         AddNode(
             name,

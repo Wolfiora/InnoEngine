@@ -105,7 +105,7 @@ internal sealed partial class PlaySceneProjection
             throw new ArgumentException("The exact target is not in the Play projection.", nameof(reference));
         }
         return m_inspections.GetValueOrDefault(reference)?.snapshot is { } snapshot
-               ? Array.AsReadOnly(snapshot.Skip(offset).Take(count).Select(row => row.ForMode(execution.isRunning)).ToArray())
+               ? Array.AsReadOnly(snapshot.Skip(offset).Take(count).ToArray())
                : [];
     }
 
@@ -160,8 +160,7 @@ internal sealed partial class PlaySceneProjection
                     entry.change.json,
                     row.unavailableReason,
                     readOnlyReason: row.readOnlyReason,
-                    isProjected: true,
-                    requiresPause: row.requiresPause
+                    isProjected: true
                 );
             }
             interest.snapshot = Array.AsReadOnly(rows);
@@ -384,25 +383,12 @@ internal sealed partial class PlaySceneProjection
             property.maximum,
             property.conditionMembers
         ),
-        Array.AsReadOnly(
-            property.contracts.Select(static contract => new EditorActionValueContract(
-                contract.contract,
-                Enum.Parse<EditorActionValueKind>(contract.kind),
-                contract.elementContract,
-                contract.keyContract,
-                contract.members.Select(
-                    static member => new EditorActionValueMember(member.name, member.contract, member.canEncode, member.canDecode)
-                ),
-                contract.names,
-                contract.reason
-            )).ToArray()
-        ),
+        ScenePropertySnapshot.ReadContracts(property),
         property.json,
         property.unavailableReason,
         readOnlyReason: property.readOnlyReason,
-        isProjected: true,
-        requiresPause: property.requiresPause
-    );
+        isProjected: true
+    ) { headers = declaration?.fields.GetValueOrDefault(property.name)?.headers ?? [] };
 
     private sealed record PropertyRead(
         EditorObjectReference target,

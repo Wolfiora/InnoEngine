@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Inno.Scripting.Execution;
 
 namespace Inno.Scripting.Reload;
 
@@ -24,4 +25,20 @@ public sealed record AuthoringElement(
     /// Gets presentation and diagnostics for conditions evaluated on the restored instance.
     /// </summary>
     public IReadOnlyDictionary<string, AuthoringField>? visibility { get; init; }
+
+    /// <summary>
+    /// Gets the script-owned properties requested by the current document, with optional replacement JSON.
+    /// Requests execute in caller order.
+    /// </summary>
+    public AuthoringPropertyRequest[]? requests { get; init; }
+
+    /// <summary>
+    /// Gets the resulting detached property rows, including their converter-defined shapes.
+    /// </summary>
+    public ScriptExecutionProperty[] projected { get; init; } = [];
+
+    /// <summary>
+    /// Gets the complete opaque asset dependencies of a prepared replacement, or null for reads.
+    /// </summary>
+    public IReadOnlyDictionary<Guid, Guid>? assetTypes { get; init; }
 }

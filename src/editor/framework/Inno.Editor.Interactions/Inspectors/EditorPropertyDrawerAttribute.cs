@@ -5,7 +5,7 @@ namespace Inno.Editor.Interactions;
 /// <summary>
 /// Registers a custom Inspector field for one exact target type and property.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class EditorPropertyDrawerAttribute : Attribute
 {
     /// <summary>

@@ -210,7 +210,7 @@ public sealed partial class SceneEdits
             }
             local[index] = target;
         }
-        return ValueTask.FromResult(ApplyLocalProperties(local, [assignment], mergeKey, cancellationToken));
+        return PrepareLocalPropertiesAsync(local, [assignment], mergeKey, cancellationToken);
     }
 
     private SceneEditResult? CheckPropertyAssignment(
@@ -238,10 +238,6 @@ public sealed partial class SceneEdits
                 return preview && (remote.session.canSubmitPropertyEdit || m_liveEdit is not null)
                        ? null
                        : CheckOwnerAdmission(reference, property: true);
-            }
-            if (row.requiresPause && remote.session.isRunning)
-            {
-                return new(SceneEditStatus.Rejected, "Pause Play to edit this property.");
             }
             if (row.inspection.isReadOnly)
             {

@@ -71,7 +71,7 @@ public sealed partial class AssetEditingModule : EditorModule
     public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         string contract,
         AssetDeploymentScope scope
-    ) => m_assetReferenceChoices.Read(m_pipeline, scope, type => DataAssetDocuments.MatchesType(type, contract));
+    ) => m_assetReferenceChoices.Read(m_pipeline, scope, type => DataAssetDocuments.MatchesType(type, contract), contract);
 
     /// <summary>
     /// Lists selectable references for a declared asset type in the supplied deployment scope.

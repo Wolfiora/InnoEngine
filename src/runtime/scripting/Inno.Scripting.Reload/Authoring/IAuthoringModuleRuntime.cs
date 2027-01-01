@@ -19,6 +19,17 @@ public interface IAuthoringModuleRuntime : IDisposable
     IReadOnlyList<AuthoringModule> Start();
 
     /// <summary>
+    /// Describes the asset reference contracts accepted by a script asset and its base types.
+    /// </summary>
+    /// <param name="type">
+    /// Concrete asset type owned by the current generation.
+    /// </param>
+    /// <returns>
+    /// Editor value contract names for asset reference pickers.
+    /// </returns>
+    string[] DescribeAssetReferences(Type type);
+
+    /// <summary>
     /// Reads the inspection restrictions of a detached script member.
     /// </summary>
     /// <param name="owner">
@@ -37,6 +48,27 @@ public interface IAuthoringModuleRuntime : IDisposable
         Type owner,
         string name,
         object? instance = null
+    );
+
+    /// <summary>
+    /// Inspects or prepares replacements on a detached instance from the current script generation.
+    /// </summary>
+    /// <param name="element">
+    /// Current property bytes and requested field names.
+    /// </param>
+    /// <param name="type">
+    /// Component or system declaration owned by this worker.
+    /// </param>
+    /// <param name="assets">
+    /// Request-scoped reference owner.
+    /// </param>
+    /// <returns>
+    /// Neutral rows and detached state. The caller validates the owner before publishing.
+    /// </returns>
+    AuthoringElement ProjectProperties(
+        AuthoringElement element,
+        Type type,
+        AuthoringAssetScope assets
     );
 
     /// <summary>
@@ -73,11 +105,19 @@ public interface IAuthoringModuleRuntime : IDisposable
     /// <param name="request">
     /// Captured fields and control input.
     /// </param>
+    /// <param name="assets">
+    /// Scoped asset resolver for typed script properties.
+    /// </param>
+    /// <param name="frame">
+    /// Presentation services for this dispatch.
+    /// </param>
     /// <returns>
     /// The page and any proposed property changes.
     /// </returns>
     AssetEditorPage PresentInspector(
-        IElementPropertyEditor editor,
-        AssetEditorRequest request
+        IElementPropertyEditor? editor,
+        AssetEditorRequest request,
+        AuthoringAssetScope assets,
+        AssetEditorFrame frame
     );
 }

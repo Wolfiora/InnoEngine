@@ -420,7 +420,7 @@ internal sealed partial class AvaloniaViewport
                 if (m_presentation.GetPresentedFrame(id) is { } frame && imageRegion.Width > 0 && imageRegion.Height > 0
                     && m_interactions.TryGetModule(out SceneQueries? queries) && queries is not null
                 ) {
-                    if (session.paused && m_scenePointer is null)
+                    if (m_scenePointer is null)
                     {
                         m_scenePointer = args.Pointer;
                         args.Pointer.Capture(this);
@@ -464,9 +464,9 @@ internal sealed partial class AvaloniaViewport
         {
             if (phase == EditorSceneInputPhase.Up && buttons.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased)
             {
-                FinishHandle(session);
+                FinishHandle();
             }
-            else if (!IsFocused || !session.paused)
+            else if (!IsFocused)
             {
                 CancelInteraction();
             }

@@ -19,21 +19,30 @@ public sealed partial class SceneEdits
     /// <param name="target">
     /// Exact owner from the current hierarchy.
     /// </param>
+    /// <param name="property">
+    /// Exact field name for a single drawer, or empty for the complete Inspector.
+    /// </param>
     /// <returns>
     /// A presentation binding to dispose when its view closes, or null for standard fields.
     /// </returns>
     [ScriptingApiIgnore]
-    public PropertyEditor? OpenPropertyEditor(SceneObjectSnapshot target)
-    {
+    public PropertyEditor? OpenPropertyEditor(
+        SceneObjectSnapshot target,
+        string property = ""
+    ) {
         if (m_queries.authoringManifest is not { } manifest
-            || !manifest.types.Any(type => type.id == target.typeID && type.hasPropertyEditor)
+            || !manifest.types.Any(type => (
+                type.id == target.typeID && (property.Length == 0
+                                             ? type.hasPropertyEditor
+                                             : type.fields.TryGetValue(property, out var field) && field.hasDrawer)
+            ))
             || m_queries.FindHierarchyTarget(target.reference) is not { isMissing: false } current
             || current.typeID != target.typeID
         ) {
             return null;
         }
         m_editorSources ??= m_workspace.pipeline.CreateSourceStore();
-        return new PropertyEditor(this, current, manifest.revision, m_editorSources);
+        return new PropertyEditor(this, current, manifest.revision, m_editorSources, property);
     }
 
     /// <summary>
@@ -45,6 +54,7 @@ public sealed partial class SceneEdits
         private readonly SceneObjectSnapshot m_target;
         private readonly long m_generation;
         private readonly AssetSourceStore m_source;
+        private readonly string m_property;
         private readonly ScenePropertyObservation? m_observation;
         private IReadOnlyList<ScenePropertySnapshot>? m_fields;
         private ElementEditorMode m_mode;
@@ -57,12 +67,14 @@ public sealed partial class SceneEdits
             SceneEdits owner,
             SceneObjectSnapshot target,
             long generation,
-            AssetSourceStore source
+            AssetSourceStore source,
+            string property
         ) {
             m_owner = owner;
             m_target = target;
             m_generation = generation;
             m_source = source;
+            m_property = property;
             if (owner.m_queries.IsCurrentPlayReference(target.reference))
             {
                 m_observation = owner.m_queries.ObserveProperties();
@@ -129,21 +141,23 @@ public sealed partial class SceneEdits
                 {
                     m_mode = CurrentMode();
                     m_revision = revision;
-                    m_fields = m_observation is null
-                               ? m_owner.m_queries.GetProperties(m_target.reference, count: 1000)
-                               : await m_owner.m_queries.ReadPropertiesAsync(
-                                   m_target.reference,
-                                   count: 1000,
-                                   cancellationToken: cancellationToken
-                               );
+                    m_fields = await m_owner.m_queries.ReadPropertiesAsync(
+                        m_target.reference,
+                        count: 1000,
+                        cancellationToken: cancellationToken
+                    );
+                    if (m_property.Length != 0)
+                    {
+                        m_fields = m_fields.Where(static field => field.inspection.isVisible).ToArray();
+                    }
                 }
                 EnsureCurrent(m_mode);
-                ElementEditorProperty[] fields = m_fields.Select(static field => new ElementEditorProperty(
+                ElementEditorProperty[] fields = m_fields.Select(field => new ElementEditorProperty(
                     field.inspection.name,
                     field.inspection.label,
                     field.json,
                     field.contracts.FirstOrDefault()?.kind == EditorActionValueKind.Integer,
-                    field.canWrite,
+                    field.canWrite && (m_property.Length == 0 || field.inspection.name == m_property),
                     field.json is null ? field.unavailableReason : field.readOnlyReason
                 )).ToArray();
                 AssetEditorPage page = await m_source.EditPropertiesAsync(
@@ -153,6 +167,7 @@ public sealed partial class SceneEdits
                     fields,
                     m_mode,
                     input,
+                    m_property,
                     cancellationToken
                 );
                 EnsureCurrent(m_mode);

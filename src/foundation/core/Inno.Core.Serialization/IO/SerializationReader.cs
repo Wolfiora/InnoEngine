@@ -27,7 +27,10 @@ public sealed class SerializationReader
     /// <summary>
     /// Gets the immutable context supplied to the current operation.
     /// </summary>
-    public SerializationContext context => m_operation.context;
+    public SerializationContext context
+        => !m_operation.isFieldProjection
+           ? m_operation.context
+           : throw new NotSupportedException("A context-dependent converter cannot restore detached fields.");
 
     /// <summary>
     /// Gets the current diagnostic path.
@@ -98,6 +101,10 @@ public sealed class SerializationReader
     ) {
         ArgumentNullException.ThrowIfNull(declaredType);
         SerializationNode node = GetRequiredNode(name);
+        if (node is ProjectedInputNode input)
+        {
+            return input.Read(declaredType);
+        }
         return m_values.Read(node, declaredType, m_operation, AppendPath(name), allowDefaultObject: false);
     }
 
@@ -127,7 +134,9 @@ public sealed class SerializationReader
             return false;
         }
 
-        value = (TValue)m_values.Read(node, typeof(TValue), m_operation, AppendPath(name), allowDefaultObject: false)!;
+        value = node is ProjectedInputNode input
+                ? (TValue)input.Read(typeof(TValue))!
+                : (TValue)m_values.Read(node, typeof(TValue), m_operation, AppendPath(name), allowDefaultObject: false)!;
         return true;
     }
 
@@ -208,6 +217,10 @@ public sealed class SerializationReader
     public void OnCompleted(Action callback)
     {
         ArgumentNullException.ThrowIfNull(callback);
+        if (m_operation.isFieldProjection)
+        {
+            throw new NotSupportedException("Detached fields cannot schedule completion callbacks.");
+        }
         m_operation.AddCompletionCallback(callback);
     }
 

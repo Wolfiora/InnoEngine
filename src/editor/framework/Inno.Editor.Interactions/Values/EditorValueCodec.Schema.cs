@@ -25,6 +25,12 @@ public sealed partial class EditorValueCodec
     public IReadOnlyList<EditorActionValueContract> Describe(
         Type? root,
         SerializationRegistry? serialization
+    ) => Describe(root, serialization, null);
+
+    private static IReadOnlyList<EditorActionValueContract> Describe(
+        Type? root,
+        SerializationRegistry? serialization,
+        Dictionary<Type, IReadOnlyList<SerializationField>>? converted
     ) {
         if (root is null)
         {
@@ -40,7 +46,7 @@ public sealed partial class EditorValueCodec
             {
                 continue;
             }
-            contracts.Add(DescribeParameter(type, serialization, pending));
+            contracts.Add(DescribeParameter(type, serialization, pending, converted?.GetValueOrDefault(type)));
         }
         return Array.AsReadOnly(contracts.ToArray());
     }
@@ -48,7 +54,8 @@ public sealed partial class EditorValueCodec
     private static EditorActionValueContract DescribeParameter(
         Type type,
         SerializationRegistry? serialization,
-        Queue<Type> pending
+        Queue<Type> pending,
+        IReadOnlyList<SerializationField>? fields
     ) {
         string contract = ContractName(type);
         EditorActionValueKind primitive = ParameterKind(type);
@@ -71,6 +78,25 @@ public sealed partial class EditorValueCodec
         }
         try
         {
+            // No current item can supply a shape for an empty collection or a null nullable.
+            if (type.IsValueType)
+            {
+                fields ??= serialization.CaptureConvertedFields(type);
+                if (fields is not null)
+                {
+                    foreach (SerializationField field in fields)
+                    {
+                        pending.Enqueue(field.type);
+                    }
+                    return new EditorActionValueContract(
+                        contract,
+                        EditorActionValueKind.Object,
+                        members: fields.Select(
+                            static field => new EditorActionValueMember(field.name, ContractName(field.type), true, true)
+                        )
+                    );
+                }
+            }
             SerializationTypeMetadata metadata = serialization.GetMetadata(type);
             if (metadata.requiresConverter)
             {
@@ -122,7 +148,10 @@ public sealed partial class EditorValueCodec
                 ))
             );
         }
-        catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException)
+        catch (Exception exception) when (exception is InvalidOperationException
+                                          or NotSupportedException
+                                          or ArgumentException
+                                          or NullReferenceException)
         {
             return new EditorActionValueContract(contract, EditorActionValueKind.Opaque, reason: exception.Message);
         }

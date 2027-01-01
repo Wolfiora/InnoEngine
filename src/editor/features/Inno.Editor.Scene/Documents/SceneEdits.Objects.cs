@@ -33,7 +33,7 @@ public sealed partial class SceneEdits
     /// The result with the exact reference of the new object on success.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// Submit on the Editor owner thread. Play applies the change between simulation steps.
     /// </remarks>
     public ValueTask<SceneEditResult> CreateGameObjectAsync(
         SceneObjectSnapshot destination,
@@ -59,7 +59,7 @@ public sealed partial class SceneEdits
     /// The authoritative outcome with the exact new object reference on success.
     /// </returns>
     /// <remarks>
-    /// Submit on the Editor owner thread. Play requires a paused worker.
+    /// Submit on the Editor owner thread. Play applies the change between simulation steps.
     /// </remarks>
     public ValueTask<SceneEditResult> CreateGameObjectAsync(
         SceneObjectSnapshot destination,

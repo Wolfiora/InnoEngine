@@ -108,7 +108,7 @@ public sealed partial class DataAssetDocuments : EditorModule, IEditorDataInspec
     public IReadOnlyList<AssetReferenceChoice> GetReferenceChoices(
         AssetPath owner,
         string contract
-    ) => m_assetReferenceChoices.Read(m_assets, m_assetScopeRules.ReadReferenceScope(owner), type => MatchesType(type, contract));
+    ) => m_assetReferenceChoices.Read(m_assets, m_assetScopeRules.ReadReferenceScope(owner), type => MatchesType(type, contract), contract);
 
     Guid IEditorDataInspector.GetDataType(Guid assetID)
         => m_assets.TryGetInfo(assetID, out AssetInfo? info) ? info!.stableAssetTypeID : Guid.Empty;
@@ -258,7 +258,13 @@ public sealed partial class DataAssetDocuments : EditorModule, IEditorDataInspec
         try
         {
             EditorValueInspection captured = m_editorValueCodec.InspectValue(value, type, m_serialization, references);
-            return new DataAssetProperty(name, writable && captured.isComplete, contracts, captured.json, string.Empty)
+            return new DataAssetProperty(
+                name,
+                writable && captured.isComplete,
+                captured.convertedContracts ?? contracts,
+                captured.json,
+                string.Empty
+            )
             {
                 captured = captured
             };

@@ -9,7 +9,7 @@ namespace Inno.Core.Serialization;
 /// <summary>
 /// Owns one generation-aware converter registry and provides deterministic root serialization operations.
 /// </summary>
-public sealed class SerializationRegistry : IDisposable
+public sealed partial class SerializationRegistry : IDisposable
 {
     private readonly PropertySnapshotPipeline m_properties = new();
     private readonly PropertySnapshotBinaryFormat m_propertyFormat = new();
@@ -328,7 +328,7 @@ public sealed class SerializationRegistry : IDisposable
         EnsureInitialized();
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(type);
-        if (value is null ? type.IsValueType : !type.IsInstanceOfType(value))
+        if (value is null ? type.IsValueType && Nullable.GetUnderlyingType(type) is null : !type.IsInstanceOfType(value))
         {
             throw new ArgumentException("The property value does not match its declaration.", nameof(value));
         }

@@ -118,9 +118,9 @@ public sealed class ScriptExecutionSession : IDisposable
     public ScriptExecutionHierarchy? hierarchy => m_hierarchy?.identity == m_active ? m_hierarchy : null;
 
     /// <summary>
-    /// Gets whether the current worker accepts a new scene mutation at its paused safe point.
+    /// Gets whether the current worker accepts a new scene mutation at the next simulation boundary.
     /// </summary>
-    public bool canSubmitSceneEdit => !m_running && canSubmitPropertyEdit;
+    public bool canSubmitSceneEdit => !isEditingProperties && canSubmitPropertyEdit;
 
     /// <summary>
     /// Gets whether simulation is advancing between control requests.
@@ -567,7 +567,8 @@ public sealed class ScriptExecutionSession : IDisposable
         CancellationToken cancellationToken
     ) {
         ArgumentNullException.ThrowIfNull(request);
-        if (m_active != identity || !canSubmitSceneEdit || cancellationToken.IsCancellationRequested || !cancellationToken.CanBeCanceled
+        if (m_running || m_active != identity || !canSubmitSceneEdit
+            || cancellationToken.IsCancellationRequested || !cancellationToken.CanBeCanceled
             || request.operation != ScriptExecutionSceneEditOperation.SetProperties || !request.revisions.IsEmpty
         ) {
             return false;
@@ -864,7 +865,7 @@ public sealed class ScriptExecutionSession : IDisposable
         ObserveHierarchy();
         bool lookup = request.operation == ScriptExecutionSceneEditOperation.Lookup;
         bool propertyEdit = request.operation == ScriptExecutionSceneEditOperation.SetProperties && request.revisions.IsEmpty;
-        bool live = propertyEdit && m_running;
+        bool live = m_running;
         if (m_active != identity)
         {
             return ValueTask.FromResult(
@@ -888,8 +889,8 @@ public sealed class ScriptExecutionSession : IDisposable
                                                     : ScriptExecutionSceneEditState.Rejected;
             return ValueTask.FromResult(new ScriptExecutionSceneEditReceipt(request.requestID, state, []));
         }
-        // A field write has no hierarchy precondition. Queue behind the current read and let the
-        // worker validate the exact identity, permission, contract and expected value at application.
+        // Serialize with the current read or capture. The worker validates each operation's
+        // target, revision and expected values between simulation steps.
         Task? barrier = (Task?)m_hierarchyRead ?? m_backgroundCapture;
         Task<(ScriptExecutionSceneEditReceipt receipt, bool mayHaveChanged)> admitted = ExchangeAsync(barrier);
         m_sceneEdit = (admitted, !lookup, request.operation == ScriptExecutionSceneEditOperation.SetProperties);

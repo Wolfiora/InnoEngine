@@ -989,10 +989,7 @@ public sealed class EditorScriptExecution(IExecutionAnimationSnapshot? animation
                     }
                     if (request.command == ScriptExecutionWorldCommand.SceneEdit)
                     {
-                        (ReadOnlyMemory<byte> result, bool changed) = sceneEdits.Exchange(
-                            control.AdmitSceneEdit(request.input).Span,
-                            running
-                        );
+                        (ReadOnlyMemory<byte> result, bool changed) = sceneEdits.Exchange(control.AdmitSceneEdit(request.input).Span);
                         m_frames.ReplyToSceneEditAsync(channel, result, changed, control, cancellationToken)
                             .AsTask()
                             .GetAwaiter()

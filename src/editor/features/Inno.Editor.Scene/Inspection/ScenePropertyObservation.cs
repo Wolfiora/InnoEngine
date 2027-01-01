@@ -18,7 +18,7 @@ public sealed class ScenePropertyObservation : IDisposable
     private readonly Dictionary<EditorObjectReference, IDisposable?> m_leases = [];
     private readonly SceneQueries m_queries;
     private ulong? m_version;
-    private ulong m_conditionVersion;
+    private (ulong publication, long assets) m_conditionVersion;
     private bool m_disposed;
 
     internal ScenePropertyObservation(

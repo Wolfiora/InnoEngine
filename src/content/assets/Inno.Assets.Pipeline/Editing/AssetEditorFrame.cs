@@ -44,6 +44,10 @@ public sealed class AssetEditorFrame
         m_request = request;
         m_scope = scope;
         m_readSetting = readSetting;
+        if (request.fields is not null)
+        {
+            return;
+        }
         if (element is null)
         {
             m_asset = Decode<AssetObject>(request.data);
@@ -122,6 +126,26 @@ public sealed class AssetEditorFrame
                            ?? throw new InvalidOperationException("No setting provider is available for this editor.");
 
     /// <summary>
+    /// Places a standard scene property row in a custom component or system layout.
+    /// The scene owner supplies the current value, validates edits and records history.
+    /// </summary>
+    /// <param name="name">
+    /// Serialized name on the current detached element. Use nameof for ordinary property names.
+    /// </param>
+    /// <returns>
+    /// A host-rendered property item for this element editor page.
+    /// </returns>
+    public AssetEditorItem Property(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (m_element is null || m_request.section is not { Length: 0 })
+        {
+            throw new InvalidOperationException("Only a scene element can bind a property row.");
+        }
+        return new AssetEditorItem("property/" + name, "property", name, enabled: !readOnly);
+    }
+
+    /// <summary>
     /// Captures a replacement for the current detached element.
     /// </summary>
     /// <param name="element">
@@ -195,4 +219,7 @@ public sealed class AssetEditorFrame
     /// </returns>
     public TAsset? Find<TAsset>(Guid id)
         where TAsset : AssetObject => id == Guid.Empty ? null : m_scope.Find<TAsset>(id);
+
+    internal IReadOnlyList<SerializedProperty> GetDraftProperties()
+        => m_scope.services.serialization.GetProperties(m_element ?? asset);
 }

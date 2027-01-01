@@ -35,6 +35,7 @@ internal sealed partial class EditorWorkbench : UserControl
     /// </summary>
     public static readonly GridLength RAIL_WIDTH = new(38);
 
+    private readonly EditorInteractionRuntime m_runtime;
     private readonly IEditorInteractionHost m_interactions;
     private readonly AvaloniaContentControls m_contentControls;
     private readonly Queue<Action> m_pending = new();
@@ -62,13 +63,15 @@ internal sealed partial class EditorWorkbench : UserControl
     private (long registrations, long catalog, long assets)? m_typeIconRevision;
 
     internal EditorWorkbench(
-        EditorContext context,
-        IEditorInteractionHost interactions,
+        EditorInteractionRuntime runtime,
         AvaloniaViewport scene,
         AvaloniaViewport game,
         AvaloniaPresentationContext presentation,
         AvaloniaProjectPicker projects
     ) {
+        m_runtime = runtime;
+        EditorContext context = runtime.context;
+        IEditorInteractionHost interactions = runtime.interactions;
         m_interactions = interactions;
         m_contentControls = new AvaloniaContentControls(interactions);
         m_presentation = presentation;
@@ -439,10 +442,15 @@ internal sealed partial class EditorWorkbench : UserControl
             ) {
                 return;
             }
-            UpdateHierarchyPlayState();
-            m_pending.Dequeue()();
-            if (m_selectionVersion != m_interactions.selection.version) AdvanceSelection();
+            m_runtime.RunPresentationCallback(AdvancePendingSelection);
         }, DispatcherPriority.Send);
+    }
+
+    private void AdvancePendingSelection()
+    {
+        UpdateHierarchyPlayState();
+        m_pending.Dequeue()();
+        if (m_selectionVersion != m_interactions.selection.version) AdvanceSelection();
     }
 
     private void UpdateHierarchyPlayState()

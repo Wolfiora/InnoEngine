@@ -58,6 +58,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private readonly HashSet<(EditorObjectReference target, string property, string title)> m_collapsedPropertyGroups = [];
     private readonly Dictionary<EditorPanelContent, StackPanel> m_propertyDrawers = [];
     private readonly HashSet<EditorObjectReference> m_propertyProjectionTargets = [];
+    private readonly Dictionary<EditorObjectReference, StackPanel> m_sectionRows = [];
     private readonly List<(StackPanel rows, SceneObjectSnapshot item)> m_deferredSections = [];
     private readonly Func<DragEventArgs, Guid?> m_resolveAssetDrag;
     private readonly List<(Func<EditorTypeIcons, EditorIcon> resolve, TextBlock label)> m_typeIcons = [];
@@ -93,6 +94,11 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         m_reportStatus = reportStatus;
         m_panelQuery = new AvaloniaPanelQuery(interactions, reportStatus);
         m_resolveAssetDrag = resolveAssetDrag;
+        // Reserve only the collapsed overlay track while the Inspector can scroll.
+        ScrollChanged += (
+            _,
+            _
+        ) => m_inspectorProperties.Classes.Set("scrollable", Extent.Height > Viewport.Height);
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
         Content = m_inspectorProperties;
         this.panel = CreatePanel();
@@ -191,6 +197,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
 
     internal void ClearPropertyDrawers()
     {
+        m_sectionRows.Clear();
         m_deferredSections.Clear();
         m_updateNativeDocumentActions = null;
         m_audioClipPreview?.Release();
@@ -274,6 +281,10 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             return;
         }
+        // Empty deferred rows would shrink the scroll extent and clamp the offset before the next layout.
+        Dictionary<EditorObjectReference, double>? heights = sameSelection && Offset.Y > 0
+            ? m_sectionRows.ToDictionary(pair => pair.Key, pair => pair.Value.Bounds.Height)
+            : null;
         ClearPropertyProjectionTargets();
         m_colorFlyout?.Hide();
         FinishInspectorEdit(cancel: !sameSelection || m_inspectorGeneration != generation);
@@ -325,7 +336,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         }
         else
         {
-            AddSingleInspector(selection[0], presentation.AsSpan(1), focus?.target);
+            AddSingleInspector(selection[0], presentation.AsSpan(1), focus?.target, heights);
         }
 
         if (focus is { } key && m_inspectorInputs.TryGetValue(key, out TextBox? input) && input.Focus())
@@ -367,7 +378,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private void AddSingleInspector(
         SceneObjectSnapshot target,
         ReadOnlySpan<SceneObjectSnapshot> members,
-        EditorObjectReference? focusedTarget
+        EditorObjectReference? focusedTarget,
+        Dictionary<EditorObjectReference, double>? heights
     ) {
         m_inspectorHeader.Content = CreateInspectorHeader(target);
         if (CreateSceneInspector(target, isTransform: false) is { } custom)
@@ -384,12 +396,12 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         {
             bool compactBody = m_inspectorProperties.Children.Count == 1
                                && (rows.Children.Count == 0 || m_playSections is [{ fields.Count: 0 }]);
-            AddInspectorSections(members, focusedTarget, compactBody);
+            AddInspectorSections(members, focusedTarget, heights, compactBody);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.Component));
         }
         else if (target.kind == SceneObjectKind.Scene)
         {
-            AddInspectorSections(members, focusedTarget);
+            AddInspectorSections(members, focusedTarget, heights);
             m_inspectorProperties.Children.Add(CreateAddSceneElement(target.reference, SceneObjectKind.System));
         }
     }
@@ -419,7 +431,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                            : null;
         TextBox name = CreateInspectorInput(target.reference, "name", string.Empty, "Name", target.name);
         bool workerOwned = m_context.modules.Get<SceneQueries>().IsCurrentPlayReference(target.reference);
-        name.IsReadOnly = !target.isEditable || workerOwned && !m_context.modules.Get<IEditorPlayMode>().isPaused;
+        name.IsReadOnly = !target.isEditable;
         Func<bool> selectionIsCurrent = TrackInspectorSelection();
         ConnectInspectorInput(name, "Rename " + (target.kind == SceneObjectKind.Scene ? "Scene" : "GameObject"), text =>
         {
@@ -439,7 +451,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                     text,
                     [target.reference],
                     () => (
-                        IsInspectorVisible() && selectionIsCurrent() && m_context.modules.Get<IEditorPlayMode>().isPaused
+                        IsInspectorVisible() && selectionIsCurrent()
                         && FindSceneInspectorTarget(target.reference) is { isEditable: true } current && current.name == target.name
                     )
                 );
@@ -536,6 +548,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
     private void AddInspectorSections(
         ReadOnlySpan<SceneObjectSnapshot> sections,
         EditorObjectReference? focusedTarget,
+        Dictionary<EditorObjectReference, double>? heights,
         bool compactBody = false
     ) {
         // Reserve room for the Play status, component band and first row in logical pixels.
@@ -548,6 +561,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
                 m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
                 continue;
             }
+            m_sectionRows[item.reference] = rows;
             bool firstTransform = compactBody && item.reference == sections[0].reference
                                   && item.typeName == typeof(SceneTransform).FullName
                                   && Offset.Y == 0 && Viewport.Height >= FIRST_ROW_HEIGHT && IsInspectorVisible();
@@ -557,6 +571,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             }
             else
             {
+                rows.MinHeight = heights?.GetValueOrDefault(item.reference) ?? 0;
                 m_deferredSections.Add((rows, item));
             }
             m_inspectorProperties.Children.Add(CreateInspectorSection(item, rows, singleTarget: true));
@@ -576,6 +591,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             if (origin.Y > Bounds.Height) break;
             if (origin.Y + rows.Bounds.Height < 0) continue;
             m_deferredSections.RemoveAt(index);
+            rows.MinHeight = 0;
             PopulateSection(rows, item);
             // Wait for the new height before deciding which following sections intersect the viewport.
             break;
@@ -812,6 +828,18 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             return drawer;
         }
         bool canEdit = CanEdit() && (binding?.editable ?? true);
+        if (canEdit && binding is { peers: null } && property.canWrite && property.json is not null
+            && m_interactions.TryGetModule(out SceneEdits? edits)
+            && m_interactions.TryGetModule(out DataAssetDocuments? assets) && assets is not null
+            && edits?.OpenPropertyEditor(target, property.inspection.name) is { } editor
+        ) {
+            var view = new AvaloniaAssetEditor(editor.PresentAsync, assets.ReadImage, m_resolveAssetDrag, () => editor.revision);
+            view.DetachedFromVisualTree += (
+                _,
+                _
+            ) => editor.Dispose();
+            return view;
+        }
         Control field = CreatePropertyField(
             binding?.targets ?? [target.reference],
             property,
@@ -825,7 +853,7 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
             string reason = property.readOnlyReason;
             if (reason.Length == 0 && !canEdit)
             {
-                reason = "Pause Play to edit this property.";
+                reason = "This selection is read-only.";
             }
             if (reason.Length != 0)
             {
@@ -920,23 +948,22 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Control? toggle = null,
         string? details = null
     ) {
-        var header = new StackPanel { Classes = { "inspector-header" }, Spacing = 4 };
+        var header = new StackPanel { Classes = { "inspector-header" } };
         var row = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "32,Auto,*,Auto"),
+            ColumnDefinitions = new ColumnDefinitions(toggle is null ? "32,*,Auto" : "24,*,Auto,Auto"),
             RowDefinitions = new RowDefinitions("Auto,Auto"),
             ColumnSpacing = 4
         };
         icon.Classes.Add("object-icon");
         row.Children.Add(icon);
+        Grid.SetColumn(title, 1);
+        row.Children.Add(title);
         if (toggle is not null)
         {
-            Grid.SetColumn(toggle, 1);
+            Grid.SetColumn(toggle, 2);
             row.Children.Add(toggle);
         }
-        int titleColumn = row.ColumnDefinitions.Count - 2;
-        Grid.SetColumn(title, titleColumn);
-        row.Children.Add(title);
         if (m_lockButton.Parent is Grid previous)
         {
             previous.Children.Remove(m_lockButton);
@@ -964,8 +991,8 @@ internal sealed partial class AvaloniaInspector : ScrollViewer
         Grid.SetColumn(m_inspectorHeaderActions, 1);
         detailsRow.Children.Add(m_inspectorHeaderActions);
         Grid.SetRow(detailsRow, 1);
-        Grid.SetColumn(detailsRow, titleColumn);
-        Grid.SetColumnSpan(detailsRow, 2);
+        Grid.SetColumn(detailsRow, 1);
+        Grid.SetColumnSpan(detailsRow, row.ColumnDefinitions.Count - 1);
         row.Children.Add(detailsRow);
         header.Children.Add(row);
         return header;

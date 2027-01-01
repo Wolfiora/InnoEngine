@@ -53,7 +53,7 @@ public sealed partial class EditorValueCodec
         Type type,
         SerializationRegistry serialization,
         IEditorValueReferences? references = null
-    ) => WriteJson(value, type, serialization, references, null);
+    ) => WriteJson(value, type, serialization, references, null, out _);
 
     /// <summary>
     /// Captures dictionary key captions using the live keys, omitting entries whose data cannot be encoded.
@@ -81,8 +81,11 @@ public sealed partial class EditorValueCodec
         IEditorValueReferences? references = null
     ) {
         var inspection = new InspectionCapture();
-        string json = WriteJson(value, type, serialization, references, inspection);
-        return new EditorValueInspection(json, new ReadOnlyDictionary<string, string?>(inspection.captions), inspection.isComplete);
+        string json = WriteJson(value, type, serialization, references, inspection, out var contracts);
+        return new EditorValueInspection(json, new ReadOnlyDictionary<string, string?>(inspection.captions), inspection.isComplete)
+        {
+            convertedContracts = contracts
+        };
     }
 
     /// <summary>
@@ -103,18 +106,49 @@ public sealed partial class EditorValueCodec
         string segment
     ) => path + "/" + segment.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Captures a strict property value and any converter-defined contracts in one traversal.
+    /// </summary>
+    /// <param name="value">
+    /// Current value borrowed for this operation.
+    /// </param>
+    /// <param name="type">
+    /// Exact owner declaration.
+    /// </param>
+    /// <param name="serialization">
+    /// Registry for the current generation.
+    /// </param>
+    /// <param name="references">
+    /// Owner-specific reference representation.
+    /// </param>
+    /// <param name="convertedContracts">
+    /// Complete neutral contracts when a converter supplied fields, otherwise null to reuse the declared shape.
+    /// </param>
+    /// <returns>
+    /// Bounded JSON suitable for exact comparisons and replacement.
+    /// </returns>
+    [ScriptingApiIgnore]
+    public string CaptureJson(
+        object? value,
+        Type type,
+        SerializationRegistry serialization,
+        IEditorValueReferences? references,
+        out IReadOnlyList<EditorActionValueContract>? convertedContracts
+    ) => WriteJson(value, type, serialization, references, null, out convertedContracts);
+
     private string WriteJson(
         object? value,
         Type type,
         SerializationRegistry serialization,
         IEditorValueReferences? references,
-        InspectionCapture? inspection
+        InspectionCapture? inspection,
+        out IReadOnlyList<EditorActionValueContract>? convertedContracts
     ) {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(serialization);
         var bytes = new ArrayBufferWriter<byte>();
         using var writer = new Utf8JsonWriter(bytes, new JsonWriterOptions { MaxDepth = 64 });
-        var active = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var active = new ValueTraversal();
         int remaining = 100_000;
         WriteValue(writer, value, type, serialization, references, active, ref remaining, inspection);
         writer.Flush();
@@ -123,6 +157,7 @@ public sealed partial class EditorValueCodec
         {
             throw new InvalidOperationException("The structured value exceeds the character limit.");
         }
+        convertedContracts = active.converted is null ? null : Describe(type, serialization, active.converted);
         return result;
     }
 
@@ -132,7 +167,7 @@ public sealed partial class EditorValueCodec
         Type type,
         SerializationRegistry serialization,
         IEditorValueReferences? references,
-        HashSet<object> active,
+        ValueTraversal active,
         ref int remaining,
         InspectionCapture? inspection,
         string path = ""
@@ -217,6 +252,19 @@ public sealed partial class EditorValueCodec
         }
         try
         {
+            if (type.IsValueType && serialization.CaptureConvertedFields(type, value) is { } fields)
+            {
+                active.Observe(type, fields);
+                writer.WriteStartObject();
+                foreach (SerializationField field in fields)
+                {
+                    writer.WritePropertyName(field.name);
+                    string child = inspection is null ? string.Empty : InspectionChildPath(path, field.name);
+                    WriteValue(writer, field.value, field.type, serialization, references, active, ref remaining, inspection, child);
+                }
+                writer.WriteEndObject();
+                return;
+            }
             SerializationTypeMetadata metadata = serialization.GetMetadata(type);
             if (metadata.requiresConverter)
             {
@@ -266,7 +314,7 @@ public sealed partial class EditorValueCodec
         SerializationCollectionMetadata collection,
         SerializationRegistry serialization,
         IEditorValueReferences? references,
-        HashSet<object> active,
+        ValueTraversal active,
         ref int remaining,
         InspectionCapture? inspection,
         string path
@@ -337,7 +385,7 @@ public sealed partial class EditorValueCodec
         SerializationCollectionMetadata collection,
         SerializationRegistry serialization,
         IEditorValueReferences? references,
-        HashSet<object> active,
+        ValueTraversal active,
         ref int remaining,
         InspectionCapture inspection,
         string path
@@ -399,6 +447,38 @@ public sealed partial class EditorValueCodec
 
     private static string ContractName(Type? type)
         => type is null ? string.Empty : $"{type.Assembly.GetName().Name}/{type.FullName ?? type.Name}";
+
+    private sealed class ValueTraversal : HashSet<object>
+    {
+        internal ValueTraversal()
+            : base(ReferenceEqualityComparer.Instance) {}
+
+        internal Dictionary<Type, IReadOnlyList<SerializationField>>? converted { get; private set; }
+
+        internal void Observe(
+            Type type,
+            IReadOnlyList<SerializationField> fields
+        ) {
+            converted ??= [];
+            if (converted.TryAdd(type, fields))
+            {
+                return;
+            }
+            IReadOnlyList<SerializationField> previous = converted[type];
+            if (previous.Count == fields.Count)
+            {
+                for (int i = 0; i < fields.Count; i++)
+                {
+                    if (previous[i].name != fields[i].name || previous[i].type != fields[i].type)
+                    {
+                        throw new NotSupportedException("Converter fields vary within a single property.");
+                    }
+                }
+                return;
+            }
+            throw new NotSupportedException("Converter fields vary within a single property.");
+        }
+    }
 
     private sealed class InspectionCapture
     {

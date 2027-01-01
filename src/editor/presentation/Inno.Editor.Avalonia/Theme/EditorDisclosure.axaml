@@ -52,8 +52,7 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Path.editor-chevron,
-                   Path.editor-dropdown-glyph,
+  <Style Selector="Path.editor-dropdown-glyph,
                    MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
                    dock|ToolChromeControl /template/ Button#PART_MenuButton:not(:flyout-open) Path#PART_MenuPath,
                    dock|ToolChromeControl /template/ Button#PART_MenuButton:flyout-open Path#PART_MenuPath,
@@ -78,27 +77,11 @@
     <Setter Property="MaxWidth" Value="12" />
     <Setter Property="MaxHeight" Value="8" />
   </Style>
-  <Style Selector="ToggleButton.editor-section-disclosure">
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="MinWidth" Value="0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="VerticalAlignment" Value="Stretch" />
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Background="Transparent">
-          <Path Classes="editor-chevron" Fill="{DynamicResource EditorSecondaryTextBrush}" />
-        </Border>
-      </ControlTemplate>
-    </Setter>
-  </Style>
-  <Style Selector="ToggleButton.editor-section-disclosure /template/ Path.editor-chevron,
-                   MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
+  <Style Selector="MenuItem:not(:empty) /template/ Path#PART_ChevronPath,
                    Expander:not(:expanded) /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
     <Setter Property="Data" Value="{DynamicResource EditorDisclosureCollapsedGeometry}" />
   </Style>
-  <Style Selector="ToggleButton.editor-section-disclosure:checked /template/ Path.editor-chevron,
-                   MenuItem:not(:empty):open /template/ Path#PART_ChevronPath,
+  <Style Selector="MenuItem:not(:empty):open /template/ Path#PART_ChevronPath,
                    Expander:expanded /template/ ToggleButton#ExpanderHeader /template/ Path#ExpandCollapseChevron">
     <Setter Property="Data" Value="{DynamicResource EditorDisclosureExpandedGeometry}" />
   </Style>
@@ -108,9 +91,10 @@
       <ControlTemplate>
         <Border Background="Transparent" TemplatedControl.IsTemplateFocusTarget="True">
           <Grid ColumnDefinitions="16,*">
-            <Path Classes="editor-chevron" Fill="{DynamicResource EditorSecondaryTextBrush}" />
+            <Path Name="PART_DisclosureGlyph" HorizontalAlignment="Center" VerticalAlignment="Center"
+                Stretch="Uniform" UseLayoutRounding="False" IsHitTestVisible="False" />
             <!-- Keep the field label out of the Fluent toggle button's checked background style. -->
-            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" />
+            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}" HorizontalContentAlignment="Stretch" />
           </Grid>
         </Border>
       </ControlTemplate>

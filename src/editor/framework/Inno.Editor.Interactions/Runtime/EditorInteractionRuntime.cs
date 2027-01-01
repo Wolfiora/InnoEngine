@@ -229,6 +229,33 @@ public sealed class EditorInteractionRuntime : EditorRuntime
     }
 
     /// <summary>
+    /// Runs a synchronous presentation callback in this runtime's execution scope between frames.
+    /// </summary>
+    /// <param name="callback">
+    /// The presentation work to complete before returning to the native dispatcher.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// The callback is null.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">
+    /// The runtime has been disposed.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The runtime is retiring.
+    /// </exception>
+    public void RunPresentationCallback(Action callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        ObjectDisposedException.ThrowIf(m_disposed, this);
+        if (m_stopping)
+        {
+            throw new InvalidOperationException("A retiring editor runtime cannot run presentation callbacks.");
+        }
+        using IDisposable? scope = m_enterExecution?.Invoke();
+        callback();
+    }
+
+    /// <summary>
     /// Flushes queued actions and visibility lifecycle callbacks after the presentation traversal has completed.
     /// </summary>
     public void Flush()

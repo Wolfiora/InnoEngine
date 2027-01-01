@@ -202,6 +202,9 @@ public sealed partial class AssetSourceStore
     /// <param name="input">
     /// Current control input.
     /// </param>
+    /// <param name="property">
+    /// Exact registered drawer name, or empty for an element inspector.
+    /// </param>
     /// <param name="cancellationToken">
     /// Retires a pending presentation.
     /// </param>
@@ -215,18 +218,22 @@ public sealed partial class AssetSourceStore
         ElementEditorProperty[] fields,
         ElementEditorMode mode,
         AssetEditorInput input,
+        string property,
         CancellationToken cancellationToken
     ) {
         if (m_assets.authoringSource is not IAssetEditorSource source)
         {
             throw new InvalidOperationException("The property editor is no longer available.");
         }
-        var request = new AssetEditorRequest(id, typeID, revision, [], false, [], [], input, string.Empty)
+        AssetEditorChoice[] choices = property.Length == 0 ? [] : GetEditorChoices(AssetDeploymentScope.Runtime);
+        var request = new AssetEditorRequest(id, typeID, revision, [], false, choices, [], input, property)
         {
             fields = fields,
             elementMode = mode
         };
-        AssetEditorPage page = await source.EditAsync(request, cancellationToken);
+        AssetEditorPage page = property.Length == 0
+                               ? await source.EditAsync(request, cancellationToken)
+                               : await DispatchAsync(source, request, [], cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (!ReferenceEquals(source, m_assets.authoringSource))
         {

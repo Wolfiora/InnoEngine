@@ -68,12 +68,20 @@ public sealed class ScenePropertySerialization
     /// <param name="assets">
     /// Reference resolver for the current scene.
     /// </param>
+    /// <param name="assetTypes">
+    /// Complete opaque field dependencies from the script owner, or null if opaque references have not been recomputed.
+    /// </param>
+    /// <param name="preserveDependencies">
+    /// Retains dependencies of opaque fields retired from the active declaration.
+    /// </param>
     public void ApplyDetachedProperties(
         EngineObject owner,
         ReadOnlySpan<byte> state,
         IReadOnlyDictionary<string, Type> types,
         SerializationRegistry serialization,
-        IAssetReferenceResolver assets
+        IAssetReferenceResolver assets,
+        IReadOnlyDictionary<Guid, Guid>? assetTypes = null,
+        bool preserveDependencies = false
     ) {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(types);
@@ -90,7 +98,7 @@ public sealed class ScenePropertySerialization
         var dependencies = new AssetDependencyCollection();
         SerializationContext context = m_assetSerializationContext.Create(assets, dependencies);
         IReadOnlyDictionary<string, object?> values = serialization.ReadDetachedProperties(state, types, context);
-        if (values.Count != serialization.DecodePropertySnapshots(state).Count)
+        if (preserveDependencies || (assetTypes is null && values.Count != serialization.DecodePropertySnapshots(state).Count))
         {
             // Opaque plugin members can still own references the host cannot rediscover.
             foreach (AssetDependency dependency in previous)
@@ -103,6 +111,18 @@ public sealed class ScenePropertySerialization
             if (value is AssetObject)
             {
                 _ = serialization.EncodeDetachedProperty(name, types[name], value, context);
+            }
+        }
+        if (assetTypes is not null)
+        {
+            foreach ((Guid id, Guid stableType) in assetTypes)
+            {
+                AssetObject asset = assets.Resolve(id, stableType, string.Empty, typeof(AssetObject), "$editor");
+                if (asset.isMissing)
+                {
+                    throw new InvalidOperationException("The converted property references an unavailable asset.");
+                }
+                dependencies.Add(new AssetDependency(id, new Inno.Extensibility.Types.TypeRef(stableType), asset.assetPath.ToString()));
             }
         }
         AssetDependency[] current = [.. dependencies.dependencies];

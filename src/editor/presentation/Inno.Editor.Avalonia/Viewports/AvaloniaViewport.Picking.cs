@@ -31,7 +31,7 @@ internal sealed partial class AvaloniaViewport
                 ShowStatus(edit.Result.message);
             }
         }
-        if (m_handleDown && (imageRegion != m_handleRegion || GetPlaySceneSession() is not { paused: true }))
+        if (m_handleDown && (imageRegion != m_handleRegion || GetPlaySceneSession() is null))
         {
             CancelPick();
         }
@@ -65,10 +65,10 @@ internal sealed partial class AvaloniaViewport
         }
     }
 
-    private void FinishHandle(AvaloniaViewportSession session)
+    private void FinishHandle()
     {
         Vector delta = m_pointer - m_handleStart;
-        if (m_handle is { } handle && delta.Length >= 3 && session.paused && IsFocused
+        if (m_handle is { } handle && delta.Length >= 3 && IsFocused
             && m_pickSelectionVersion == m_interactions.selection.version && m_handleRegion == imageRegion
             && m_presentation.GetPresentedFrame(id)?.resourceEpoch == m_handleEpoch && m_translation is null
         ) {

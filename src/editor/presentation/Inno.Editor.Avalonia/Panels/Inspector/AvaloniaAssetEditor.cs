@@ -25,6 +25,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
     private readonly Func<Guid, string, byte[]?> m_image;
     private readonly AvaloniaFormFields m_fields;
     private readonly Func<Guid>? m_revision;
+    private readonly Func<string, Control>? m_property;
     private readonly Dictionary<(Guid asset, string output), Bitmap> m_images = [];
     private readonly List<AssetEditorInput> m_inputs = [];
     private readonly List<Row> m_rows = [];
@@ -49,12 +50,14 @@ internal sealed class AvaloniaAssetEditor : UserControl
         Func<AssetEditorInput, CancellationToken, Task<AssetEditorPage>> edit,
         Func<Guid, string, byte[]?> image,
         Func<DragEventArgs, Guid?> resolveAssetDrag,
-        Func<Guid>? revision = null
+        Func<Guid>? revision = null,
+        Func<string, Control>? property = null
     ) {
         m_edit = edit;
         m_image = image;
         m_fields = new AvaloniaFormFields(resolveAssetDrag);
         m_revision = revision;
+        m_property = property;
         Content = new StackPanel { Children = { m_error, m_content } };
         m_timer.Tick += (
             _,
@@ -95,6 +98,8 @@ internal sealed class AvaloniaAssetEditor : UserControl
             }
         };
     }
+
+    internal bool groupHeadings { get; init; }
 
     /// <inheritdoc/>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs args)
@@ -250,10 +255,29 @@ internal sealed class AvaloniaAssetEditor : UserControl
             }
         }
         int index = 0;
+        int rootIndex = 0;
+        int fieldIndex = 0;
+        StackPanel fields = m_content;
         for (int i = 0; i < items.Length; i++)
         {
             AssetEditorItem item = items[i];
             Row row = GetRow(index++, item);
+            if (row.group is { } group)
+            {
+                fields = group;
+                fieldIndex = 0;
+            }
+            StackPanel parent = row.group is null ? fields : m_content;
+            int position = parent == m_content ? rootIndex++ : fieldIndex++;
+            if (row.view.Parent != parent)
+            {
+                (row.view.Parent as StackPanel)?.Children.Remove(row.view);
+                parent.Children.Insert(position, row.view);
+            }
+            else if (parent.Children[position] != row.view)
+            {
+                parent.Children.Move(parent.Children.IndexOf(row.view), position);
+            }
             if (row.field is Drawing drawing)
             {
                 int end = Array.FindIndex(items, i + 1, static next => next.kind == "end");
@@ -271,7 +295,8 @@ internal sealed class AvaloniaAssetEditor : UserControl
         }
         while (m_rows.Count > index)
         {
-            m_content.Children.RemoveAt(index);
+            Control retired = m_rows[index].view;
+            (retired.Parent as StackPanel)?.Children.Remove(retired);
             m_rows.RemoveAt(index);
         }
         foreach ((Guid asset, string output) retired in m_images.Keys.Where(id => !images.Contains(id)).ToArray())
@@ -295,13 +320,11 @@ internal sealed class AvaloniaAssetEditor : UserControl
         if (previous < 0)
         {
             row = CreateRow(item);
-            m_content.Children.Insert(index, row.view);
         }
         else
         {
             row = m_rows[previous];
             m_rows.RemoveAt(previous);
-            m_content.Children.Move(previous, index);
         }
         m_rows.Insert(index, row);
         return row;
@@ -311,6 +334,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
     {
         Control field = item.kind switch
         {
+            "property" when m_property is not null => new ContentControl(),
             "heading" => AvaloniaInspectorControls.CreateDocumentHeading(item.label),
             "label" => new TextBlock { TextWrapping = TextWrapping.Wrap },
             "button" => new Button { HorizontalAlignment = HorizontalAlignment.Stretch },
@@ -333,7 +357,13 @@ internal sealed class AvaloniaAssetEditor : UserControl
             Drawing => new Viewbox { Child = field, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly },
             _ => field
         };
-        var row = new Row(item, field, view, label);
+        StackPanel? group = null;
+        if (groupHeadings && item.kind == "heading")
+        {
+            group = new StackPanel { Classes = { "inspector-group-fields" } };
+            view = AvaloniaInspectorControls.CreatePropertyGroup(field, group);
+        }
+        var row = new Row(item, field, view, label) { group = group };
         switch (field)
         {
             case CheckBox check:
@@ -504,7 +534,14 @@ internal sealed class AvaloniaAssetEditor : UserControl
     ) {
         AssetEditorItem previous = row.item;
         row.item = item;
-        row.view.IsEnabled = item.enabled;
+        if (row.group is null)
+        {
+            row.view.IsEnabled = item.enabled;
+        }
+        else
+        {
+            row.field.IsEnabled = item.enabled;
+        }
         if (row.label is not null && row.label.Text != item.label)
         {
             row.label.Text = item.label;
@@ -517,6 +554,12 @@ internal sealed class AvaloniaAssetEditor : UserControl
         }
         switch (row.field)
         {
+            case ContentControl property when item.kind == "property":
+                if (property.Content is null || previous.value != item.value || previous.label != item.label)
+                {
+                    property.Content = m_property!(item.label);
+                }
+                break;
             case TextBlock block:
                 block.Text = item.label;
                 break;
@@ -578,6 +621,7 @@ internal sealed class AvaloniaAssetEditor : UserControl
         internal Control field { get; } = field;
         internal Control view { get; } = view;
         internal TextBlock? label { get; } = label;
+        internal StackPanel? group { get; init; }
         internal string? submitted { get; set; }
     }
 

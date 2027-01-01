@@ -19,7 +19,6 @@ public sealed class AvaloniaInspectorControls
     internal const string LABEL_SCOPE = "inspector-label-scope";
     private const double DEFAULT_LABEL_FRACTION = 0.4;
     private const double DIVIDER_WIDTH = 8;
-    private const double MINIMUM_LABEL_WIDTH = 72;
 
     private static readonly AttachedProperty<double> LABEL_FRACTION_PROPERTY = AvaloniaProperty.RegisterAttached<Control, double>(
         "LabelFraction",
@@ -126,8 +125,7 @@ public sealed class AvaloniaInspectorControls
         {
             Classes = { "inspector-property-label" },
             Text = title,
-            TextWrapping = TextWrapping.NoWrap,
-            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Center
         };
         ToolTip.SetTip(label, tooltip.Length == 0 ? title : tooltip);
@@ -195,7 +193,8 @@ public sealed class AvaloniaInspectorControls
         Control? icon = null,
         Control? enabledToggle = null,
         bool fullWidth = true,
-        bool propertyHeader = false
+        bool propertyHeader = false,
+        bool propertyGroup = false
     ) {
         ArgumentNullException.ThrowIfNull(body);
         var controls = new AvaloniaInspectorControls(fullWidth);
@@ -253,7 +252,7 @@ public sealed class AvaloniaInspectorControls
             controls.AddCell(disclosure, new GridLength(18));
             controls.AddCell(icon, GridLength.Auto);
             controls.AddCell(enabledToggle, GridLength.Auto);
-            controls.AddCell(label, GridLength.Star);
+            controls.AddCell(propertyGroup ? WithGroupRule(label) : label, GridLength.Star);
         }
         headerAction?.Classes.Add("inspector-section-action");
         StackPanel? propertyActions = null;
@@ -277,6 +276,12 @@ public sealed class AvaloniaInspectorControls
         label.Classes.Set("expanded", expanded);
         var sectionBody = new Border { Classes = { "inspector-section-body" }, Child = body };
         sectionBody.Classes.Set("inspector-property-body", propertyHeader);
+        if (propertyGroup)
+        {
+            header.Classes.Add("inspector-property-header");
+            sectionBody.Classes.Remove("inspector-section-body");
+            sectionBody.Classes.Add("inspector-group-body");
+        }
         sectionBody.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
         Grid.SetRow(sectionBody, 1);
         disclosure.IsCheckedChanged += (
@@ -289,13 +294,26 @@ public sealed class AvaloniaInspectorControls
             collapse.Header = body.IsVisible ? "Collapse" : "Expand";
             expansionChanged?.Invoke(body.IsVisible);
         };
-        var section = new InspectorSection(header, disclosure, propertyActions, sectionBody);
+        var section = new InspectorSection(header, disclosure, propertyActions, sectionBody, propertyGroup);
         if (fullWidth)
         {
             section.Children.Insert(0, new Border { Classes = { "inspector-component-band" }, IsHitTestVisible = false });
             header.Classes.Add("inspector-component-band-content");
         }
         return section;
+    }
+
+    internal static Grid CreatePropertyGroup(
+        Control caption,
+        StackPanel fields
+    ) {
+        var body = new Border { Classes = { "inspector-group-body" }, Child = fields };
+        Grid.SetRow(body, 1);
+        return new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,Auto"),
+            Children = { CreateGroupHeader(WithGroupRule(caption), body), body }
+        };
     }
 
     internal static MenuItem CreateSectionCommand(
@@ -425,6 +443,36 @@ public sealed class AvaloniaInspectorControls
         }
     }
 
+    private static DockPanel WithGroupRule(Control caption)
+    {
+        var rule = new Border { Classes = { "inspector-group-rule" }, IsHitTestVisible = false };
+        return new DockPanel { Children = { caption, rule } };
+    }
+
+    private static Grid CreateGroupHeader(
+        Control header,
+        Border body
+    ) {
+        var frame = new Grid { ColumnDefinitions = new ColumnDefinitions("6,*,6"), RowDefinitions = new RowDefinitions("*,*") };
+        Grid.SetColumn(header, 1);
+        Grid.SetRowSpan(header, 2);
+        frame.Children.Add(header);
+        foreach (int column in new[] { 0, 2 })
+        {
+            var corner = new Border
+            {
+                Classes = { "inspector-group-corner" },
+                BorderThickness = column == 0 ? new Thickness(1, 1, 0, 0) : new Thickness(0, 1, 1, 0),
+                IsHitTestVisible = false
+            };
+            corner.Bind(Visual.IsVisibleProperty, body.GetObservable(Visual.IsVisibleProperty));
+            Grid.SetColumn(corner, column);
+            Grid.SetRow(corner, 1);
+            frame.Children.Add(corner);
+        }
+        return frame;
+    }
+
     private static void BindSpinnerlessNumber(
         TextBlock label,
         NumericUpDown number
@@ -538,14 +586,15 @@ public sealed class AvaloniaInspectorControls
             Grid header,
             ToggleButton disclosure,
             StackPanel? propertyActions,
-            Border body
+            Border body,
+            bool propertyGroup
         ) {
             m_header = header;
             m_disclosure = disclosure;
             m_propertyActions = propertyActions;
             m_body = body;
             RowDefinitions = new RowDefinitions("Auto,Auto");
-            Children.Add(header);
+            Children.Add(propertyGroup ? CreateGroupHeader(header, body) : header);
             Children.Add(body);
         }
 
@@ -596,18 +645,8 @@ public sealed class AvaloniaInspectorControls
         InspectorSection propertySection { get; }
     }
 
-    internal sealed class MultiField : Grid
-    {
-        private const double MINIMUM_MEMBER_WIDTH = 46;
-
-        internal double minimumInlineWidth
-            => ColumnDefinitions.Count * MINIMUM_MEMBER_WIDTH + Math.Max(0, ColumnDefinitions.Count - 1) * ColumnSpacing;
-    }
-
     private sealed class PropertyRow : FieldRow
     {
-        private const double CHILD_INDENT = 15;
-
         private readonly Border m_divider = new()
         {
             Classes = { "inspector-label-divider" },
@@ -621,17 +660,9 @@ public sealed class AvaloniaInspectorControls
         {
             Classes.Add("inspector-property-row");
             ColumnDefinitions = new ColumnDefinitions("2*,8,3*");
-            if (field is MultiField)
-            {
-                RowDefinitions = new RowDefinitions("Auto,Auto");
-            }
             SetColumn(m_divider, 1);
             SetColumn(field, 2);
             Children.Insert(1, m_divider);
-            SizeChanged += (
-                _,
-                args
-            ) => ArrangeColumns(args.NewSize.Width);
             m_divider.PointerPressed += BeginResize;
             m_divider.PointerMoved += Resize;
             m_divider.PointerReleased += EndResize;
@@ -643,29 +674,9 @@ public sealed class AvaloniaInspectorControls
             base.OnPropertyChanged(change);
             if (change.Property == LABEL_FRACTION_PROPERTY)
             {
-                ArrangeColumns(Bounds.Width);
-            }
-        }
-
-        private void ArrangeColumns(double width)
-        {
-            double fraction = GetValue(LABEL_FRACTION_PROPERTY);
-            double contentWidth = Math.Max(0, width - DIVIDER_WIDTH);
-            double minimumLabelWidth = Math.Min(contentWidth / 2, MINIMUM_LABEL_WIDTH);
-            ColumnDefinitions[0].MinWidth = minimumLabelWidth;
-            ColumnDefinitions[0].Width = new GridLength(fraction, GridUnitType.Star);
-            ColumnDefinitions[2].Width = new GridLength(1 - fraction, GridUnitType.Star);
-            if (field is MultiField multiField)
-            {
-                double inlineWidth = contentWidth - Math.Max(contentWidth * fraction, minimumLabelWidth);
-                bool compact = width > 0 && inlineWidth < multiField.minimumInlineWidth;
-                SetRow(field, compact ? 1 : 0);
-                SetColumn(field, compact ? 0 : 2);
-                SetColumnSpan(field, compact ? 3 : 1);
-                SetColumnSpan(label, compact ? 3 : 1);
-                multiField.Margin = compact ? new Thickness(CHILD_INDENT, 0, 0, 0) : default;
-                m_divider.IsVisible = !compact;
-                RowSpacing = compact ? 2 : 0;
+                double fraction = GetValue(LABEL_FRACTION_PROPERTY);
+                ColumnDefinitions[0].Width = new GridLength(fraction, GridUnitType.Star);
+                ColumnDefinitions[2].Width = new GridLength(1 - fraction, GridUnitType.Star);
             }
         }
 
@@ -691,7 +702,7 @@ public sealed class AvaloniaInspectorControls
             Control scope = this.GetVisualAncestors()
                 .OfType<Control>()
                 .FirstOrDefault(static ancestor => ancestor.Classes.Contains(LABEL_SCOPE)) ?? this;
-            double fraction = Math.Clamp(args.GetPosition(this).X / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
+            double fraction = Math.Clamp((args.GetPosition(this).X - DIVIDER_WIDTH / 2) / (Bounds.Width - DIVIDER_WIDTH), 0.25, 0.6);
             scope.SetValue(LABEL_FRACTION_PROPERTY, fraction);
             args.Handled = true;
         }

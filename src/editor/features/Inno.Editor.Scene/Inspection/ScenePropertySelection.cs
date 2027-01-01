@@ -65,6 +65,11 @@ public sealed class ScenePropertySelection(
             }
             else
             {
+                if (property.requiresAuthoring)
+                {
+                    // Each owner supplies its own unchanged siblings when replacing one numeric member.
+                    assignment.expectedJson = null;
+                }
                 assignment.componentName = componentName;
                 value = new ScenePropertyAssignments { assignments = [assignment] };
             }
@@ -79,7 +84,7 @@ public sealed class ScenePropertySelection(
     {
         property = property.inspection.name,
         valueContract = property.contracts[0].contract,
-        expectedJson = property.isProjected ? property.json : null,
+        expectedJson = property.isProjected || property.requiresAuthoring ? property.json : null,
         json = json
     };
 }

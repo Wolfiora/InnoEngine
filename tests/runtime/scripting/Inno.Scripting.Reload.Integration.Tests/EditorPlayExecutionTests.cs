@@ -234,6 +234,71 @@ public sealed class EditorPlayExecutionTests
             VerifyPreviewActions();
             WriteScript("1");
             PumpUntil(() => scripting!.state == EditorScriptCompilationState.Ready);
+            const string INITIAL_RANGE = """{"min":10,"max":20}""";
+            const string CHANGED_RANGE = """{"min":15,"max":20}""";
+            Assert.True(actions.TryGetModule(out SceneQueries? editQueries));
+            Assert.True(Finish(actions.Execute(PropertyEdit(ReadEditField("maximumDamage"), "30"))).succeeded);
+            ScenePropertySnapshot editDamage = ReadEditField("damage");
+            Assert.Equal(INITIAL_RANGE, editDamage.json);
+            Assert.True(editDamage.canWrite);
+            Assert.False(Finish(actions.Execute(PropertyEdit(editDamage, """{"min":30,"max":20}"""))).succeeded);
+            const string EXTENDED_RANGE = """{"min":15,"max":25}""";
+            EditorActionRequest incompatible = actions.CreateRequest(
+                SceneActionIDs.SET_PROPERTIES,
+                new ScenePropertyAssignments
+                {
+                    assignments = [Assign(editDamage, EXTENDED_RANGE), Assign(ReadEditField("maximumDamage"), "20")]
+                },
+                [editCounter]
+            );
+            Assert.False(Finish(actions.Execute(incompatible)).succeeded);
+            Assert.Equal("30", ReadEditField("maximumDamage").json);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
+            EditorActionResult replaced = Finish(actions.Execute(PropertyEdit(editDamage, EXTENDED_RANGE)));
+            Assert.True(replaced.succeeded, replaced.message);
+            Assert.Equal(EXTENDED_RANGE, ReadEditField("damage").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal("20", ReadEditField("maximumDamage").json);
+            ScenePropertyAssignment raise = Assign(ReadEditField("maximumDamage"), "30");
+            ScenePropertyAssignment extend = Assign(ReadEditField("damage"), EXTENDED_RANGE);
+            EditorActionRequest Ordered(params ScenePropertyAssignment[] values)
+                => actions.CreateRequest(
+                    SceneActionIDs.SET_PROPERTIES,
+                    new ScenePropertyAssignments { assignments = values },
+                    [editCounter]
+                );
+            Assert.False(Finish(actions.Execute(Ordered(extend, raise))).succeeded);
+            EditorActionResult ordered = Finish(actions.Execute(Ordered(raise, extend)));
+            Assert.True(ordered.succeeded, ordered.message);
+            Assert.Equal(EXTENDED_RANGE, ReadEditField("damage").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("damage").json);
+            TextAsset text = product.project.assets.Load<TextAsset>(textPath);
+            Guid textType = product.engine.types.GetTypeRef(typeof(TextAsset)).stableID;
+            string token = $"\"asset/{text.identity.persistentID:D}/{textType:D}\"";
+            const string EMPTY_LOADOUT = """{"ranges":[],"text":null}""";
+            string equipped = $$$"""{"ranges":[{{{INITIAL_RANGE}}},{{{CHANGED_RANGE}}}],"text":{{{token}}}}""";
+            Assert.True(Finish(actions.Execute(PropertyEdit(ReadEditField("optionalRange"), "null"))).succeeded);
+            Assert.Equal("null", ReadEditField("optionalRange").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(INITIAL_RANGE, ReadEditField("optionalRange").json);
+            ScenePropertySnapshot editLoadout = ReadEditField("loadout");
+            Assert.Equal(EMPTY_LOADOUT, editLoadout.json);
+            EditorActionValueContract ranges = Assert.Single(editLoadout.contracts, item => item.kind == EditorActionValueKind.Sequence);
+            EditorActionValueContract range = Assert.Single(editLoadout.contracts, item => item.contract == ranges.elementContract);
+            Assert.Equal(["min", "max"], range.members.Select(item => item.name));
+            EditorActionResult equippedResult = Finish(actions.Execute(PropertyEdit(editLoadout, equipped)));
+            Assert.True(equippedResult.succeeded, equippedResult.message);
+            ScenePropertySnapshot populated = ReadEditField("loadout");
+            Assert.Equal(equipped, populated.json);
+            Assert.True(Finish(actions.Execute(PropertyEdit(populated, EMPTY_LOADOUT))).succeeded);
+            Assert.Equal(EMPTY_LOADOUT, ReadEditField("loadout").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(equipped, ReadEditField("loadout").json);
+            Assert.True(Finish(actions.Execute(new EditorActionRequest("editor/undo", []))).succeeded);
+            Assert.Equal(EMPTY_LOADOUT, ReadEditField("loadout").json);
             var speed = new AnimationParameter { isFloat = true, name = "Speed", defaultFloat = 2f };
             var running = new AnimationParameter { name = "Running" };
             var idle = new AnimationState();
@@ -668,6 +733,30 @@ public sealed class EditorPlayExecutionTests
                 Assert.False(world.isEditingProperties);
                 _ = ReadProjectedProperty(counter, "limit", "0");
             }
+            EditorObjectReference livePlayer = playQueries.FindHierarchyTarget(counter)!.parent!.Value;
+            EditorObjectReference liveTransform = playQueries.GetComponents(livePlayer)
+                .Single(item => item.typeName == typeof(Transform).FullName).reference;
+            const string LIVE_START = """{"x":2,"y":0,"z":0}""";
+            const string LIVE_END = """{"x":3,"y":1,"z":0}""";
+            ScenePropertySnapshot livePosition = ReadProjectedProperty(liveTransform, "localPosition", LIVE_START);
+            Assert.True(livePosition.canWrite, livePosition.readOnlyReason);
+            SetProjectedProperty(livePosition, LIVE_END);
+            _ = ReadProjectedProperty(liveTransform, "localPosition", LIVE_END);
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            _ = ReadProjectedProperty(liveTransform, "localPosition", LIVE_START);
+            FinishEdit(actions.CreateRequest(SceneActionIDs.RENAME, "Live Player", [livePlayer]));
+            PumpUntil(() => playQueries.FindHierarchyTarget(livePlayer)?.name == "Live Player");
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            PumpUntil(() => playQueries.FindHierarchyTarget(livePlayer)?.name == PLAY_NAME);
+            EditorActionRequest addLive = actions.CreateRequest(SceneActionIDs.ADD_COMPONENT, new TypeRef(markerType), [livePlayer]);
+            EditorActionResult addition = FinishAction(addLive);
+            Assert.True(addition.succeeded, addition.message);
+            EditorObjectReference liveMarker = Assert.Single(addition.objects);
+            PumpUntil(() => playQueries.FindHierarchyTarget(liveMarker) is not null && world.canSubmitSceneEdit);
+            _ = ReadProjectedProperty(liveMarker, "created", "1");
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            PumpUntil(() => playQueries.FindHierarchyTarget(liveMarker) is null);
+            Assert.True(world.isRunning);
             Execute("pause");
             long reloadedFrame = State().frameCount;
             Assert.True(reloadedFrame > before);
@@ -721,9 +810,26 @@ public sealed class EditorPlayExecutionTests
             Assert.Equal(playback, ReadAnimator(2f, false));
             FinishEdit(new EditorActionRequest("editor/redo", []));
             FinishEdit(new EditorActionRequest("editor/redo", []));
-            TextAsset text = product.project.assets.Load<TextAsset>(textPath);
-            Guid textType = product.engine.types.GetTypeRef(typeof(TextAsset)).stableID;
-            string token = $"\"asset/{text.identity.persistentID:D}/{textType:D}\"";
+            ScenePropertySnapshot mask = ReadProjectedProperty(counter, "mask", """{"value":4294967295}""");
+            Assert.False(mask.canWrite);
+            Assert.Equal("value", Assert.Single(mask.contracts[0].members).name);
+            ScenePropertySnapshot damage = ReadProjectedProperty(counter, "damage", INITIAL_RANGE);
+            Assert.Equal(["min", "max"], damage.contracts[0].members.Select(item => item.name));
+            Assert.True(damage.canWrite);
+            Assert.False(FinishAction(PropertyEdit(damage, """{"min":30,"max":20}""")).succeeded);
+            Assert.False(FinishAction(PropertyEdit(damage, """{"min":1,"max":20,"extra":0}""")).succeeded);
+            Assert.Equal(INITIAL_RANGE, world.ReadProperty(target, "damage"));
+            SetProjectedProperty(damage, CHANGED_RANGE);
+            Assert.Equal(CHANGED_RANGE, world.ReadProperty(target, "damage"));
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            Assert.Equal(INITIAL_RANGE, world.ReadProperty(target, "damage"));
+            FinishEdit(new EditorActionRequest("editor/redo", []));
+            Assert.Equal(CHANGED_RANGE, world.ReadProperty(target, "damage"));
+            ScenePropertySnapshot loadout = ReadProjectedProperty(counter, "loadout", EMPTY_LOADOUT);
+            SetProjectedProperty(loadout, equipped);
+            Assert.Equal(equipped, world.ReadProperty(target, "loadout"));
+            FinishEdit(new EditorActionRequest("editor/undo", []));
+            Assert.Equal(EMPTY_LOADOUT, world.ReadProperty(target, "loadout"));
             Assert.Equal(token, world.ReadProperty(target, "source"));
             Assert.False(ReadProjectedProperty(counter, "source", token).canWrite);
             string temporary = Assert.IsType<string>(world.ReadProperty(target, "temporary"));
@@ -1900,6 +2006,15 @@ public sealed class EditorPlayExecutionTests
                 return result;
             }
 
+            ScenePropertySnapshot ReadEditField(string name)
+            {
+                Task<IReadOnlyList<ScenePropertySnapshot>> read = editQueries!.ReadPropertiesAsync(editCounter);
+                PumpUntil(() => read.IsCompleted);
+                ScenePropertySnapshot field = read.GetAwaiter().GetResult().Single(row => row.inspection.name == name);
+                Assert.True(field.json is not null, field.unavailableReason);
+                return field;
+            }
+
             ScenePropertySnapshot ReadStandaloneProperty(
                 EditorObjectReference reference,
                 string name
@@ -2259,6 +2374,14 @@ public sealed class EditorPlayExecutionTests
                 {
                     [SerializableProperty]
                     public int created { get; set; }
+
+                    protected override void Update()
+                    {
+                        if (created == 0)
+                        {
+                            created = 1;
+                        }
+                    }
                 }
 
                 [StableTypeID("241d3df7-3690-4c11-8a47-77c090cc5084")]
@@ -2281,10 +2404,76 @@ public sealed class EditorPlayExecutionTests
                     }
                 }
 
+                public readonly struct DamageRange
+                {
+                    public DamageRange(int min, int max)
+                    {
+                        if (min > max) throw new System.ArgumentException("Invalid damage range.");
+                        this.min = min;
+                        this.max = max;
+                    }
+
+                    public int min { get; }
+                    public int max { get; }
+                }
+
+                public sealed class DamageRangeConverter : SerializationConverter<DamageRange>
+                {
+                    public override void Write(SerializationWriter writer, DamageRange value)
+                    {
+                        writer.Write("min", value.min);
+                        writer.Write("max", value.max);
+                    }
+
+                    public override DamageRange Read(SerializationReader reader)
+                        => new DamageRange(reader.Read<int>("min"), reader.Read<int>("max"));
+                }
+
+                public readonly struct Loadout(DamageRange[] ranges, TextAsset text)
+                {
+                    public DamageRange[] ranges { get; } = ranges;
+                    public TextAsset text { get; } = text;
+                }
+
+                public sealed class LoadoutConverter : SerializationConverter<Loadout>
+                {
+                    public override void Write(SerializationWriter writer, Loadout value)
+                    {
+                        writer.Write("ranges", value.ranges);
+                        writer.Write("text", value.text);
+                    }
+
+                    public override Loadout Read(SerializationReader reader)
+                        => new Loadout(reader.Read<DamageRange[]>("ranges"), reader.Read<TextAsset>("text"));
+                }
+
                 [StableTypeID("{{counterID}}")]
                 public sealed class Counter : GameBehavior
                 {
                     private int m_releaseCount;
+
+                    [SerializableProperty]
+                    public GameLayerMask mask { get; set; } = GameLayerMask.everything;
+
+                    [SerializableProperty(PropertyVisibility.Hide)]
+                    public int maximumDamage { get; set; } = 20;
+
+                    [SerializableProperty]
+                    public DamageRange? optionalRange { get; set; } = new DamageRange(10, 20);
+
+                    private DamageRange m_damage = new DamageRange(10, 20);
+
+                    [SerializableProperty, PlayEditable]
+                    public DamageRange damage
+                    {
+                        get => m_damage;
+                        set => m_damage = value.max <= maximumDamage
+                            ? value
+                            : throw new System.ArgumentOutOfRangeException(nameof(value));
+                    }
+
+                    [SerializableProperty, PlayEditable]
+                    public Loadout loadout { get; set; } = new Loadout([], null);
 
                     [SerializableProperty(PropertyVisibility.Transient), PlayEditable]
                     public TextAsset temporary { get; set; } = new TextAsset("Runtime");
