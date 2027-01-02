@@ -76,6 +76,11 @@ public sealed class NativeBindingGenerationTests : IDisposable
             );
             await publication.CommitAsync(CancellationToken.None);
         }
+        string staged = Path.Combine(m_root, "Generated", "fixture-target");
+        Assert.DoesNotContain('\r', File.ReadAllText(Path.Combine(staged, "binding.json")));
+        Assert.DoesNotContain('\r', File.ReadAllText(Path.Combine(staged, "Managed", "Bindings.cs")));
+        NativeBindingCompilation published = NativeBindingCompilation.Load(Path.Combine(staged, "Native"));
+        Assert.All(published.files, file => Assert.Contains(published.roots, root => root.id == file.rootId && root.frozen));
         File.WriteAllText(Path.Combine(m_root, ".gitignore"), "artifacts/\nobj/\nconsumer/\n");
         await GitAsync(m_root, "init");
         await GitAsync(m_root, "add", ".");

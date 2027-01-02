@@ -31,6 +31,7 @@ internal sealed record NativeBindingManifest(
     private static readonly JsonSerializerOptions OPTIONS = new()
     {
         WriteIndented = true,
+        NewLine = "\n",
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true
     };

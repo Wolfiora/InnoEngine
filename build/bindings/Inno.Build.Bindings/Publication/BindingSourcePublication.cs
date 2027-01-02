@@ -108,7 +108,7 @@ public sealed class BindingSourcePublication : IDisposable
         string managed = Path.Combine(candidate, "Managed");
         Directory.CreateDirectory(managed);
         Directory.CreateDirectory(native);
-        File.Copy(result.bindingsPath, Path.Combine(managed, "Bindings.cs"));
+        WriteSource(result.bindingsPath, Path.Combine(managed, "Bindings.cs"));
         NativeBindingCompilation compilation = NativeBindingCompilation.Load(result.nativeDirectory);
         string prefix = catalog.abi + "/native/";
         for (int index = 0; index < compilation.files.Length; index++)
@@ -126,10 +126,33 @@ public sealed class BindingSourcePublication : IDisposable
             string relative = input.relativePath[prefix.Length..];
             string path = Path.Combine(native, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.Copy(Path.Combine(result.nativeDirectory, input.relativePath), path);
-            compilation.files[index] = input with { relativePath = relative };
+            byte[] content = WriteSource(Path.Combine(result.nativeDirectory, input.relativePath), path, input);
+            compilation.files[index] = input with
+            {
+                relativePath = relative,
+                length = content.Length,
+                sha256 = Convert.ToHexStringLower(SHA256.HashData(content))
+            };
         }
-        compilation.WritePortable(context.engineRoot, Path.Combine(native, "compilation.json"));
+        // The toolchain fingerprints its own SDK. Its private header graph belongs to this
+        // generation only. Publishing it would require the exact same SDK on every builder.
+        HashSet<string> frozen = compilation.roots.Where(static root => root.frozen)
+            .Select(static root => root.id)
+            .ToHashSet(StringComparer.Ordinal);
+        if (compilation.files.Any(input => input.compile && !frozen.Contains(input.rootId)))
+        {
+            throw new InvalidDataException("A binding cannot publish SDK translation units.");
+        }
+        NativeBindingIncludeDirectory[] includes = compilation.includeDirectories
+            .Where(include => frozen.Contains(include.rootId) || !include.system || include.framework)
+            .ToArray();
+        NativeBindingCompilation portable = compilation with
+        {
+            roots = compilation.roots.Where(root => root.frozen || includes.Any(include => include.rootId == root.id)).ToArray(),
+            files = compilation.files.Where(input => frozen.Contains(input.rootId)).ToArray(),
+            includeDirectories = includes
+        };
+        portable.WritePortable(context.engineRoot, Path.Combine(native, "compilation.json"));
         catalog.WriteManifest(context, component, options, candidate, cancellationToken);
         Dictionary<string, string> before = m_start[destination];
         VerifyUnchanged(destination, before);
@@ -250,6 +273,32 @@ public sealed class BindingSourcePublication : IDisposable
             }
             throw;
         }
+    }
+
+    private static byte[] WriteSource(
+        string source,
+        string destination,
+        NativeBindingSourceFile? input = null
+    ) {
+        byte[] bytes = File.ReadAllBytes(source);
+        if (input is not null && (input.length != bytes.Length || input.sha256 != Convert.ToHexStringLower(SHA256.HashData(bytes))))
+        {
+            throw new InvalidDataException("Binding output changed before publication: " + source);
+        }
+        if (bytes.AsSpan().Contains((byte)'\r'))
+        {
+            int count = 0;
+            for (int index = 0; index < bytes.Length; index++)
+            {
+                if (bytes[index] != '\r' || index + 1 == bytes.Length || bytes[index + 1] != '\n')
+                {
+                    bytes[count++] = bytes[index];
+                }
+            }
+            bytes = bytes[..count];
+        }
+        File.WriteAllBytes(destination, bytes);
+        return bytes;
     }
 
     private static string DescribeChanges(

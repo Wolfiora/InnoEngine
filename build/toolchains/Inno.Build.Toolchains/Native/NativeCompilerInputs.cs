@@ -103,6 +103,6 @@ public sealed class NativeCompilerInputs
         {
             throw new ArgumentException("Native compiler inputs require explicit absolute paths.", nameof(path));
         }
-        return path;
+        return path is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 }

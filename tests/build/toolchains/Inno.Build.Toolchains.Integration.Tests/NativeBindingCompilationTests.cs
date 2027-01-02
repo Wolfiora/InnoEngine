@@ -111,6 +111,15 @@ public sealed class NativeBindingCompilationTests : IDisposable
         Assert.Throws<InvalidDataException>(() => portable.VerifyInputs(Resolve));
     }
 
+    [Fact]
+    public void CompilerSearchPathsUseTheSameCanonicalSpellingAsManifestRoots()
+    {
+        string sdk = Path.Combine(m_root, "include");
+        string declared = Path.Join(m_root, "other", "..", "include") + new string(Path.DirectorySeparatorChar, 2);
+        var compiler = new NativeCompilerInputs(systemIncludeDirectories: [declared]);
+        Assert.Equal(sdk, Assert.Single(compiler.systemIncludeDirectories));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(m_root))
