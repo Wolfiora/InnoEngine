@@ -85,6 +85,32 @@ public sealed class NativeBindingCompilationTests : IDisposable
         Assert.Throws<JsonException>(() => NativeBindingCompilation.Load(m_root));
     }
 
+    [Fact]
+    public void PortableInputsPreserveSourceContentAndResolveTheLocalSdk()
+    {
+        Directory.CreateDirectory(Path.Combine(m_root, "source", "nested"));
+        string header = Path.Combine(m_root, "source", "nested", "api.hpp");
+        File.WriteAllText(header, "verified\r\n");
+        string digest = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(header)));
+        NativeBindingCompilation compilation = Create();
+        compilation.roots[1] = new NativeBindingSourceRoot("sdk", "sysroot", false, false);
+        compilation.files[0] = compilation.files[0] with { length = 10, sha256 = digest };
+        compilation.files[1] = new NativeBindingSourceFile("sdk", "api.hpp", 10, digest, false);
+        compilation.includeDirectories[1] = new NativeBindingIncludeDirectory("sdk", string.Empty, true, false);
+        compilation.WritePortable(m_root, Path.Combine(m_root, "compilation.json"));
+        NativeBindingCompilation portable = NativeBindingCompilation.Load(m_root);
+        Assert.Null(portable.files[1].sha256);
+        File.WriteAllText(header, "verified\n");
+        string sdk = Path.Combine(m_root, "api.hpp");
+        File.WriteAllText(sdk, "local SDK");
+        string Resolve(string id) => id == "sdk" ? m_root : Path.Combine(m_root, "source");
+        portable.VerifyInputs(Resolve);
+        File.Delete(sdk);
+        Assert.Throws<FileNotFoundException>(() => portable.VerifyInputs(Resolve));
+        File.WriteAllText(header, "different");
+        Assert.Throws<InvalidDataException>(() => portable.VerifyInputs(Resolve));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(m_root))

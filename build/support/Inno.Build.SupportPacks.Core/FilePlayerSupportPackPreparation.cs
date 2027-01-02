@@ -35,7 +35,7 @@ public sealed class FilePlayerSupportPackPreparation
     private readonly IReadOnlyList<string> m_preparationInputs;
     private readonly IReadOnlyList<string> m_linkInputs;
     private readonly BuildHostDescriptor m_host;
-    private readonly INativeBindingGenerator m_bindingGenerator;
+    private readonly NativeBindingCatalog m_bindingCatalog;
 
     /// <summary>
     /// Captures the platform layout and validator without preparing any tools or files.
@@ -73,7 +73,7 @@ public sealed class FilePlayerSupportPackPreparation
     /// <param name="host">
     /// The declared machine executing tools.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The borrowed generation service used by the frozen Native operation.
     /// </param>
     /// <param name="preparationInputs">
@@ -100,7 +100,7 @@ public sealed class FilePlayerSupportPackPreparation
         INativeProductExecutor nativeExecutor,
         INativeToolchainProvider toolchainProvider,
         BuildHostDescriptor host,
-        INativeBindingGenerator bindingGenerator,
+        NativeBindingCatalog bindingCatalog,
         IReadOnlyList<string> preparationInputs,
         params string[] linkInputs
     ) {
@@ -120,12 +120,12 @@ public sealed class FilePlayerSupportPackPreparation
         m_nativePlan = nativePlan;
         m_nativeExecutor = nativeExecutor;
         m_toolchainProvider = toolchainProvider;
-        ArgumentNullException.ThrowIfNull(bindingGenerator);
+        ArgumentNullException.ThrowIfNull(bindingCatalog);
         ArgumentNullException.ThrowIfNull(preparationInputs);
         ArgumentNullException.ThrowIfNull(linkInputs);
         m_preparationInputs = Array.AsReadOnly(preparationInputs.ToArray());
         m_linkInputs = Array.AsReadOnly(linkInputs.ToArray());
-        m_bindingGenerator = bindingGenerator;
+        m_bindingCatalog = bindingCatalog;
         m_host = host;
         m_target = target;
         m_validator = validator;
@@ -164,7 +164,7 @@ public sealed class FilePlayerSupportPackPreparation
             throw new FileNotFoundException("The Player publication template is absent.", template);
         }
         NativeBuildContext native = new NativeBuildContext(context.engineRoot, ToolchainLayout.RELEASE_CONFIGURATION)
-            .WithBindingGenerator(m_bindingGenerator);
+            .WithBindingCatalog(m_bindingCatalog);
         if (context.nativeDependencies is null)
         {
             native = native.WithToolchain(

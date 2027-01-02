@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "componentID": "sdl3",
+  "targetID": "browser-wasm",
+  "abi": "emscripten-wasm32-emscripten",
+  "runtime": "dotnet.mono-wasm",
+  "library": "libSDL3",
+  "linkage": "Static",
+  "importMode": "libraryImport",
+  "packageVersion": "4.1.2",
+  "profile": "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Bindings/BrowserWasm32BindingProfile.cs",
+  "optionInputs": [
+    "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs"
+  ],
+  "includes": [],
+  "sourceIdentity": "dbf354f316e501e01c479b153b78b2d319b6ecc923a501c423713115b3687fc8",
+  "outputs": {
+    "Managed/Bindings.cs": "dd40882592a5cac45775791a626676b30394a303c13b689c2a092b364430c350",
+    "Native/compilation.json": "0a62c7a5d24889cb2dabf4b519db59e7dc853b8883fcf9503066c0cfbc3c9c45",
+    "Native/include/bgcs_inno_sdl3.h": "18c93abf512f66add414ecbf0c34ba40e932b228bd18146ee1f629c31d94f445",
+    "Native/src/bgcs_inno_sdl3.c": "bc2d9a560f19b334f55f4db88a4b6dbc3a1c6118f3acf8405ca63d602a6a42ca",
+    "Native/src/storage.assertions.c": "f8e0136ce2fb0c9385a80d842deed13d4d977844942af5bce4759e9e68a4c5bf"
+  }
+}

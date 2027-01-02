@@ -2,7 +2,6 @@ using System;
 using System.Threading;
 using Microsoft.Build.Framework;
 using Inno.Build;
-using Inno.Build.Bindings;
 using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.SupportPacks;

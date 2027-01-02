@@ -32,7 +32,9 @@ internal sealed class NativeBindingCMake
             }
             NativeBindingCompilation compilation = NativeBindingCompilation.Load(generation.nativeDirectory);
             string ResolveRoot(string id)
-                => sources.ResolvePath(compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, id));
+                => sources.ResolvePath(
+                    compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, id, context.toolchain?.compilerInputs)
+                );
             compilation.VerifyInputs(ResolveRoot, cancellationToken);
             text.AppendLine("if(owner STREQUAL " + Literal(Path.GetFileNameWithoutExtension(entry.Key)) + ")");
             NativeBindingSourceFile[] units = compilation.files.Where(static file => file.compile).ToArray();
@@ -63,7 +65,12 @@ internal sealed class NativeBindingCMake
                                        ? ResolveRoot(include.rootId)
                                        : sources.ResolvePath(
                                            paths.Resolve(
-                                               compilation.ResolveRoot(context.engineRoot, generation.nativeDirectory, include.rootId),
+                                               compilation.ResolveRoot(
+                                                   context.engineRoot,
+                                                   generation.nativeDirectory,
+                                                   include.rootId,
+                                                   context.toolchain?.compilerInputs
+                                               ),
                                                include.relativePath
                                            )
                                        );

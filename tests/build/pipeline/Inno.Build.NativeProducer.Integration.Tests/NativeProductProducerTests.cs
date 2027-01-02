@@ -37,8 +37,8 @@ public sealed class NativeProductProducerTests
             .ToArray();
         var plan = new ProductNativeBuildPlan("window-acceptance", steps);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(15));
-        NativeBuildContext context = new NativeBuildContext(root, "debug").WithBindingGenerator(
-            m_distribution.ResolveBindingGenerator("windows-x64")
+        NativeBuildContext context = new NativeBuildContext(root, "debug").WithBindingCatalog(
+            m_distribution.ResolveBindingCatalog("windows-x64")
         );
         NativeToolchainSelection sdk = await new WindowsX64NativeToolchainProvider("dotnet").ResolveAsync(
             context,

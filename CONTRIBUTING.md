@@ -25,3 +25,27 @@ On a push to `master`, the same published-package lookup runs first. For a missi
 Each CI prerelease contains one ZIP per registered target. The file inventory inside the ZIP records the component identities and digests. The annotated Git tag records the release catalog. Identical platform bytes share a download-cache key across versions. Rotation keeps the current prerelease and one rollback version. The backup keeps its versioned tag and adds `(Backup)` to its release title. An interrupted upload resumes from its draft.
 
 If acquisition fails, inspect the named target, required owner and input digest in the plan and producer log. Correct the source or rerun the responsible producer. The **Engine validation** check reconciles the frozen plan against the actual per-host results.
+
+## Native bindings
+
+Clone with submodules or initialize them with `git submodule update --init --recursive`. Build the product using its usual SDK, native dependencies and workload. The repository supplies one binding set per component and target. Opening the solution, building a Native project, running the Editor and consuming a Player support pack require no binding generation. A cold build may still compile native libraries. The runtime package supplies types used by the generated C#.
+
+Use these read-only commands from the engine root to inspect the selected product closures and validate all committed files and repository inputs.
+
+```sh
+dotnet run --project entry/InnoEngine.Build -- bindings list
+dotnet run --project entry/InnoEngine.Build -- bindings validate --all-components --all-targets
+```
+
+After changing a declaration, header, macro, import mode, tool implementation or profile, regenerate the affected sets on a host with the target SDK. Use MSVC for Windows x64, the Apple SDK for macOS arm64 and the pinned .NET WebAssembly tools for Browser. A Browser build targets the Player. A development target follows the registered tools host. A cross-target request remains explicit.
+
+```sh
+dotnet run --project entry/InnoEngine.Build -- bindings generate --component sdl3 --target macos-arm64
+dotnet run --project entry/InnoEngine.Build -- bindings generate --all-components --development-target
+dotnet run --project entry/InnoEngine.Build -- bindings check --all-components --target windows-x64
+dotnet run --project entry/InnoEngine.Build -- bindings diff --component ui --target browser-wasm
+```
+
+Only `generate` publishes source. Add `--force` to bypass the candidate cache. Both comparison commands build fresh candidates and return a failure for drift. Review the changes and commit each complete `Generated/<target>/` directory with its inputs. Include `binding.json`, `Managed/Bindings.cs`, `Native/compilation.json` and every listed bridge, header and assertion. Leave SDKs, logs, binaries and local build caches outside Git. The ABI comment identifies the selected target.
+
+If validation fails, confirm the checkout and submodule revisions. Restore accidentally damaged files from the same revision or deliberately regenerate the affected sets. If `artifacts/build-tools/bindings/pending.json` exists, stop writers and preserve its listed directories. Inspect each destination, candidate and backup. Restore the entire previous batch from verified backups or the exact original revision, preserving local edits separately. Retire the journal only after reconciling the whole batch. Run validation again before building. Never copy one platform's set into another target.

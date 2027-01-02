@@ -67,13 +67,12 @@ public sealed class ToolchainEnvironment
         string workingDirectory,
         CancellationToken cancellationToken
     ) {
-        Console.WriteLine($"> {fileName} {arguments}");
         var start = new ProcessStartInfo(fileName)
         {
             Arguments = arguments,
             WorkingDirectory = workingDirectory
         };
-        return RunProcessAsync(start, null, Console.Out, cancellationToken: cancellationToken);
+        return RunProcessAsync(start, null, null, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -156,7 +155,7 @@ public sealed class ToolchainEnvironment
         string executable = Path.IsPathFullyQualified(fileName) ? fileName : tools.ResolveExecutable(fileName);
         var start = new ProcessStartInfo(executable) { Arguments = arguments, WorkingDirectory = workingDirectory };
         context.inputState.RecordProcess();
-        return RunProcessAsync(start, CaptureEnvironmentOverrides(tools.environment), Console.Out, cancellationToken: cancellationToken);
+        return RunProcessAsync(start, CaptureEnvironmentOverrides(tools.environment), null, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -196,7 +195,7 @@ public sealed class ToolchainEnvironment
         string workingDirectory,
         IReadOnlyDictionary<string, string?>? environment = null,
         CancellationToken cancellationToken = default
-    ) => RunCoreAsync(fileName, arguments, workingDirectory, environment, Console.Out, cancellationToken);
+    ) => RunCoreAsync(fileName, arguments, workingDirectory, environment, null, cancellationToken);
 
     /// <summary>
     /// Executes a declared absolute tool with an explicitly resolved SDK environment and records the operation cost.
@@ -291,7 +290,7 @@ public sealed class ToolchainEnvironment
         IReadOnlyList<string> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string?>? environment,
-        TextWriter standardOutput,
+        TextWriter? standardOutput,
         TextWriter standardError,
         CancellationToken cancellationToken
     ) {
@@ -565,7 +564,7 @@ public sealed class ToolchainEnvironment
         IReadOnlyList<string> arguments,
         string workingDirectory,
         IReadOnlyDictionary<string, string?>? environment,
-        TextWriter standardOutput,
+        TextWriter? standardOutput,
         CancellationToken cancellationToken
     ) {
         var start = new ProcessStartInfo(fileName) { WorkingDirectory = workingDirectory };
@@ -579,7 +578,7 @@ public sealed class ToolchainEnvironment
     private async Task RunProcessAsync(
         ProcessStartInfo start,
         IReadOnlyDictionary<string, string?>? environment,
-        TextWriter standardOutput,
+        TextWriter? standardOutput,
         TextWriter? standardError = null,
         CancellationToken cancellationToken = default
     ) {
@@ -608,12 +607,30 @@ public sealed class ToolchainEnvironment
             m_allowParallelism ?? Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase),
             cancellationToken: cancellationToken
         ).ConfigureAwait(false);
-        Task output = ForwardAsync(child.process.StandardOutput, standardOutput);
-        Task error = ForwardAsync(child.process.StandardError, standardError ?? Console.Error);
+        string? log = null;
+        if (standardOutput is null || standardError is null)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "InnoEngine", "logs", "native");
+            Directory.CreateDirectory(directory);
+            log = Path.Combine(directory, $"{child.process.Id}-{Guid.NewGuid():N}.log");
+        }
+        await using StreamWriter? file = log is null ? null : new StreamWriter(log);
+        TextWriter? diagnostics = file is null ? null : TextWriter.Synchronized(file);
+        Task output = ForwardAsync(child.process.StandardOutput, standardOutput ?? diagnostics!);
+        Task error = ForwardAsync(child.process.StandardError, standardError ?? diagnostics!);
         int code = await child.DrainAsync([output, error], cancellationToken).ConfigureAwait(false);
         if (code != 0)
         {
-            throw new InvalidOperationException($"'{start.FileName}' failed with exit code {code}.");
+            throw new InvalidOperationException($"'{start.FileName}' failed with exit code {code}. {log}");
+        }
+        if (file is not null)
+        {
+            await file.FlushAsync(cancellationToken).ConfigureAwait(false);
+            if (file.BaseStream.Length == 0)
+            {
+                await file.DisposeAsync().ConfigureAwait(false);
+                File.Delete(log!);
+            }
         }
     }
 

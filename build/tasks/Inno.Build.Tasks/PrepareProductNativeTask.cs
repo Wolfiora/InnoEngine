@@ -127,7 +127,7 @@ public sealed class PrepareProductNativeTask : BuildTask, ICancelableTask
                 return true;
             }
             NativeBuildContext context = new NativeBuildContext(EngineRoot, Configuration.ToLowerInvariant())
-                .WithBindingGenerator(distribution.ResolveBindingGenerator(TargetId));
+                .WithBindingCatalog(distribution.ResolveBindingCatalog(TargetId));
             NativeToolchainSelection toolchain = distribution.ResolveNativeToolchain(TargetId)
                 .ResolveAsync(context, execution.host, TargetId, cancellation.Token)
                 .AsTask()

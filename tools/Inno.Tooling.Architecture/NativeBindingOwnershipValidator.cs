@@ -87,10 +87,28 @@ internal sealed class NativeBindingOwnershipValidator
                     throw new InvalidDataException("A binding definition requires its common Config input.");
                 }
                 ValidateConfigPath(bindings, hostConfig);
+                ValidateOutputs(Path.Combine(Path.GetDirectoryName(projectPath)!, "Generated"));
             }
             catch (Exception failure) when (failure is InvalidDataException or XmlException)
             {
                 failures.Add($"{relative}: {failure.Message}");
+            }
+        }
+    }
+
+    private static void ValidateOutputs(string root)
+    {
+        if (!Directory.Exists(root) || Directory.EnumerateFiles(root).Any() || !Directory.EnumerateDirectories(root).Any())
+        {
+            throw new InvalidDataException($"Expected target directories only under {root}.");
+        }
+        foreach (string target in Directory.EnumerateDirectories(root))
+        {
+            if (!File.Exists(Path.Combine(target, "binding.json"))
+                || !File.Exists(Path.Combine(target, "Managed", "Bindings.cs"))
+                || !File.Exists(Path.Combine(target, "Native", "compilation.json"))
+            ) {
+                throw new InvalidDataException($"Incomplete committed binding set at {target}.");
             }
         }
     }

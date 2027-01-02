@@ -1,0 +1,5 @@
+<Project>
+  <Import Project="../../../platforms/MacOSArm64/build/Inno.Build.MacOSArm64/BindingTarget.props" />
+  <Import Project="../../../platforms/WindowsX64/build/Inno.Build.WindowsX64/BindingTarget.props" />
+  <Import Project="../../../platforms/BrowserWasm32/build/Inno.Build.BrowserWasm32/BindingTarget.props" />
+</Project>

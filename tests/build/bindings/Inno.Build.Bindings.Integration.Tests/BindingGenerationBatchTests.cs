@@ -37,11 +37,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         );
         string unselected = Path.Combine(directory, "bindgen.unselected.json");
         File.WriteAllText(unselected, "{}");
-        var request = new NativeBindingGenerationRequest(
-            [component],
-            "fixture",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([component], "fixture");
         NativeBindingGenerator generator = m_profile.CreateGenerator();
         var initial = new NativeBuildContext(m_root, "release");
         string identity = await generator.ComputeInputFingerprintAsync(initial, request, CancellationToken.None);
@@ -69,11 +65,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
     {
         NativeComponentDescriptor component = CreateComponent("reader");
         NativeBindingGenerator generator = m_profile.CreateGenerator();
-        var request = new NativeBindingGenerationRequest(
-            [component],
-            "fixture",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([component], "fixture");
         var context = new NativeBuildContext(m_root, "release");
         using NativeBindingGenerationResult first = await generator.GenerateAsync(context, request, CancellationToken.None);
         NativeBindingGenerationDescriptor descriptor = first[component.nativeProject];
@@ -118,11 +110,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         NativeComponentDescriptor first = CreateComponent("first");
         NativeComponentDescriptor second = CreateComponent("second");
         NativeBindingGenerator generator = m_profile.CreateGenerator();
-        var request = new NativeBindingGenerationRequest(
-            [first, second],
-            "fixture",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([first, second], "fixture");
         using NativeBindingGenerationResult completed = await generator.GenerateAsync(
             new NativeBuildContext(m_root, "release"),
             request,
@@ -158,11 +146,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         string secondSdk = CreateSdk("sdk-second", "long long");
         string? original = Environment.GetEnvironmentVariable(variable);
         NativeBindingGenerator generator = m_profile.CreateGenerator();
-        var request = new NativeBindingGenerationRequest(
-            [component],
-            "fixture",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([component], "fixture");
 
         using NativeBindingGenerationResult first = await generator.GenerateAsync(
             SdkContext(variable, firstSdk),
@@ -188,11 +172,7 @@ public sealed class BindingGenerationBatchTests : IDisposable
         NativeComponentDescriptor component = CreateSdkComponent();
         string sdk = CreateSdk("sdk", "int");
         NativeBindingGenerator generator = m_profile.CreateGenerator();
-        var request = new NativeBindingGenerationRequest(
-            [component],
-            "fixture",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([component], "fixture");
         using NativeBindingGenerationResult result = await generator.GenerateAsync(
             SdkContext(variable, sdk),
             request,

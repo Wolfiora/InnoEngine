@@ -4,11 +4,9 @@
 *.props text eol=lf
 *.targets text eol=lf
 
-# Preserve the SDK's exact native payload bytes and their recorded integrity hashes.
-backends/**/native/**/Native/Generated/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+# Preserve the exact portable source bytes whose digests appear in binding.json.
+backends/**/native/**/Generated/** -text -whitespace
 
 # Preserve official font license bytes and upstream formatting on every host.
 assets/fonts/LICENSE-JetBrainsMapleMono.txt -text -whitespace
 assets/fonts/icons/LICENSE-MaterialDesignIcons.txt -text -whitespace
-
-# Match the published native selector digest on every checkout host.

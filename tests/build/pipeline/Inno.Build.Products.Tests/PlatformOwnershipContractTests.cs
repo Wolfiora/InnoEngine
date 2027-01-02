@@ -7,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Xunit.Sdk;
-using Inno.Build.Bindings;
 using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.MacOSArm64;
@@ -86,7 +85,7 @@ public sealed class PlatformOwnershipContractTests
             BuildTestProducts.Distribution().ResolveNativeProduct("windows-x64", "player"),
             host,
             sdk,
-            BuildTestProducts.Distribution().ResolveBindingGenerator("windows-x64"),
+            BuildTestProducts.Distribution().ResolveBindingCatalog("windows-x64"),
             new WindowsX64SupportPackValidator()
         );
         var publisher = new PlayerSupportPackPublisher([source]);

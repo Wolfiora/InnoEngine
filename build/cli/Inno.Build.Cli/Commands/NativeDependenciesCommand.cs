@@ -135,8 +135,8 @@ internal sealed class NativeDependenciesCommand
         Console.WriteLine(
             $"Native producer: {product.plan.productID}/{request.target.value}/{configuration}; resolving the explicit toolchain."
         );
-        NativeBuildContext context = new NativeBuildContext(request.root, configuration.ToLowerInvariant()).WithBindingGenerator(
-            request.distribution.ResolveBindingGenerator(request.target.value)
+        NativeBuildContext context = new NativeBuildContext(request.root, configuration.ToLowerInvariant()).WithBindingCatalog(
+            request.distribution.ResolveBindingCatalog(request.target.value)
         );
         context = context.WithToolchain(
             await request.distribution
@@ -206,30 +206,22 @@ internal sealed class NativeDependenciesCommand
         {
             return;
         }
-        INativeBindingGenerator generator = request.distribution.ResolveBindingGenerator(request.target.value);
+        NativeBindingCatalog catalog = request.distribution.ResolveBindingCatalog(request.target.value);
         NativeBuildContext bindingContext = new NativeBuildContext(
             request.root,
             configuration.ToLowerInvariant()
-        ).WithBindingGenerator(generator);
-        bindingContext = bindingContext.WithToolchain(
-            await request.distribution.ResolveNativeToolchain(request.target.value)
-                .ResolveAsync(bindingContext, request.composition.host, request.target.value, cancellationToken)
-                .ConfigureAwait(false)
-        );
-        // Verify the exact target publications being released, with their product linkage/options.
-        // Authored host descriptors contain the author's SDK paths and are not target package evidence.
+        ).WithBindingCatalog(catalog);
         var bindingRequest = new NativeBindingGenerationRequest(
             steps.Select(static group => group.First().component),
             request.target.value,
-            NativeBindingOutputMode.TargetArtifacts,
-            checkOnly: true,
+
             componentOptions: steps.ToDictionary(
                 static group => group.Key,
                 static group => group.First().options,
                 StringComparer.Ordinal
             )
         );
-        using NativeBindingGenerationResult verified = await generator.GenerateAsync(
+        await catalog.ComputeInputFingerprintAsync(
             bindingContext,
             bindingRequest,
             cancellationToken

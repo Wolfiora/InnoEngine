@@ -38,7 +38,7 @@ internal sealed class SupportBuildCommand
             return;
         }
         var context = new NativeBuildContext(request.root, request.configuration.ToLowerInvariant());
-        context = context.WithBindingGenerator(request.distribution.ResolveBindingGenerator(request.target.value));
+        context = context.WithBindingCatalog(request.distribution.ResolveBindingCatalog(request.target.value));
         NativeToolchainSelection toolchain = await request.distribution.ResolveNativeToolchain(request.target.value)
             .ResolveAsync(context, request.composition.host, request.target.value, cancellationToken)
             .ConfigureAwait(false);

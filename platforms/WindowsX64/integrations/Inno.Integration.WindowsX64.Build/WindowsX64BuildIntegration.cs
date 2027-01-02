@@ -1,5 +1,4 @@
 using System;
-using Inno.Build.Bindings;
 using Inno.Build.Composition;
 using Inno.Build.Products.Standard;
 using Inno.Build.SupportPacks;
@@ -39,7 +38,7 @@ public sealed class WindowsX64BuildIntegration
         var standardNativeDeployment = new StandardNativeDeployment();
         var standardSupportPackRequirements = new StandardSupportPackRequirements();
         ArgumentNullException.ThrowIfNull(context);
-        var generator = new NativeBindingGenerator(m_bindings.Create());
+        NativeBindingCatalog catalog = m_bindings.CreateCatalog();
         ProductNativeBuildPlan player = standardNativeComponents.CreatePlayer(
             WindowsX64BgfxIntegration.nativeProfile,
             m_products.Options,
@@ -63,7 +62,7 @@ public sealed class WindowsX64BuildIntegration
                 executor
             ),
             validator,
-            generator
+            catalog
         );
     }
 }

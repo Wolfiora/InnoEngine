@@ -41,7 +41,7 @@ internal sealed class BuildCommandLine
             {
                 throw new ArgumentException($"Expected '--name value'; incomplete option '{key}'.");
             }
-            bool flag = key is "--clean" or "--dry-run";
+            bool flag = key is "--clean" or "--dry-run" or "--all-components" or "--all-targets" or "--development-target" or "--force";
             string value = "true";
             if (!flag)
             {

@@ -27,6 +27,11 @@ public readonly record struct UIDocumentLanguageID
     }
 
     /// <summary>
+    /// Gets the RML source language shared by document importers and runtime backends.
+    /// </summary>
+    public static UIDocumentLanguageID rml { get; } = new("inno.ui-language.rml");
+
+    /// <summary>
     /// Gets the stable language identifier.
     /// </summary>
     public string value { get; } = string.Empty;

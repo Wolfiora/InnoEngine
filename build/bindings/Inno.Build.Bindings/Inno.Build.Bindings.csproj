@@ -9,16 +9,22 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(InnoBindingMaintenance)' != 'true' and ('$(SolutionFileName)' == 'InnoEngine.sln' or '$(DesignTimeBuild)' == 'true')">
+    <_InnoBindingToolExcluded>true</_InnoBindingToolExcluded>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../toolchains/Inno.Build.Toolchains/Inno.Build.Toolchains.csproj" />
     <ProjectReference Include="../../../src/foundation/core/Inno.Core.IO/Inno.Core.IO.csproj" PrivateAssets="compile" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="BGCS" Version="[$(InnoBgcsPackageVersion)]" />
+    <PackageReference Include="BGCS" Condition="'$(_InnoBindingToolExcluded)' != 'true'" Version="[$(InnoBgcsPackageVersion)]" />
   </ItemGroup>
 
-  <Target Name="ComputeBindingImplementationIdentity" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">
+  <Target Name="ComputeBindingImplementationIdentity" Condition="'$(_InnoBindingToolExcluded)' != 'true'" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveReferences">
     <ItemGroup>
       <_BindingImplementationInput Include="$(MSBuildProjectDirectory)/**/*.cs" Exclude="$(MSBuildProjectDirectory)/bin/**;$(MSBuildProjectDirectory)/obj/**" />
       <_BindingImplementationInput Include="$(MSBuildProjectDirectory)/Inno.Build.Bindings.csproj" />

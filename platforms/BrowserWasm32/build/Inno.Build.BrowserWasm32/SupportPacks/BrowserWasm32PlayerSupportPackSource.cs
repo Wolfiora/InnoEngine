@@ -24,7 +24,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     private readonly BuildHostDescriptor m_host;
     private readonly BuildTargetID m_toolsTarget;
     private readonly NativeProductContribution m_nativeProduct;
-    private readonly INativeBindingGenerator m_bindingGenerator;
+    private readonly NativeBindingCatalog m_bindingCatalog;
     private readonly IPlayerSupportPackValidator m_validator;
 
     /// <summary>
@@ -39,7 +39,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
     /// <param name="nativePlan">
     /// The borrowed immutable Player component closure.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The borrowed generation service used by the Browser component batch.
     /// </param>
     /// <param name="supportPackValidator">
@@ -55,15 +55,15 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         BuildHostDescriptor host,
         BuildTargetID toolsTarget,
         NativeProductContribution nativePlan,
-        INativeBindingGenerator bindingGenerator,
+        NativeBindingCatalog bindingCatalog,
         IPlayerSupportPackValidator supportPackValidator
     ) {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(nativePlan);
         ArgumentException.ThrowIfNullOrWhiteSpace(toolsTarget.value);
-        ArgumentNullException.ThrowIfNull(bindingGenerator);
+        ArgumentNullException.ThrowIfNull(bindingCatalog);
         ArgumentNullException.ThrowIfNull(supportPackValidator);
-        m_bindingGenerator = bindingGenerator;
+        m_bindingCatalog = bindingCatalog;
         m_host = host;
         m_toolsTarget = toolsTarget;
         m_nativeProduct = nativePlan;
@@ -94,7 +94,7 @@ public sealed class BrowserWasm32PlayerSupportPackSource : IPlayerSupportPackSou
         {
             throw new FileNotFoundException("The Browser publication template is absent.", template);
         }
-        NativeBuildContext nativeContext = new NativeBuildContext(context.engineRoot, "release").WithBindingGenerator(m_bindingGenerator);
+        NativeBuildContext nativeContext = new NativeBuildContext(context.engineRoot, "release").WithBindingCatalog(m_bindingCatalog);
         NativeToolchainSelection tools = await new EmscriptenNativeToolchainProvider(context.dotnetHost)
             .ResolveAsync(nativeContext, m_host, target.value, cancellationToken)
             .ConfigureAwait(false);

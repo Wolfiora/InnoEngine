@@ -19,7 +19,6 @@ internal sealed class BindingGenerationOperation : IDisposable
 {
     private readonly BindingDefinitionReader m_bindingDefinitionReader = new();
     private readonly BuildCacheOwnerCatalog m_buildCacheOwnerCatalog = new();
-    private readonly HostBindingGeneration m_hostBindingGeneration = new();
     private readonly NativeBindingGenerationIdentity m_nativeBindingGenerationIdentity = new();
     private readonly TargetBindingGeneration m_targetBindingGeneration = new();
     private readonly NativeBindingProfile m_profile;
@@ -128,14 +127,11 @@ internal sealed class BindingGenerationOperation : IDisposable
         ) {
             m_leases.Add(await FileLease.AcquireAsync(path, Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false));
         }
-        if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
-        {
-            var cache = new BuildCachePublisher(
-                Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                BuildCacheArtifactRole.ImmutableArtifact
-            );
-            m_leases.Add(await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false));
-        }
+        var cache = new BuildCachePublisher(
+            Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
+            BuildCacheArtifactRole.ImmutableArtifact
+        );
+        m_leases.Add(await cache.AcquireUseAsync(cancellationToken).ConfigureAwait(false));
         m_context.RecordBindingBatch();
         Verify(definitions, analyses, fingerprints, m_context.BeginInputVerification("binding-locks"), cancellationToken);
         var results = new Dictionary<string, NativeBindingGenerationDescriptor>(StringComparer.Ordinal);
@@ -144,81 +140,60 @@ internal sealed class BindingGenerationOperation : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             BindingGenerationConfiguration definition = definitions[index];
-            string fingerprint = fingerprints[index];
+            string fingerprint = m_request.force
+                                 ? new NativeBuildFingerprint().Create([fingerprints[index], Guid.NewGuid().ToString("N")], [])
+                                 : fingerprints[index];
             string output = definition.GetOutputRoot(m_context);
             GenerationRequest loaded = definition.Load(m_context, cancellationToken);
             bool usesRuntimeImports = loaded.configuration.api.importMode != BindingImportMode.FunctionTable;
-            if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
+            string destination = Path.Combine(output, fingerprint);
+            try
             {
-                string destination = Path.Combine(output, fingerprint);
-                try
+                m_reading.Add(
+                    await BuildArtifactReadLease.AcquireAsync(
+                        destination,
+                        Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
+                        fingerprint,
+                        ["Native", "Generated"],
+                        m_context,
+                        cancellationToken
+                    ).ConfigureAwait(false)
+                );
+                protectedTargets.Add(destination);
+                if (!m_request.checkOnly)
                 {
-                    m_reading.Add(
-                        await BuildArtifactReadLease.AcquireAsync(
-                            destination,
+                    results.Add(
+                        definition.component.nativeProject,
+                        TargetBindingGeneration.Describe(
                             Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
+                            destination,
                             fingerprint,
-                            ["Native", "Generated"],
-                            m_context,
-                            cancellationToken
-                        ).ConfigureAwait(false)
+                            usesRuntimeImports
+                        )
                     );
-                    protectedTargets.Add(destination);
-                    if (!m_request.checkOnly)
-                    {
-                        results.Add(
-                            definition.component.nativeProject,
-                            TargetBindingGeneration.Describe(
-                                Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                                destination,
-                                fingerprint,
-                                usesRuntimeImports
-                            )
-                        );
-                        continue;
-                    }
+                    continue;
                 }
-                catch (InvalidDataException)
-                {
-                    // Invalid output is repaired only after exclusive artifact ownership is acquired at commit.
-                }
-                BindingGenerationPublication publication = BindingGenerationPublication.CreateTarget(
+            }
+            catch (InvalidDataException)
+            {
+                // Invalid output is repaired only after exclusive artifact ownership is acquired at commit.
+            }
+            BindingGenerationPublication publication = BindingGenerationPublication.CreateTarget(
+                Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
+                destination,
+                cancellationToken
+            );
+            m_publications.Add(publication);
+            m_targetBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
+            results.Add(
+                definition.component.nativeProject,
+                TargetBindingGeneration.Describe(
                     Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
                     destination,
-                    cancellationToken
-                );
-                m_publications.Add(publication);
-                m_targetBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
-                results.Add(
-                    definition.component.nativeProject,
-                    TargetBindingGeneration.Describe(
-                        Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                        destination,
-                        fingerprint,
-                        usesRuntimeImports
-                    )
-                );
-            }
-            else
-            {
-                BindingGenerationPublication publication = BindingGenerationPublication.CreateHost(
-                    Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                    output,
-                    definition.GetHostNativeRoot(m_context),
-                    cancellationToken
-                );
-                m_publications.Add(publication);
-                m_hostBindingGeneration.Generate(m_context, definition, loaded, publication, fingerprint, cancellationToken);
-                results.Add(definition.component.nativeProject, new NativeBindingGenerationDescriptor
-                {
-                    fingerprint = fingerprint,
-                    bindingsPath = Path.Combine(output, "Bindings.cs"),
-                    usesRuntimeImports = usesRuntimeImports,
-                    artifactDirectory = string.Empty,
-                    artifactOwnerDirectory = string.Empty,
-                    nativeDirectory = publication.nativeDestination ?? string.Empty
-                });
-            }
+                    fingerprint,
+                    usesRuntimeImports
+                )
+            );
         }
         Verify(definitions, analyses, fingerprints, m_context.BeginInputVerification("binding-generation"), cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -226,53 +201,33 @@ internal sealed class BindingGenerationOperation : IDisposable
         {
             if (!m_request.checkOnly)
             {
-                if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
-                {
-                    using BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
-                        publication.managedDestination,
-                        Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                        cancellationToken
-                    ).ConfigureAwait(false);
-                    publication.Commit();
-                }
-                else
-                {
-                    publication.Commit();
-                }
+                using BuildArtifactWriteLease mutation = await BuildArtifactWriteLease.AcquireAsync(
+                    publication.managedDestination,
+                    Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
+                    cancellationToken
+                ).ConfigureAwait(false);
+                publication.Commit();
             }
         }
-        if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts)
+        foreach (NativeBindingGenerationDescriptor descriptor in results.Values)
         {
-            foreach (NativeBindingGenerationDescriptor descriptor in results.Values)
+            string directory = descriptor.artifactDirectory;
+            if (!protectedTargets.Contains(directory))
             {
-                string directory = descriptor.artifactDirectory;
-                if (!protectedTargets.Contains(directory))
-                {
-                    m_reading.Add(
-                        await BuildArtifactReadLease.AcquireAsync(
-                            directory,
-                            Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                            descriptor.fingerprint,
-                            ["Native", "Generated"],
-                            m_context,
-                            cancellationToken
-                        ).ConfigureAwait(false)
-                    );
-                }
+                m_reading.Add(
+                    await BuildArtifactReadLease.AcquireAsync(
+                        directory,
+                        Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
+                        descriptor.fingerprint,
+                        ["Native", "Generated"],
+                        m_context,
+                        cancellationToken
+                    ).ConfigureAwait(false)
+                );
             }
         }
-        else
+        if (!m_request.checkOnly)
         {
-            // Mutable host sources stay protected by their generation owner until the consumer finishes.
-            m_reading.AddRange(m_leases);
-            m_leases.Clear();
-        }
-        if (m_request.outputMode == NativeBindingOutputMode.TargetArtifacts && !m_request.checkOnly)
-        {
-            var cache = new BuildCachePublisher(
-                Path.Combine(m_context.engineRoot, "artifacts", "bindings"),
-                BuildCacheArtifactRole.ImmutableArtifact
-            );
             foreach (BindingGenerationConfiguration definition in definitions)
             {
                 NativeBindingGenerationDescriptor generation = results[definition.component.nativeProject];

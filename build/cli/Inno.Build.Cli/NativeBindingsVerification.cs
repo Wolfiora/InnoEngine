@@ -11,7 +11,6 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
-using Inno.Build.Bindings;
 using Inno.Build.Composition;
 using Inno.Build.Distribution.Standard;
 using Inno.Build.Toolchains;
@@ -60,7 +59,7 @@ internal sealed partial class NativeBindingsVerification
             }
             NativeProductContribution contribution = distribution.ResolveNativeProduct(options.target, "editor");
             NativeBuildContext nativeContext = new NativeBuildContext(repositoryRoot, options.configuration.ToLowerInvariant())
-                .WithBindingGenerator(distribution.ResolveBindingGenerator(options.target));
+                .WithBindingCatalog(distribution.ResolveBindingCatalog(options.target));
             NativeToolchainSelection sdk = await distribution.ResolveNativeToolchain(options.target)
                 .ResolveAsync(nativeContext, execution.host, options.target, cancellationToken)
                 .ConfigureAwait(false);
@@ -82,34 +81,8 @@ internal sealed partial class NativeBindingsVerification
                 cancellationToken
             ).ConfigureAwait(false);
             string artifactsPath = Path.Combine(operation.directory, "managed");
-            Console.WriteLine("[inno-bindings] Verify deterministic generation against the checked-in host sources.");
-            foreach (string project in bindingProjects)
-            {
-                await m_toolchainEnvironment.RunAsync(
-                    options.dotnet,
-                    [
-                        "build",
-                        project,
-                        "--configuration",
-                        options.configuration,
-                        "-t:CheckBindings",
-                        $"-p:InnoBindingDotnetHost={options.dotnet}",
-                        "-p:InnoBindingTargetId=" + target,
-                        "-p:InnoBindingOutputMode=HostSource",
-                        $"-p:InnoNativeTarget={target}",
-                        $"-p:InnoToolTarget={target}",
-                        "--disable-build-servers",
-                        "-m:1",
-                        "-nr:false",
-                        "-p:UseSharedCompilation=false",
-                        "--nologo"
-                    ],
-                    repositoryRoot,
-                    m_dotNetSdkEnvironment.Create(options.dotnet),
-                    cancellationToken
-                ).ConfigureAwait(false);
-            }
-
+            Console.WriteLine("[inno-bindings] Validate committed target bindings.");
+            await new ProductNativePreparation().FreezeAsync(nativeContext, contribution.plan, cancellationToken).ConfigureAwait(false);
             AuditNativeImports(repositoryRoot);
 
             Console.WriteLine("[inno-bindings] Restore the complete InnoEngine solution.");
@@ -180,7 +153,7 @@ internal sealed partial class NativeBindingsVerification
                 cancellationToken
             ).ConfigureAwait(false);
             Console.WriteLine(
-                $"[inno-bindings] Project binding diffs, native builds, solution build, import audit, "
+                $"[inno-bindings] Committed binding validation, native builds, solution build, import audit, "
                 + $"and {testProjects.Count} test projects passed."
             );
             Console.WriteLine($"[inno-bindings] Acceptance report: {reportPath}");
@@ -291,11 +264,10 @@ internal sealed partial class NativeBindingsVerification
             repositoryRoot,
             cancellationToken: cancellationToken
         ).ConfigureAwait(false)).Trim();
-        Assembly bindingImplementation = typeof(NativeBindingGenerator).Assembly;
-        string packageVersion = bindingImplementation.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(static metadata => metadata.Key == "Inno.BindingPackageVersion").Value
-                                ?? throw new InvalidDataException("The binding implementation has no frozen package version.");
-        string implementationHash = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(bindingImplementation.Location)));
+        string packageVersion = NativeBindingCatalog.GetPackageVersion(repositoryRoot);
+        string implementationHash = Convert.ToHexStringLower(
+            SHA256.HashData(File.ReadAllBytes(typeof(NativeBindingCatalog).Assembly.Location))
+        );
         bool innoDirty = !string.IsNullOrWhiteSpace(
             await m_toolchainEnvironment.CaptureOutputAsync(
                 "git",
@@ -346,13 +318,13 @@ internal sealed partial class NativeBindingsVerification
             - Status: **passed**
             - Generated at: `{generatedAt:O}`
             - InnoEngine: `{innoRevision}` (working tree dirty: `{innoDirty.ToString().ToLowerInvariant()}`)
-            - BGCS NuGet packages: `{packageVersion}` (binding implementation SHA-256: `{implementationHash}`)
+            - BGCS NuGet packages: `{packageVersion}` (binding reader SHA-256: `{implementationHash}`)
             - Binding projects: {string.Join(", ", bindingProjects.Select(Path.GetFileNameWithoutExtension))}
             - Native builds: {string.Join(", ", nativePlan.steps.Select(static step => step.component.id))}
             - Native test projects: {testProjectCount}
             - Shared and isolated test results: `{testResults}`
 
-            Deterministic Cpp2C bridge and project binding diffs, handwritten-import audit, all native dependency builds, the complete
+            Committed bridge and binding validation, handwritten-import audit, all native dependency builds, the complete
             InnoEngine solution build, and every native-binding test project passed.
             """;
         File.WriteAllText(

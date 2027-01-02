@@ -13,7 +13,7 @@ namespace Inno.Build.Toolchains;
 /// <summary>
 /// Describes a selected component's native requirements independently of its source generator.
 /// </summary>
-public sealed class NativeBindingCompilation
+public sealed record NativeBindingCompilation
 {
     private static readonly JsonSerializerOptions OPTIONS = new()
     {
@@ -90,6 +90,9 @@ public sealed class NativeBindingCompilation
     /// <param name="rootID">
     /// An ordinal root identity from this description.
     /// </param>
+    /// <param name="compiler">
+    /// Frozen compiler roots for this target, required for SDK inputs.
+    /// </param>
     /// <returns>
     /// The physical root; no other component's root table participates.
     /// </returns>
@@ -99,15 +102,77 @@ public sealed class NativeBindingCompilation
     public string ResolveRoot(
         string engineRoot,
         string nativeDirectory,
-        string rootID
+        string rootID,
+        NativeCompilerInputs? compiler = null
     ) {
         NativeBindingSourceRoot root = roots.SingleOrDefault(root => root.id == rootID)
                                        ?? throw new InvalidDataException("Unknown native compilation root: " + rootID);
-        return root.generated ? Path.GetFullPath(nativeDirectory) : Path.GetFullPath(root.directory, engineRoot);
+        if (root.generated)
+        {
+            return Path.GetFullPath(nativeDirectory);
+        }
+        if (root.frozen)
+        {
+            return Path.GetFullPath(root.directory, engineRoot);
+        }
+        string[] parts = root.directory.Split('/', 2);
+        string? physical = parts[0] switch
+        {
+            "sysroot" => compiler?.sysRoot,
+            "include" when parts.Length == 2 && int.TryParse(parts[1], out int index)
+                => compiler?.systemIncludeDirectories.ElementAtOrDefault(index),
+            _ => null
+        };
+        if (string.IsNullOrWhiteSpace(physical))
+        {
+            throw new InvalidDataException("Unresolved target SDK root: " + root.directory);
+        }
+        return parts[0] == "sysroot" && parts.Length == 2 ? Path.GetFullPath(parts[1], physical) : physical;
     }
 
     /// <summary>
-    /// Verifies the exact bytes at original or remapped roots before their use.
+    /// Stores portable compiler requirements in an owned staging directory.
+    /// Repository text uses LF for identity. SDK header contents belong to the local native recipe.
+    /// </summary>
+    /// <param name="engineRoot">
+    /// Checkout containing the declared repository inputs.
+    /// </param>
+    /// <param name="destination">
+    /// Private compilation metadata path to write.
+    /// </param>
+    public void WritePortable(
+        string engineRoot,
+        string destination
+    ) {
+        NativeBindingSourceFile[] selected = files.ToArray();
+        for (int index = 0; index < selected.Length; index++)
+        {
+            NativeBindingSourceFile input = selected[index];
+            NativeBindingSourceRoot root = roots.Single(entry => entry.id == input.rootId);
+            if (!root.frozen)
+            {
+                selected[index] = input with { length = null, sha256 = null };
+            }
+            else if (!root.generated)
+            {
+                string directory = Path.GetFullPath(root.directory, engineRoot);
+                string path = m_paths.Resolve(directory, input.relativePath);
+                byte[] content = ReadSource(path, out byte[] original);
+                string digest = Convert.ToHexStringLower(SHA256.HashData(content));
+                if (input.sha256 != digest && input.sha256 != Convert.ToHexStringLower(original))
+                {
+                    throw new InvalidDataException("Binding input changed during generation: " + path);
+                }
+                selected[index] = input with { length = content.Length, sha256 = digest };
+            }
+        }
+        NativeBindingCompilation portable = this with { files = selected };
+        portable.Validate();
+        File.WriteAllBytes(destination, JsonSerializer.SerializeToUtf8Bytes(portable));
+    }
+
+    /// <summary>
+    /// Verifies frozen inputs and resolves each locally fingerprinted SDK requirement before use.
     /// </summary>
     /// <param name="resolveRoot">
     /// Resolves a root identity to the selected physical or copied directory.
@@ -134,10 +199,20 @@ public sealed class NativeBindingCompilation
             cancellationToken.ThrowIfCancellationRequested();
             string path = m_paths.Resolve(resolveRoot(input.rootId), input.relativePath);
             using FileStream stream = File.OpenRead(path);
-            if (stream.Length != input.length || Convert.ToHexStringLower(SHA256.HashData(stream)) != input.sha256)
+            if (input.sha256 is null || stream.Length == input.length && Convert.ToHexStringLower(SHA256.HashData(stream)) == input.sha256)
             {
-                throw new InvalidDataException("Native compilation input changed: " + path);
+                continue;
             }
+            NativeBindingSourceRoot root = roots.Single(entry => entry.id == input.rootId);
+            if (root.frozen && !root.generated)
+            {
+                byte[] content = ReadSource(path, out _);
+                if (content.Length == input.length && Convert.ToHexStringLower(SHA256.HashData(content)) == input.sha256)
+                {
+                    continue;
+                }
+            }
+            throw new InvalidDataException("Native compilation input changed: " + path);
         }
     }
 
@@ -150,15 +225,19 @@ public sealed class NativeBindingCompilation
     /// <param name="nativeDirectory">
     /// The selected native artifact directory.
     /// </param>
+    /// <param name="compiler">
+    /// Effective target compiler paths for SDK inputs.
+    /// </param>
     /// <returns>
     /// All generated, user and SDK inputs with their current physical locations.
     /// </returns>
     public IEnumerable<NativeBuildInput> GetInputs(
         string engineRoot,
-        string nativeDirectory
+        string nativeDirectory,
+        NativeCompilerInputs? compiler = null
     ) => files.Select(input => NativeBuildInput.FromPath(
         engineRoot,
-        m_paths.Resolve(ResolveRoot(engineRoot, nativeDirectory, input.rootId), input.relativePath)
+        m_paths.Resolve(ResolveRoot(engineRoot, nativeDirectory, input.rootId, compiler), input.relativePath)
     ));
 
     /// <summary>
@@ -190,6 +269,27 @@ public sealed class NativeBindingCompilation
         return result;
     }
 
+    internal static byte[] ReadSource(
+        string path,
+        out byte[] original
+    ) {
+        byte[] bytes = File.ReadAllBytes(path);
+        original = SHA256.HashData(bytes);
+        if (bytes.AsSpan().Contains((byte)0) || !bytes.AsSpan().Contains((byte)'\r'))
+        {
+            return bytes;
+        }
+        int count = 0;
+        for (int index = 0; index < bytes.Length; index++)
+        {
+            if (bytes[index] != '\r' || index + 1 == bytes.Length || bytes[index + 1] != '\n')
+            {
+                bytes[count++] = bytes[index];
+            }
+        }
+        return bytes[..count];
+    }
+
     private void Validate()
     {
         if (roots is null
@@ -207,9 +307,9 @@ public sealed class NativeBindingCompilation
         {
             if (root is null || string.IsNullOrWhiteSpace(root.id) || !ids.Add(root.id) || root.directory is null
                 || root.generated && (!root.frozen || root.directory.Length != 0)
-                || !root.generated && string.IsNullOrWhiteSpace(root.directory)
+                || !root.generated && !(root.frozen && root.directory == ".") && !IsRelative(root.directory, false)
             ) {
-                throw new InvalidDataException("Native compilation roots must have unique, complete identities.");
+                throw new InvalidDataException($"Invalid or duplicated native compilation root: {root?.id} at {root?.directory}.");
             }
         }
         if (roots.Count(static root => root.generated) != 1)
@@ -220,8 +320,7 @@ public sealed class NativeBindingCompilation
         foreach (NativeBindingSourceFile file in files)
         {
             if (file is null || !ids.Contains(file.rootId) || !IsRelative(file.relativePath, false)
-                || !paths.Add((file.rootId, file.relativePath)) || file.length < 0 || file.sha256 is null
-                || file.sha256.Length != 64 || file.sha256.Any(static value => value is not (>= '0' and <= '9' or >= 'a' and <= 'f'))
+                || !paths.Add((file.rootId, file.relativePath)) || !ValidIdentity(file)
             ) {
                 throw new InvalidDataException("Native compilation files require unique paths and exact content identities.");
             }
@@ -240,6 +339,16 @@ public sealed class NativeBindingCompilation
         ) {
             throw new InvalidDataException("Native compilation search, language or export requirements are invalid.");
         }
+    }
+
+    private bool ValidIdentity(NativeBindingSourceFile file)
+    {
+        if (file.sha256 is null || file.length is null)
+        {
+            return file.sha256 is null && file.length is null && !file.compile && !roots.Single(root => root.id == file.rootId).frozen;
+        }
+        return file.length >= 0 && file.sha256.Length == 64
+               && file.sha256.All(static value => value is >= '0' and <= '9' or >= 'a' and <= 'f');
     }
 
     private static bool IsRelative(

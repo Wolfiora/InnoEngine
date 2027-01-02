@@ -42,7 +42,7 @@ public sealed class RmlUiDocumentImporter : AssetImporter<UIDocumentAsset>
     ) => m_documentPipeline.ImportAsync(
         context,
         output,
-        RmlUiBackend.documentLanguage,
+        UIDocumentLanguageID.rml,
         UIBackendID.rmlUI.value,
         cancellationToken
     );

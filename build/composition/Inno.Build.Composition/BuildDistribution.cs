@@ -17,7 +17,7 @@ namespace Inno.Build.Composition;
 /// </summary>
 public sealed class BuildDistribution
 {
-    private readonly Dictionary<string, INativeBindingGenerator> m_bindingGenerators = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NativeBindingCatalog> m_bindingCatalogs = new(StringComparer.Ordinal);
     private readonly GameBuildContribution[] m_games;
     private readonly BuildPlatformContribution[] m_platforms;
     private readonly IReadOnlyList<BuildPlatformContribution> m_platformSnapshot;
@@ -59,9 +59,9 @@ public sealed class BuildDistribution
         m_platformSnapshot = Array.AsReadOnly(m_platforms);
         foreach (BuildPlatformContribution platform in m_platforms)
         {
-            if (platform.bindingGenerator is not null)
+            if (platform.bindingCatalog is not null)
             {
-                m_bindingGenerators.Add(platform.descriptor.id.value, platform.bindingGenerator);
+                m_bindingCatalogs.Add(platform.descriptor.id.value, platform.bindingCatalog);
             }
         }
         m_targetIDs = m_platforms.Select(static contribution => contribution.descriptor.id).ToHashSet();
@@ -89,9 +89,9 @@ public sealed class BuildDistribution
                 );
             }
             products.Add(contribution.descriptor.id.value, contribution.nativeProducts);
-            if (contribution.bindingGenerator is not null)
+            if (contribution.bindingCatalog is not null)
             {
-                m_bindingGenerators.Add(contribution.descriptor.id.value, contribution.bindingGenerator);
+                m_bindingCatalogs.Add(contribution.descriptor.id.value, contribution.bindingCatalog);
             }
         }
         m_nativeProducts = new ReadOnlyDictionary<string,
@@ -134,12 +134,12 @@ public sealed class BuildDistribution
     /// The borrowed target generator.
     /// </returns>
     /// <exception cref="NotSupportedException">
-    /// The target contributes no binding generator.
+    /// The target contributes no binding catalog.
     /// </exception>
-    public INativeBindingGenerator ResolveBindingGenerator(string targetID)
-        => m_bindingGenerators.TryGetValue(targetID, out INativeBindingGenerator? generator)
+    public NativeBindingCatalog ResolveBindingCatalog(string targetID)
+        => m_bindingCatalogs.TryGetValue(targetID, out NativeBindingCatalog? generator)
            ? generator
-           : throw new NotSupportedException($"No binding generator is registered for '{targetID}'.");
+           : throw new NotSupportedException($"No binding catalog is registered for '{targetID}'.");
 
     /// <summary>
     /// Resolves the SDK integration bound to an explicitly registered publication target.

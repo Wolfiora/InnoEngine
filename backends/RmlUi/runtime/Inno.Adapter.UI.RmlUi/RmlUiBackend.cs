@@ -24,7 +24,7 @@ public sealed unsafe partial class RmlUiBackend : IUIBackend, IUIInspection
     /// <summary>
     /// Identifies the RML source language shared by the importer and runtime.
     /// </summary>
-    public static UIDocumentLanguageID documentLanguage { get; } = new("inno.ui-language.rml");
+    public static UIDocumentLanguageID documentLanguage { get; } = UIDocumentLanguageID.rml;
 
     private readonly int m_ownerThreadID = Environment.CurrentManagedThreadId;
     private readonly ulong m_generation = (ulong)IdentityDomainManager.instance.Allocate().value << 32;

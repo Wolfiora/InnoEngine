@@ -36,7 +36,7 @@ public sealed class BindingDefinitionTests : IDisposable
             "Fixture.csproj",
             bindingDefinition: "bindings.props"
         );
-        var request = new NativeBindingGenerationRequest([descriptor], "fixture", NativeBindingOutputMode.HostSource);
+        var request = new NativeBindingGenerationRequest([descriptor], "fixture");
         await Assert.ThrowsAsync<InvalidDataException>(async () => await m_profile.CreateGenerator()
             .GenerateAsync(new NativeBuildContext(m_root, "release"), request, CancellationToken.None));
         Assert.False(Directory.Exists(Path.Combine(m_root, "obj")));
@@ -54,11 +54,7 @@ public sealed class BindingDefinitionTests : IDisposable
             "Fixture.csproj",
             bindingDefinition: "bindings.props"
         );
-        var request = new NativeBindingGenerationRequest(
-            [descriptor],
-            "unknown",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([descriptor], "unknown");
         await Assert.ThrowsAsync<NotSupportedException>(async () => await m_profile.CreateGenerator()
             .GenerateAsync(new NativeBuildContext(m_root, "release"), request, CancellationToken.None));
         Assert.False(Directory.Exists(Path.Combine(m_root, "obj")));

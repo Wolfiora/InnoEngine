@@ -60,7 +60,7 @@ internal sealed class Program
         string target = ReadDevelopmentTarget();
         int scope = result.IndexOf("--scope");
         bool allCaches = result[0] == "clean" && scope >= 0 && scope + 1 < result.Count && result[scope + 1] == "cache";
-        if (!allCaches)
+        if (!allCaches && result[0] != "bindings")
         {
             AddDefault(result, "--target", target);
         }

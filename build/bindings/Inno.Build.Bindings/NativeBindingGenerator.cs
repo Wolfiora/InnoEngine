@@ -25,7 +25,33 @@ public sealed partial class NativeBindingGenerator : INativeBindingGenerator
         m_profile = profile;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Builds or checks the requested component set using this maintenance profile.
+    /// </summary>
+    /// <param name="context">
+    /// The checkout and frozen target tools used for generation.
+    /// </param>
+    /// <param name="request">
+    /// Explicit target, component closure, configuration and candidate cache policy.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels work and drains active generation processes.
+    /// </param>
+    /// <returns>
+    /// The complete set of owned candidate leases. Dispose it after staging or comparison.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// The context or request is missing.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// A required tool is unavailable or an input changed during generation.
+    /// </exception>
+    /// <exception cref="System.IO.InvalidDataException">
+    /// The configuration or generated artifacts are invalid.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
     public async ValueTask<NativeBindingGenerationResult> GenerateAsync(
         NativeBuildContext context,
         NativeBindingGenerationRequest request,

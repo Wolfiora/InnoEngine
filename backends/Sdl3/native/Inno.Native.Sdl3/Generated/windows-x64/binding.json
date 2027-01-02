@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "componentID": "sdl3",
+  "targetID": "windows-x64",
+  "abi": "windows-x64-msvc",
+  "runtime": "dotnet.coreclr",
+  "library": "SDL3",
+  "linkage": "Shared",
+  "importMode": "functionTable",
+  "packageVersion": "4.1.2",
+  "profile": "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Bindings/WindowsX64BindingProfile.cs",
+  "optionInputs": [
+    "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
+  ],
+  "includes": [],
+  "sourceIdentity": "0f73ba045097684a669967e7a820061f22235c6184dee6b408949d6d5fe0eb5f",
+  "outputs": {
+    "Managed/Bindings.cs": "419d562ed3db92d8d9cae4909844be6f006e6e2b067a7508671f598798717f43",
+    "Native/compilation.json": "382ebc1064d090c708969630b0dc34ea6896cabf7202554adf9792133dd41e61",
+    "Native/include/bgcs_inno_sdl3.h": "2496689c4de8bdd56b4fb7481f8c52f4c9a36f389539f2280fc59e0e3e3ffb4a",
+    "Native/src/bgcs_inno_sdl3.c": "c8e131a0d0eb8995a482743aa23d8473f3e8e00bc936bf71979bfd60419d21eb",
+    "Native/src/storage.assertions.c": "95c079bac153257e9dae387a1bda3289f15499b056c09980ef1147222da26401"
+  }
+}

@@ -54,11 +54,7 @@ public sealed class NativeBindingProfileTests : IDisposable
             "Fixture.csproj",
             bindingDefinition: "bindings.props"
         );
-        var request = new NativeBindingGenerationRequest(
-            [component],
-            "fixture-target",
-            NativeBindingOutputMode.TargetArtifacts
-        );
+        var request = new NativeBindingGenerationRequest([component], "fixture-target");
         var target = new TargetConfiguration { id = "emscripten-wasm32-emscripten" };
         var runtime = new ManagedRuntimeId("dotnet.mono-wasm");
         var missing = new NativeBindingGenerator(

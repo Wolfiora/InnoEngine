@@ -19,7 +19,7 @@ public sealed class ProductNativePreparation
     /// Identifies the explicitly selected recipe, SDK, configuration and component request before preparation.
     /// </summary>
     /// <param name="context">
-    /// The operation with its selected toolchain and binding generator.
+    /// The operation with its selected toolchain and binding catalog.
     /// </param>
     /// <param name="plan">
     /// The complete product closure; recipe declarations remain ordered.
@@ -61,15 +61,10 @@ public sealed class ProductNativePreparation
                 .Where(static step => step.component.bindingDefinition is not null)
                 .GroupBy(static step => step.component.nativeProject, StringComparer.Ordinal)
                 .ToDictionary(static group => group.Key, static group => group.First().options, StringComparer.Ordinal);
-            var request = new NativeBindingGenerationRequest(
-                components,
-                tools.targetID,
-                NativeBindingOutputMode.TargetArtifacts,
-                componentOptions: options
-            );
+            var request = new NativeBindingGenerationRequest(components, tools.targetID, componentOptions: options);
             identities.Add(
                 await context
-                    .RequireBindingGenerator()
+                    .RequireBindingCatalog()
                     .ComputeInputFingerprintAsync(context, request, cancellationToken)
                     .ConfigureAwait(false)
             );

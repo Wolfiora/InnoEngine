@@ -22,7 +22,7 @@ public sealed class NativeBuildContext
     private readonly string? m_targetID;
     private readonly string? m_fingerprint;
     private readonly string? m_toolDirectory;
-    private INativeBindingGenerator? m_bindingGenerator;
+    private NativeBindingCatalog? m_bindingCatalog;
     private NativeInputVerificationScope? m_verification;
     private NativeComponentDescriptor? m_component;
     private NativeComponentBuildOptions? m_componentOptions;
@@ -58,7 +58,7 @@ public sealed class NativeBuildContext
     ) : this(origin.engineRoot, origin.configuration, origin.m_inputState)
     {
         this.sourcePreparation = origin.sourcePreparation;
-        m_bindingGenerator = origin.m_bindingGenerator;
+        m_bindingCatalog = origin.m_bindingCatalog;
         m_verification = origin.m_verification;
         m_component = origin.m_component;
         m_componentOptions = origin.m_componentOptions;
@@ -76,7 +76,7 @@ public sealed class NativeBuildContext
     ) : this(origin.engineRoot, origin.configuration, origin.m_inputState)
     {
         this.sourcePreparation = origin.sourcePreparation;
-        m_bindingGenerator = origin.m_bindingGenerator;
+        m_bindingCatalog = origin.m_bindingCatalog;
         m_verification = origin.m_verification;
         m_component = origin.m_component;
         m_componentOptions = origin.m_componentOptions;
@@ -110,7 +110,7 @@ public sealed class NativeBuildContext
     ) : this(origin.engineRoot, configuration, origin.m_inputState)
     {
         this.sourcePreparation = origin.sourcePreparation;
-        m_bindingGenerator = origin.m_bindingGenerator;
+        m_bindingCatalog = origin.m_bindingCatalog;
         m_verification = origin.m_verification;
         m_component = origin.m_component;
         m_componentOptions = origin.m_componentOptions;
@@ -125,7 +125,7 @@ public sealed class NativeBuildContext
     ) : this(origin.engineRoot, origin.configuration, origin.m_inputState)
     {
         this.sourcePreparation = origin.sourcePreparation;
-        m_bindingGenerator = origin.m_bindingGenerator;
+        m_bindingCatalog = origin.m_bindingCatalog;
         m_verification = origin.m_verification;
         m_component = component;
         m_componentOptions = options;
@@ -145,7 +145,7 @@ public sealed class NativeBuildContext
     ) : this(origin.engineRoot, origin.configuration, origin.m_inputState)
     {
         this.sourcePreparation = origin.sourcePreparation;
-        m_bindingGenerator = origin.m_bindingGenerator;
+        m_bindingCatalog = origin.m_bindingCatalog;
         m_verification = origin.m_verification;
         m_component = origin.m_component;
         m_componentOptions = origin.m_componentOptions;
@@ -374,11 +374,11 @@ public sealed class NativeBuildContext
     /// <returns>
     /// A derived context; neither context owns or disposes the provider.
     /// </returns>
-    public NativeBuildContext WithBindingGenerator(INativeBindingGenerator generator)
+    public NativeBuildContext WithBindingCatalog(NativeBindingCatalog generator)
     {
         ArgumentNullException.ThrowIfNull(generator);
         var scoped = new NativeBuildContext(this, m_toolDirectory);
-        scoped.m_bindingGenerator = generator;
+        scoped.m_bindingCatalog = generator;
         return scoped;
     }
 
@@ -389,11 +389,11 @@ public sealed class NativeBuildContext
     /// The borrowed provider without discovering or constructing an implementation.
     /// </returns>
     /// <exception cref="InvalidOperationException">
-    /// Composition has not supplied a binding generator.
+    /// Composition has not supplied a binding catalog.
     /// </exception>
-    public INativeBindingGenerator RequireBindingGenerator()
-        => m_bindingGenerator
-           ?? throw new InvalidOperationException("Native composition must provide a binding generator.");
+    public NativeBindingCatalog RequireBindingCatalog()
+        => m_bindingCatalog
+           ?? throw new InvalidOperationException("Native composition must provide a binding catalog.");
 
     /// <summary>
     /// Starts a fresh verification phase whose reads can be shared only within this derived context.

@@ -25,7 +25,7 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
     /// <param name="dotnetHost">
     /// The explicit SDK executable for binding generation.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The borrowed shared binding implementation selected by distribution.
     /// </param>
     /// <param name="supportPackValidator">
@@ -35,7 +35,7 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
         NativeProductContribution nativePlan,
         BuildHostDescriptor host,
         string dotnetHost,
-        INativeBindingGenerator bindingGenerator,
+        NativeBindingCatalog bindingCatalog,
         IPlayerSupportPackValidator supportPackValidator
     ) {
         m_preparation = new FilePlayerSupportPackPreparation(
@@ -50,7 +50,7 @@ public sealed class WindowsX64PlayerSupportPackSource : IPlayerSupportPackSource
             nativePlan.executor,
             new WindowsX64NativeToolchainProvider(dotnetHost),
             host,
-            bindingGenerator,
+            bindingCatalog,
             ["platforms/WindowsX64/build/Inno.Build.WindowsX64/SupportPacks/WindowsX64PlayerSupportPackSource.cs",
                 "platforms/WindowsX64/build/Inno.Build.WindowsX64/SupportPacks/WindowsX64SupportPackValidator.cs"],
             "assets/branding/logo.ico",

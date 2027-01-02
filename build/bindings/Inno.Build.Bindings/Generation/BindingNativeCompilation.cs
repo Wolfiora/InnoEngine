@@ -22,6 +22,7 @@ internal sealed class BindingNativeCompilation
         GenerationRequest request,
         string engineRoot,
         string nativeOutput,
+        NativeCompilerInputs? compiler,
         CancellationToken cancellationToken
     ) {
         Dictionary<string, NativeInputRootBinding> bindings = result.nativeInputRoots
@@ -29,7 +30,12 @@ internal sealed class BindingNativeCompilation
             .ToDictionary(static binding => binding.rootId, StringComparer.Ordinal);
         NativeBindingSourceRoot[] roots = manifest.inputRoots.Select(root => new NativeBindingSourceRoot(
             root.id,
-            root.kind == "generated" ? string.Empty : Path.GetRelativePath(engineRoot, bindings[root.id].directory).Replace('\\', '/'),
+            root.kind switch
+            {
+                "generated" => string.Empty,
+                "project" or "user" => Path.GetRelativePath(engineRoot, bindings[root.id].directory).Replace('\\', '/'),
+                _ => GetLogicalRoot(compiler, bindings[root.id].directory)
+            },
             root.kind == "generated",
             root.kind is "generated" or "project" or "user"
         )).ToArray();
@@ -101,7 +107,39 @@ internal sealed class BindingNativeCompilation
         };
         File.WriteAllBytes(Path.Combine(nativeOutput, "compilation.json"), JsonSerializer.SerializeToUtf8Bytes(compilation));
         NativeBindingCompilation verified = NativeBindingCompilation.Load(nativeOutput);
-        verified.VerifyInputs(id => verified.ResolveRoot(engineRoot, nativeOutput, id), cancellationToken);
+        verified.VerifyInputs(id => verified.ResolveRoot(engineRoot, nativeOutput, id, compiler), cancellationToken);
+    }
+
+    private static string GetLogicalRoot(
+        NativeCompilerInputs? compiler,
+        string path
+    ) {
+        if (compiler?.sysRoot is { } sdk)
+        {
+            string relative = Path.GetRelativePath(sdk, path).Replace('\\', '/');
+            if (relative == ".")
+            {
+                return "sysroot";
+            }
+            if (!Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith("../", StringComparison.Ordinal))
+            {
+                return "sysroot/" + relative;
+            }
+        }
+        if (compiler is not null)
+        {
+            for (int index = 0; index < compiler.systemIncludeDirectories.Count; index++)
+            {
+                if (string.Equals(
+                    Path.TrimEndingDirectorySeparator(compiler.systemIncludeDirectories[index]),
+                    Path.TrimEndingDirectorySeparator(path),
+                    StringComparison.OrdinalIgnoreCase
+                )) {
+                    return "include/" + index.ToString(CultureInfo.InvariantCulture);
+                }
+            }
+        }
+        throw new InvalidDataException("The selected compiler does not declare this SDK root: " + path);
     }
 
     private static int ParseStandard(

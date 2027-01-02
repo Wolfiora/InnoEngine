@@ -1,7 +1,7 @@
 namespace Inno.Build.Toolchains;
 
 /// <summary>
-/// Identifies exact generated or external bytes needed by a native compilation.
+/// Describes a generated source, repository input or target SDK requirement.
 /// </summary>
 /// <param name="rootId">
 /// The component-local input root.
@@ -10,10 +10,10 @@ namespace Inno.Build.Toolchains;
 /// The portable root-relative filename.
 /// </param>
 /// <param name="length">
-/// The expected byte length.
+/// The expected length, or null for a target SDK input resolved by the local recipe.
 /// </param>
 /// <param name="sha256">
-/// The lowercase SHA-256 content identity.
+/// The lowercase SHA-256 identity, or null when the compiler owns the SDK contents.
 /// </param>
 /// <param name="compile">
 /// Whether this file is a translation unit rather than an include dependency.
@@ -21,7 +21,7 @@ namespace Inno.Build.Toolchains;
 public sealed record NativeBindingSourceFile(
     string rootId,
     string relativePath,
-    long length,
-    string sha256,
+    long? length,
+    string? sha256,
     bool compile
 );

@@ -37,6 +37,7 @@ public sealed partial class BuildApplication
             Console.WriteLine(
                 "InnoEngine.Build <docs|rules select|validate|native-dependencies|support|editor|clean|bindings|support-pack|game|plugin|scripts|import-sample|verify|style|verify-native|shader> [options]"
             );
+            Console.WriteLine(BindingCommand.USAGE);
             Console.WriteLine("Default entry command: support --product editor (current SDK host and entry configuration).");
             Console.WriteLine(
                 "support --product editor|player --target TARGET: prepare reusable target support without building the Editor's managed source."
@@ -54,6 +55,8 @@ public sealed partial class BuildApplication
             string[] options = arguments[1..];
             switch (command)
             {
+                case "bindings":
+                    return await new BindingCommand().RunAsync(options, cancellationToken).ConfigureAwait(false);
                 case "game":
                 case "plugin":
                 case "scripts":
@@ -81,7 +84,6 @@ public sealed partial class BuildApplication
                 case "support":
                 case "editor":
                 case "clean":
-                case "bindings":
                 case "support-pack":
                 case "shader":
                     BuildCommandLine parsed = BuildCommandLine.Parse(options);
@@ -92,7 +94,6 @@ public sealed partial class BuildApplication
                         "editor" => ["clean"],
                         "clean" when parsed.Require("scope") == "cache" => ["scope", "dry-run", "cache-time-seconds"],
                         "clean" => ["scope", "dry-run"],
-                        "bindings" => ["product"],
                         "support-pack" => ["output", "archive"],
                         "shader" => ["assets", "shader", "renderer", "output"],
                         _ => []
@@ -124,10 +125,6 @@ public sealed partial class BuildApplication
                         case "clean":
                             var cleanCommand = new CleanCommand();
                             await cleanCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
-                            break;
-                        case "bindings":
-                            var bindingCommand = new BindingCommand();
-                            await bindingCommand.RunAsync(context, parsed, cancellationToken).ConfigureAwait(false);
                             break;
                         case "support-pack":
                             var supportPackCommand = new SupportPackCommand();

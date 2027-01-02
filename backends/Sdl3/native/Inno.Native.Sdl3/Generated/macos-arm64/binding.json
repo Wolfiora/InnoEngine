@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "componentID": "sdl3",
+  "targetID": "macos-arm64",
+  "abi": "macos-arm64-darwin",
+  "runtime": "dotnet.coreclr",
+  "library": "SDL3",
+  "linkage": "Shared",
+  "importMode": "functionTable",
+  "packageVersion": "4.1.2",
+  "profile": "platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Build/Bindings/MacOSArm64BindingProfile.cs",
+  "optionInputs": [
+    "platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Build/Products/MacOSArm64NativeProducts.cs"
+  ],
+  "includes": [],
+  "sourceIdentity": "277c78ff1021304bdf374bd9c1132f87fa91dc8528b46890378ed80c0e7f70b6",
+  "outputs": {
+    "Managed/Bindings.cs": "4e96165c15da3f099b2894a248b3ca976c7d6d81f910cf1dfc17bf736aaa212f",
+    "Native/compilation.json": "53642a74b77ec529e988aa1525578112ac27a2484386ca4840f718618aa4debb",
+    "Native/include/bgcs_inno_sdl3.h": "18c93abf512f66add414ecbf0c34ba40e932b228bd18146ee1f629c31d94f445",
+    "Native/src/bgcs_inno_sdl3.c": "bc2d9a560f19b334f55f4db88a4b6dbc3a1c6118f3acf8405ca63d602a6a42ca",
+    "Native/src/storage.assertions.c": "7f147a6be0ea23291bd168033db431f3aaf8e18007e6756605d6d0e771e8552a"
+  }
+}

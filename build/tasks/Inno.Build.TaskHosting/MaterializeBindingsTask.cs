@@ -20,6 +20,24 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
     private bool m_completed;
 
     /// <summary>
+    /// Gets or sets the checkout owning the selected sources.
+    /// </summary>
+    [Required]
+    public string EngineRoot { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the component from the native definition.
+    /// </summary>
+    [Required]
+    public string ComponentID { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the selected engine target.
+    /// </summary>
+    [Required]
+    public string TargetID { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the exact selected managed source, without selecting another generation.
     /// </summary>
     [Required]
@@ -32,13 +50,13 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
     public string IntermediateDirectory { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the Native project owning mutable host-source publication.
+    /// Gets or sets the Native project owning the committed source set.
     /// </summary>
     [Required]
     public string ComponentProject { get; set; } = string.Empty;
 
     /// <summary>
-    /// Gets or sets the immutable artifact root; empty denotes mutable host-source publication.
+    /// Gets or sets the immutable artifact root; empty denotes the committed source set.
     /// </summary>
     public string ArtifactDirectory { get; set; } = string.Empty;
 
@@ -91,6 +109,14 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
             }
             string source = Path.GetFullPath(Source);
             using IDisposable ownership = Acquire(source, cancellation);
+            if (ArtifactDirectory.Length == 0)
+            {
+                if (File.Exists(Path.Combine(EngineRoot, "artifacts", "build-tools", "bindings", "pending.json")))
+                {
+                    throw new InvalidDataException("A binding publication requires recovery before compilation.");
+                }
+                NativeBindingCatalog.VerifySource(EngineRoot, ComponentProject, ComponentID, TargetID, cancellation);
+            }
             string destination = Path.Combine(Path.GetFullPath(IntermediateDirectory), "bindings", "Bindings.cs");
             if (SamePath(source, destination))
             {
@@ -157,6 +183,11 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
                 throw new ArgumentException("Binding artifacts require an absolute publication owner.");
             }
             string directory = Path.GetFullPath(ArtifactDirectory);
+            string expected = Path.Combine(ArtifactOwnerDirectory, ComponentID, TargetID, Fingerprint);
+            if (!SamePath(directory, expected))
+            {
+                throw new InvalidDataException($"Foreign binding selection for {ComponentID}/{TargetID}: {directory}");
+            }
             if (!SamePath(source, Path.Combine(directory, "Generated", "Bindings.cs")))
             {
                 throw new ArgumentException("The selected source is outside its declared binding artifact.");
@@ -168,12 +199,12 @@ public sealed class MaterializeBindingsTask : BuildTask, ICancelableTask
                 .GetResult();
         }
         string owner = Path.GetDirectoryName(Path.GetFullPath(ComponentProject))!;
-        if (!SamePath(source, Path.Combine(owner, "Generated", "Bindings.cs")))
+        if (!SamePath(source, Path.Combine(owner, "Generated", TargetID, "Managed", "Bindings.cs")))
         {
-            throw new ArgumentException("Host bindings must belong to their Native project's Generated directory.");
+            throw new ArgumentException("Binding source disagrees with its component and target.");
         }
         return FileLease.AcquireAsync(
-            Path.Combine(owner, "obj", "bindings", "generation.lock"),
+            Path.Combine(EngineRoot, "artifacts", "build-tools", "bindings", "publication.lock"),
             Timeout.InfiniteTimeSpan,
             cancellationToken
         ).AsTask().GetAwaiter().GetResult();

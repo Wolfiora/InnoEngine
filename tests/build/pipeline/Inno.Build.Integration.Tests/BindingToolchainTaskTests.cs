@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.Build.Framework;
 using Xunit;
-using Inno.Build.Tasks;
+using Inno.Build.TaskHosting;
 using Inno.Build.Toolchains;
 
 namespace Inno.Build.Integration.Tests;
@@ -20,17 +20,15 @@ public sealed class BindingToolchainTaskTests : IDisposable
     {
         Directory.CreateDirectory(m_root);
         var engine = new RecordingBuildEngine();
-        var task = new GenerateBindingsTask
+        var task = new MaterializeBindingsTask
         {
             EngineRoot = m_root,
-            ComponentId = "fixture",
+            ComponentID = "fixture",
             ComponentProject = Path.Combine(m_root, "Fixture.csproj"),
-            BindingDefinition = Path.Combine(m_root, "bindings.props"),
-            TargetId = "unregistered-fixture",
-            OutputMode = nameof(NativeBindingOutputMode.TargetArtifacts),
-            DotnetHost = "dotnet",
+            Source = Path.Combine(m_root, "Generated", "unregistered-fixture", "Managed", "Bindings.cs"),
+            TargetID = "unregistered-fixture",
             BuildEngine = engine,
-            DescriptorOutputPath = Path.Combine(m_root, "request.json")
+            IntermediateDirectory = Path.Combine(m_root, "obj")
         };
         if (canceled)
         {
@@ -39,8 +37,9 @@ public sealed class BindingToolchainTaskTests : IDisposable
 
         Assert.False(task.Execute());
         Assert.NotEmpty(engine.errors);
-        Assert.Empty(Directory.EnumerateFileSystemEntries(m_root));
-        Assert.Empty(task.GeneratedBindings);
+        Assert.False(Directory.Exists(task.IntermediateDirectory));
+        Assert.False(Directory.Exists(Path.Combine(m_root, "artifacts", "bindings")));
+        Assert.Empty(task.MaterializedSource);
     }
 
     public void Dispose() => Directory.Delete(m_root, recursive: true);

@@ -34,7 +34,7 @@ public sealed class BuildPlatformContribution
     /// <param name="nativeProducts">
     /// Explicit product-native plans owned by this target; null declares no ordinary native product build.
     /// </param>
-    /// <param name="bindingGenerator">
+    /// <param name="bindingCatalog">
     /// The target-owned generator, or null when the contribution generates no bindings.
     /// </param>
     /// <param name="managedDeployments">
@@ -54,7 +54,7 @@ public sealed class BuildPlatformContribution
         INativeToolchainProvider toolchainProvider,
         string? editorProject = null,
         IReadOnlyList<NativeProductContribution>? nativeProducts = null,
-        INativeBindingGenerator? bindingGenerator = null,
+        NativeBindingCatalog? bindingCatalog = null,
         IReadOnlyList<ManagedDeploymentID>? managedDeployments = null
     ) {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -74,7 +74,7 @@ public sealed class BuildPlatformContribution
             throw new ArgumentException("Editor capability requires one explicit contained product project.", nameof(editorProject));
         }
         this.descriptor = descriptor;
-        this.bindingGenerator = bindingGenerator;
+        this.bindingCatalog = bindingCatalog;
         this.factory = factory;
         this.supportPackSource = supportPackSource;
         this.toolchainProvider = toolchainProvider;
@@ -133,7 +133,7 @@ public sealed class BuildPlatformContribution
     /// <summary>
     /// Gets the target-owned generator, or null when no binding capability is registered.
     /// </summary>
-    public INativeBindingGenerator? bindingGenerator { get; }
+    public NativeBindingCatalog? bindingCatalog { get; }
 
     /// <summary>
     /// Gets the deployment identities this platform authorizes for its declared managed runtime target.
