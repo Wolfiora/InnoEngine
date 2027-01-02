@@ -13,7 +13,7 @@
     "platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Build/Products/MacOSArm64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "cdd52c5fff9a7aa60a61543c828f8b9a8f935017de6a379b7da57b0ccc50d8d5",
+  "sourceIdentity": "f384e14121ca133c7a7ccc4e5f779cdf78f44e1ae51e60a03a21da449736097c",
   "outputs": {
     "Managed/Bindings.cs": "c4fa79450b82ace7f8e94b900a4f4a0382eee68c96c5fec278fd325713c497ec",
     "Native/compilation.json": "f2c1d81d0b73bd853b540ad0814c285bd064629d79395398a4b9ab1509ba0481",

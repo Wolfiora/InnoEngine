@@ -13,9 +13,9 @@
     "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "7f4cc356f90758c2d883a176788a4a8584e113d11620b6f006f16d3f31573c4e",
+  "sourceIdentity": "23176b654cafa8d796596611b374b0b2aa87f9b53b98954ea90496cb0ae5724c",
   "outputs": {
-    "Managed/Bindings.cs": "f0f61769de0f1a3f782d4ade8483fb8ac8b3bd4dd4d0b07e72c0775f0e76f310",
+    "Managed/Bindings.cs": "96cf1471da23666ecb66e163c2fa31e13310ff667158df51b13f8bf5ca873774",
     "Native/compilation.json": "8d8fb5ed94844520a3e4d7f98eb3e953ad13afb76f034ddb1f113e0711682aca",
     "Native/include/bgcs_inno_miniaudio.h": "af745eccfd8872a9f3d38173dd2723eaaf22c1efad5bd0fc309b08c458def214",
     "Native/src/bgcs_inno_miniaudio.c": "18772664a43a040c178bedc122ef92a910c5cde8fe4c7fcbc47a7bb534a7f69c",

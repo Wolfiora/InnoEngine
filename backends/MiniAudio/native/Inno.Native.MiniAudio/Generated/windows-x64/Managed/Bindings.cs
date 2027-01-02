@@ -218,36 +218,36 @@ public static float VolumeDbToLinear(float gain) => Current.VolumeDbToLinear(gai
         public static MaPeakNodeConfig PeakNodeConfigInit(uint channels, uint sampleRate, double gainDB, double q, double frequency) => Current.PeakNodeConfigInit(channels, sampleRate, gainDB, q, frequency);
         public static MaSpatializerListenerConfig SpatializerListenerConfigInit(uint channelsOut) => Current.SpatializerListenerConfigInit(channelsOut);
         public static MaResourceManagerConfig ResourceManagerConfigInit() => Current.ResourceManagerConfigInit();
-        public static MaJob MaResourceManagerJobInit(ushort code) => Current.MaResourceManagerJobInit(code);
         public static MaJobQueueConfig MaResourceManagerJobQueueConfigInit(uint flags, uint capacity) => Current.MaResourceManagerJobQueueConfigInit(flags, capacity);
+        public static MaJob MaResourceManagerJobInit(ushort code) => Current.MaResourceManagerJobInit(code);
         public static class Constants
         {
-            public const int MAJOBTYPERESOURCEMANAGERQUEUEFLAGNONBLOCKING = 1;
-            public const int MAVERSIONMAJOR = 0;
-            public const int MAMAXFILTERORDER = 8;
-            public const int MASIZEOFPTR = 8;
             public const uint MASIZEMAX = 4294967295U;
-            public const int MATRUE = 1;
-            public const int MACHANNELINDEXNULL = 255;
-            public const ulong MAUINT64MAX = 18446744073709551615UL;
-            public const int MASIMDALIGNMENT = 32;
-            public const int MAVERSIONMINOR = 11;
-            public const int MABACKENDCOUNT = 15;
-            public const int MAENGINEMAXLISTENERS = 4;
-            public const int MAMINCHANNELS = 1;
-            public const int MAMAXLOGCALLBACKS = 4;
-            public const uint MASOUNDSOURCECHANNELCOUNT = 4294967295U;
-            public const int MADATASOURCESELFMANAGEDRANGEANDLOOPPOINT = 1;
-            public const uint MADATAFORMATFLAGEXCLUSIVEMODE = 2U;
-            public const int MAMAXDEVICENAMELENGTH = 255;
             public const int MAFALSE = 0;
-            public const int MAVERSIONREVISION = 25;
-            public const int MAMAXNODEBUSCOUNT = 254;
-            public const int MARESOURCEMANAGERMAXJOBTHREADCOUNT = 64;
-            public const int MANODEBUSCOUNTUNKNOWN = 255;
             public const byte MALISTENERINDEXCLOSEST = 255;
+            public const ulong MAUINT64MAX = 18446744073709551615UL;
+            public const int MATRUE = 1;
+            public const int MAVERSIONMINOR = 11;
+            public const int MAENGINEMAXLISTENERS = 4;
+            public const int MASIMDALIGNMENT = 32;
+            public const uint MASOUNDSOURCECHANNELCOUNT = 4294967295U;
+            public const int MAMAXFILTERORDER = 8;
+            public const int MABACKENDCOUNT = 15;
+            public const int MAVERSIONMAJOR = 0;
+            public const int MAJOBTYPERESOURCEMANAGERQUEUEFLAGNONBLOCKING = 1;
+            public const int MAMAXDEVICENAMELENGTH = 255;
+            public const int MAMAXLOGCALLBACKS = 4;
             public const int MAMAXNODELOCALBUSCOUNT = 2;
             public const int MAMAXCHANNELS = 254;
+            public const uint MADATAFORMATFLAGEXCLUSIVEMODE = 2U;
+            public const int MAVERSIONREVISION = 25;
+            public const int MAMAXNODEBUSCOUNT = 254;
+            public const int MACHANNELINDEXNULL = 255;
+            public const int MASIZEOFPTR = 8;
+            public const int MANODEBUSCOUNTUNKNOWN = 255;
+            public const int MARESOURCEMANAGERMAXJOBTHREADCOUNT = 64;
+            public const int MADATASOURCESELFMANAGEDRANGEANDLOOPPOINT = 1;
+            public const int MAMINCHANNELS = 1;
         }
     }
 }
@@ -259,18 +259,18 @@ namespace Inno.Native.MiniAudio
 {
     public sealed unsafe partial class MiniAudioContext
     {
-        public MaJob MaResourceManagerJobInit(ushort code) => this.JobInit(code);
         public MaJobQueueConfig MaResourceManagerJobQueueConfigInit(uint flags, uint capacity) => this.JobQueueConfigInit(flags, capacity);
+        public MaJob MaResourceManagerJobInit(ushort code) => this.JobInit(code);
         public sealed partial class RawApi
         {
-            public void MaResourceManagerJobQueueUninit(MaJobQueue* pQueue, MaAllocationCallbacks* pAllocationCallbacks) => this.JobQueueUninit(pQueue, pAllocationCallbacks);
-            public MaResult MaResourceManagerJobQueueGetHeapSize(MaJobQueueConfig* pConfig, ulong* pHeapSizeInBytes) => this.JobQueueGetHeapSize(pConfig, pHeapSizeInBytes);
-            public void MaResourceManagerJobInit(ushort code, MaJob* bgcs_result) => this.JobInit(code, bgcs_result);
-            public MaResult MaResourceManagerJobQueueNext(MaJobQueue* pQueue, MaJob* pJob) => this.JobQueueNext(pQueue, pJob);
-            public MaResult MaResourceManagerJobQueueInitPreallocated(MaJobQueueConfig* pConfig, void* pHeap, MaJobQueue* pQueue) => this.JobQueueInitPreallocated(pConfig, pHeap, pQueue);
-            public MaResult MaResourceManagerJobQueueInit(MaJobQueueConfig* pConfig, MaAllocationCallbacks* pAllocationCallbacks, MaJobQueue* pQueue) => this.JobQueueInit(pConfig, pAllocationCallbacks, pQueue);
             public void MaResourceManagerJobQueueConfigInit(uint flags, uint capacity, MaJobQueueConfig* bgcs_result) => this.JobQueueConfigInit(flags, capacity, bgcs_result);
             public MaResult MaResourceManagerJobQueuePost(MaJobQueue* pQueue, MaJob* pJob) => this.JobQueuePost(pQueue, pJob);
+            public void MaResourceManagerJobQueueUninit(MaJobQueue* pQueue, MaAllocationCallbacks* pAllocationCallbacks) => this.JobQueueUninit(pQueue, pAllocationCallbacks);
+            public MaResult MaResourceManagerJobQueueInitPreallocated(MaJobQueueConfig* pConfig, void* pHeap, MaJobQueue* pQueue) => this.JobQueueInitPreallocated(pConfig, pHeap, pQueue);
+            public MaResult MaResourceManagerJobQueueNext(MaJobQueue* pQueue, MaJob* pJob) => this.JobQueueNext(pQueue, pJob);
+            public MaResult MaResourceManagerJobQueueInit(MaJobQueueConfig* pConfig, MaAllocationCallbacks* pAllocationCallbacks, MaJobQueue* pQueue) => this.JobQueueInit(pConfig, pAllocationCallbacks, pQueue);
+            public void MaResourceManagerJobInit(ushort code, MaJob* bgcs_result) => this.JobInit(code, bgcs_result);
+            public MaResult MaResourceManagerJobQueueGetHeapSize(MaJobQueueConfig* pConfig, ulong* pHeapSizeInBytes) => this.JobQueueGetHeapSize(pConfig, pHeapSizeInBytes);
         }
     }
 }
@@ -284,32 +284,32 @@ namespace Inno.Native.MiniAudio
     {
         public static class Constants
         {
-            public const int MAJOBTYPERESOURCEMANAGERQUEUEFLAGNONBLOCKING = 1;
-            public const int MAVERSIONMAJOR = 0;
-            public const int MAMAXFILTERORDER = 8;
-            public const int MASIZEOFPTR = 8;
             public const uint MASIZEMAX = 4294967295U;
-            public const int MATRUE = 1;
-            public const int MACHANNELINDEXNULL = 255;
-            public const ulong MAUINT64MAX = 18446744073709551615UL;
-            public const int MASIMDALIGNMENT = 32;
-            public const int MAVERSIONMINOR = 11;
-            public const int MABACKENDCOUNT = 15;
-            public const int MAENGINEMAXLISTENERS = 4;
-            public const int MAMINCHANNELS = 1;
-            public const int MAMAXLOGCALLBACKS = 4;
-            public const uint MASOUNDSOURCECHANNELCOUNT = 4294967295U;
-            public const int MADATASOURCESELFMANAGEDRANGEANDLOOPPOINT = 1;
-            public const uint MADATAFORMATFLAGEXCLUSIVEMODE = 2U;
-            public const int MAMAXDEVICENAMELENGTH = 255;
             public const int MAFALSE = 0;
-            public const int MAVERSIONREVISION = 25;
-            public const int MAMAXNODEBUSCOUNT = 254;
-            public const int MARESOURCEMANAGERMAXJOBTHREADCOUNT = 64;
-            public const int MANODEBUSCOUNTUNKNOWN = 255;
             public const byte MALISTENERINDEXCLOSEST = 255;
+            public const ulong MAUINT64MAX = 18446744073709551615UL;
+            public const int MATRUE = 1;
+            public const int MAVERSIONMINOR = 11;
+            public const int MAENGINEMAXLISTENERS = 4;
+            public const int MASIMDALIGNMENT = 32;
+            public const uint MASOUNDSOURCECHANNELCOUNT = 4294967295U;
+            public const int MAMAXFILTERORDER = 8;
+            public const int MABACKENDCOUNT = 15;
+            public const int MAVERSIONMAJOR = 0;
+            public const int MAJOBTYPERESOURCEMANAGERQUEUEFLAGNONBLOCKING = 1;
+            public const int MAMAXDEVICENAMELENGTH = 255;
+            public const int MAMAXLOGCALLBACKS = 4;
             public const int MAMAXNODELOCALBUSCOUNT = 2;
             public const int MAMAXCHANNELS = 254;
+            public const uint MADATAFORMATFLAGEXCLUSIVEMODE = 2U;
+            public const int MAVERSIONREVISION = 25;
+            public const int MAMAXNODEBUSCOUNT = 254;
+            public const int MACHANNELINDEXNULL = 255;
+            public const int MASIZEOFPTR = 8;
+            public const int MANODEBUSCOUNTUNKNOWN = 255;
+            public const int MARESOURCEMANAGERMAXJOBTHREADCOUNT = 64;
+            public const int MADATASOURCESELFMANAGEDRANGEANDLOOPPOINT = 1;
+            public const int MAMINCHANNELS = 1;
         }
     }
 }
@@ -1286,6 +1286,14 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_05d300858716c912>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStructF112c5486042b6f9) != 16)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF112c5486042b6f9>("PDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF112c5486042b6f9>("PageIndex").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_a1bba746aad599d9>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaContextAnonymousUnion3dfceaecfb81c0d8) != 264)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaContextAnonymousUnion3dfceaecfb81c0d8>("Wasapi").ToInt64() != 0)
@@ -1762,6 +1770,20 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_2ea76c093d079ddd>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStruct74269070ad2e966f) != 40)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PResourceManager").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDataBufferNode").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDecoder").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDoneNotification").ToInt64() != 24)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDoneFence").ToInt64() != 32)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_d07b881b7cb732d1>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaEngineNodeConfig) != 88)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaEngineNodeConfig>("PEngine").ToInt64() != 0)
@@ -1800,6 +1822,30 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(NativeArray_d8db4ca1d386799a) != 64)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (sizeof(MaJobAnonymousStructA0b0de7a870d2f7a) != 80)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PDataBuffer").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PInitNotification").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PDoneNotification").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PInitFence").ToInt64() != 24)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PDoneFence").ToInt64() != 32)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("RangeBegInPcmFrames").ToInt64() != 40)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("RangeEndInPcmFrames").ToInt64() != 48)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("LoopPointBegInPcmFrames").ToInt64() != 56)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("LoopPointEndInPcmFrames").ToInt64() != 64)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("IsLooping").ToInt64() != 72)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_9a7680f1cb3cd82b>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaChannelConversionPath) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(MaAudioBufferConfig) != 64)
@@ -1817,6 +1863,22 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaAudioBufferConfig>("AllocationCallbacks").ToInt64() != 32)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_2cdf6aacab1354e5>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStructAe6fc2fcd4157e5b) != 48)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PFilePath").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PFilePathW").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("InitialSeekPoint").ToInt64() != 24)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PInitNotification").ToInt64() != 32)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PInitFence").ToInt64() != 40)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_e370eee6077b7b65>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaWasapiUsage) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -2048,18 +2110,20 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaResourceManagerDataSourceFlags) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (sizeof(MaJobAnonymousStructE3c4fc217309ab00) != 32)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PResourceManager").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PDataBufferNode").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PDoneNotification").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PDoneFence").ToInt64() != 24)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_523e55ba1f676034>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaNoiseType) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(MaJobAnonymousStruct36d3c431f4e90735) != 24)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct36d3c431f4e90735>("PDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct36d3c431f4e90735>("PDoneNotification").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct36d3c431f4e90735>("PDoneFence").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_d8be9695ee30869d>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaResamplerAnonymousUnion67c9af061924ab62) != 136)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaResamplerAnonymousUnion67c9af061924ab62>("Linear").ToInt64() != 0)
@@ -2126,6 +2190,16 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_206589d9d6a16852>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStruct36d3c431f4e90735) != 24)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct36d3c431f4e90735>("PDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct36d3c431f4e90735>("PDoneNotification").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct36d3c431f4e90735>("PDoneFence").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_b3deb93612dfb133>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaPerformanceProfile) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(MaIosSessionCategoryOption) != 4)
@@ -2166,22 +2240,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_cc0e0ea230de1718>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousStructAe6fc2fcd4157e5b) != 48)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PFilePath").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PFilePathW").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("InitialSeekPoint").ToInt64() != 24)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PInitNotification").ToInt64() != 32)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAe6fc2fcd4157e5b>("PInitFence").ToInt64() != 40)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_e554cb78b8cc9478>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDataConverterExecutionPath) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(MaContextConfigAnonymousStructF1f40026491482be) != 4)
@@ -2215,30 +2273,6 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaBpfNodeConfig>("Bpf").ToInt64() != 40)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_3af48102f8ab18dd>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousStructA0b0de7a870d2f7a) != 80)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PDataBuffer").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PInitNotification").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PDoneNotification").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PInitFence").ToInt64() != 24)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("PDoneFence").ToInt64() != 32)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("RangeBegInPcmFrames").ToInt64() != 40)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("RangeEndInPcmFrames").ToInt64() != 48)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("LoopPointBegInPcmFrames").ToInt64() != 56)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("LoopPointEndInPcmFrames").ToInt64() != 64)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructA0b0de7a870d2f7a>("IsLooping").ToInt64() != 72)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_6383e6c2585c1200>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaFence) != 16)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -2304,6 +2338,12 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(NativeArray_50ae7efedbdc618e) != 448)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (sizeof(MaJobAnonymousUnion73ca8060d9820b4c) != 16)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion73ca8060d9820b4c>("Reroute").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_d9cbfa73270b11e5>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaBpf) != 40)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaBpf>("Format").ToInt64() != 0)
@@ -2365,6 +2405,14 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDeviceNotificationAnonymousStruct25bec240b919447d>("Unused").ToInt64() != 0)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_c2cfad5735bf31a0>("value").ToInt64() != 4)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStructFb99d8299aee1e8c) != 16)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructFb99d8299aee1e8c>("PDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructFb99d8299aee1e8c>("FrameIndex").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_5a799d1f61f8c3fd>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaNotch2Config) != 32)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -2558,12 +2606,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(NativeArray_f4284eefd115ca43) != 64)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(MaJobAnonymousUnion85cb70704396c9bd) != 16)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion85cb70704396c9bd>("Aaudio").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_f5a2229ef404cf23>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaSoundFlags) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(MaJobAnonymousStructEee8605d2045b5ba) != 24)
@@ -2576,41 +2618,11 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_4dd9944d9ad5bc67>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousStructF6ac5bb0aa45cfd0) != 16)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF6ac5bb0aa45cfd0>("PDevice").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF6ac5bb0aa45cfd0>("DeviceType").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_dc590ebddb5caa88>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaAtomicDeviceState) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaAtomicDeviceState>("Value").ToInt64() != 0)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_4ac9b9fc54a4a1df>("value").ToInt64() != 4)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousStructAae8d31472e99150) != 72)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PResourceManager").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PDataBufferNode").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PFilePath").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PFilePathW").ToInt64() != 24)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("Flags").ToInt64() != 32)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PInitNotification").ToInt64() != 40)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PDoneNotification").ToInt64() != 48)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PInitFence").ToInt64() != 56)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PDoneFence").ToInt64() != 64)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_907319292b908fef>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaHpf) != 56)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -2816,6 +2828,14 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_955717461e8a8f5a>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStructF6ac5bb0aa45cfd0) != 16)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF6ac5bb0aa45cfd0>("PDevice").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF6ac5bb0aa45cfd0>("DeviceType").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_21e5097fa855a7fb>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDataSourceNodeConfig) != 48)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDataSourceNodeConfig>("NodeConfig").ToInt64() != 0)
@@ -2841,6 +2861,28 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaSplitterNodeConfig>("OutputBusCount").ToInt64() != 44)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_6b9a60295d846e1f>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousUnion71082220c439abb0) != 80)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("LoadDataBufferNode").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("FreeDataBufferNode").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("PageDataBufferNode").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("LoadDataBuffer").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("FreeDataBuffer").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("LoadDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("FreeDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("PageDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("SeekDataStream").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_8fcf53d15f5c0604>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaFileInfo) != 8)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -2903,6 +2945,12 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaGainer>("OwnsHeap").ToInt64() != 40)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_4e2a05a8946b2c54>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousUnion85cb70704396c9bd) != 16)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion85cb70704396c9bd>("Aaudio").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_a23be7ce7cd20a45>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaSoundInlined) != 1040)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -3234,16 +3282,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_0d0c05973c4948d8>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousStruct21c26594439b048b) != 24)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct21c26594439b048b>("PDataBuffer").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct21c26594439b048b>("PDoneNotification").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct21c26594439b048b>("PDoneFence").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_a8edbb27632eb3f6>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaBiquad) != 64)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaBiquad>("Format").ToInt64() != 0)
@@ -3482,12 +3520,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaBackend) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(MaJobAnonymousUnion73ca8060d9820b4c) != 16)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion73ca8060d9820b4c>("Reroute").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_59dd129fbdd43fa6>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaVfsCallbacks) != 64)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaVfsCallbacks>("OnOpen").ToInt64() != 0)
@@ -3654,14 +3686,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(NativeArray_84d2a1a3ae107f27) != 254)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(MaJobAnonymousStructF112c5486042b6f9) != 16)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF112c5486042b6f9>("PDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructF112c5486042b6f9>("PageIndex").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_234f41ccd54d96b7>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDataSourceVtable) != 56)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDataSourceVtable>("OnRead").ToInt64() != 0)
@@ -3760,14 +3784,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(NativeArray_282e8fc7b0cbe4ce) != 128)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(MaJobAnonymousStructFb99d8299aee1e8c) != 16)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructFb99d8299aee1e8c>("PDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructFb99d8299aee1e8c>("FrameIndex").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_27109309a81560ac>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDecodingBackendConfig) != 8)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDecodingBackendConfig>("PreferredFormat").ToInt64() != 0)
@@ -3990,6 +4006,16 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_300d923dc01111e2>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStruct21c26594439b048b) != 24)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct21c26594439b048b>("PDataBuffer").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct21c26594439b048b>("PDoneNotification").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct21c26594439b048b>("PDoneFence").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_e18e7010eb16f6b1>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDeviceIdAnonymousUnion7fd2690c42fc00cd) != 256)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDeviceIdAnonymousUnion7fd2690c42fc00cd>("I").ToInt64() != 0)
@@ -4188,6 +4214,12 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_df9480788edc8586>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaDeviceAnonymousStruct063e89bc3825577a) != 4)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDeviceAnonymousStruct063e89bc3825577a>("LpfOrder").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_e4cd166cf4439db7>("value").ToInt64() != 4)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaContextConfigAnonymousStruct19d6b955fc41f1eb) != 24)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaContextConfigAnonymousStruct19d6b955fc41f1eb>("PApplicationName").ToInt64() != 0)
@@ -4197,6 +4229,28 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaContextConfigAnonymousStruct19d6b955fc41f1eb>("TryAutoSpawn").ToInt64() != 16)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_312fe46fa56dde70>("value").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(MaJobAnonymousStructAae8d31472e99150) != 72)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PResourceManager").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PDataBufferNode").ToInt64() != 8)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PFilePath").ToInt64() != 16)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PFilePathW").ToInt64() != 24)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("Flags").ToInt64() != 32)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PInitNotification").ToInt64() != 40)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PDoneNotification").ToInt64() != 48)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PInitFence").ToInt64() != 56)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructAae8d31472e99150>("PDoneFence").ToInt64() != 64)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_562e5c809a67682a>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDitherMode) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -4578,18 +4632,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaResourceManagerDataSupplyType) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(MaJobAnonymousStructE3c4fc217309ab00) != 32)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PResourceManager").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PDataBufferNode").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PDoneNotification").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStructE3c4fc217309ab00>("PDoneFence").ToInt64() != 24)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_fffc8c74dc3e9944>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaPositioning) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(MaEncoderAnonymousStruct6c55a6e3033013ed) != 16)
@@ -4800,20 +4842,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_5b36cb2b93d714c7>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousStruct74269070ad2e966f) != 40)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PResourceManager").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDataBufferNode").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDecoder").ToInt64() != 16)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDoneNotification").ToInt64() != 24)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousStruct74269070ad2e966f>("PDoneFence").ToInt64() != 32)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_31cdbe690c670a44>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaHpfNode) != 416)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaHpfNode>("BaseNode").ToInt64() != 0)
@@ -4884,28 +4912,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_2d5283c320375a42>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaJobAnonymousUnion71082220c439abb0) != 80)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("LoadDataBufferNode").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("FreeDataBufferNode").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("PageDataBufferNode").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("LoadDataBuffer").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("FreeDataBuffer").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("LoadDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("FreeDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("PageDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaJobAnonymousUnion71082220c439abb0>("SeekDataStream").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_f41f2571093f8078>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaResourceManagerDataStream) != 728)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaResourceManagerDataStream>("Ds").ToInt64() != 0)
@@ -4971,12 +4977,6 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaIMMNotificationClient>("PDevice").ToInt64() != 16)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_b4fb9348e0cd7f5e>("value").ToInt64() != 8)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(MaDeviceAnonymousStruct063e89bc3825577a) != 4)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDeviceAnonymousStruct063e89bc3825577a>("LpfOrder").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_8d3dcbc575766087>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaEncodingFormat) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -18958,7 +18958,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_8d3dcbc575766087
+    internal unsafe struct __BgcsAlignment_e4cd166cf4439db7
     {
         public byte prefix;
         public MaDeviceAnonymousStruct063e89bc3825577a value;
@@ -21186,7 +21186,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_a8edbb27632eb3f6
+    internal unsafe struct __BgcsAlignment_e18e7010eb16f6b1
     {
         public byte prefix;
         public MaJobAnonymousStruct21c26594439b048b value;
@@ -21211,7 +21211,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_d8be9695ee30869d
+    internal unsafe struct __BgcsAlignment_b3deb93612dfb133
     {
         public byte prefix;
         public MaJobAnonymousStruct36d3c431f4e90735 value;
@@ -21240,7 +21240,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_31cdbe690c670a44
+    internal unsafe struct __BgcsAlignment_d07b881b7cb732d1
     {
         public byte prefix;
         public MaJobAnonymousStruct74269070ad2e966f value;
@@ -21279,7 +21279,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_6383e6c2585c1200
+    internal unsafe struct __BgcsAlignment_9a7680f1cb3cd82b
     {
         public byte prefix;
         public MaJobAnonymousStructA0b0de7a870d2f7a value;
@@ -21316,7 +21316,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_907319292b908fef
+    internal unsafe struct __BgcsAlignment_562e5c809a67682a
     {
         public byte prefix;
         public MaJobAnonymousStructAae8d31472e99150 value;
@@ -21347,7 +21347,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_e554cb78b8cc9478
+    internal unsafe struct __BgcsAlignment_e370eee6077b7b65
     {
         public byte prefix;
         public MaJobAnonymousStructAe6fc2fcd4157e5b value;
@@ -21374,7 +21374,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_fffc8c74dc3e9944
+    internal unsafe struct __BgcsAlignment_523e55ba1f676034
     {
         public byte prefix;
         public MaJobAnonymousStructE3c4fc217309ab00 value;
@@ -21422,7 +21422,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_234f41ccd54d96b7
+    internal unsafe struct __BgcsAlignment_a1bba746aad599d9
     {
         public byte prefix;
         public MaJobAnonymousStructF112c5486042b6f9 value;
@@ -21445,7 +21445,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_dc590ebddb5caa88
+    internal unsafe struct __BgcsAlignment_21e5097fa855a7fb
     {
         public byte prefix;
         public MaJobAnonymousStructF6ac5bb0aa45cfd0 value;
@@ -21468,7 +21468,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_27109309a81560ac
+    internal unsafe struct __BgcsAlignment_5a799d1f61f8c3fd
     {
         public byte prefix;
         public MaJobAnonymousStructFb99d8299aee1e8c value;
@@ -21553,7 +21553,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_f41f2571093f8078
+    internal unsafe struct __BgcsAlignment_8fcf53d15f5c0604
     {
         public byte prefix;
         public MaJobAnonymousUnion71082220c439abb0 value;
@@ -21574,7 +21574,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_59dd129fbdd43fa6
+    internal unsafe struct __BgcsAlignment_d9cbfa73270b11e5
     {
         public byte prefix;
         public MaJobAnonymousUnion73ca8060d9820b4c value;
@@ -21595,7 +21595,7 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_f5a2229ef404cf23
+    internal unsafe struct __BgcsAlignment_a23be7ce7cd20a45
     {
         public byte prefix;
         public MaJobAnonymousUnion85cb70704396c9bd value;

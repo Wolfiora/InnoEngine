@@ -13,9 +13,9 @@
     "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "ca886cdbc7724e43dc92fe0a1d5c2577586d258c5a73b04016cc05765a251d65",
+  "sourceIdentity": "0c3c15178dc54dee2497063dfc341231e661c0ef460cb1a0101fedfe89e68261",
   "outputs": {
-    "Managed/Bindings.cs": "8a17ade9808855f7c9a1bfd0695275d1d7c4d355ffdf79ac97a538640d6e7ea5",
+    "Managed/Bindings.cs": "5aadc59004832c56680eacfc24cc1acaf686695d527858683697eb4ea4e617d4",
     "Native/compilation.json": "22857867da3175aecd5a7b74d107049978e19a48654cd7dc6f131bd3ea1eb647",
     "Native/include/bgcs_inno_miniaudio.h": "237684b0a5591e6a95b5f2e858572818bdcd08be282665828cbf0043aaec48f5",
     "Native/src/bgcs_inno_miniaudio.c": "d03d2ec3d1672cb4796a51e1b1478f79e854a4e0d50311e521624dfd8524707b",

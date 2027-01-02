@@ -13,7 +13,7 @@
     "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "f966720f7bf074884f549bec0ed65c28b47297051eb23f851642032e658ba49e",
+  "sourceIdentity": "13ac1937ecec4953ee6500574db55f4166332578806a0dfe72c4e3ad1a6652ea",
   "outputs": {
     "Managed/Bindings.cs": "f3dbbcf661632b0c3a0938c9536fdb5c89207a588aa6e72957ca2ee9ed98921a",
     "Native/compilation.json": "c5f8cd48eee07b5a6e91312e1a083a547129dc7b4ad1ee5bf7650cd571f87a51",

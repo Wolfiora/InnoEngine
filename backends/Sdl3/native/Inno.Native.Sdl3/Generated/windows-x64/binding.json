@@ -13,9 +13,9 @@
     "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "7d375250fdc2264df10094c2c6e5cacce86169b5c9abb0d703f59d2311598929",
+  "sourceIdentity": "3785fc954ae6d409fbe981a64f34a8a83205e493a6e2f69e6136d7a208c78738",
   "outputs": {
-    "Managed/Bindings.cs": "419d562ed3db92d8d9cae4909844be6f006e6e2b067a7508671f598798717f43",
+    "Managed/Bindings.cs": "408e2b703ef44354a48b722eb6fec5d4549dcc42accec0ec11e0a17ca58d5446",
     "Native/compilation.json": "3986a9b1701c3e3b870496d8af31a31bb5d781c4359525da34e1ad22864f6478",
     "Native/include/bgcs_inno_sdl3.h": "6740b66a4d2f587250ae8074adc487cadfaecf3a80277b6581257f4857793f4b",
     "Native/src/bgcs_inno_sdl3.c": "d91c28aabeba5e09bfc4b9edcb0b40f241a7e43a5695a62b86e8590452644bf2",
