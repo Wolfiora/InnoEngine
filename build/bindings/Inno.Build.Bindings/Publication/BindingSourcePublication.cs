@@ -144,7 +144,7 @@ public sealed class BindingSourcePublication : IDisposable
             throw new InvalidDataException("A binding cannot publish SDK translation units.");
         }
         NativeBindingIncludeDirectory[] includes = compilation.includeDirectories
-            .Where(include => frozen.Contains(include.rootId) || !include.system || include.framework)
+            .Where(include => frozen.Contains(include.rootId) || !include.system)
             .ToArray();
         NativeBindingCompilation portable = compilation with
         {
