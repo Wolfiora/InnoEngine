@@ -13,7 +13,7 @@
     "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "d4e800955aa3a83a897fa43fddaa94444d13817979c1701a877bb82037636210",
+  "sourceIdentity": "1b3e10a02670d90c3478c44e002d9199073635afac8c905180baa94dbf4c5c5a",
   "outputs": {
     "Managed/Bindings.cs": "3b137feaf70e202b6c7772ffb4ec90d16f4240f35284a7b8e1414d0d56c5e5ee",
     "Native/compilation.json": "98c77d8b1403b10d277de081a0a42b6ddc119b0b736d904e58d733110f3e73e8",

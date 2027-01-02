@@ -31,10 +31,21 @@ internal sealed class BindingFrontend : IIsolatedFrontend
         CancellationToken cancellationToken
     ) => m_worker.CapturePluginInputsAsync(request, cancellationToken);
 
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Maps the selected sysroot include tree to stable logical paths before preparing the parser cache.
-    /// </remarks>
+    /// <summary>
+    /// Maps public sysroot headers to stable logical paths before preparing the parser cache.
+    /// </summary>
+    /// <param name="request">
+    /// The selected target and its original source mappings.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels header enumeration and parser preparation.
+    /// </param>
+    /// <returns>
+    /// The isolated worker preparation with the target's logical source identities.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
     public ValueTask<FrontendPreparation> PrepareAsync(
         FrontendRequest request,
         CancellationToken cancellationToken
