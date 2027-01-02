@@ -14,7 +14,7 @@
     "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Bgfx/BrowserWasm32BgfxIntegration.cs"
   ],
   "includes": [],
-  "sourceIdentity": "eb0a9a3635ae0b36731f85c1e4d8b7bca144374f646fb678ee1dd3731b8e19d2",
+  "sourceIdentity": "96275e4e610db02d1d9bb8480f9ad1aeb95e0d59e5083cee0c80589bbd2b79be",
   "outputs": {
     "Managed/Bindings.cs": "ef24971e44d7ff0cfe0d71746c31eeaacdedd12abbfff448e5b72473ace42f2d",
     "Native/compilation.json": "31219d17f6f58e7a208271d372e2e8a8e80ddd6a5de2191cb3dde7f7e61098a4",
