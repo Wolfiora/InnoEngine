@@ -13,10 +13,10 @@
     "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "66c5a62677f4651febedbd36548ef6109c93667e30e6076f5c723de8dced1c63",
+  "sourceIdentity": "ef621cd95086668c88ab14eff6ddaaf05206102e29c3643e6a30fc54d952abce",
   "outputs": {
     "Managed/Bindings.cs": "43144067c61d8ca82b34c878d69865188f9acfd453d95b79f62e056b0d799326",
-    "Native/compilation.json": "d0ce71e69d123807c8d3d0ecd28dc4cc93cbf1f268e61bcdf540957ab9661f1e",
+    "Native/compilation.json": "af3343d7e03ec56f1f98f4c4b4cd703604011bfcc0d2ec09e9a0696984d002b9",
     "Native/include/bgcs_inno_text.h": "524f2f2deddd14eac0c5f3fec1dd0a03dc6b846103314fa273fe974884c851ad",
     "Native/src/bgcs_inno_text.cpp": "b18b6e08b35e16ed8efb299fec0070e00f5351b8bc3e1de51aa44a821c2f1efa",
     "Native/src/storage.assertions.cpp": "f3a1d00dd1ba8db07cc75ddaa9a33425ba0c5ef1243dba4349a2d98153c2a87c"

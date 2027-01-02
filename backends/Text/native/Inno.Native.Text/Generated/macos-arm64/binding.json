@@ -13,10 +13,10 @@
     "platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Build/Products/MacOSArm64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "d287c2fc646042315b17cdf7209d9d029e83b730de073fd693fa7db47d9eee2a",
+  "sourceIdentity": "38b120a2dda8109a04d3ed844b5cbf54cf1ed5fda9bef6b79be6e3519123b533",
   "outputs": {
     "Managed/Bindings.cs": "c4fa79450b82ace7f8e94b900a4f4a0382eee68c96c5fec278fd325713c497ec",
-    "Native/compilation.json": "8c45d431453d0bc0d28bfbd376ae58aa1de752c505548ce5b13337522f117265",
+    "Native/compilation.json": "60f5f31895d610da84e86e3672a11ab3bba0dc9895f6f9575dd7441c7874f23a",
     "Native/include/bgcs_inno_text.h": "57ab585e27e96c487539d0b0684c95cf1849b425fc4b13995c3f8fab30e6a085",
     "Native/src/bgcs_inno_text.cpp": "afb1d6670f8a2ee455de9acbb94a1a0f2921e0a95716865bc002a77b992115d6",
     "Native/src/storage.assertions.cpp": "c7a3da61361dff98ee544a1fc9c1fcb5e1b32d4e40b8db6e683de9a2529d2046"

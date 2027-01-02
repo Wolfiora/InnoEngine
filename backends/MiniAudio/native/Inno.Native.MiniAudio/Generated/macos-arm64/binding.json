@@ -13,10 +13,10 @@
     "platforms/MacOSArm64/integrations/Inno.Integration.MacOSArm64.Build/Products/MacOSArm64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "4527d0651a9090c8b19209c0290aa589297ec3b2571b7c919a54e6ab7c8f5915",
+  "sourceIdentity": "e3969aef607bc2084c981a4785f0a4f25cee018792366dfea23524e36627b8d3",
   "outputs": {
     "Managed/Bindings.cs": "78674da252bdb3a52acd11f7a1ce10d090552d11681dda340983d4cc434bb39f",
-    "Native/compilation.json": "8bfd597d7cb5929c5bfd60503b142e733c9b42ed01460bfe4070046b14a1fbc9",
+    "Native/compilation.json": "b6b5982665b2f6fb28e85d8ba3db12f68301afb02ee7cb6cce9dac48c5d93526",
     "Native/include/bgcs_inno_miniaudio.h": "af745eccfd8872a9f3d38173dd2723eaaf22c1efad5bd0fc309b08c458def214",
     "Native/src/bgcs_inno_miniaudio.c": "18772664a43a040c178bedc122ef92a910c5cde8fe4c7fcbc47a7bb534a7f69c",
     "Native/src/storage.assertions.c": "6e796b4ca633bcbb37f72925f8aeaec2cdf89dd35f52c97f51e3e1ed6bb72838"
