@@ -18,14 +18,41 @@ internal sealed class BindingFrontend : IIsolatedFrontend
         m_worker = worker;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Gets the parser identity supplied by the isolated worker.
+    /// </summary>
     public string parserIdentity => m_worker.parserIdentity;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Captures the worker execution identity used to validate parser cache entries.
+    /// </summary>
+    /// <param name="cancellationToken">
+    /// Cancels the worker operation.
+    /// </param>
+    /// <returns>
+    /// The identity of the worker and its executable inputs.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
     public FrontendExecutionIdentity CaptureExecutionIdentity(CancellationToken cancellationToken)
         => m_worker.CaptureExecutionIdentity(cancellationToken);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Captures the plugin inputs selected for the isolated worker.
+    /// </summary>
+    /// <param name="request">
+    /// The frontend request whose plugin inputs are required.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the worker operation.
+    /// </param>
+    /// <returns>
+    /// The captured plugin inputs for this request.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
     public ValueTask<WorkerPluginCapture> CapturePluginInputsAsync(
         FrontendRequest request,
         CancellationToken cancellationToken
@@ -76,7 +103,21 @@ internal sealed class BindingFrontend : IIsolatedFrontend
         return m_worker.PrepareAsync(request with { sourcePathMappings = mappings.ToImmutable() }, cancellationToken);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Parses the prepared request with the isolated worker.
+    /// </summary>
+    /// <param name="request">
+    /// The prepared frontend request with its resolved source identities.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// Cancels the worker operation.
+    /// </param>
+    /// <returns>
+    /// The parsed declarations, input snapshot and worker diagnostics.
+    /// </returns>
+    /// <exception cref="OperationCanceledException">
+    /// The operation was canceled.
+    /// </exception>
     public ValueTask<FrontendResult> ParseAsync(
         FrontendRequest request,
         CancellationToken cancellationToken
