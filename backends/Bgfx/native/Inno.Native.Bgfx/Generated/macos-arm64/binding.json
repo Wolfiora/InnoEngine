@@ -15,10 +15,10 @@
   "includes": [
     "extern/bx/include/compat/osx"
   ],
-  "sourceIdentity": "632aa278ba62922df2539d47f612d42f0fb4e6abe5a2281c9f3706522ff37388",
+  "sourceIdentity": "06a90b7bd4bcc4372ca8bed9f8802b0ce62be74df7f1af3ad5085c5f7227ddee",
   "outputs": {
     "Managed/Bindings.cs": "0817f2ad01283bf07c29b4540b95cd76fb8a80b4eb43cdb87b470302f78a6a85",
-    "Native/compilation.json": "3e51bcb645fc42fc54dc8b6dcdf02728a49e110938b5a675b80d156392e30ce9",
+    "Native/compilation.json": "ece56a9fea3fa8c3710c4260b22775dcc003db17a6b4924bfd75d9c60fbc99bf",
     "Native/include/bgcs_inno_bgfx.h": "f5f2913d179a60ffeec98a1512114c295206f2bbb23cadbaac69e14fec88f013",
     "Native/src/bgcs_inno_bgfx.c": "e5d9422e8f5bd85259836da18a6d4d7ed709f138bf9055720766598ff40ac500",
     "Native/src/storage.assertions.c": "48605ba34ec3b252b6559db63dbe2b3dd3f767e1662ebf9084d26d25b9e031c7"

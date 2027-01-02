@@ -13,10 +13,10 @@
     "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Build/Products/BrowserWasm32NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "522c363ae84e2b5d9124b2798a2adc583bbbd688471ad9dd25dd0ca4bc38c19b",
+  "sourceIdentity": "b8fd599846e222b65671bd44b4b34a5eb83faf4f213bfcb05be607458727dac8",
   "outputs": {
-    "Managed/Bindings.cs": "f0f61769de0f1a3f782d4ade8483fb8ac8b3bd4dd4d0b07e72c0775f0e76f310",
-    "Native/compilation.json": "e4215d4156cfd3bbe1b4a669224145fb6003c4ecbab409ecbe1e9880b2521cc1",
+    "Managed/Bindings.cs": "96cf1471da23666ecb66e163c2fa31e13310ff667158df51b13f8bf5ca873774",
+    "Native/compilation.json": "8d8fb5ed94844520a3e4d7f98eb3e953ad13afb76f034ddb1f113e0711682aca",
     "Native/include/bgcs_inno_miniaudio.h": "af745eccfd8872a9f3d38173dd2723eaaf22c1efad5bd0fc309b08c458def214",
     "Native/src/bgcs_inno_miniaudio.c": "18772664a43a040c178bedc122ef92a910c5cde8fe4c7fcbc47a7bb534a7f69c",
     "Native/src/storage.assertions.c": "8d75bbf29ca20633e5a5fd98b0732ffbaeac7d8a014ed1f9f8db2ad54e10bab9"

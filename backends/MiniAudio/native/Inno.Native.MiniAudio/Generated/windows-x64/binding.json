@@ -13,12 +13,12 @@
     "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "37083d552d14020465d9db5493f8625fb32efda1f0588d3328ac44eb257b13f1",
+  "sourceIdentity": "7cb86362e7026a1acd992a9b79aaa9a5042a80aee48ee3a912e818d9c93416af",
   "outputs": {
-    "Managed/Bindings.cs": "8a17ade9808855f7c9a1bfd0695275d1d7c4d355ffdf79ac97a538640d6e7ea5",
-    "Native/compilation.json": "875423269c085a45cb4127dd62633463c012c9dd9204233bbc14339db0a57a8b",
-    "Native/include/bgcs_inno_miniaudio.h": "00341ed83a5eb3f802c742c7c2ac0690395876ec2285470c2e6c35fcd044e973",
-    "Native/src/bgcs_inno_miniaudio.c": "0e6ea848d9afa374ff0732f5c6879a2a9f04e3dca1894a0351026e58021b28ac",
-    "Native/src/storage.assertions.c": "c634254956b95dcd96288db8c708c3714286f43f6cf797a29636c25bd57579c5"
+    "Managed/Bindings.cs": "5aadc59004832c56680eacfc24cc1acaf686695d527858683697eb4ea4e617d4",
+    "Native/compilation.json": "22857867da3175aecd5a7b74d107049978e19a48654cd7dc6f131bd3ea1eb647",
+    "Native/include/bgcs_inno_miniaudio.h": "237684b0a5591e6a95b5f2e858572818bdcd08be282665828cbf0043aaec48f5",
+    "Native/src/bgcs_inno_miniaudio.c": "d03d2ec3d1672cb4796a51e1b1478f79e854a4e0d50311e521624dfd8524707b",
+    "Native/src/storage.assertions.c": "01192fd8e608e81d9c4694a26b989085118f09e49a0186c3c8f933b6a9d62e4d"
   }
 }

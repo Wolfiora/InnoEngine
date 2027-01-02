@@ -13,12 +13,12 @@
     "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "4fc4f883fd14ab12c432543f2c5e6a3f84fedeff132f61fa4cc17659f5b137ea",
+  "sourceIdentity": "ded6538cbb75a28a7987420a6dfa37e91f8b50b16c1b426c0be5077e14aefffb",
   "outputs": {
     "Managed/Bindings.cs": "bdfb7f54c9692519ab68d36933e1b0c0cddd18a57ca9b5265113fb20e37a6bac",
-    "Native/compilation.json": "e336a978d35cdc47996be0bd75166103b68cdf5a3bb55acbb34898014e061fb0",
-    "Native/include/bgcs_inno_bgfx.h": "810236e4ba5c2fc13cad2d302fb6ba8e2b96503f11c29a4a0167929b6e792d54",
-    "Native/src/bgcs_inno_bgfx.c": "53a0f70fa52cc3353e26d422128ae2ea00c9bec593c9a1a7541cfa85f035ce22",
-    "Native/src/storage.assertions.c": "5770a487aecffdd2e3dbc77d996f7db63f728400e86cd0344765a0a1beafdc70"
+    "Native/compilation.json": "159d927de42b4fe3b745ade1dc7a58339abe276e1fc0025b6af196521cb22cd0",
+    "Native/include/bgcs_inno_bgfx.h": "d481ba72c4aebabb2565319b81e6c07098d9cf7206ea60595b70377cdbbb9b2b",
+    "Native/src/bgcs_inno_bgfx.c": "2c62da876d7170b432a389f2f97a4e145465910a1271435a8d2163f404f157b4",
+    "Native/src/storage.assertions.c": "a3e60047bd022bf7ac22663f4ea78569bc696967108da5ddfa4ecf77a1d4616b"
   }
 }

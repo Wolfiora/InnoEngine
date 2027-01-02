@@ -13,12 +13,12 @@
     "platforms/WindowsX64/integrations/Inno.Integration.WindowsX64.Build/Products/WindowsX64NativeProducts.cs"
   ],
   "includes": [],
-  "sourceIdentity": "cdfa61a2805ce3fa1645354ad887a90610a6d6dbd64ace84da797e34a4e58292",
+  "sourceIdentity": "d5927e9ec45a6604f8bf01e0faa623f43df90ca64192895907781bcae671fdc6",
   "outputs": {
     "Managed/Bindings.cs": "7b341c5d8e97d83ce24a7de61e4539a199cc038aa71b3afb13913ef0a26f09ff",
-    "Native/compilation.json": "995910004cf09cd0f2d86b590f155314c17446b004be9778d16a34affc219508",
+    "Native/compilation.json": "d6fde9cee914dc208d4f53e96229be7958d5968d6fdf4f3292a2ba44d60b408b",
     "Native/include/bgcs_inno_rmlui.h": "9239c26f07ecd71805886c44d252fdb8d823aef974a0519d089dfb7ba7561d24",
     "Native/src/bgcs_inno_rmlui.cpp": "0ac175dc8557f4719398b20849681c8f671bf6b2a69f7bd94369c1fdd40d1c63",
-    "Native/src/storage.assertions.cpp": "f1eeeb29708941e8735970654c75419ab9badae0fcaa73407cf510c2026dd192"
+    "Native/src/storage.assertions.cpp": "7dea3589a3641af7aee9b0e1f32c86985ba75f535ea1cb6a105ac8de152781e5"
   }
 }

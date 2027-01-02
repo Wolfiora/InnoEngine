@@ -333,6 +333,16 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.PlatformNotSupportedException("The native target pointer width differs from this process.");
                 if (global::System.BitConverter.IsLittleEndian != true)
                     throw new global::System.PlatformNotSupportedException("The native target byte order differs from this process.");
+                if (sizeof(PthreadCondTAnonymousUnionD8228e2a595800e9) != 48)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondTAnonymousUnionD8228e2a595800e9>("I").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondTAnonymousUnionD8228e2a595800e9>("Vi").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondTAnonymousUnionD8228e2a595800e9>("P").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_1d6ca21746b7e739>("value").ToInt64() != 4)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(NativeArray_3561217d0d8daa30) != 16)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (sizeof(MaDecoderAnonymousStruct7302f72d96561168) != 8)
@@ -430,6 +440,16 @@ namespace Inno.Native.MiniAudio
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaSpatializerListener>("PHeap").ToInt64() != 96)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_a3a7a96b5e1829ac>("value").ToInt64() != 4)
+                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
+                if (sizeof(PthreadMutexTAnonymousUnionEc442c53596eb23e) != 24)
+                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexTAnonymousUnionEc442c53596eb23e>("I").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexTAnonymousUnionEc442c53596eb23e>("Vi").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexTAnonymousUnionEc442c53596eb23e>("P").ToInt64() != 0)
+                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_72052ec4fe949497>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaPanMode) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
@@ -1113,9 +1133,9 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_3709df083b88faac>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(PthreadMutexT) != 24)
+                if (sizeof(MaPthreadMutexT) != 24)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexT>("U").ToInt64() != 0)
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaPthreadMutexT>("U").ToInt64() != 0)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_02e317175e3db4d4>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
@@ -1999,16 +2019,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaResourceManagerFlags) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (sizeof(PthreadCondTAnonymousUnion188d849b40a3045c) != 48)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondTAnonymousUnion188d849b40a3045c>("I").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondTAnonymousUnion188d849b40a3045c>("Vi").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondTAnonymousUnion188d849b40a3045c>("P").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_bf878246d7e1c0bf>("value").ToInt64() != 4)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaDataConverterConfig) != 84)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaDataConverterConfig>("FormatIn").ToInt64() != 0)
@@ -3075,16 +3085,6 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_ba36f35fde191140>("value").ToInt64() != 8)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(PthreadMutexTAnonymousUnion9a4e2243adc8ec00) != 24)
-                    throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexTAnonymousUnion9a4e2243adc8ec00>("I").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexTAnonymousUnion9a4e2243adc8ec00>("Vi").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadMutexTAnonymousUnion9a4e2243adc8ec00>("P").ToInt64() != 0)
-                    throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_f455ebd13348250b>("value").ToInt64() != 4)
-                    throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
                 if (sizeof(MaLinearResamplerAnonymousUnion04e50dfd327cc4be) != 4)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaLinearResamplerAnonymousUnion04e50dfd327cc4be>("F32").ToInt64() != 0)
@@ -3219,9 +3219,9 @@ namespace Inno.Native.MiniAudio
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_496eda97a1fea053>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
-                if (sizeof(PthreadCondT) != 48)
+                if (sizeof(MaPthreadCondT) != 48)
                     throw new global::System.TypeLoadException("A managed storage carrier differs from the recorded native size.");
-                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<PthreadCondT>("U").ToInt64() != 0)
+                if (global::System.Runtime.InteropServices.Marshal.OffsetOf<MaPthreadCondT>("U").ToInt64() != 0)
                     throw new global::System.TypeLoadException("A managed field offset differs from the recorded native offset.");
                 if (global::System.Runtime.InteropServices.Marshal.OffsetOf<__BgcsAlignment_919dd7e994531ddd>("value").ToInt64() != 4)
                     throw new global::System.TypeLoadException("A managed aggregate alignment differs from the recorded native alignment.");
@@ -6143,7 +6143,7 @@ namespace Inno.Native.MiniAudio
             /// </param>
 [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_init")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_result")]
-            public MaResult MutexInit([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* pMutex)
+            public MaResult MutexInit([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* pMutex)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
                 return global::Inno.Native.MiniAudio.MiniAudioContext.NativeImports.Function131(pMutex);
@@ -6254,7 +6254,7 @@ namespace Inno.Native.MiniAudio
             /// </param>
 [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_lock")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
-            public void MutexLock([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* pMutex)
+            public void MutexLock([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* pMutex)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
                 global::Inno.Native.MiniAudio.MiniAudioContext.NativeImports.Function143(pMutex);
@@ -8085,7 +8085,7 @@ namespace Inno.Native.MiniAudio
             /// </param>
 [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_uninit")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
-            public void MutexUninit([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* pMutex)
+            public void MutexUninit([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* pMutex)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
                 global::Inno.Native.MiniAudio.MiniAudioContext.NativeImports.Function333(pMutex);
@@ -10963,7 +10963,7 @@ namespace Inno.Native.MiniAudio
             /// </param>
 [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_unlock")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
-            public void MutexUnlock([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* pMutex)
+            public void MutexUnlock([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* pMutex)
             {
                 using var __bgcsCall = this.m_owner.m_session.AcquireCall();
                 global::Inno.Native.MiniAudio.MiniAudioContext.NativeImports.Function588(pMutex);
@@ -15024,7 +15024,7 @@ namespace Inno.Native.MiniAudio
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_b9d2222c9dd17f993d30")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_init")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_result")]
-            internal static partial MaResult Function131([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* arg0);
+            internal static partial MaResult Function131([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* arg0);
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_0b2e9645a249df63a5c6")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_sound_get_min_gain")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "float")]
@@ -15072,7 +15072,7 @@ namespace Inno.Native.MiniAudio
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_46042289711a05a48a1e")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_lock")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
-            internal static partial void Function143([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* arg0);
+            internal static partial void Function143([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* arg0);
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_baa308bb7d30b561180d")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_biquad_init")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_result")]
@@ -15837,7 +15837,7 @@ namespace Inno.Native.MiniAudio
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_27df3ab74c40a8c0f9f4")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_uninit")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
-            internal static partial void Function333([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* arg0);
+            internal static partial void Function333([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* arg0);
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_c5326d52a82e1c0317c0")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_hishelf_node_init")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_result")]
@@ -16862,7 +16862,7 @@ namespace Inno.Native.MiniAudio
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_c2a1a8f652be9a99c1f0")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_mutex_unlock")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
-            internal static partial void Function588([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] PthreadMutexT* arg0);
+            internal static partial void Function588([global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Param, "pMutex")][global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "ma_mutex *")] MaPthreadMutexT* arg0);
             [global::System.Runtime.InteropServices.LibraryImport("libminiaudio", EntryPoint = "bgcs_inno_miniaudio_call_8fa60432faac188094d3")]
             [global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Func, "ma_copy_and_apply_volume_factor_u8")]
             [return: global::BGCS.Runtime.NativeNameAttribute(global::BGCS.Runtime.NativeNameType.Type, "void")]
@@ -19258,9 +19258,9 @@ namespace Inno.Native.MiniAudio
         [global::System.Runtime.InteropServices.FieldOffset(148)]
         public MaAllocationCallbacks AllocationCallbacks;
         [global::System.Runtime.InteropServices.FieldOffset(164)]
-        public PthreadMutexT DeviceEnumLock;
+        public MaPthreadMutexT DeviceEnumLock;
         [global::System.Runtime.InteropServices.FieldOffset(188)]
-        public PthreadMutexT DeviceInfoLock;
+        public MaPthreadMutexT DeviceInfoLock;
         [global::System.Runtime.InteropServices.FieldOffset(212)]
         public uint DeviceInfoCapacity;
         [global::System.Runtime.InteropServices.FieldOffset(216)]
@@ -20317,7 +20317,7 @@ namespace Inno.Native.MiniAudio
         [global::System.Runtime.InteropServices.FieldOffset(28)]
         public void* PUserData;
         [global::System.Runtime.InteropServices.FieldOffset(32)]
-        public PthreadMutexT StartStopLock;
+        public MaPthreadMutexT StartStopLock;
         [global::System.Runtime.InteropServices.FieldOffset(56)]
         public MaEvent WakeupEvent;
         [global::System.Runtime.InteropServices.FieldOffset(132)]
@@ -21792,9 +21792,9 @@ namespace Inno.Native.MiniAudio
         [global::System.Runtime.InteropServices.FieldOffset(0)]
         public uint Value;
         [global::System.Runtime.InteropServices.FieldOffset(4)]
-        public PthreadMutexT Lock;
+        public MaPthreadMutexT Lock;
         [global::System.Runtime.InteropServices.FieldOffset(28)]
-        public PthreadCondT Cond;
+        public MaPthreadCondT Cond;
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -23058,7 +23058,7 @@ namespace Inno.Native.MiniAudio
         [global::System.Runtime.InteropServices.FieldOffset(36)]
         public MaAllocationCallbacks AllocationCallbacks;
         [global::System.Runtime.InteropServices.FieldOffset(52)]
-        public PthreadMutexT Lock;
+        public MaPthreadMutexT Lock;
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -24308,6 +24308,48 @@ namespace Inno.Native.MiniAudio
 #pragma warning disable CS1591
 namespace Inno.Native.MiniAudio
 {
+    // Native allocation alignment: 4 bytes. Use aligned native memory when required.
+    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 4, Size = 48)]
+    public unsafe partial struct MaPthreadCondT
+    {
+        [global::System.Runtime.InteropServices.FieldOffset(0)]
+        public PthreadCondTAnonymousUnionD8228e2a595800e9 U;
+    }
+
+    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
+    internal unsafe struct __BgcsAlignment_919dd7e994531ddd
+    {
+        public byte prefix;
+        public MaPthreadCondT value;
+    }
+}
+
+// <auto-generated/>
+#nullable enable
+#pragma warning disable CS1591
+namespace Inno.Native.MiniAudio
+{
+    // Native allocation alignment: 4 bytes. Use aligned native memory when required.
+    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 4, Size = 24)]
+    public unsafe partial struct MaPthreadMutexT
+    {
+        [global::System.Runtime.InteropServices.FieldOffset(0)]
+        public PthreadMutexTAnonymousUnionEc442c53596eb23e U;
+    }
+
+    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
+    internal unsafe struct __BgcsAlignment_02e317175e3db4d4
+    {
+        public byte prefix;
+        public MaPthreadMutexT value;
+    }
+}
+
+// <auto-generated/>
+#nullable enable
+#pragma warning disable CS1591
+namespace Inno.Native.MiniAudio
+{
     // Native allocation alignment: 8 bytes. Use aligned native memory when required.
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 8, Size = 144)]
     public unsafe partial struct MaPulsewave
@@ -24584,7 +24626,7 @@ namespace Inno.Native.MiniAudio
         [global::System.Runtime.InteropServices.FieldOffset(96)]
         public MaResourceManagerDataBufferNode* PRootDataBufferNode;
         [global::System.Runtime.InteropServices.FieldOffset(100)]
-        public PthreadMutexT DataBufferBstLock;
+        public MaPthreadMutexT DataBufferBstLock;
         [global::System.Runtime.InteropServices.FieldOffset(124)]
         public NativeArray_dc95195348aa4ad7 JobThreads;
         [global::System.Runtime.InteropServices.FieldOffset(384)]
@@ -25231,9 +25273,9 @@ namespace Inno.Native.MiniAudio
         [global::System.Runtime.InteropServices.FieldOffset(0)]
         public int Value;
         [global::System.Runtime.InteropServices.FieldOffset(4)]
-        public PthreadMutexT Lock;
+        public MaPthreadMutexT Lock;
         [global::System.Runtime.InteropServices.FieldOffset(28)]
-        public PthreadCondT Cond;
+        public MaPthreadCondT Cond;
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -26382,28 +26424,7 @@ namespace Inno.Native.MiniAudio
 {
     // Native allocation alignment: 4 bytes. Use aligned native memory when required.
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 4, Size = 48)]
-    public unsafe partial struct PthreadCondT
-    {
-        [global::System.Runtime.InteropServices.FieldOffset(0)]
-        public PthreadCondTAnonymousUnion188d849b40a3045c U;
-    }
-
-    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_919dd7e994531ddd
-    {
-        public byte prefix;
-        public PthreadCondT value;
-    }
-}
-
-// <auto-generated/>
-#nullable enable
-#pragma warning disable CS1591
-namespace Inno.Native.MiniAudio
-{
-    // Native allocation alignment: 4 bytes. Use aligned native memory when required.
-    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 4, Size = 48)]
-    public unsafe partial struct PthreadCondTAnonymousUnion188d849b40a3045c
+    public unsafe partial struct PthreadCondTAnonymousUnionD8228e2a595800e9
     {
         [global::System.Runtime.InteropServices.FieldOffset(0)]
         public NativeArray_e673930da8684f71 I;
@@ -26414,10 +26435,10 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_bf878246d7e1c0bf
+    internal unsafe struct __BgcsAlignment_1d6ca21746b7e739
     {
         public byte prefix;
-        public PthreadCondTAnonymousUnion188d849b40a3045c value;
+        public PthreadCondTAnonymousUnionD8228e2a595800e9 value;
     }
 }
 
@@ -26428,28 +26449,7 @@ namespace Inno.Native.MiniAudio
 {
     // Native allocation alignment: 4 bytes. Use aligned native memory when required.
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 4, Size = 24)]
-    public unsafe partial struct PthreadMutexT
-    {
-        [global::System.Runtime.InteropServices.FieldOffset(0)]
-        public PthreadMutexTAnonymousUnion9a4e2243adc8ec00 U;
-    }
-
-    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_02e317175e3db4d4
-    {
-        public byte prefix;
-        public PthreadMutexT value;
-    }
-}
-
-// <auto-generated/>
-#nullable enable
-#pragma warning disable CS1591
-namespace Inno.Native.MiniAudio
-{
-    // Native allocation alignment: 4 bytes. Use aligned native memory when required.
-    [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Explicit, Pack = 4, Size = 24)]
-    public unsafe partial struct PthreadMutexTAnonymousUnion9a4e2243adc8ec00
+    public unsafe partial struct PthreadMutexTAnonymousUnionEc442c53596eb23e
     {
         [global::System.Runtime.InteropServices.FieldOffset(0)]
         public NativeArray_9dbcdea809e336ee I;
@@ -26460,9 +26460,9 @@ namespace Inno.Native.MiniAudio
     }
 
     [global::System.Runtime.InteropServices.StructLayout(global::System.Runtime.InteropServices.LayoutKind.Sequential)]
-    internal unsafe struct __BgcsAlignment_f455ebd13348250b
+    internal unsafe struct __BgcsAlignment_72052ec4fe949497
     {
         public byte prefix;
-        public PthreadMutexTAnonymousUnion9a4e2243adc8ec00 value;
+        public PthreadMutexTAnonymousUnionEc442c53596eb23e value;
     }
 }

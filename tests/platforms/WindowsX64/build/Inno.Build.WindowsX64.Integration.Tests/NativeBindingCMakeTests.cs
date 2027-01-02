@@ -25,7 +25,7 @@ public sealed class NativeBindingCMakeTests
     public async Task WindowsCompilationUsesFrozenHeadersAndKeepsBindingDefinesOutOfUpstreamSources()
     {
         string root = Path.Combine(Path.GetTempPath(), "InnoBindingCMake", Guid.NewGuid().ToString("N"));
-        string headerRoot = Path.Combine(Path.GetTempPath(), "InnoBindingHeader", Guid.NewGuid().ToString("N"));
+        string headerRoot = Path.Combine(root, "Headers");
         string header = Path.Combine(headerRoot, "api.h");
         string hidden = header + ".hidden";
         string cmakeHeader = header.Replace(Path.DirectorySeparatorChar, '/');
@@ -84,7 +84,7 @@ public sealed class NativeBindingCMakeTests
                 roots =
                 [
                     new NativeBindingSourceRoot("generated", string.Empty, true, true),
-                    new NativeBindingSourceRoot("user", headerRoot, false, true)
+                    new NativeBindingSourceRoot("user", "Headers", false, true)
                 ],
                 files = [Input("generated", "binding.c", unit, true), Input("user", "api.h", header, false)],
                 includeDirectories = [new NativeBindingIncludeDirectory("user", string.Empty, false, false)],
@@ -181,7 +181,6 @@ public sealed class NativeBindingCMakeTests
                 File.Move(hidden, header, overwrite: true);
             }
             Directory.Delete(root, recursive: true);
-            Directory.Delete(headerRoot, recursive: true);
         }
     }
 

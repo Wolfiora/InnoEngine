@@ -178,6 +178,20 @@ class HostedReceiptTests(unittest.TestCase):
                     validation.prepare_sources(engine, commit, paths)
             validation.prepare_sources(engine, revision, {"extern/native": pin})
             self.assertEqual("pinned", (engine / "extern/native/header").read_text())
+            plan = {"commit": revision, "inputs": {"extern/native": pin},
+                    "inputSets": {"native-sources": ["extern/native"]}}
+            worker = self.root / "managed"
+            validation.create_worker_checkout(engine, worker, plan)
+            self.assertEqual(pin, git(worker / "extern/native", "rev-parse", "HEAD"))
+            self.assertEqual("pinned", (worker / "extern/native/header").read_text())
+            self.assertEqual("", git(worker, "status", "--porcelain", "--ignore-submodules=none"))
+            unavailable = self.root / "unavailable"
+            validation.create_worker_checkout(engine, unavailable,
+                                              {**plan, "inputs": {"extern/native": "unavailable:" + pin}})
+            self.assertFalse((unavailable / "extern/native/.git").exists())
+            with self.assertRaisesRegex(ValueError, "candidate gitlinks"):
+                validation.create_worker_checkout(engine, self.root / "stale",
+                                                  {**plan, "inputs": {"extern/native": "f" * 40}})
             (engine / "changed").write_text("uncommitted")
             with self.assertRaisesRegex(ValueError, "unchanged candidate"):
                 validation.prepare_sources(engine, revision, {"extern/native": pin})

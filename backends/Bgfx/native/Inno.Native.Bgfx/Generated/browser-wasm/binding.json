@@ -14,10 +14,10 @@
     "platforms/BrowserWasm32/integrations/Inno.Integration.BrowserWasm32.Bgfx/BrowserWasm32BgfxIntegration.cs"
   ],
   "includes": [],
-  "sourceIdentity": "7cbf1f3d5f5bb5e85a6096700a508496ac68c1358a486280cc21d523c3b01421",
+  "sourceIdentity": "d287646693dbf80370fc0998c7176957a543e9a369b72be0ee3399be5bbb7f5f",
   "outputs": {
     "Managed/Bindings.cs": "ef24971e44d7ff0cfe0d71746c31eeaacdedd12abbfff448e5b72473ace42f2d",
-    "Native/compilation.json": "a67a94d220e881754547650e1cb514bcaf8d0e0fcca4f1403c07827dcdfb8c9e",
+    "Native/compilation.json": "31219d17f6f58e7a208271d372e2e8a8e80ddd6a5de2191cb3dde7f7e61098a4",
     "Native/include/bgcs_inno_bgfx.h": "f5f2913d179a60ffeec98a1512114c295206f2bbb23cadbaac69e14fec88f013",
     "Native/src/bgcs_inno_bgfx.c": "e5d9422e8f5bd85259836da18a6d4d7ed709f138bf9055720766598ff40ac500",
     "Native/src/storage.assertions.c": "9cadcbd912eb2553cb57ad965db06cd1da63124aee37e2ce18e4e646900f8dc2"

@@ -556,6 +556,17 @@ def summarize():
     append_summary("\n\n".join(lines))
 
 
+def create_worker_checkout(repository, checkout, plan):
+    # A linked worktree starts without submodules even when the planning
+    # checkout already contained every source and needed no preparation file.
+    # Replay exactly the materialized gitlinks from the final frozen plan.
+    pins = {path: plan["inputs"][path] for path in plan["inputSets"]["native-sources"]
+            if not plan["inputs"][path].startswith("unavailable:")}
+    subprocess.run(["git", "-C", repository, "worktree", "add", "--detach", checkout, plan["commit"]], check=True)
+    if pins:
+        prepare_sources(checkout, plan["commit"], pins)
+
+
 def run_workers():
     from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -579,10 +590,7 @@ def run_workers():
     failed = {}
 
     def copy_inputs(checkout):
-        subprocess.run(["git", "worktree", "add", "--detach", checkout, commit], check=True)
-        preparation = ROOT / PLAN / "preparation.json"
-        if preparation.exists():
-            prepare_sources(checkout, commit, read(preparation)["sources"])
+        create_worker_checkout(ROOT, checkout, plan)
         shutil.copytree(ROOT / PLAN, checkout / PLAN)
         shutil.copytree((ROOT / assembly).parent, (checkout / assembly).parent)
         if not plan["backendStore"] or not plan.get("nativeDependencies"):

@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
-using BGCS.Configuration;
 using BGCS.Core;
 using Xunit;
 using Inno.Build.Bindings;
@@ -76,6 +75,11 @@ public sealed class NativeBindingGenerationTests : IDisposable
             );
             await publication.CommitAsync(CancellationToken.None);
         }
+        string staged = Path.Combine(m_root, "Generated", "fixture-target");
+        Assert.DoesNotContain('\r', File.ReadAllText(Path.Combine(staged, "binding.json")));
+        Assert.DoesNotContain('\r', File.ReadAllText(Path.Combine(staged, "Managed", "Bindings.cs")));
+        NativeBindingCompilation published = NativeBindingCompilation.Load(Path.Combine(staged, "Native"));
+        Assert.All(published.files, file => Assert.Contains(published.roots, root => root.id == file.rootId && root.frozen));
         File.WriteAllText(Path.Combine(m_root, ".gitignore"), "artifacts/\nobj/\nconsumer/\n");
         await GitAsync(m_root, "init");
         await GitAsync(m_root, "add", ".");
@@ -317,12 +321,7 @@ public sealed class NativeBindingGenerationTests : IDisposable
             bindingDefinition: "bindings.props"
         );
         var request = new NativeBindingGenerationRequest([component], "fixture-target");
-        var profile = new NativeBindingProfile(
-            "fixture-target",
-            new TargetConfiguration { id = "windows-x64-msvc" },
-            importMode: importMode
-        );
-        using NativeBindingGenerationResult result = await new NativeBindingGenerator(profile).GenerateAsync(
+        using NativeBindingGenerationResult result = await m_profile.CreateGenerator(importMode).GenerateAsync(
             new NativeBuildContext(m_root, "release"),
             request,
             CancellationToken.None

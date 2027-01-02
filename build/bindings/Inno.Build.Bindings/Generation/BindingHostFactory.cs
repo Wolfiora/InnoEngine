@@ -26,11 +26,12 @@ internal sealed class BindingHostFactory
             context =>
             {
                 HostServices host = context.RequireHostServices();
-                return new FrontendWorkerClient(
+                var worker = new FrontendWorkerClient(
                     WorkerAssetLocator.Locate(host, applicationBase: application),
                     host,
                     TimeSpan.FromSeconds(300)
                 );
+                return new BindingFrontend(worker);
             }
         );
         profile.Configure(builder);
