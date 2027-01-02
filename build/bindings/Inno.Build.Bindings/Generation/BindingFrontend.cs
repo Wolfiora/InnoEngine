@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,20 +18,23 @@ internal sealed class BindingFrontend : IIsolatedFrontend
         m_worker = worker;
     }
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public string parserIdentity => m_worker.parserIdentity;
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public FrontendExecutionIdentity CaptureExecutionIdentity(CancellationToken cancellationToken)
         => m_worker.CaptureExecutionIdentity(cancellationToken);
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public ValueTask<WorkerPluginCapture> CapturePluginInputsAsync(
         FrontendRequest request,
         CancellationToken cancellationToken
     ) => m_worker.CapturePluginInputsAsync(request, cancellationToken);
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Maps the selected sysroot include tree to stable logical paths before preparing the parser cache.
+    /// </remarks>
     public ValueTask<FrontendPreparation> PrepareAsync(
         FrontendRequest request,
         CancellationToken cancellationToken
@@ -46,7 +50,7 @@ internal sealed class BindingFrontend : IIsolatedFrontend
         {
             return m_worker.PrepareAsync(request, cancellationToken);
         }
-        var mappings = request.sourcePathMappings.ToBuilder();
+        ImmutableDictionary<string, string>.Builder mappings = request.sourcePathMappings.ToBuilder();
         var options = new EnumerationOptions
         {
             RecurseSubdirectories = true,
@@ -61,7 +65,7 @@ internal sealed class BindingFrontend : IIsolatedFrontend
         return m_worker.PrepareAsync(request with { sourcePathMappings = mappings.ToImmutable() }, cancellationToken);
     }
 
-    /// <inheritdoc />
+    /// <inheritdoc/>
     public ValueTask<FrontendResult> ParseAsync(
         FrontendRequest request,
         CancellationToken cancellationToken
